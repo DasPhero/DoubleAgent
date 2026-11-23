@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # CLAUDE.md
 
 Read and follow [AGENTS.md](./AGENTS.md) in full before making any changes.

@@ -5,6 +5,21 @@ This file governs how DoubleAgent is built. Read it fully before any change.
 `docs/SPEC.md` (this file never duplicates the spec). Feature IDs below (F-xx) refer to
 that spec.
 
+## Development environment (devcontainer)
+
+- The development environment is the devcontainer in `.devcontainer/` (Go, Node 22,
+  Wails CLI, GTK/WebKit2GTK 4.1 headers).
+- Build, test and publish ONLY via make: `make build`, `make test`, `make publish`.
+  Never run toolchain commands directly on the host; on the host, make forwards into the
+  container via `devcontainer exec`.
+- Do not install toolchains on the host. If a tool is missing, extend
+  `.devcontainer/Dockerfile` or `.devcontainer/devcontainer.json`.
+- After every code change run `make build` and `make test` and fix errors before reporting done.
+- Commit with a meaningful message; do not push unless asked.
+- `make publish` copies `build/bin/*` to `~/dist/DoubleAgent/`.
+- The app cannot be shown on the server (no display); `make dev` serves the frontend on
+  port 34115 for a browser.
+
 ## What DoubleAgent is
 
 A cross-platform (Windows + Linux) **SSH client**: a lean, native app with a great
@@ -84,6 +99,10 @@ pty / crypto package, so it is unit-testable in isolation.
 ## Commands
 
 ```bash
+make build                        # devcontainer: Linux + Windows app, Linux agents (amd64/arm64) → build/bin/
+make test                         # devcontainer: frontend lint/test/build, go vet, go test
+make publish                      # make build, then copy build/bin/* to ~/dist/DoubleAgent/
+make dev                          # devcontainer: wails dev (frontend on :34115)
 wails dev                         # renderer + app window, hot reload
 ./scripts/build-all.ps1           # Windows host: tests + Windows binary + Linux binary (via Docker/WSL)
 ./scripts/build-all.sh            # Linux host: tests + Linux binary (-tags webkit2_41) + Windows cross-build
