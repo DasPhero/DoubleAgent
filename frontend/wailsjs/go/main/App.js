@@ -918,10 +918,6 @@ export function SelectFileDialog(arg1, arg2, arg3) {
   return window['go']['main']['App']['SelectFileDialog'](arg1, arg2, arg3);
 }
 
-export function SelectLocalUploadFileDialog(arg1) {
-  return window['go']['main']['App']['SelectLocalUploadFileDialog'](arg1);
-}
-
 export function SendApiWebSocketFrame(arg1) {
   return window['go']['main']['App']['SendApiWebSocketFrame'](arg1);
 }

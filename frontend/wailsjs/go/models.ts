@@ -3462,8 +3462,6 @@ export namespace core {
 	        this.active = source["active"];
 	    }
 	}
-	
-	
 	export class RemoteConflictInfo {
 	    hasConflict: boolean;
 	    remotePath: string;
@@ -4839,7 +4837,6 @@ export namespace core {
 	        this.conflictCount = source["conflictCount"];
 	    }
 	}
-	
 	export class WinrmConnectRequest {
 	    profileId?: string;
 	    hostId?: string;
