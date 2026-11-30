@@ -336,6 +336,21 @@ func (a *App) shutdown(ctx context.Context) {
 	a.detachAllRemoteAgents()
 }
 
+// ReadClipboard returns the OS clipboard text via the Wails runtime. It is a
+// fallback for terminal paste on platforms where the WebView's
+// navigator.clipboard.readText() is unavailable or blocked — notably Linux
+// WebKit2GTK, where external copy/paste into the terminal otherwise fails.
+func (a *App) ReadClipboard() string {
+	if a.ctx == nil {
+		return ""
+	}
+	text, err := runtime.ClipboardGetText(a.ctx)
+	if err != nil {
+		return ""
+	}
+	return text
+}
+
 // HealthCheck returns the current status of DoubleAgent, including Vault initialization and Quick Unlock state.
 func (a *App) HealthCheck() core.AppStatus {
 	return core.AppStatus{
@@ -1285,6 +1300,14 @@ func (a *App) OpenTerminalWithOptions(targetSessionID string, opts core.Terminal
 	}
 
 	if isLocal && locSess != nil {
+		// For a local "current directory" (or root-in-current-dir) duplicate the
+		// frontend cannot know the shell's cwd, so resolve it from the running
+		// session here; otherwise the new terminal would open in the default dir.
+		if workingDir == "" && (opts.Mode == "current" || opts.Mode == "root") {
+			if cwd, err := locSess.CurrentWorkingDir(); err == nil && cwd != "" {
+				workingDir = cwd
+			}
+		}
 		ptyOpts := pty.ShellOptions{
 			ShellType:  locSess.ShellType(),
 			WorkingDir: workingDir,

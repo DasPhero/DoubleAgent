@@ -58,6 +58,21 @@ func (s *unixPtySession) Resize(size core.TerminalSize) error {
 	})
 }
 
+func (s *unixPtySession) CurrentWorkingDir() (string, error) {
+	s.mu.Lock()
+	pid := 0
+	if s.cmd != nil && s.cmd.Process != nil {
+		pid = s.cmd.Process.Pid
+	}
+	s.mu.Unlock()
+	if pid <= 0 {
+		return "", fmt.Errorf("no process for session")
+	}
+	// The shell updates its own cwd on `cd`, so /proc/<pid>/cwd reflects the
+	// directory the user is currently in.
+	return os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid))
+}
+
 func (s *unixPtySession) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

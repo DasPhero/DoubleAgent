@@ -409,6 +409,38 @@ export interface TerminalViewProps {
   initialLineEnding?: 'crlf' | 'lf' | 'cr';
 }
 
+// Read clipboard text for terminal paste. Prefers the WebView's async
+// clipboard API, but falls back to the Go/Wails runtime clipboard when that is
+// unavailable or returns empty — on Linux WebKit2GTK navigator.clipboard
+// .readText() is frequently blocked, which otherwise breaks pasting text copied
+// from outside the app.
+async function readClipboardText(): Promise<string> {
+  try {
+    if (navigator.clipboard?.readText) {
+      const t = await navigator.clipboard.readText();
+      if (t) {
+        return t;
+      }
+    }
+  } catch {
+    // fall through to the native runtime clipboard
+  }
+  try {
+    const bridge = (
+      window as unknown as { go?: { main?: { App?: { ReadClipboard?: () => Promise<string> } } } }
+    ).go?.main?.App;
+    if (bridge?.ReadClipboard) {
+      const t = await bridge.ReadClipboard();
+      if (typeof t === 'string') {
+        return t;
+      }
+    }
+  } catch {
+    // ignore: no clipboard available
+  }
+  return '';
+}
+
 export function TerminalView({
   sessionId,
   onInput,
@@ -561,13 +593,11 @@ export function TerminalView({
           e.stopPropagation();
           if (e.type === 'keydown' && !e.repeat) {
             lastClipboardPasteTs = Date.now();
-            if (navigator.clipboard?.readText) {
-              void navigator.clipboard.readText().then((text) => {
-                if (text) {
-                  inputCallbacks.get(sessionId)?.(text);
-                }
-              });
-            }
+            void readClipboardText().then((text) => {
+              if (text) {
+                inputCallbacks.get(sessionId)?.(text);
+              }
+            });
           }
           return false;
         }
@@ -654,13 +684,11 @@ export function TerminalView({
             }
           }
         } else {
-          if (navigator.clipboard?.readText) {
-            void navigator.clipboard.readText().then((text) => {
-              if (text) {
-                inputCallbacks.get(sessionId)?.(text);
-              }
-            });
-          }
+          void readClipboardText().then((text) => {
+            if (text) {
+              inputCallbacks.get(sessionId)?.(text);
+            }
+          });
         }
       });
 

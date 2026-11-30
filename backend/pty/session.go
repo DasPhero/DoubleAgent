@@ -15,6 +15,11 @@ type Session interface {
 	Stdin() io.Writer
 	Stdout() io.Reader
 	Resize(size core.TerminalSize) error
+	// CurrentWorkingDir reports the shell's current working directory, so a
+	// "duplicate in current directory" terminal can be opened at the right
+	// place. Best-effort: may return an error on platforms where it cannot be
+	// determined, in which case callers fall back to the default directory.
+	CurrentWorkingDir() (string, error)
 	Close() error
 }
 

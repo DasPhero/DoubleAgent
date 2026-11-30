@@ -38,6 +38,13 @@ func (s *conPtySession) ShellType() string { return s.shellType }
 func (s *conPtySession) Stdin() io.Writer  { return s.stdin }
 func (s *conPtySession) Stdout() io.Reader { return s.stdout }
 
+// CurrentWorkingDir is best-effort on Windows: determining a ConPTY child's
+// working directory reliably is non-trivial, so callers fall back to the
+// default directory when this returns empty.
+func (s *conPtySession) CurrentWorkingDir() (string, error) {
+	return "", nil
+}
+
 func (s *conPtySession) Resize(size core.TerminalSize) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
