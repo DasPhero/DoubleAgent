@@ -2106,17 +2106,17 @@ func (a *App) getOrOpenSftp(sessionID string) (core.SftpClient, error) {
 	return newClient, nil
 }
 
+// GetDefaultSftpLocalDir returns the default starting local directory for the SFTP browser (F-12):
+// the user's Desktop on Windows (respecting Known Folder / OneDrive redirection) and Home on Linux/macOS.
+func (a *App) GetDefaultSftpLocalDir() string {
+	return filepath.ToSlash(defaultSftpLocalDir())
+}
+
 // ListLocalDir lists files and folders in a local directory (F-12).
 func (a *App) ListLocalDir(path string) ([]core.FileItem, error) {
 	trimmed := strings.TrimSpace(path)
 	if trimmed == "" || trimmed == "." {
-		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			path = home
-		} else if abs, err := filepath.Abs("."); err == nil && abs != "" {
-			path = abs
-		} else {
-			path = "."
-		}
+		path = defaultSftpLocalDir()
 	} else {
 		path = trimmed
 		// Normalize bare Windows drive letter like "C:" -> "C:/" so os.ReadDir opens the drive root.

@@ -181,6 +181,8 @@ export function GetDefaultNetworkRoutes():Promise<Array<core.NetworkRoute>>;
 
 export function GetDefaultProxychainsOptions():Promise<core.ProxychainsExportOptions>;
 
+export function GetDefaultSftpLocalDir():Promise<string>;
+
 export function GetDefaultStagingDirectory():Promise<string>;
 
 export function GetEvidence(arg1:string):Promise<core.EvidenceItem>;

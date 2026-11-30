@@ -287,7 +287,7 @@ Highlighting text in any terminal session displays four quick-save targets:
       - **Instant Action Controls**:
         - **Connect SSH**: Opens a direct SSH terminal session tab.
         - **Split Connect**: Docks an SSH terminal into a new split pane next to the map.
-        - **SFTP Browser**: Opens a 2-column SFTP file manager to the selected host.
+        - **SFTP Browser**: Opens a 2-column SFTP file manager to the selected host (starts in your local Home directory on Linux/macOS or Desktop on Windows, and in the remote Home directory).
         - **Host Notes**: Opens the persistent encrypted host notes drawer.
   - **Flexible Workspace Integration**:
     - Open as a dedicated full tab via **Tools ▾ &rarr; Interactive Network Topology Map (F-37)**, **View ▾ &rarr; Network Topology Map**, or **Ctrl+K &rarr; Network Topology Map**.

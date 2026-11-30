@@ -358,6 +358,10 @@ export function GetDefaultProxychainsOptions() {
   return window['go']['main']['App']['GetDefaultProxychainsOptions']();
 }
 
+export function GetDefaultSftpLocalDir() {
+  return window['go']['main']['App']['GetDefaultSftpLocalDir']();
+}
+
 export function GetDefaultStagingDirectory() {
   return window['go']['main']['App']['GetDefaultStagingDirectory']();
 }

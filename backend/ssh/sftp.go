@@ -21,8 +21,12 @@ func (w *sftpClientWrapper) List(ctx context.Context, path string) ([]core.FileI
 	if w.client == nil {
 		return nil, core.ErrSessionNotFound
 	}
-	if path == "" {
-		path = "."
+	if path == "" || path == "." {
+		if wd, wdErr := w.client.Getwd(); wdErr == nil && wd != "" {
+			path = wd
+		} else {
+			path = "."
+		}
 	}
 
 	entries, err := w.client.ReadDir(path)

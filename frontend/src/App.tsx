@@ -912,6 +912,7 @@ interface WailsAppBindings {
   SetSerialRTS?: (sessionId: string, state: boolean) => Promise<void>;
   SendSerialBreak?: (sessionId: string) => Promise<void>;
   AutoDetectSerial?: (port: string) => Promise<SerialAutoDetectResult>;
+  GetDefaultSftpLocalDir?: () => Promise<string>;
   ListLocalDir?: (path: string) => Promise<FileItem[]>;
   ListRemoteDir?: (sessionId: string, path: string) => Promise<FileItem[]>;
   StartSftpUpload?: (sessionId: string, localPath: string, remotePath: string) => Promise<string>;
@@ -7766,6 +7767,8 @@ export function App({
                   }
                   hostLabel={node.title.replace('SFTP: ', '')}
                   api={{
+                    getDefaultLocalDir: () =>
+                      getWailsBindings()?.GetDefaultSftpLocalDir?.() ?? Promise.resolve(''),
                     listLocalDir: (p) =>
                       getWailsBindings()?.ListLocalDir?.(p) ?? Promise.resolve([]),
                     listRemoteDir: (sid, p) =>
@@ -13396,6 +13399,7 @@ export function App({
                         sessionId={tab.sftpSessionId || (tab.rootNode.type === 'pane' ? tab.rootNode.sessionId.replace('sftp-', '') : '')}
                         hostLabel={tab.title.replace('SFTP: ', '')}
                         api={{
+                          getDefaultLocalDir: () => getWailsBindings()?.GetDefaultSftpLocalDir?.() ?? Promise.resolve(''),
                           listLocalDir: (p) => getWailsBindings()?.ListLocalDir?.(p) ?? Promise.resolve([]),
                           listRemoteDir: (sid, p) => getWailsBindings()?.ListRemoteDir?.(sid, p) ?? Promise.resolve([]),
                           startSftpUpload: (sid, l, r) => getWailsBindings()?.StartSftpUpload?.(sid, l, r) ?? Promise.resolve(''),

@@ -4,6 +4,7 @@ import { FileItem, TransferTask, TransferProgressEvent } from '../types/sftp';
 import { RemoteEditSession } from '../types/remoteEdit';
 
 export interface SftpApi {
+  getDefaultLocalDir?: () => Promise<string>;
   listLocalDir?: (path: string) => Promise<FileItem[]>;
   listRemoteDir?: (sessionId: string, path: string) => Promise<FileItem[]>;
   startSftpUpload?: (sessionId: string, localPath: string, remotePath: string) => Promise<string>;
@@ -136,11 +137,22 @@ export function SftpBrowserView({
     setLocalLoading(true);
     setLocalError('');
     try {
-      const items = await fn(path);
+      let targetPath = path;
+      if ((targetPath === '.' || targetPath === '') && apiRef.current.getDefaultLocalDir) {
+        try {
+          const defDir = await apiRef.current.getDefaultLocalDir();
+          if (defDir && defDir.trim()) {
+            targetPath = normalizePath(defDir.trim());
+          }
+        } catch {
+          // Fall back to listing "." directly
+        }
+      }
+      const items = await fn(targetPath);
       const list = items || [];
       setLocalItems(list);
-      let resolvedPath = path;
-      if ((path === '.' || path === '') && list.length > 0 && list[0].path) {
+      let resolvedPath = targetPath;
+      if ((targetPath === '.' || targetPath === '') && list.length > 0 && list[0].path) {
         resolvedPath = getParentPath(list[0].path);
       }
       setLocalPath(resolvedPath);
