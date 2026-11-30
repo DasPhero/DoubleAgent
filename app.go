@@ -271,12 +271,58 @@ func (a *App) shutdown(ctx context.Context) {
 		servers = append(servers, srv)
 	}
 	a.fileServers = make(map[string]*transfer.ManagedServer)
+
+	// Collect local terminal / serial / raw-TCP sessions so their processes and
+	// sockets are torn down when the window closes. Without this, local shells
+	// (and anything launched inside them, e.g. a VPN) are left running and
+	// accumulate across restarts. We do NOT want persistence here — closing the
+	// app must clean up what it started.
+	localSessions := make([]pty.Session, 0, len(a.localSessions))
+	for _, sess := range a.localSessions {
+		if sess != nil {
+			localSessions = append(localSessions, sess)
+		}
+	}
+	a.localSessions = make(map[string]pty.Session)
+	serialSessions := make([]serial.Port, 0, len(a.serialSessions))
+	for _, p := range a.serialSessions {
+		if p != nil {
+			serialSessions = append(serialSessions, p)
+		}
+	}
+	a.serialSessions = make(map[string]serial.Port)
+	rawSessions := make([]core.RawTcpSession, 0, len(a.rawTcpSessions))
+	for _, r := range a.rawTcpSessions {
+		if r != nil {
+			rawSessions = append(rawSessions, r)
+		}
+	}
+	a.rawTcpSessions = make(map[string]core.RawTcpSession)
 	a.mu.Unlock()
 
 	for _, srv := range servers {
 		if srv != nil {
 			_ = srv.Stop(ctx)
 		}
+	}
+
+	// Close local PTYs in parallel: each Close() may wait a short grace period
+	// for its process group to exit before force-killing, so serializing them
+	// would make shutdown sluggish with several open terminals.
+	var wg sync.WaitGroup
+	for _, sess := range localSessions {
+		wg.Add(1)
+		go func(s pty.Session) {
+			defer wg.Done()
+			_ = s.Close()
+		}(sess)
+	}
+	wg.Wait()
+	for _, p := range serialSessions {
+		_ = p.Close()
+	}
+	for _, r := range rawSessions {
+		_ = r.Close()
 	}
 	if a.pivotMgr != nil {
 		a.pivotMgr.StopAll()

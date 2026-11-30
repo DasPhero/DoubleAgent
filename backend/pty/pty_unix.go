@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -64,11 +65,44 @@ func (s *unixPtySession) Close() error {
 		return nil
 	}
 	s.closed = true
+
+	// The shell is started with Setsid, so it leads its own session and process
+	// group (pgid == shell pid). Signal the WHOLE group (negative pid) rather
+	// than just the shell, so processes started inside the terminal (e.g.
+	// `cmd &` background jobs) are torn down with it instead of being
+	// re-parented to init and left running. SIGTERM first so well-behaved
+	// programs can clean up (restore routes / tun devices, etc.).
+	// Note: children running as another user (e.g. `sudo openvpn` as root)
+	// cannot be signalled via kill() from this process; those are instead
+	// reached by the kernel-delivered SIGHUP when the PTY master closes below,
+	// as long as they are in the terminal's foreground group.
+	var pid int
+	if s.cmd != nil && s.cmd.Process != nil {
+		pid = s.cmd.Process.Pid
+		if pid > 0 {
+			_ = syscall.Kill(-pid, syscall.SIGTERM)
+		}
+	}
+
+	// Closing the master triggers a terminal hangup: the kernel sends SIGHUP to
+	// the foreground process group regardless of its owning uid.
 	if s.ptmx != nil {
 		_ = s.ptmx.Close()
 	}
+
+	if pid > 0 {
+		// Give the group a short grace period to exit cleanly, then force-kill
+		// any survivors we are permitted to signal so nothing lingers.
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if err := syscall.Kill(-pid, 0); err != nil {
+				break // ESRCH (gone) or EPERM (only unsignalable procs remain)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+	}
 	if s.cmd != nil && s.cmd.Process != nil {
-		_ = s.cmd.Process.Kill()
 		_, _ = s.cmd.Process.Wait()
 	}
 	return nil
