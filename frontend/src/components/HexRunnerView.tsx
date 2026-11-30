@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { ExecOriginBadge } from './ExecOriginBadge';
 import type { HexExecChunk, HexParsePreview, HexRunRequest, HexRunResult } from '../types/hexrunner';
 
 interface AppHexBindings {
@@ -49,6 +50,8 @@ function splitArgLine(line: string): string[] {
 export interface HexRunnerViewProps {
   activeEngagementId: string | null;
   activeEngagementName: string | null;
+  execContextMode?: 'local' | 'agent';
+  execAgentLabel?: string;
   sshSessions: Array<{ id: string; label: string }>;
   rawTcpSessions: Array<{ id: string; label: string }>;
   onSendToApiTester: (draft: { name: string; body: string }) => void;
@@ -61,6 +64,8 @@ type OutputTab = 'stdout-hex' | 'stdout-ascii' | 'stdout-b64' | 'stderr';
 
 export function HexRunnerView({
   activeEngagementName,
+  execContextMode = 'local',
+  execAgentLabel,
   sshSessions,
   rawTcpSessions,
   onSendToApiTester,
@@ -336,11 +341,12 @@ export function HexRunnerView({
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
           <CyberIcon name="bolt" size={16} />
           <strong style={{ fontSize: '0.88rem', letterSpacing: '0.03em' }}>
             Binary / Hex Payload Runner (No-PTY)
           </strong>
+          <ExecOriginBadge mode={execContextMode} agentLabel={execAgentLabel} compact />
           {activeEngagementName && (
             <span
               className="badge"

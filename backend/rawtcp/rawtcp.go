@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -249,6 +250,18 @@ func Listen(ctx context.Context, cfg core.RawTcpListenerConfig, onAccept func(se
 	l, err := net.Listen("tcp", listenTarget)
 	if err != nil {
 		return nil, fmt.Errorf("failed to bind listener to %s: %w", listenTarget, err)
+	}
+	return ListenWithListener(ctx, cfg, l, onAccept)
+}
+
+// ListenWithListener wraps an already-bound net.Listener (e.g. from privileged SCM_RIGHTS elevation) (F-31, F-46).
+func ListenWithListener(ctx context.Context, cfg core.RawTcpListenerConfig, l net.Listener, onAccept func(sess core.RawTcpSession)) (core.RawTcpListener, error) {
+	if l == nil {
+		return nil, errors.New("listener must not be nil")
+	}
+	bindAddr := cfg.BindAddress
+	if strings.TrimSpace(bindAddr) == "" {
+		bindAddr = "0.0.0.0"
 	}
 
 	// Resolve actual bound port (in case port 0 was passed for dynamic testing)

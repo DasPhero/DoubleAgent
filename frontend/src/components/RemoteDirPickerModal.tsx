@@ -6,9 +6,12 @@ export interface RemoteDirPickerModalProps {
   isOpen: boolean;
   agentLabel: string;
   initialPath: string;
+  selectionMode?: 'dir' | 'file';
+  dialogTitle?: string;
   onListDir: (dirPath: string) => Promise<RemoteDirListing>;
   onMkdir: (dirPath: string) => Promise<void>;
   onSelectDir: (dirPath: string) => void;
+  onSelectFile?: (filePath: string) => void;
   onOpenShellInDir: (dirPath: string) => void;
   onClose: () => void;
 }
@@ -17,15 +20,19 @@ export const RemoteDirPickerModal: React.FC<RemoteDirPickerModalProps> = ({
   isOpen,
   agentLabel,
   initialPath,
+  selectionMode = 'dir',
+  dialogTitle,
   onListDir,
   onMkdir,
   onSelectDir,
+  onSelectFile,
   onOpenShellInDir,
   onClose,
 }) => {
   const [currentPath, setCurrentPath] = useState(initialPath || '~');
   const [pathInput, setPathInput] = useState(initialPath || '~');
   const [listing, setListing] = useState<RemoteDirListing | null>(null);
+  const [selectedFile, setSelectedFile] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [newFolderName, setNewFolderName] = useState('');
@@ -90,8 +97,8 @@ export const RemoteDirPickerModal: React.FC<RemoteDirPickerModalProps> = ({
         <div className="dialog-header">
           <div className="dialog-title">
             <span className="cyber-hazard-stripes">///</span>
-            <CyberIcon name="folder" size={15} />
-            <h3>REMOTE DIRECTORIES</h3>
+            <CyberIcon name={selectionMode === 'file' ? 'upload' : 'folder'} size={15} />
+            <h3>{dialogTitle || (selectionMode === 'file' ? 'SELECT REMOTE FILE' : 'REMOTE DIRECTORIES')}</h3>
             <span className="cyber-telemetry-chip chip-cyan">
               <span className="chip-dot" />
               {agentLabel}
@@ -149,10 +156,19 @@ export const RemoteDirPickerModal: React.FC<RemoteDirPickerModalProps> = ({
                 <button
                   key={entry.fullPath}
                   type="button"
-                  className={`remote-dir-entry ${entry.isDir ? 'is-dir' : 'is-file'}`}
+                  className={`remote-dir-entry ${entry.isDir ? 'is-dir' : 'is-file'} ${selectedFile === entry.fullPath ? 'is-selected' : ''}`}
                   onClick={() => {
                     if (entry.isDir) {
+                      setSelectedFile('');
                       void loadPath(entry.fullPath);
+                    } else if (selectionMode === 'file') {
+                      setSelectedFile(entry.fullPath);
+                    }
+                  }}
+                  onDoubleClick={() => {
+                    if (!entry.isDir && selectionMode === 'file' && onSelectFile) {
+                      onSelectFile(entry.fullPath);
+                      onClose();
                     }
                   }}
                 >
@@ -200,28 +216,47 @@ export const RemoteDirPickerModal: React.FC<RemoteDirPickerModalProps> = ({
           >
             <span>CLOSE</span>
           </button>
-          <button
-            type="button"
-            className="cyber-btn cyber-btn-secondary"
-            onClick={() => {
-              onOpenShellInDir(currentPath);
-              onClose();
-            }}
-          >
-            <CyberIcon name="terminal" size={13} />
-            <span>OPEN SHELL HERE</span>
-          </button>
-          <button
-            type="button"
-            className="cyber-btn cyber-btn-primary"
-            onClick={() => {
-              onSelectDir(currentPath);
-              onClose();
-            }}
-          >
-            <CyberIcon name="check" size={13} />
-            <span>USE AS STAGING DIR</span>
-          </button>
+          {selectionMode === 'file' ? (
+            <button
+              type="button"
+              className="cyber-btn cyber-btn-primary"
+              disabled={!selectedFile}
+              onClick={() => {
+                if (selectedFile && onSelectFile) {
+                  onSelectFile(selectedFile);
+                  onClose();
+                }
+              }}
+            >
+              <CyberIcon name="upload" size={13} />
+              <span>SELECT FILE</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="cyber-btn cyber-btn-secondary"
+                onClick={() => {
+                  onOpenShellInDir(currentPath);
+                  onClose();
+                }}
+              >
+                <CyberIcon name="terminal" size={13} />
+                <span>OPEN SHELL HERE</span>
+              </button>
+              <button
+                type="button"
+                className="cyber-btn cyber-btn-primary"
+                onClick={() => {
+                  onSelectDir(currentPath);
+                  onClose();
+                }}
+              >
+                <CyberIcon name="check" size={13} />
+                <span>USE AS STAGING DIR</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

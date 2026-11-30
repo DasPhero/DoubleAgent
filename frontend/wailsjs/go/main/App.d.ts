@@ -3,6 +3,7 @@
 import {core} from '../models';
 import {data} from '../models';
 
+
 export function AddEvidenceCategory(arg1:string,arg2:string):Promise<void>;
 
 export function AssignHostToEngagement(arg1:string,arg2:string):Promise<void>;
@@ -30,6 +31,8 @@ export function CheckRemoteConflict(arg1:string):Promise<core.RemoteConflictInfo
 export function CheckSessionAlive(arg1:string):Promise<boolean>;
 
 export function CheckVaultSyncStatus():Promise<core.VaultSyncInfo>;
+
+
 
 export function ClearWorkspace():Promise<void>;
 
@@ -151,6 +154,7 @@ export function ExportSprayList(arg1:core.SprayExportOptions):Promise<core.Spray
 
 export function ExportTotpTokens(arg1:string):Promise<string>;
 
+
 export function FindCyclicOffset(arg1:string):Promise<number>;
 
 export function GenerateApiCodeSnippet(arg1:core.ApiRequestItem,arg2:string,arg3:boolean):Promise<string>;
@@ -193,6 +197,8 @@ export function GetFinding(arg1:string):Promise<core.FindingItem>;
 
 export function GetFindingTemplates():Promise<Array<core.FindingItem>>;
 
+export function GetGlobalOpsOverview():Promise<core.GlobalOpsOverview>;
+
 export function GetHostPassword(arg1:string):Promise<string>;
 
 export function GetIdentityPassword(arg1:string):Promise<string>;
@@ -206,6 +212,9 @@ export function GetNote(arg1:string):Promise<core.NotePage>;
 export function GetPayloadTemplatesConfig():Promise<core.PayloadFileConfig>;
 
 export function GetRawTcpSessionStats(arg1:string):Promise<core.RawTcpSessionStats>;
+
+
+
 
 export function GetRemoteEditContent(arg1:string):Promise<string>;
 
@@ -228,6 +237,7 @@ export function GetTotpCode(arg1:string):Promise<core.TotpCodeResponse>;
 export function GetVaultSummary():Promise<core.VaultSummary>;
 
 export function GetVaultSyncInfo():Promise<core.VaultSyncInfo>;
+
 
 export function HashHostedTransferFile(arg1:string,arg2:string):Promise<core.HostedFileEntry>;
 
@@ -260,6 +270,7 @@ export function InspectApiPayload(arg1:string,arg2:string):Promise<core.ApiDecod
 export function IsRemoteDisplayEnvironment():Promise<boolean>;
 
 export function LaunchTwoStepSshPivot(arg1:core.TwoStepSshPivotRequest):Promise<core.ForwardTunnelStatus>;
+
 
 export function ListActiveManagedListeners():Promise<Array<core.ManagedListenerInfo>>;
 
@@ -325,6 +336,8 @@ export function ListSnippetsFromFile():Promise<Array<core.Snippet>>;
 
 export function ListTotpRecords():Promise<Array<core.TotpSummary>>;
 
+
+
 export function ListWinrmProfileSummaries():Promise<Array<core.WinrmProfileSummary>>;
 
 export function LoadWorkspace():Promise<core.WorkspaceState>;
@@ -334,6 +347,7 @@ export function LockVault():Promise<void>;
 export function MakeRemoteAgentDir(arg1:string):Promise<void>;
 
 export function MergeExternalVaultFile(arg1:string,arg2:string):Promise<core.VaultConflictReport>;
+
 
 export function OpenExternalEditor(arg1:string):Promise<void>;
 
@@ -353,6 +367,7 @@ export function ParseRouteProbeTargets(arg1:string):Promise<Array<string>>;
 
 export function ParseTermiusContent(arg1:string):Promise<core.ImportScanResult>;
 
+
 export function PreviewHexPayload(arg1:string):Promise<core.HexParsePreview>;
 
 export function PushLocalFileToRemoteStaging(arg1:string):Promise<string>;
@@ -361,7 +376,9 @@ export function QuickStartLocalForward(arg1:string,arg2:string,arg3:number,arg4:
 
 export function ReadSessionLog(arg1:string):Promise<string>;
 
+
 export function RelocateVaultFile(arg1:string,arg2:boolean):Promise<void>;
+
 
 export function RenderPayload(arg1:core.PayloadRenderOptions):Promise<core.PayloadRenderResult>;
 
@@ -373,15 +390,18 @@ export function ResetManagedFilePath(arg1:string):Promise<core.ExternalManagedFi
 
 export function ResetVault():Promise<void>;
 
+
 export function ResizeTerminal(arg1:string,arg2:number,arg3:number):Promise<void>;
 
 export function ResolveHostKeyPrompt(arg1:string,arg2:number,arg3:boolean):Promise<void>;
+
 
 export function ResolveSnippetChainStep(arg1:string,arg2:number,arg3:string,arg4:Record<string, string>):Promise<string>;
 
 export function ResolveSnippetTemplate(arg1:string,arg2:string,arg3:Record<string, string>):Promise<string>;
 
 export function ResolveVaultConflicts(arg1:Record<string, string>,arg2:boolean):Promise<void>;
+
 
 export function RevealPathInExplorer(arg1:string):Promise<void>;
 
@@ -459,11 +479,15 @@ export function SelectDirectoryDialog(arg1:string):Promise<string>;
 
 export function SelectFileDialog(arg1:string,arg2:string,arg3:string):Promise<string>;
 
+export function SelectLocalUploadFileDialog(arg1:string):Promise<string>;
+
 export function SendApiWebSocketFrame(arg1:core.ApiWsSendRequest):Promise<void>;
 
 export function SendPivotInput(arg1:string,arg2:string):Promise<void>;
 
 export function SendRawTcpHex(arg1:string,arg2:string):Promise<number>;
+
+
 
 export function SendSerialBreak(arg1:string):Promise<void>;
 
@@ -491,13 +515,18 @@ export function StabilizeShell(arg1:core.ShellStabilizeRequest):Promise<void>;
 
 export function StartFileTransferServer(arg1:core.FileTransferServerConfig):Promise<core.FileTransferServerInfo>;
 
+export function StartFileTransferServerWithSudo(arg1:core.FileTransferServerConfig,arg2:string):Promise<core.FileTransferServerInfo>;
+
 export function StartForwardTunnel(arg1:string,arg2:string):Promise<string>;
 
 export function StartManagedListener(arg1:core.ListenerProfile):Promise<core.ManagedListenerInfo>;
 
+export function StartManagedListenerWithSudo(arg1:core.ListenerProfile,arg2:string):Promise<core.ManagedListenerInfo>;
+
 export function StartPivotInstance(arg1:core.NetworkRoute):Promise<core.PivotInstanceInfo>;
 
 export function StartRawTcpListener(arg1:core.RawTcpListenerConfig):Promise<core.RawTcpListenerInfo>;
+
 
 export function StartRemoteEdit(arg1:string,arg2:string):Promise<core.RemoteEditSession>;
 
@@ -509,23 +538,30 @@ export function StartSftpDownload(arg1:string,arg2:string,arg3:string):Promise<s
 
 export function StartSftpUpload(arg1:string,arg2:string,arg3:string):Promise<string>;
 
+
+
 export function StopFileTransferServer(arg1:string):Promise<void>;
 
 export function StopForwardTunnel(arg1:string):Promise<void>;
 
 export function StopManagedListener(arg1:string):Promise<void>;
 
+export function StopOpsEndpoint(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function StopPivotInstance(arg1:string):Promise<void>;
 
 export function StopRawTcpListener(arg1:string):Promise<void>;
 
+
 export function StopSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
+
 
 export function SuggestFreeLocalPort(arg1:number):Promise<number>;
 
 export function UnlockVault(arg1:string):Promise<void>;
 
 export function UnlockVaultWithHello():Promise<void>;
+
 
 export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
 

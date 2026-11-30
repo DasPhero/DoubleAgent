@@ -6,6 +6,24 @@ export type TopologyEdgeType = 'direct' | 'jump' | 'tunnel';
 export type TopologyFilterMode = 'all' | 'active' | 'tunnels' | 'jumps';
 export type TopologyLayoutMode = 'hierarchical' | 'subnets' | 'grid';
 
+export interface TopologyServiceChip {
+  id: string;
+  kind: 'listener' | 'staging' | 'pivot' | 'pty';
+  label: string;
+  detail?: string;
+  accent?: 'emerald' | 'cyan' | 'amber' | 'magenta';
+}
+
+export interface TopologyAttachedAgent {
+  sessionId: string;
+  hostId?: string;
+  label: string;
+  hostname?: string;
+  ip?: string;
+  active: boolean;
+  services: TopologyServiceChip[];
+}
+
 export interface TopologyNodeData {
   id: string;
   label: string;
@@ -26,8 +44,10 @@ export interface TopologyNodeData {
   jumpHops?: string[];
   notesCount?: number;
   isRemoteAgent?: boolean;
+  isSyntheticAgent?: boolean;
   remoteAgentIp?: string;
   viaAgentLabel?: string;
+  services?: TopologyServiceChip[];
   onConnect?: (hostId: string) => void;
   onSplitConnect?: (hostId: string) => void;
   onOpenSftp?: (hostId: string, label: string) => void;

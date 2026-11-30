@@ -219,6 +219,8 @@ export namespace core {
 	    auth: ApiAuthConfig;
 	    bodyType: string;
 	    body?: string;
+	    fileUploadPath?: string;
+	    fileUploadField?: string;
 	    rawMode?: boolean;
 	    rawRequest?: string;
 	    routeId?: string;
@@ -246,6 +248,8 @@ export namespace core {
 	        this.auth = this.convertValues(source["auth"], ApiAuthConfig);
 	        this.bodyType = source["bodyType"];
 	        this.body = source["body"];
+	        this.fileUploadPath = source["fileUploadPath"];
+	        this.fileUploadField = source["fileUploadField"];
 	        this.rawMode = source["rawMode"];
 	        this.rawRequest = source["rawRequest"];
 	        this.routeId = source["routeId"];
@@ -1987,6 +1991,243 @@ export namespace core {
 	        this.errorMessage = source["errorMessage"];
 	    }
 	}
+	export class PivotInstanceInfo {
+	    id: string;
+	    routeId?: string;
+	    engagementId?: string;
+	    name: string;
+	    tool: string;
+	    bindAddress: string;
+	    listenPort: number;
+	    socksPort?: number;
+	    interfaceName?: string;
+	    subnets?: string[];
+	    status: string;
+	    pid?: number;
+	    binaryPath?: string;
+	    startedAt?: string;
+	    stoppedAt?: string;
+	    errorMsg?: string;
+	    commandPreview: string;
+	    opsecWarnings?: string[];
+	    recentLogs?: string[];
+	    connectedAgents?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PivotInstanceInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.routeId = source["routeId"];
+	        this.engagementId = source["engagementId"];
+	        this.name = source["name"];
+	        this.tool = source["tool"];
+	        this.bindAddress = source["bindAddress"];
+	        this.listenPort = source["listenPort"];
+	        this.socksPort = source["socksPort"];
+	        this.interfaceName = source["interfaceName"];
+	        this.subnets = source["subnets"];
+	        this.status = source["status"];
+	        this.pid = source["pid"];
+	        this.binaryPath = source["binaryPath"];
+	        this.startedAt = source["startedAt"];
+	        this.stoppedAt = source["stoppedAt"];
+	        this.errorMsg = source["errorMsg"];
+	        this.commandPreview = source["commandPreview"];
+	        this.opsecWarnings = source["opsecWarnings"];
+	        this.recentLogs = source["recentLogs"];
+	        this.connectedAgents = source["connectedAgents"];
+	    }
+	}
+	export class RawTcpSessionStats {
+	    id: string;
+	    remoteAddr: string;
+	    localAddr: string;
+	    isListener: boolean;
+	    listenerPort?: number;
+	    bytesSent: number;
+	    bytesReceived: number;
+	    // Go type: time
+	    connectedAt: any;
+	    lineMode: boolean;
+	    lineEnding: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RawTcpSessionStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.remoteAddr = source["remoteAddr"];
+	        this.localAddr = source["localAddr"];
+	        this.isListener = source["isListener"];
+	        this.listenerPort = source["listenerPort"];
+	        this.bytesSent = source["bytesSent"];
+	        this.bytesReceived = source["bytesReceived"];
+	        this.connectedAt = this.convertValues(source["connectedAt"], null);
+	        this.lineMode = source["lineMode"];
+	        this.lineEnding = source["lineEnding"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ManagedListenerInfo {
+	    id: string;
+	    profileId?: string;
+	    name: string;
+	    kind: string;
+	    tool: string;
+	    bindAddress: string;
+	    bindPort: number;
+	    status: string;
+	    errorMsg?: string;
+	    startedAt?: string;
+	    catchCount: number;
+	    activeSessions?: RawTcpSessionStats[];
+	    commandPreview?: string;
+	    opsecWarnings?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ManagedListenerInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.profileId = source["profileId"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.tool = source["tool"];
+	        this.bindAddress = source["bindAddress"];
+	        this.bindPort = source["bindPort"];
+	        this.status = source["status"];
+	        this.errorMsg = source["errorMsg"];
+	        this.startedAt = source["startedAt"];
+	        this.catchCount = source["catchCount"];
+	        this.activeSessions = this.convertValues(source["activeSessions"], RawTcpSessionStats);
+	        this.commandPreview = source["commandPreview"];
+	        this.opsecWarnings = source["opsecWarnings"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OpsHostSnapshot {
+	    origin: string;
+	    sessionId?: string;
+	    label: string;
+	    hostname?: string;
+	    ip?: string;
+	    active: boolean;
+	    listeners: ManagedListenerInfo[];
+	    fileServers: FileTransferServerInfo[];
+	    pivots: PivotInstanceInfo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new OpsHostSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.origin = source["origin"];
+	        this.sessionId = source["sessionId"];
+	        this.label = source["label"];
+	        this.hostname = source["hostname"];
+	        this.ip = source["ip"];
+	        this.active = source["active"];
+	        this.listeners = this.convertValues(source["listeners"], ManagedListenerInfo);
+	        this.fileServers = this.convertValues(source["fileServers"], FileTransferServerInfo);
+	        this.pivots = this.convertValues(source["pivots"], PivotInstanceInfo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class GlobalOpsOverview {
+	    activeMode: string;
+	    activeSessionId?: string;
+	    local: OpsHostSnapshot;
+	    agents: OpsHostSnapshot[];
+	
+	    static createFrom(source: any = {}) {
+	        return new GlobalOpsOverview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.activeMode = source["activeMode"];
+	        this.activeSessionId = source["activeSessionId"];
+	        this.local = this.convertValues(source["local"], OpsHostSnapshot);
+	        this.agents = this.convertValues(source["agents"], OpsHostSnapshot);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class GroupDefaults {
 	    port?: number;
 	    username?: string;
@@ -2435,111 +2676,7 @@ export namespace core {
 	    }
 	}
 	
-	export class RawTcpSessionStats {
-	    id: string;
-	    remoteAddr: string;
-	    localAddr: string;
-	    isListener: boolean;
-	    listenerPort?: number;
-	    bytesSent: number;
-	    bytesReceived: number;
-	    // Go type: time
-	    connectedAt: any;
-	    lineMode: boolean;
-	    lineEnding: string;
 	
-	    static createFrom(source: any = {}) {
-	        return new RawTcpSessionStats(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.remoteAddr = source["remoteAddr"];
-	        this.localAddr = source["localAddr"];
-	        this.isListener = source["isListener"];
-	        this.listenerPort = source["listenerPort"];
-	        this.bytesSent = source["bytesSent"];
-	        this.bytesReceived = source["bytesReceived"];
-	        this.connectedAt = this.convertValues(source["connectedAt"], null);
-	        this.lineMode = source["lineMode"];
-	        this.lineEnding = source["lineEnding"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class ManagedListenerInfo {
-	    id: string;
-	    profileId?: string;
-	    name: string;
-	    kind: string;
-	    tool: string;
-	    bindAddress: string;
-	    bindPort: number;
-	    status: string;
-	    errorMsg?: string;
-	    startedAt?: string;
-	    catchCount: number;
-	    activeSessions?: RawTcpSessionStats[];
-	    commandPreview?: string;
-	    opsecWarnings?: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new ManagedListenerInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.profileId = source["profileId"];
-	        this.name = source["name"];
-	        this.kind = source["kind"];
-	        this.tool = source["tool"];
-	        this.bindAddress = source["bindAddress"];
-	        this.bindPort = source["bindPort"];
-	        this.status = source["status"];
-	        this.errorMsg = source["errorMsg"];
-	        this.startedAt = source["startedAt"];
-	        this.catchCount = source["catchCount"];
-	        this.activeSessions = this.convertValues(source["activeSessions"], RawTcpSessionStats);
-	        this.commandPreview = source["commandPreview"];
-	        this.opsecWarnings = source["opsecWarnings"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class NetworkInterfaceIP {
 	    interface: string;
 	    ip: string;
@@ -2872,6 +3009,7 @@ export namespace core {
 		    return a;
 		}
 	}
+	
 	export class PaneItem {
 	    id: string;
 	    sessionId: string;
@@ -3064,56 +3202,7 @@ export namespace core {
 	        this.opsecWarnings = source["opsecWarnings"];
 	    }
 	}
-	export class PivotInstanceInfo {
-	    id: string;
-	    routeId?: string;
-	    engagementId?: string;
-	    name: string;
-	    tool: string;
-	    bindAddress: string;
-	    listenPort: number;
-	    socksPort?: number;
-	    interfaceName?: string;
-	    subnets?: string[];
-	    status: string;
-	    pid?: number;
-	    binaryPath?: string;
-	    startedAt?: string;
-	    stoppedAt?: string;
-	    errorMsg?: string;
-	    commandPreview: string;
-	    opsecWarnings?: string[];
-	    recentLogs?: string[];
-	    connectedAgents?: string[];
 	
-	    static createFrom(source: any = {}) {
-	        return new PivotInstanceInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.routeId = source["routeId"];
-	        this.engagementId = source["engagementId"];
-	        this.name = source["name"];
-	        this.tool = source["tool"];
-	        this.bindAddress = source["bindAddress"];
-	        this.listenPort = source["listenPort"];
-	        this.socksPort = source["socksPort"];
-	        this.interfaceName = source["interfaceName"];
-	        this.subnets = source["subnets"];
-	        this.status = source["status"];
-	        this.pid = source["pid"];
-	        this.binaryPath = source["binaryPath"];
-	        this.startedAt = source["startedAt"];
-	        this.stoppedAt = source["stoppedAt"];
-	        this.errorMsg = source["errorMsg"];
-	        this.commandPreview = source["commandPreview"];
-	        this.opsecWarnings = source["opsecWarnings"];
-	        this.recentLogs = source["recentLogs"];
-	        this.connectedAgents = source["connectedAgents"];
-	    }
-	}
 	export class ProbeTargetResult {
 	    routeId?: string;
 	    routeName?: string;
@@ -3373,6 +3462,8 @@ export namespace core {
 	        this.active = source["active"];
 	    }
 	}
+	
+	
 	export class RemoteConflictInfo {
 	    hasConflict: boolean;
 	    remotePath: string;
@@ -4748,6 +4839,7 @@ export namespace core {
 	        this.conflictCount = source["conflictCount"];
 	    }
 	}
+	
 	export class WinrmConnectRequest {
 	    profileId?: string;
 	    hostId?: string;

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { ExecOriginBadge } from './ExecOriginBadge';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import type {
   ApiAiChatMessage,
@@ -64,6 +65,8 @@ export interface ApiHistoryEntry {
 export interface ApiTesterViewProps {
   activeEngagementId: string | null;
   activeEngagementName: string | null;
+  execContextMode?: 'local' | 'agent';
+  execAgentLabel?: string;
   identities: ApiIdentityOption[];
   externalDraft?: ApiRequestItem | null;
   onExternalDraftConsumed?: () => void;
@@ -185,6 +188,8 @@ function statusBadgeColor(code: number): string {
 export function ApiTesterView({
   activeEngagementId,
   activeEngagementName,
+  execContextMode = 'local',
+  execAgentLabel,
   identities,
   externalDraft,
   onExternalDraftConsumed,
@@ -868,7 +873,8 @@ export function ApiTesterView({
             <span>API TESTER &amp; REPEATER</span>
           </span>
 
-          <div style={{ display: 'flex', gap: '0.25rem' }} role="tablist" aria-label="API Tester Mode">
+          <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center', flexWrap: 'wrap' }} role="tablist" aria-label="API Tester Mode">
+            <ExecOriginBadge mode={execContextMode} agentLabel={execAgentLabel} compact />
             {(
               [
                 { id: 'repeater', label: 'HTTP Repeater', icon: 'bolt' },
@@ -1503,6 +1509,7 @@ export function ApiTesterView({
                                 <option value="form">x-www-form-urlencoded</option>
                                 <option value="raw">raw text</option>
                                 <option value="hex">hex / binary (raw bytes)</option>
+                                <option value="file">multipart file upload (execution host)</option>
                               </select>
                               {activeReq.bodyType === 'json' && (
                                 <button
@@ -1518,8 +1525,58 @@ export function ApiTesterView({
                                   Exact binary bytes sent (supports 41 00 ff, \x90, u32le(...), A*32)
                                 </span>
                               )}
+                              {activeReq.bodyType === 'file' && (
+                                <span style={{ fontSize: '0.68rem', color: 'var(--accent-text)' }}>
+                                  Reads file directly on active execution host (Local or Remote Agent)
+                                </span>
+                              )}
                             </div>
-                            {activeReq.bodyType !== 'none' && (
+                            {activeReq.bodyType === 'file' ? (
+                              <div className="cyber-form-grid-2" style={{ alignItems: 'end' }}>
+                                <div className="cyber-field-group">
+                                  <label className="cyber-label" htmlFor="api-upload-field">FORM FIELD NAME</label>
+                                  <input
+                                    id="api-upload-field"
+                                    type="text"
+                                    className="cyber-hud-input"
+                                    placeholder="file"
+                                    value={activeReq.fileUploadField || ''}
+                                    onChange={(e) => updateActiveReq({ fileUploadField: e.target.value })}
+                                  />
+                                </div>
+                                <div className="cyber-field-group">
+                                  <label className="cyber-label" htmlFor="api-upload-path">FILE PATH (LOCAL OR REMOTE AGENT)</label>
+                                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                                    <input
+                                      id="api-upload-path"
+                                      type="text"
+                                      className="cyber-hud-input"
+                                      style={{ flex: 1 }}
+                                      placeholder="/usr/share/webshells/php/shell.php"
+                                      value={activeReq.fileUploadPath || ''}
+                                      onChange={(e) => updateActiveReq({ fileUploadPath: e.target.value })}
+                                    />
+                                    <button
+                                      type="button"
+                                      className="cyber-hud-btn btn-sm"
+                                      onClick={() => {
+                                        const winApi = (window as unknown as {
+                                          go?: { main?: { App?: { SelectLocalUploadFileDialog?: (t: string) => Promise<string> } } };
+                                        }).go?.main?.App;
+                                        if (winApi?.SelectLocalUploadFileDialog) {
+                                          void winApi.SelectLocalUploadFileDialog('Select Local Upload File').then((p) => {
+                                            if (p) updateActiveReq({ fileUploadPath: p });
+                                          });
+                                        }
+                                      }}
+                                    >
+                                      <CyberIcon name="folder" size={12} />
+                                      <span>LOCAL</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : activeReq.bodyType !== 'none' && (
                               <textarea
                                 aria-label="Request Body"
                                 className="cyber-textarea font-mono"

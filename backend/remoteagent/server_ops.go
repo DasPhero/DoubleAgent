@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,6 +84,10 @@ type PivotStdinParams struct {
 }
 
 func (s *Server) handleStartListener(ctx context.Context, profile core.ListenerProfile) (*core.ManagedListenerInfo, error) {
+	return s.handleStartListenerWithConn(ctx, profile, nil)
+}
+
+func (s *Server) handleStartListenerWithConn(ctx context.Context, profile core.ListenerProfile, prebound net.Listener) (*core.ManagedListenerInfo, error) {
 	if err := core.ValidateListenerProfile(profile); err != nil {
 		return nil, err
 	}
@@ -128,7 +133,7 @@ func (s *Server) handleStartListener(ctx context.Context, profile core.ListenerP
 			BindAddress:  bindAddr,
 			AutoSpawnTab: profile.AutoSpawnTab,
 		}
-		rawListener, err := rawtcp.Listen(ctx, cfg, func(sess core.RawTcpSession) {
+		onAccept := func(sess core.RawTcpSession) {
 			sessionID := "rraw-" + sess.ID()
 			s.mu.Lock()
 			s.rawSessions[sessionID] = sess
@@ -170,7 +175,16 @@ func (s *Server) handleStartListener(ctx context.Context, profile core.ListenerP
 					}
 				}
 			}()
-		})
+		}
+		var (
+			rawListener core.RawTcpListener
+			err         error
+		)
+		if prebound != nil {
+			rawListener, err = rawtcp.ListenWithListener(ctx, cfg, prebound, onAccept)
+		} else {
+			rawListener, err = rawtcp.Listen(ctx, cfg, onAccept)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("start remote listener on %s:%d: %w", bindAddr, port, err)
 		}
@@ -263,6 +277,10 @@ func (s *Server) handleCloseRawSession(sessionID string) error {
 }
 
 func (s *Server) handleStartFileServer(cfg core.FileTransferServerConfig) (*core.FileTransferServerInfo, error) {
+	return s.handleStartFileServerWithListener(cfg, nil)
+}
+
+func (s *Server) handleStartFileServerWithListener(cfg core.FileTransferServerConfig, prebound net.Listener) (*core.FileTransferServerInfo, error) {
 	if cfg.Port == 0 {
 		cfg.Port = 8000
 	}
@@ -289,7 +307,7 @@ func (s *Server) handleStartFileServer(cfg core.FileTransferServerConfig) (*core
 	}
 	s.mu.Unlock()
 
-	srv, err := transfer.StartServer(cfg, func(serverID string, evt core.FileTransferEvent) {
+	srv, err := transfer.StartServerWithListener(cfg, prebound, func(serverID string, evt core.FileTransferEvent) {
 		s.emitEvent("transfer:event", TransferServerEventEnvelope{
 			ServerID: serverID,
 			Event:    evt,

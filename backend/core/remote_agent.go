@@ -63,6 +63,31 @@ type RemoteDirListing struct {
 	Entries []HostedFileEntry `json:"entries"`
 }
 
+// ElevationPasswordRequiredPrefix is returned in errors when binding a privileged port (<1024)
+// on a remote agent requires a sudo password not available via NOPASSWD or the local Vault.
+const ElevationPasswordRequiredPrefix = "ELEVATION_PASSWORD_REQUIRED:"
+
+// OpsHostSnapshot aggregates all active operational endpoints running on one host (Local or an attached Agent).
+type OpsHostSnapshot struct {
+	Origin      string                   `json:"origin"` // "local" | "agent"
+	SessionID   string                   `json:"sessionId,omitempty"`
+	Label       string                   `json:"label"`
+	Hostname    string                   `json:"hostname,omitempty"`
+	IP          string                   `json:"ip,omitempty"`
+	Active      bool                     `json:"active"`
+	Listeners   []ManagedListenerInfo    `json:"listeners"`
+	FileServers []FileTransferServerInfo `json:"fileServers"`
+	Pivots      []PivotInstanceInfo      `json:"pivots"`
+}
+
+// GlobalOpsOverview reports live operational services across the Local Workstation AND every attached Remote Agent.
+type GlobalOpsOverview struct {
+	ActiveMode      string            `json:"activeMode"` // "local" | "agent"
+	ActiveSessionID string            `json:"activeSessionId,omitempty"`
+	Local           OpsHostSnapshot   `json:"local"`
+	Agents          []OpsHostSnapshot `json:"agents"`
+}
+
 // AgentRPCMessage is the framed NDJSON-RPC envelope exchanged over the SSH exec channel (F-46).
 type AgentRPCMessage struct {
 	Type   string          `json:"type"`             // "req", "res", or "evt"

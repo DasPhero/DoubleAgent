@@ -8,6 +8,7 @@ import {
   SocksCandidateOption,
 } from '../types/routeHealth';
 import { CyberIcon } from './CyberIcon';
+import { ExecOriginBadge } from './ExecOriginBadge';
 
 export interface DashboardListenerSnapshot {
   id: string;
@@ -17,6 +18,9 @@ export interface DashboardListenerSnapshot {
   endpoint: string;
   status: string;
   metaSummary?: string;
+  origin?: 'local' | 'agent';
+  originSessionId?: string;
+  originLabel?: string;
 }
 
 export interface RouteHealthModalProps {
@@ -29,7 +33,7 @@ export interface RouteHealthModalProps {
   suggestedTargetHosts?: string[];
   activeDashboardItems?: DashboardListenerSnapshot[];
   onRefreshEndpoints?: () => void;
-  onStopEndpoint?: (sourceType: string, id: string) => Promise<void>;
+  onStopEndpoint?: (sourceType: string, id: string, originSessionId?: string) => Promise<void>;
   runHealthCheck: (req: RouteCheckRequest) => Promise<RouteHealthReport>;
   onOpenPivotManager?: () => void;
   onOpenPortForwarding?: () => void;
@@ -138,13 +142,17 @@ export const RouteHealthModal: React.FC<RouteHealthModalProps> = ({
     });
   }, [report, entryFilter]);
 
-  const handleStopItem = async (sourceType: string, id: string) => {
+  const handleStopItem = async (sourceType: string, id: string, originSessionId?: string) => {
     if (!onStopEndpoint) return;
-    const key = `${sourceType}:${id}`;
+    const key = `${originSessionId || 'local'}:${sourceType}:${id}`;
     setStoppingKey(key);
     setError('');
     try {
-      await onStopEndpoint(sourceType, id);
+      if (originSessionId) {
+        await onStopEndpoint(sourceType, id, originSessionId);
+      } else {
+        await onStopEndpoint(sourceType, id);
+      }
       if (report) {
         await handleRunCheck();
       }
@@ -601,50 +609,94 @@ export const RouteHealthModal: React.FC<RouteHealthModalProps> = ({
                     </span>
                     <span style={{ fontSize: '0.68rem', color: '#64748b' }}>In-memory status (0 probes sent)</span>
                   </div>
-                  {activeDashboardItems
-                    .filter((item) => {
+                  {(() => {
+                    const filtered = activeDashboardItems.filter((item) => {
                       if (entryFilter === 'listeners') return item.sourceType === 'shell-listener';
                       if (entryFilter === 'transfer') return item.sourceType === 'transfer-server';
                       if (entryFilter === 'pivot') return item.sourceType === 'pivot';
                       if (entryFilter === 'ssh') return item.sourceType === 'ssh-tunnel';
                       return true;
-                    })
-                    .map((item) => (
-                      <div
-                        key={`${item.sourceType}-${item.id}`}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: '0.5rem',
-                          padding: '0.45rem 0.65rem',
-                          background: 'rgba(15, 23, 42, 0.55)',
-                          border: '1px solid color-mix(in srgb, var(--accent-bright) 25%, transparent)',
-                          borderRadius: 4,
-                          fontFamily: 'monospace',
-                          fontSize: '0.73rem',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <span style={{ color: '#34d399', fontWeight: 700 }}>[{item.status.toUpperCase()}]</span>
-                          <strong style={{ color: '#e2e8f0' }}>{item.name}</strong>
-                          <span style={{ color: 'var(--accent-bright)' }}>({item.kind})</span>
-                          <span style={{ color: '#94a3b8' }}>{item.endpoint}</span>
-                          {item.metaSummary && <span style={{ color: '#fcd34d' }}>· {item.metaSummary}</span>}
+                    });
+                    // Group by host (Local Workstation first, then each remote agent host separated by a horizontal bar).
+                    const groups: Array<{ key: string; origin: 'local' | 'agent'; label: string; items: DashboardListenerSnapshot[] }> = [];
+                    const groupMap = new Map<string, { key: string; origin: 'local' | 'agent'; label: string; items: DashboardListenerSnapshot[] }>();
+                    for (const item of filtered) {
+                      const isAgent = item.origin === 'agent';
+                      const key = isAgent ? `agent:${item.originSessionId || item.originLabel || 'remote'}` : 'local';
+                      let grp = groupMap.get(key);
+                      if (!grp) {
+                        grp = {
+                          key,
+                          origin: isAgent ? 'agent' : 'local',
+                          label: isAgent ? item.originLabel || 'Remote Agent' : 'Local Workstation',
+                          items: [],
+                        };
+                        groupMap.set(key, grp);
+                        groups.push(grp);
+                      }
+                      grp.items.push(item);
+                    }
+                    groups.sort((a, b) => (a.origin === b.origin ? a.label.localeCompare(b.label) : a.origin === 'local' ? -1 : 1));
+
+                    return groups.map((grp) => (
+                      <div key={grp.key} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        <div className={`ops-host-divider ${grp.origin === 'agent' ? 'is-agent' : 'is-local'}`}>
+                          <span className="ops-host-divider-line" />
+                          <span className="ops-host-divider-label">
+                            {grp.origin === 'agent' ? (
+                              <span className="status-led led-sm led-active" aria-hidden="true" />
+                            ) : (
+                              <CyberIcon name="desktop" size={11} />
+                            )}
+                            <span>{grp.origin === 'agent' ? `AGENT · ${grp.label}` : 'LOCAL WORKSTATION'}</span>
+                            <span className="ops-host-divider-count">({grp.items.length})</span>
+                          </span>
+                          <span className="ops-host-divider-line" />
                         </div>
-                        {onStopEndpoint && (
-                          <button
-                            type="button"
-                            className="cyber-btn cyber-btn-secondary"
-                            style={{ padding: '0.2rem 0.5rem', fontSize: '0.68rem', color: '#f87171' }}
-                            disabled={stoppingKey === `${item.sourceType}:${item.id}`}
-                            onClick={() => void handleStopItem(item.sourceType, item.id)}
+                        {grp.items.map((item) => (
+                          <div
+                            key={`${grp.key}-${item.sourceType}-${item.id}`}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '0.5rem',
+                              padding: '0.45rem 0.65rem',
+                              background: 'rgba(15, 23, 42, 0.55)',
+                              border: '1px solid color-mix(in srgb, var(--accent-bright) 25%, transparent)',
+                              borderRadius: 2,
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: '0.73rem',
+                            }}
                           >
-                            Stop
-                          </button>
-                        )}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              <ExecOriginBadge
+                                mode={item.origin || 'local'}
+                                agentLabel={item.originLabel}
+                                compact
+                              />
+                              <span style={{ color: '#34d399', fontWeight: 700 }}>[{item.status.toUpperCase()}]</span>
+                              <strong style={{ color: '#e2e8f0' }}>{item.name}</strong>
+                              <span style={{ color: 'var(--accent-bright)' }}>({item.kind})</span>
+                              <span style={{ color: '#94a3b8' }}>{item.endpoint}</span>
+                              {item.metaSummary && <span style={{ color: '#fcd34d' }}>· {item.metaSummary}</span>}
+                            </div>
+                            {onStopEndpoint && (
+                              <button
+                                type="button"
+                                className="cyber-btn cyber-btn-secondary"
+                                style={{ padding: '0.2rem 0.5rem', fontSize: '0.68rem', color: '#f87171' }}
+                                disabled={stoppingKey === `${item.originSessionId || 'local'}:${item.sourceType}:${item.id}`}
+                                onClick={() => void handleStopItem(item.sourceType, item.id, item.originSessionId)}
+                              >
+                                Stop
+                              </button>
+                            )}
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    ));
+                  })()}
                 </div>
               )}
 

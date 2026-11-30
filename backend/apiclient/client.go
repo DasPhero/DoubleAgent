@@ -10,12 +10,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptrace"
 	"net/textproto"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -938,6 +941,36 @@ func buildHTTPRequest(
 		}
 		bodyReader = bytes.NewReader(rawBytes)
 		defaultContentType = "application/octet-stream"
+	case "file":
+		filePath, fErr := ResolveTemplateString(strings.TrimSpace(item.FileUploadPath), vars, resolveSecret)
+		if fErr != nil {
+			return nil, "", fErr
+		}
+		if filePath == "" {
+			return nil, "", errors.New("file upload path must not be empty")
+		}
+		fileBytes, rErr := os.ReadFile(filePath)
+		if rErr != nil {
+			return nil, "", fmt.Errorf("read upload file %q: %w", filePath, rErr)
+		}
+		field := strings.TrimSpace(item.FileUploadField)
+		if field == "" {
+			field = "file"
+		}
+		var mb bytes.Buffer
+		mw := multipart.NewWriter(&mb)
+		part, pErr := mw.CreateFormFile(field, filepath.Base(filePath))
+		if pErr != nil {
+			return nil, "", fmt.Errorf("create multipart form file: %w", pErr)
+		}
+		if _, wErr := part.Write(fileBytes); wErr != nil {
+			return nil, "", fmt.Errorf("write multipart form file: %w", wErr)
+		}
+		if cErr := mw.Close(); cErr != nil {
+			return nil, "", fmt.Errorf("finalize multipart form: %w", cErr)
+		}
+		bodyReader = bytes.NewReader(mb.Bytes())
+		defaultContentType = mw.FormDataContentType()
 	default: // "raw"
 		resolvedBody, bErr := ResolveTemplateString(item.Body, vars, resolveSecret)
 		if bErr != nil {

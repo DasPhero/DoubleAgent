@@ -382,6 +382,10 @@ export function GetFindingTemplates() {
   return window['go']['main']['App']['GetFindingTemplates']();
 }
 
+export function GetGlobalOpsOverview() {
+  return window['go']['main']['App']['GetGlobalOpsOverview']();
+}
+
 export function GetHostPassword(arg1) {
   return window['go']['main']['App']['GetHostPassword'](arg1);
 }
@@ -914,6 +918,10 @@ export function SelectFileDialog(arg1, arg2, arg3) {
   return window['go']['main']['App']['SelectFileDialog'](arg1, arg2, arg3);
 }
 
+export function SelectLocalUploadFileDialog(arg1) {
+  return window['go']['main']['App']['SelectLocalUploadFileDialog'](arg1);
+}
+
 export function SendApiWebSocketFrame(arg1) {
   return window['go']['main']['App']['SendApiWebSocketFrame'](arg1);
 }
@@ -978,12 +986,20 @@ export function StartFileTransferServer(arg1) {
   return window['go']['main']['App']['StartFileTransferServer'](arg1);
 }
 
+export function StartFileTransferServerWithSudo(arg1, arg2) {
+  return window['go']['main']['App']['StartFileTransferServerWithSudo'](arg1, arg2);
+}
+
 export function StartForwardTunnel(arg1, arg2) {
   return window['go']['main']['App']['StartForwardTunnel'](arg1, arg2);
 }
 
 export function StartManagedListener(arg1) {
   return window['go']['main']['App']['StartManagedListener'](arg1);
+}
+
+export function StartManagedListenerWithSudo(arg1, arg2) {
+  return window['go']['main']['App']['StartManagedListenerWithSudo'](arg1, arg2);
 }
 
 export function StartPivotInstance(arg1) {
@@ -1024,6 +1040,10 @@ export function StopForwardTunnel(arg1) {
 
 export function StopManagedListener(arg1) {
   return window['go']['main']['App']['StopManagedListener'](arg1);
+}
+
+export function StopOpsEndpoint(arg1, arg2, arg3) {
+  return window['go']['main']['App']['StopOpsEndpoint'](arg1, arg2, arg3);
 }
 
 export function StopPivotInstance(arg1) {

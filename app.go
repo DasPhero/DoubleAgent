@@ -199,29 +199,29 @@ func NewAppWithDependencies(
 	}
 
 	app := &App{
-		ctx:              context.Background(),
-		transport:        transport,
-		knownHosts:       kh,
-		emit:             emit,
-		activeStreams:    make(map[string]*core.SshShellStreams),
-		localSessions:    make(map[string]pty.Session),
-		serialSessions:   make(map[string]serial.Port),
-		rawTcpSessions:   make(map[string]core.RawTcpSession),
-		rawTcpListeners:  make(map[string]core.RawTcpListener),
-		sessionHostID:    make(map[string]string),
-		sessionPasswords: make(map[string]string),
-		sessionRequests:  make(map[string]core.ConnectRequest),
-		pendingKeys:      make(map[string]chan bool),
-		sftpClients:      make(map[string]core.SftpClient),
-		transferTasks:    make(map[string]*activeTransferTask),
-		activeTunnels:    make(map[string]core.ForwardTunnel),
-		logMgr:           core.NewSessionLogManager(defaultLogsDir()),
-		remoteEditMgr:    core.NewRemoteEditManager(""),
-		managedListeners: make(map[string]*managedListenerInstance),
-		fileServers:      make(map[string]*transfer.ManagedServer),
-		winrmSessions:    make(map[string]*winrm.ManagedSession),
-		apiClient:        apiclient.NewClient(),
-		hexRunner:        hexrunner.NewRunner(),
+		ctx:               context.Background(),
+		transport:         transport,
+		knownHosts:        kh,
+		emit:              emit,
+		activeStreams:     make(map[string]*core.SshShellStreams),
+		localSessions:     make(map[string]pty.Session),
+		serialSessions:    make(map[string]serial.Port),
+		rawTcpSessions:    make(map[string]core.RawTcpSession),
+		rawTcpListeners:   make(map[string]core.RawTcpListener),
+		sessionHostID:     make(map[string]string),
+		sessionPasswords:  make(map[string]string),
+		sessionRequests:   make(map[string]core.ConnectRequest),
+		pendingKeys:       make(map[string]chan bool),
+		sftpClients:       make(map[string]core.SftpClient),
+		transferTasks:     make(map[string]*activeTransferTask),
+		activeTunnels:     make(map[string]core.ForwardTunnel),
+		logMgr:            core.NewSessionLogManager(defaultLogsDir()),
+		remoteEditMgr:     core.NewRemoteEditManager(""),
+		managedListeners:  make(map[string]*managedListenerInstance),
+		fileServers:       make(map[string]*transfer.ManagedServer),
+		winrmSessions:     make(map[string]*winrm.ManagedSession),
+		apiClient:         apiclient.NewClient(),
+		hexRunner:         hexrunner.NewRunner(),
 		remoteAgents:      make(map[string]*remoteagent.Client),
 		remoteAgentInfos:  make(map[string]core.RemoteAgentInfo),
 		remotePtys:        make(map[string]string),
@@ -3861,16 +3861,28 @@ func (a *App) DeleteListenerProfile(profileID string) error {
 // For 'builtin', starts a native background raw TCP socket listener.
 // For external CLI tools ('nc', 'rlwrap', 'ncat-ssl', 'socat'), initializes a managed profile entry with live command preview.
 func (a *App) StartManagedListener(profile core.ListenerProfile) (*core.ManagedListenerInfo, error) {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
+	if client, agentInfo := a.getActiveRemoteAgent(); client != nil {
 		baseCtx := a.ctx
 		if baseCtx == nil {
 			baseCtx = context.Background()
 		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
+		callCtx, cancel := context.WithTimeout(baseCtx, 25*time.Second)
 		defer cancel()
 		info, err := client.StartListener(callCtx, profile)
+		if err != nil && profile.BindPort > 0 && profile.BindPort < 1024 && isPermissionDeniedBindErr(err) && agentInfo != nil {
+			bindAddr := strings.TrimSpace(profile.BindAddress)
+			if bindAddr == "" {
+				bindAddr = "0.0.0.0"
+			}
+			token, elevErr := a.elevateRemoteBind(callCtx, agentInfo.SessionID, agentInfo, client, bindAddr, profile.BindPort, "")
+			if elevErr != nil {
+				return nil, elevErr
+			}
+			info, err = client.StartListenerWithBindToken(callCtx, profile, token)
+		}
 		if err == nil {
 			a.emit(a.ctx, "listeners:updated", true)
+			a.emit(a.ctx, "ops:overview-updated", true)
 		}
 		return info, err
 	}
@@ -6119,16 +6131,28 @@ func (a *App) GetLocalNetworkIPs() []core.NetworkInterfaceIP {
 
 // StartFileTransferServer launches a native built-in HTTP staging & optional upload catcher server (F-31, F-46).
 func (a *App) StartFileTransferServer(cfg core.FileTransferServerConfig) (*core.FileTransferServerInfo, error) {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
+	if client, agentInfo := a.getActiveRemoteAgent(); client != nil {
 		baseCtx := a.ctx
 		if baseCtx == nil {
 			baseCtx = context.Background()
 		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
+		callCtx, cancel := context.WithTimeout(baseCtx, 25*time.Second)
 		defer cancel()
 		info, err := client.StartFileServer(callCtx, cfg)
+		if err != nil && cfg.Port > 0 && cfg.Port < 1024 && isPermissionDeniedBindErr(err) && agentInfo != nil {
+			bindAddr := strings.TrimSpace(cfg.BindAddress)
+			if bindAddr == "" {
+				bindAddr = "0.0.0.0"
+			}
+			token, elevErr := a.elevateRemoteBind(callCtx, agentInfo.SessionID, agentInfo, client, bindAddr, cfg.Port, "")
+			if elevErr != nil {
+				return nil, elevErr
+			}
+			info, err = client.StartFileServerWithBindToken(callCtx, cfg, token)
+		}
 		if err == nil {
 			a.emit(a.ctx, "transfer:servers-updated", true)
+			a.emit(a.ctx, "ops:overview-updated", true)
 		}
 		return info, err
 	}
@@ -7232,6 +7256,7 @@ func (a *App) ExecuteApiRequest(req core.ApiExecuteRequest) (*core.ApiResponse, 
 	if baseCtx == nil {
 		baseCtx = context.Background()
 	}
+
 	return a.ensureApiClient().Execute(
 		baseCtx,
 		req,
@@ -7746,8 +7771,3 @@ func (a *App) QuickStartLocalForward(
 func (a *App) IsRemoteDisplayEnvironment() bool {
 	return isRemoteDisplayEnvironment()
 }
-
-
-
-
-

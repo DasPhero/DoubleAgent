@@ -2,26 +2,39 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import type { AttachableSshSession, RemoteExecutionContext } from '../types/remoteAgent';
 
+export interface ExecContextServiceSummary {
+  ptys: number;
+  listeners: number;
+  staging: number;
+  pivots: number;
+  proxyAddr?: string;
+  browserRunning?: boolean;
+}
+
 export interface ExecContextControlProps {
   context: RemoteExecutionContext;
   sshSessions: AttachableSshSession[];
   busySessionId: string | null;
+  activeServiceSummary?: ExecContextServiceSummary;
   onAttachAgent: (sessionId: string, label: string) => void;
   onSelectContext: (sessionId: string) => void;
   onDetachAgent: (sessionId: string) => void;
   onOpenRemoteShell: () => void;
   onBrowseRemoteDirs: () => void;
+  onOpenNetworkMap?: () => void;
 }
 
 export const ExecContextControl: React.FC<ExecContextControlProps> = ({
   context,
   sshSessions,
   busySessionId,
+  activeServiceSummary,
   onAttachAgent,
   onSelectContext,
   onDetachAgent,
   onOpenRemoteShell,
   onBrowseRemoteDirs,
+  onOpenNetworkMap,
 }) => {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -133,6 +146,20 @@ export const ExecContextControl: React.FC<ExecContextControlProps> = ({
           {isAgent && activeAgent && (
             <>
               <div className="nav-dropdown-divider" />
+              <div className="nav-dropdown-header">RUNNING ON {activeAgent.hostname || activeAgent.label}</div>
+              <div className="exec-context-inventory">
+                <span className="exec-inv-chip">PTY: <strong>{activeServiceSummary?.ptys ?? 0}</strong></span>
+                <span className="exec-inv-chip">LISTEN: <strong>{activeServiceSummary?.listeners ?? 0}</strong></span>
+                <span className="exec-inv-chip">STAGE: <strong>{activeServiceSummary?.staging ?? 0}</strong></span>
+                <span className="exec-inv-chip">PIVOT: <strong>{activeServiceSummary?.pivots ?? 0}</strong></span>
+                <span className={`exec-inv-chip ${activeServiceSummary?.proxyAddr ? 'is-live' : ''}`}>
+                  PROXY: <strong>{activeServiceSummary?.proxyAddr || 'OFF'}</strong>
+                </span>
+                <span className={`exec-inv-chip ${activeServiceSummary?.browserRunning ? 'is-live' : ''}`}>
+                  BROWSER: <strong>{activeServiceSummary?.browserRunning ? 'LIVE' : 'OFF'}</strong>
+                </span>
+              </div>
+              <div className="nav-dropdown-divider" />
               <div className="nav-dropdown-header">REMOTE ACTIONS ({activeAgent.hostname})</div>
               <button
                 type="button"
@@ -158,6 +185,20 @@ export const ExecContextControl: React.FC<ExecContextControlProps> = ({
                 <CyberIcon name="folder" size={13} />
                 <span>Browse Remote Directories</span>
               </button>
+              {onOpenNetworkMap && (
+                <button
+                  type="button"
+                  className="nav-dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    onOpenNetworkMap();
+                    setOpen(false);
+                  }}
+                >
+                  <CyberIcon name="network" size={13} />
+                  <span>View Routing in Topology Map</span>
+                </button>
+              )}
             </>
           )}
 

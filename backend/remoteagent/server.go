@@ -103,13 +103,14 @@ type Server struct {
 	in  io.Reader
 	out io.Writer
 
-	writeMu     sync.Mutex
-	mu          sync.Mutex
-	ptys        map[string]pty.Session
-	listeners   map[string]*agentListener
-	rawSessions map[string]core.RawTcpSession
-	fileServers map[string]*transfer.ManagedServer
-	pivotMgr    *pivot.Manager
+	writeMu      sync.Mutex
+	mu           sync.Mutex
+	ptys         map[string]pty.Session
+	listeners    map[string]*agentListener
+	rawSessions  map[string]core.RawTcpSession
+	fileServers  map[string]*transfer.ManagedServer
+	pendingBinds map[string]*pendingBindFD
+	pivotMgr     *pivot.Manager
 }
 
 // NewServer creates a new headless companion agent RPC server reading from in and writing to out.
@@ -376,6 +377,9 @@ func (s *Server) dispatch(ctx context.Context, method string, params json.RawMes
 		return s.handleExecuteHexLocal(ctx, req)
 
 	default:
+		if res, handled, err := s.dispatchElevatedBindRPC(ctx, method, params); handled {
+			return res, err
+		}
 		return nil, fmt.Errorf("unknown agent rpc method: %s", method)
 	}
 }
@@ -638,6 +642,7 @@ func (s *Server) shutdownAll() {
 		}
 		delete(s.fileServers, id)
 	}
+	s.cancelPendingBindsLocked()
 	s.mu.Unlock()
 
 	for _, sess := range ptysToClose {

@@ -32,8 +32,10 @@ export interface ApiRequestItem {
   params?: ApiKeyValue[];
   headers?: ApiKeyValue[];
   auth: ApiAuthConfig;
-  bodyType: 'none' | 'json' | 'form' | 'raw' | 'hex';
+  bodyType: 'none' | 'json' | 'form' | 'raw' | 'hex' | 'file';
   body?: string;
+  fileUploadPath?: string;
+  fileUploadField?: string;
   rawMode?: boolean;
   rawRequest?: string;
   routeId?: string;

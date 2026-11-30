@@ -34,8 +34,10 @@ type ApiRequestItem struct {
 	Params          []ApiKeyValue `json:"params,omitempty"`
 	Headers         []ApiKeyValue `json:"headers,omitempty"`
 	Auth            ApiAuthConfig `json:"auth"`
-	BodyType        string        `json:"bodyType"` // "none" | "json" | "form" | "raw"
+	BodyType        string        `json:"bodyType"` // "none" | "json" | "form" | "raw" | "hex" | "file"
 	Body            string        `json:"body,omitempty"`
+	FileUploadPath  string        `json:"fileUploadPath,omitempty"`  // execution-host file path (Local or Kali Agent) for bodyType="file"
+	FileUploadField string        `json:"fileUploadField,omitempty"` // multipart form field name (default "file")
 	RawMode         bool          `json:"rawMode,omitempty"`
 	RawRequest      string        `json:"rawRequest,omitempty"`
 	RouteID         string        `json:"routeId,omitempty"` // "" | "direct" | "socks5://..." | "proxy:<id>" | "tunnel:<id>"

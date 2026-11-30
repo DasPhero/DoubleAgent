@@ -15,6 +15,7 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { CyberIcon } from './CyberIcon';
+import { ExecOriginBadge } from './ExecOriginBadge';
 import { ForwardTunnelStatus, ForwardRule } from '../types/forward';
 import { NotePage } from '../types/note';
 import {
@@ -24,6 +25,8 @@ import {
   TopologyStats,
   TopologyHostItem,
   TopologyGroupItem,
+  TopologyServiceChip,
+  TopologyAttachedAgent,
 } from '../types/networkMap';
 import type { ProxyProfileSummary } from '../types/proxy';
 
@@ -181,6 +184,31 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({
           </div>
         )}
 
+        {/* Active Services Box directly on Host/Agent Card */}
+        {data.services && data.services.length > 0 && (
+          <div className="topo-node-services-box is-agent-services">
+            <div className="topo-tunnels-box-header">
+              <span className="topo-corner-bracket">///</span>
+              <span className="topo-tunnels-box-title">
+                RUNNING ON AGENT ({data.services.length})
+              </span>
+            </div>
+            <div className="topo-services-list">
+              {data.services.map((svc) => (
+                <div
+                  key={svc.id}
+                  className={`topo-service-chip accent-${svc.accent || 'emerald'}`}
+                  title={svc.detail ? `${svc.label} — ${svc.detail}` : svc.label}
+                >
+                  <span className="topo-service-kind">{svc.kind.toUpperCase()}</span>
+                  <span className="topo-service-label">{svc.label}</span>
+                  {svc.detail && <span className="topo-service-detail">{svc.detail}</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Cyberpunk HUD Tunnel Strip directly on Host Card */}
         {data.hostTunnels && data.hostTunnels.length > 0 && (
           <div className="topo-node-tunnels-box active">
@@ -238,7 +266,7 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({
       </div>
 
       <div className="topo-node-actions">
-        {hostId && (
+        {hostId && !data.isSyntheticAgent && (
           <>
             <button
               type="button"
@@ -308,14 +336,40 @@ export const ClientNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({
     <div className={`topology-client-card ${selected ? 'selected' : ''}`}>
       <div className="client-node-header">
         <span className="client-node-icon">
-          <CyberIcon name="terminal" size={16} />
+          <CyberIcon name="desktop" size={16} />
         </span>
         <div className="client-node-info">
           <strong className="client-node-title">{data.label}</strong>
           <span className="client-node-address">{data.address || '127.0.0.1 (Local)'}</span>
         </div>
       </div>
-      <div className="client-node-tag">LOCAL WORKSTATION</div>
+      <div className="client-node-tag-row">
+        <span className="client-node-tag">LOCAL WORKSTATION</span>
+        <span className="client-node-vault-tag">UI · VAULT · NOTES</span>
+      </div>
+      {data.services && data.services.length > 0 && (
+        <div className="topo-node-services-box is-local-services">
+          <div className="topo-tunnels-box-header">
+            <span className="topo-corner-bracket">///</span>
+            <span className="topo-tunnels-box-title">
+              RUNNING LOCALLY ({data.services.length})
+            </span>
+          </div>
+          <div className="topo-services-list">
+            {data.services.map((svc) => (
+              <div
+                key={svc.id}
+                className={`topo-service-chip accent-${svc.accent || 'cyan'}`}
+                title={svc.detail ? `${svc.label} — ${svc.detail}` : svc.label}
+              >
+                <span className="topo-service-kind">{svc.kind.toUpperCase()}</span>
+                <span className="topo-service-label">{svc.label}</span>
+                {svc.detail && <span className="topo-service-detail">{svc.detail}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <Handle
         type="source"
         position={Position.Right}
@@ -355,9 +409,13 @@ export interface NetworkMapViewProps {
   activeTunnels?: ForwardTunnelStatus[];
   forwardRules?: ForwardRule[];
   activeAgentHostId?: string;
+  activeAgentSessionId?: string;
   activeAgentLabel?: string;
   activeAgentIp?: string;
   agentRoutedHostIds?: Record<string, string>;
+  localServices?: TopologyServiceChip[];
+  agentServices?: TopologyServiceChip[];
+  attachedAgents?: TopologyAttachedAgent[];
   onConnectHost?: (hostId: string) => void;
   onSplitConnectHost?: (hostId: string) => void;
   onOpenSftp?: (hostId: string, hostLabel: string) => void;
@@ -376,6 +434,8 @@ const EMPTY_STRINGS: string[] = [];
 const EMPTY_TUNNELS: ForwardTunnelStatus[] = [];
 const EMPTY_RULES: ForwardRule[] = [];
 const EMPTY_AGENT_ROUTES: Record<string, string> = {};
+const EMPTY_SERVICES: TopologyServiceChip[] = [];
+const EMPTY_ATTACHED_AGENTS: TopologyAttachedAgent[] = [];
 
 export function getEffectiveJumpHopsForHost(
   h: TopologyHostItem,
@@ -410,9 +470,13 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   activeTunnels = EMPTY_TUNNELS,
   forwardRules = EMPTY_RULES,
   activeAgentHostId,
+  activeAgentSessionId,
   activeAgentLabel,
   activeAgentIp,
   agentRoutedHostIds = EMPTY_AGENT_ROUTES,
+  localServices = EMPTY_SERVICES,
+  agentServices = EMPTY_SERVICES,
+  attachedAgents = EMPTY_ATTACHED_AGENTS,
   onConnectHost,
   onSplitConnectHost,
   onOpenSftp,
@@ -498,6 +562,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         nodeType: 'client',
         address: '127.0.0.1 (Localhost)',
         status: 'active',
+        services: localServices,
       },
     });
 
@@ -523,7 +588,15 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       subnetClusters.set(clusterKey, list);
     }
 
-    // 4. Position Nodes according to Layout Mode
+    // Map every attached remote agent by matched Vault hostId so ALL attached agents
+    // always show their live services on the topology map (even when Exec is Local!).
+    const agentByHostId = new Map<string, TopologyAttachedAgent>();
+    for (const ag of attachedAgents) {
+      if (ag.hostId) {
+        agentByHostId.set(ag.hostId, ag);
+        bastionIds.add(ag.hostId);
+      }
+    }
     if (activeAgentHostId) {
       bastionIds.add(activeAgentHostId);
     }
@@ -565,9 +638,10 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             hostRules: matchingHostRules,
             jumpHops: getEffectiveJumpHopsForHost(h, proxyProfiles),
             notesCount: notes.filter((n) => n.hostId === h.id).length,
-            isRemoteAgent: Boolean(activeAgentHostId && h.id === activeAgentHostId),
-            remoteAgentIp: activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined,
+            isRemoteAgent: Boolean(agentByHostId.has(h.id) || (activeAgentHostId && h.id === activeAgentHostId)),
+            remoteAgentIp: agentByHostId.get(h.id)?.ip || (activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined),
             viaAgentLabel: agentRoutedHostIds[h.id],
+            services: agentByHostId.get(h.id)?.services || (activeAgentHostId && h.id === activeAgentHostId ? agentServices : undefined),
             onConnect: onConnectHost,
             onSplitConnect: onSplitConnectHost,
             onOpenSftp,
@@ -638,9 +712,10 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             hostRules: matchingHostRules,
             jumpHops: getEffectiveJumpHopsForHost(h, proxyProfiles),
             notesCount: notes.filter((n) => n.hostId === h.id).length,
-            isRemoteAgent: Boolean(activeAgentHostId && h.id === activeAgentHostId),
-            remoteAgentIp: activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined,
+            isRemoteAgent: Boolean(agentByHostId.has(h.id) || (activeAgentHostId && h.id === activeAgentHostId)),
+            remoteAgentIp: agentByHostId.get(h.id)?.ip || (activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined),
             viaAgentLabel: agentRoutedHostIds[h.id],
+            services: agentByHostId.get(h.id)?.services || (activeAgentHostId && h.id === activeAgentHostId ? agentServices : undefined),
             onConnect: onConnectHost,
             onSplitConnect: onSplitConnectHost,
             onOpenSftp,
@@ -740,9 +815,10 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             hostRules: matchingHostRules,
             jumpHops: getEffectiveJumpHopsForHost(h, proxyProfiles),
             notesCount: notes.filter((n) => n.hostId === h.id).length,
-            isRemoteAgent: Boolean(activeAgentHostId && h.id === activeAgentHostId),
-            remoteAgentIp: activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined,
+            isRemoteAgent: Boolean(agentByHostId.has(h.id) || (activeAgentHostId && h.id === activeAgentHostId)),
+            remoteAgentIp: agentByHostId.get(h.id)?.ip || (activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined),
             viaAgentLabel: agentRoutedHostIds[h.id],
+            services: agentByHostId.get(h.id)?.services || (activeAgentHostId && h.id === activeAgentHostId ? agentServices : undefined),
             onConnect: onConnectHost,
             onSplitConnect: onSplitConnectHost,
             onOpenSftp,
@@ -754,8 +830,88 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       });
     }
 
-    // 5. Connect Edges (Direct SSH, Jump Chains, and Active Tunnels)
+    // 4b. Synthesize dedicated Remote Agent nodes for ANY attached agent not matched to a saved Vault host
+    const syntheticAgentIds: string[] = [];
+    const agentsToSynthesize: TopologyAttachedAgent[] =
+      attachedAgents.length > 0
+        ? attachedAgents.filter((ag) => !ag.hostId || !nodes.some((n) => n.id === ag.hostId))
+        : activeAgentLabel && (!activeAgentHostId || !nodes.some((n) => n.id === activeAgentHostId))
+          ? [
+              {
+                sessionId: activeAgentSessionId || 'active',
+                label: activeAgentLabel,
+                hostname: activeAgentLabel,
+                ip: activeAgentIp,
+                active: true,
+                services: agentServices,
+              },
+            ]
+          : [];
+
+    agentsToSynthesize.forEach((ag, idx) => {
+      const synthId = `agent-node-${ag.sessionId}`;
+      syntheticAgentIds.push(synthId);
+      nodes.push({
+        id: synthId,
+        type: 'hostNode',
+        position: { x: 400, y: Math.max(60, clientNodeY - 40) + idx * 210 },
+        data: {
+          id: synthId,
+          hostId: synthId,
+          label: ag.hostname || ag.label,
+          nodeType: 'host',
+          address: ag.ip || 'SSH Remote Agent',
+          port: 22,
+          username: 'agent',
+          status: 'active',
+          color: '#10b981',
+          isRemoteAgent: true,
+          isSyntheticAgent: true,
+          remoteAgentIp: ag.ip,
+          services: ag.services,
+        },
+      });
+    });
+
+    const activeSyntheticId =
+      activeAgentSessionId && syntheticAgentIds.includes(`agent-node-${activeAgentSessionId}`)
+        ? `agent-node-${activeAgentSessionId}`
+        : syntheticAgentIds[0];
+
+    const effectiveAgentNodeId =
+      activeAgentHostId && nodes.some((n) => n.id === activeAgentHostId)
+        ? activeAgentHostId
+        : activeSyntheticId;
+
+    // 5. Connect Edges (Direct SSH, Jump Chains, Agent RPC, and Active Tunnels)
     const nodeIds = new Set(nodes.map((n) => n.id));
+    for (const synthId of syntheticAgentIds) {
+      if (nodeIds.has('client-node') && nodeIds.has(synthId)) {
+        edges.push({
+          id: `edge-client-${synthId}`,
+          source: 'client-node',
+          target: synthId,
+          animated: true,
+          label: 'SSH AGENT RPC',
+          labelStyle: {
+            fill: '#6ee7b7',
+            fontWeight: 700,
+            fontFamily: "'JetBrains Mono', Consolas, monospace",
+            fontSize: '10px',
+          },
+          labelBgStyle: {
+            fill: '#051411',
+            fillOpacity: 0.94,
+            stroke: '#10b981',
+            strokeWidth: 1,
+          },
+          labelBgPadding: [8, 4],
+          labelBgBorderRadius: 2,
+          style: { stroke: '#10b981', strokeWidth: 2.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#10b981' },
+        });
+      }
+    }
     for (const h of filteredHosts) {
       if (!nodeIds.has(h.id)) continue;
       const hops = getEffectiveJumpHopsForHost(h, proxyProfiles);
@@ -793,17 +949,23 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       } else {
         // Check if this host is currently routed through the active Remote Companion Agent (F-46)
         const routedViaLabel = agentRoutedHostIds[h.id];
-        const isActiveAgentNode = Boolean(activeAgentHostId && h.id === activeAgentHostId);
-        const routeFromAgent =
-          Boolean(routedViaLabel && activeAgentHostId && !isActiveAgentNode && nodeIds.has(activeAgentHostId));
+        const isActiveAgentNode = Boolean(agentByHostId.has(h.id) || (effectiveAgentNodeId && h.id === effectiveAgentNodeId));
+        const isSessionActive = activeSessionHostIds.includes(h.id);
+        const routeFromAgent = Boolean(
+          effectiveAgentNodeId &&
+            !isActiveAgentNode &&
+            nodeIds.has(effectiveAgentNodeId) &&
+            (Boolean(routedViaLabel) || !isSessionActive)
+        );
 
-        if (routeFromAgent && activeAgentHostId && nodeIds.has(h.id)) {
+        if (routeFromAgent && effectiveAgentNodeId && nodeIds.has(h.id)) {
+          const isActiveAgentHop = Boolean(routedViaLabel);
           edges.push({
-            id: `agent-hop-${activeAgentHostId}-${h.id}`,
-            source: activeAgentHostId,
+            id: `agent-hop-${effectiveAgentNodeId}-${h.id}`,
+            source: effectiveAgentNodeId,
             target: h.id,
-            animated: true,
-            label: `via ${routedViaLabel}`,
+            animated: isActiveAgentHop,
+            label: isActiveAgentHop ? `via ${routedViaLabel}` : `via ${activeAgentLabel || 'agent'}`,
             labelStyle: {
               fill: '#6ee7b7',
               fontWeight: 700,
@@ -812,23 +974,27 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             },
             labelBgStyle: {
               fill: '#051411',
-              fillOpacity: 0.94,
+              fillOpacity: isActiveAgentHop ? 0.94 : 0.72,
               stroke: '#10b981',
               strokeWidth: 1,
             },
             labelBgPadding: [8, 4],
             labelBgBorderRadius: 2,
-            style: { stroke: '#10b981', strokeWidth: 2.5 },
+            style: {
+              stroke: '#10b981',
+              strokeWidth: isActiveAgentHop ? 2.5 : 1.5,
+              strokeDasharray: isActiveAgentHop ? undefined : '5,5',
+              opacity: isActiveAgentHop ? 1 : 0.65,
+            },
             markerEnd: { type: MarkerType.ArrowClosed, color: '#10b981' },
           });
         } else if (nodeIds.has('client-node') && nodeIds.has(h.id)) {
-          const isSessionActive = activeSessionHostIds.includes(h.id);
           edges.push({
             id: `edge-client-${h.id}`,
             source: 'client-node',
             target: h.id,
             animated: isSessionActive || isActiveAgentNode,
-            label: isActiveAgentNode ? 'AGENT RPC' : undefined,
+            label: isActiveAgentNode ? 'SSH AGENT RPC' : undefined,
             labelStyle: isActiveAgentNode
               ? {
                   fill: '#6ee7b7',
@@ -874,8 +1040,8 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       hostTunnels.forEach((tun) => {
         const isViaAgentTunnel =
           tun.id.includes('-via-') &&
-          Boolean(activeAgentHostId && activeAgentHostId !== h.id && nodeIds.has(activeAgentHostId));
-        const tunnelSource = isViaAgentTunnel && activeAgentHostId ? activeAgentHostId : 'client-node';
+          Boolean(effectiveAgentNodeId && effectiveAgentNodeId !== h.id && nodeIds.has(effectiveAgentNodeId));
+        const tunnelSource = isViaAgentTunnel && effectiveAgentNodeId ? effectiveAgentNodeId : 'client-node';
         const originLabel = isViaAgentTunnel && activeAgentLabel ? activeAgentLabel : 'Client';
         edges.push({
           id: `tunnel-edge-${h.id}-${tun.id}`,
@@ -953,9 +1119,13 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     onStopTunnel,
     proxyProfiles,
     activeAgentHostId,
+    activeAgentSessionId,
     activeAgentLabel,
     activeAgentIp,
     agentRoutedHostIds,
+    localServices,
+    agentServices,
+    attachedAgents,
   ]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(generatedNodes);
@@ -1014,6 +1184,11 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         <div className="network-map-title-group">
           <CyberIcon name="network" size={16} />
           <strong className="network-map-title">Network Topology Map</strong>
+          <ExecOriginBadge
+            mode={activeAgentLabel ? 'agent' : 'local'}
+            agentLabel={activeAgentLabel}
+            compact
+          />
         </div>
 
         {/* Search & Mode Toggles */}

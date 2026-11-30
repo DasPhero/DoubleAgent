@@ -49,6 +49,11 @@ type ManagedServer struct {
 
 // StartServer validates cfg and starts a native HTTP staging server on BindAddress:Port (F-31).
 func StartServer(cfg core.FileTransferServerConfig, onEvent func(serverID string, evt core.FileTransferEvent)) (*ManagedServer, error) {
+	return StartServerWithListener(cfg, nil, onEvent)
+}
+
+// StartServerWithListener starts a native HTTP staging server using an optional pre-bound net.Listener (F-31, F-46).
+func StartServerWithListener(cfg core.FileTransferServerConfig, prebound net.Listener, onEvent func(serverID string, evt core.FileTransferEvent)) (*ManagedServer, error) {
 	if err := core.ValidateFileTransferConfig(cfg); err != nil {
 		return nil, err
 	}
@@ -67,10 +72,13 @@ func StartServer(cfg core.FileTransferServerConfig, onEvent func(serverID string
 		bindAddr = "0.0.0.0"
 	}
 
-	addr := net.JoinHostPort(bindAddr, fmt.Sprintf("%d", cfg.Port))
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return nil, fmt.Errorf("failed to bind staging server to %s: %w", addr, err)
+	ln := prebound
+	if ln == nil {
+		addr := net.JoinHostPort(bindAddr, fmt.Sprintf("%d", cfg.Port))
+		ln, err = net.Listen("tcp", addr)
+		if err != nil {
+			return nil, fmt.Errorf("failed to bind staging server to %s: %w", addr, err)
+		}
 	}
 
 	actualPort := cfg.Port
