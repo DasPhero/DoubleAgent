@@ -736,35 +736,34 @@ export function TerminalView({
     };
     container.addEventListener('wheel', handleWheel, { passive: false });
 
+    // After a split / move / pane-close the container is reflowed (and its
+    // parent reparented); fitting alone can leave the last row clipped until a
+    // full redraw. Always run the complete fit + refresh + scrollToBottom pass
+    // (refreshTerminalLayout) and schedule one more on the next frame so the
+    // terminal settles against the final size once CSS transitions complete.
+    let settleRaf = 0;
+    const settleTerminalLayout = (): void => {
+      refreshTerminalLayout();
+      cancelAnimationFrame(settleRaf);
+      settleRaf = requestAnimationFrame(refreshTerminalLayout);
+    };
+
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
-        if (container.clientWidth > 0 && container.clientHeight > 0) {
-          try {
-            entry?.fitAddon.fit();
-            entry?.term.scrollToBottom();
-          } catch {
-            // Ignore layout fit error
-          }
-        }
+        settleTerminalLayout();
       });
       resizeObserver.observe(container);
     }
 
     const handleWindowResize = (): void => {
-      try {
-        if (container.clientWidth > 0 && container.clientHeight > 0) {
-          entry?.fitAddon.fit();
-          entry?.term.scrollToBottom();
-        }
-      } catch {
-        // Ignore in headless test environment
-      }
+      settleTerminalLayout();
     };
     window.addEventListener('resize', handleWindowResize);
 
     return () => {
       cancelAnimationFrame(rafId);
+      cancelAnimationFrame(settleRaf);
       clearTimeout(timerId);
       window.removeEventListener('resize', handleWindowResize);
       container.removeEventListener('wheel', handleWheel);
