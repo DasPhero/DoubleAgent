@@ -3874,6 +3874,34 @@ func (a *App) ListListenerProfiles() ([]core.ListenerProfile, error) {
 	if len(profiles) == 0 {
 		return core.DefaultBuiltinListenerProfiles(), nil
 	}
+	// Recover from the pre-fix behavior where the built-in templates were only
+	// shown virtually and vanished once a custom profile was saved. If the vault
+	// holds custom profiles but not a single built-in template, re-seed the
+	// missing templates once and persist them. Once any built-in is present this
+	// never fires again, so deletions of individual templates are respected (F-32).
+	defaults := core.DefaultBuiltinListenerProfiles()
+	builtinIDs := make(map[string]struct{}, len(defaults))
+	for _, def := range defaults {
+		builtinIDs[def.ID] = struct{}{}
+	}
+	hasBuiltin := false
+	for _, p := range profiles {
+		if _, ok := builtinIDs[p.ID]; ok {
+			hasBuiltin = true
+			break
+		}
+	}
+	if !hasBuiltin {
+		for _, def := range defaults {
+			if err := st.SaveListenerProfile(def); err != nil {
+				return nil, err
+			}
+		}
+		if reseeded, rErr := st.ListListenerProfiles(); rErr == nil {
+			a.emit(a.ctx, "vault:updated", true)
+			return reseeded, nil
+		}
+	}
 	return profiles, nil
 }
 
@@ -3905,6 +3933,19 @@ func (a *App) SaveListenerProfile(profile core.ListenerProfile) error {
 	st, ok := a.vaultStore.(*vault.Store)
 	if !ok {
 		return errors.New("vault store not available")
+	}
+	// The built-in profiles are shown virtually while no profile is saved yet
+	// (see ListListenerProfiles). Persist them on the first save so the
+	// templates the user sees are not lost the moment they add their own (F-32).
+	if existing, err := st.ListListenerProfiles(); err == nil && len(existing) == 0 {
+		for _, def := range core.DefaultBuiltinListenerProfiles() {
+			if def.ID == profile.ID {
+				continue // the incoming profile replaces this template below
+			}
+			if err := st.SaveListenerProfile(def); err != nil {
+				return err
+			}
+		}
 	}
 	if err := st.SaveListenerProfile(profile); err != nil {
 		return err

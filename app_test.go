@@ -2606,6 +2606,32 @@ func TestApp_ListenerManager_F32(t *testing.T) {
 		t.Fatalf("SaveListenerProfile failed: %v", err)
 	}
 
+	// 2b. Saving the first custom profile must NOT drop the built-in templates:
+	// they are persisted on first save so they coexist with user profiles (F-32).
+	afterSave, err := app.ListListenerProfiles()
+	if err != nil {
+		t.Fatalf("ListListenerProfiles after save failed: %v", err)
+	}
+	wantCount := len(core.DefaultBuiltinListenerProfiles()) + 1
+	if len(afterSave) != wantCount {
+		t.Fatalf("expected %d profiles (defaults + custom) after first save, got %d", wantCount, len(afterSave))
+	}
+	foundCustom, foundBuiltin := false, false
+	for _, p := range afterSave {
+		if p.ID == "prof-custom-443" {
+			foundCustom = true
+		}
+		if p.ID == "prof-builtin-https-443" {
+			foundBuiltin = true
+		}
+	}
+	if !foundCustom {
+		t.Errorf("custom profile missing after save")
+	}
+	if !foundBuiltin {
+		t.Errorf("built-in template profile was dropped after saving a custom profile")
+	}
+
 	// 3. Command generation
 	cmd := app.GenerateListenerCommand(customProf)
 	if cmd != "nc -lvnp 443" {
@@ -2645,6 +2671,59 @@ func TestApp_ListenerManager_F32(t *testing.T) {
 	// 7. Delete profile
 	if err := app.DeleteListenerProfile("prof-custom-443"); err != nil {
 		t.Fatalf("DeleteListenerProfile failed: %v", err)
+	}
+}
+
+// TestApp_ListenerTemplates_Reseed_F32 reproduces a vault left in the pre-fix
+// state (custom profiles present, built-in templates lost) and verifies that
+// ListListenerProfiles re-seeds the missing templates exactly once (F-32).
+func TestApp_ListenerTemplates_Reseed_F32(t *testing.T) {
+	vaultFile := filepath.Join(t.TempDir(), "test.vault")
+	store := vault.NewStore(vault.StoreOptions{FilePath: vaultFile})
+	if err := store.Initialize(context.Background(), "master"); err != nil {
+		t.Fatalf("Initialize failed: %v", err)
+	}
+
+	// Simulate the damaged state: a single custom profile, no built-ins, written
+	// straight to the store so the app-level seeding does not run.
+	custom := core.ListenerProfile{
+		ID: "prof-custom-9001", Name: "My Catcher", Kind: "reverse",
+		Tool: "builtin", BindAddress: "0.0.0.0", BindPort: 9001,
+	}
+	if err := store.SaveListenerProfile(custom); err != nil {
+		t.Fatalf("seed custom profile failed: %v", err)
+	}
+
+	app := NewAppWithDependencies(newFakeSshTransport(), nil, store, func(context.Context, string, ...interface{}) {})
+	app.ctx = context.Background()
+
+	profiles, err := app.ListListenerProfiles()
+	if err != nil {
+		t.Fatalf("ListListenerProfiles failed: %v", err)
+	}
+	wantCount := len(core.DefaultBuiltinListenerProfiles()) + 1
+	if len(profiles) != wantCount {
+		t.Fatalf("expected %d profiles after reseed, got %d", wantCount, len(profiles))
+	}
+
+	// The reseed must be persisted and must not run again (so later deletions of
+	// individual templates stick). Deleting all built-ins but keeping the custom
+	// is the only resurrect path, which is acceptable.
+	stored, err := store.ListListenerProfiles()
+	if err != nil {
+		t.Fatalf("store list failed: %v", err)
+	}
+	if len(stored) != wantCount {
+		t.Fatalf("reseed was not persisted: store has %d profiles", len(stored))
+	}
+	foundCustom := false
+	for _, p := range stored {
+		if p.ID == "prof-custom-9001" {
+			foundCustom = true
+		}
+	}
+	if !foundCustom {
+		t.Errorf("custom profile lost during reseed")
 	}
 }
 
