@@ -1525,6 +1525,16 @@ export function ApiTesterView({
                                   Exact binary bytes sent (supports 41 00 ff, \x90, u32le(...), A*32)
                                 </span>
                               )}
+                              {activeReq.bodyType === 'form' && (
+                                <span style={{ fontSize: '0.68rem', color: 'var(--accent-text)' }}>
+                                  Sent verbatim: key=value pairs joined by &amp;, URL-encode special chars yourself (&amp; = %26, space = %20)
+                                </span>
+                              )}
+                              {activeReq.bodyType === 'raw' && (
+                                <span style={{ fontSize: '0.68rem', color: 'var(--accent-text)' }}>
+                                  Sent as-is (XML, plain text, ...); set Content-Type in Headers
+                                </span>
+                              )}
                               {activeReq.bodyType === 'file' && (
                                 <span style={{ fontSize: '0.68rem', color: 'var(--accent-text)' }}>
                                   Reads file directly on active execution host (Local or Remote Agent)
@@ -1584,7 +1594,11 @@ export function ApiTesterView({
                                 placeholder={
                                   activeReq.bodyType === 'hex'
                                     ? 'e.g. 41 42 00 ff \\x90*16 u32le(0xdeadbeef)'
-                                    : '{"query":"{{VAR}}"}'
+                                    : activeReq.bodyType === 'form'
+                                      ? 'username=admin&password={{PASSWORD}}&remember=true'
+                                      : activeReq.bodyType === 'raw'
+                                        ? '<user><name>{{USER}}</name></user>'
+                                        : '{"username":"admin","password":"{{PASSWORD}}"}'
                                 }
                                 value={activeReq.body || ''}
                                 onChange={(e) => updateActiveReq({ body: e.target.value })}
