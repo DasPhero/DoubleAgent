@@ -396,7 +396,7 @@ export interface TerminalViewProps {
   onInput: (sessionId: string, data: string) => void;
   onResize: (sessionId: string, cols: number, rows: number) => void;
   registerWriter?: (sessionId: string, writeFn: (chunk: string) => void) => void;
-  registerFocuser?: (sessionId: string, focusFn: () => void) => void;
+  registerFocuser?: (sessionId: string, focusFn: (opts?: { scroll?: boolean }) => void) => void;
   settings?: AppGlobalSettings;
   onFontSizeChange?: (sessionId: string, newSize: number) => void;
   onToggleSearch?: (sessionId: string) => void;
@@ -738,12 +738,18 @@ export function TerminalView({
     }
 
     if (registerFocuserRef.current) {
-      registerFocuserRef.current(sessionId, () => {
+      registerFocuserRef.current(sessionId, (opts?: { scroll?: boolean }) => {
+        // scroll defaults to true (tab/pane switch, new session). A plain click
+        // to place the cursor or mark text passes scroll:false so the viewport
+        // is not yanked to the bottom mid-selection (Linux selection bug).
+        const scroll = opts?.scroll !== false;
         try {
           if (container.clientWidth > 0 && container.clientHeight > 0) {
             entry?.fitAddon.fit();
             entry?.term.refresh(0, entry.term.rows - 1);
-            entry?.term.scrollToBottom();
+            if (scroll) {
+              entry?.term.scrollToBottom();
+            }
           }
           entry?.term.focus();
         } catch {

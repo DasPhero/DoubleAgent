@@ -2704,7 +2704,7 @@ export function App({
 
   const writersRef = useRef<Map<string, (chunk: string) => void>>(new Map());
   const pendingDataBuffers = useRef<Map<string, string[]>>(new Map());
-  const focusersRef = useRef<Map<string, () => void>>(new Map());
+  const focusersRef = useRef<Map<string, (opts?: { scroll?: boolean }) => void>>(new Map());
   const tabCounterRef = useRef<number>(0);
   const targetLauncherRef = useRef<{ tabId: string; paneId: string } | null>(null);
 
@@ -3166,9 +3166,12 @@ export function App({
     }
   }, []);
 
-  const registerFocuser = useCallback((id: string, focusFn: () => void) => {
-    focusersRef.current.set(id, focusFn);
-  }, []);
+  const registerFocuser = useCallback(
+    (id: string, focusFn: (opts?: { scroll?: boolean }) => void) => {
+      focusersRef.current.set(id, focusFn);
+    },
+    []
+  );
 
   const refreshVaultState = useCallback(async (): Promise<void> => {
     const api = getWailsBindings();
@@ -8097,7 +8100,9 @@ export function App({
             setTabs((prev) =>
               prev.map((t) => (t.id === tab.id ? { ...t, activePaneId: node.id } : t))
             );
-            focusersRef.current.get(node.sessionId)?.();
+            // Focus without scrolling: a click placing the cursor or marking
+            // text must not yank the viewport to the bottom mid-selection.
+            focusersRef.current.get(node.sessionId)?.({ scroll: false });
           }}
         >
           <div
