@@ -680,6 +680,49 @@ export function equalizeAllSplitsInTree(root: WorkspaceNode): WorkspaceNode {
   };
 }
 
+// Monolithic tool tabs (notes, network-map, settings, ...) are rendered as a
+// whole-tab view, not through the workspace pane tree, so their placeholder
+// rootNode carries no dockable paneType. When such a tab is dropped into a
+// split we must build a real docked pane for the supported tools and refuse the
+// rest, instead of docking a raw node that renders as a broken terminal (F-08).
+// Returns: null → not a monolithic tool, dock the tab's own rootNode;
+// 'unsupported' → monolithic but cannot be docked; otherwise the pane node.
+export function dockablePaneForToolTab(
+  tabType: string | undefined,
+  opts: { seq: number; notesHostId?: string }
+): WorkspaceNode | 'unsupported' | null {
+  switch (tabType) {
+    case 'notes':
+      return {
+        type: 'pane',
+        id: `pane-notes-${opts.seq}`,
+        sessionId: `notes-sess-${opts.seq}`,
+        hostId: opts.notesHostId,
+        title: 'Notes',
+        paneType: 'notes',
+        notesHostId: opts.notesHostId,
+      };
+    case 'network-map':
+      return {
+        type: 'pane',
+        id: `pane-netmap-${opts.seq}`,
+        sessionId: `netmap-pane-${opts.seq}`,
+        title: 'Network Topology Map',
+        paneType: 'network-map',
+      };
+    case 'settings':
+    case 'winrm':
+    case 'route-health':
+    case 'api-tester':
+    case 'hex-runner':
+    case 'sftp':
+    case 'editor':
+      return 'unsupported';
+    default:
+      return null;
+  }
+}
+
 function reorderTabsLocal(tabs: TabItem[], fromId: string, toId: string): TabItem[] {
   if (fromId === toId) {
     return tabs;
@@ -6891,8 +6934,21 @@ export function App({
     const targetTab = tabs.find((t) => t.id === targetTabId);
     if (!sourceTab || !targetTab) return;
 
-    const sourcePanes = collectPanes(sourceTab.rootNode);
-    const firstSourcePaneId = sourcePanes[0]?.id || targetTab.activePaneId;
+    // A monolithic tool tab (notes, network-map, ...) has no dockable pane in
+    // its rootNode; convert the supported ones and refuse the rest (F-08).
+    tabCounterRef.current += 1;
+    const converted = dockablePaneForToolTab(sourceTab.tabType, {
+      seq: tabCounterRef.current,
+      notesHostId: sourceTab.notesHostId,
+    });
+    if (converted === 'unsupported') {
+      setStatusMessage(`"${sourceTab.title}" cannot be docked as a split pane.`);
+      return;
+    }
+    const dockNode: WorkspaceNode = converted || sourceTab.rootNode;
+
+    const dockPanes = collectPanes(dockNode);
+    const firstSourcePaneId = dockPanes[0]?.id || targetTab.activePaneId;
 
     setTabs((prev) => {
       const next: TabItem[] = [];
@@ -6901,7 +6957,7 @@ export function App({
           continue;
         }
         if (t.id === targetTabId) {
-          const mergedRoot = dockNodeInTree(t.rootNode, targetPaneId, sourceTab.rootNode, zone);
+          const mergedRoot = dockNodeInTree(t.rootNode, targetPaneId, dockNode, zone);
           next.push({
             ...t,
             rootNode: mergedRoot,
