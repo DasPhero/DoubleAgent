@@ -722,6 +722,10 @@ export function QuickStartLocalForward(arg1, arg2, arg3, arg4, arg5, arg6, arg7)
   return window['go']['main']['App']['QuickStartLocalForward'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
 }
 
+export function ReadClipboard() {
+  return window['go']['main']['App']['ReadClipboard']();
+}
+
 export function ReadSessionLog(arg1) {
   return window['go']['main']['App']['ReadSessionLog'](arg1);
 }
