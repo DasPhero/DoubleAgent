@@ -3,6 +3,8 @@ package pty
 import (
 	"context"
 	"io"
+	"os"
+	"strings"
 
 	"doubleagent/backend/core"
 )
@@ -43,6 +45,14 @@ func StartShell(ctx context.Context, shellType string, size core.TerminalSize) (
 
 // StartShellWithOptions launches a local pseudo-terminal shell with specific working directory and root elevation (F-10).
 func StartShellWithOptions(ctx context.Context, opts ShellOptions) (Session, error) {
+	// Default to the user's home directory so a local shell does not inherit the
+	// app process's launch directory (e.g. /opt/DoubleAgent/scripts on a Linux
+	// install). WSL is left untouched: a Windows home path is not its cwd (F-10).
+	if opts.WorkingDir == "" && strings.ToLower(strings.TrimSpace(opts.ShellType)) != "wsl" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			opts.WorkingDir = home
+		}
+	}
 	return startPlatformShellWithOptions(ctx, opts)
 }
 

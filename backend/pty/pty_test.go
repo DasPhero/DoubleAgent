@@ -3,6 +3,8 @@ package pty
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -204,5 +206,41 @@ func TestLocalPTY_WorkingDirAndRoot_F10(t *testing.T) {
 
 	if !strings.Contains(rootSess.Title(), "Admin") && !strings.Contains(rootSess.Title(), "Root") {
 		t.Errorf("expected admin/root title, got %s", rootSess.Title())
+	}
+}
+
+// TestLocalPTY_DefaultsToHome_F10 verifies a local shell started without an
+// explicit WorkingDir opens in the user's home, not the app process's launch
+// directory (e.g. an install dir like /opt/DoubleAgent/scripts).
+func TestLocalPTY_DefaultsToHome_F10(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("CurrentWorkingDir is best-effort on Windows ConPTY; covered on Unix")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		t.Skip("no home directory available in this environment")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	sess, err := StartShell(ctx, "default", core.TerminalSize{Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatalf("failed to start default shell: %v", err)
+	}
+	defer func() { _ = sess.Close() }()
+
+	cwd, err := sess.CurrentWorkingDir()
+	if err != nil {
+		t.Skipf("cwd not readable in this environment: %v", err)
+	}
+
+	// /proc/<pid>/cwd resolves symlinks, so compare resolved paths.
+	wantHome := home
+	if resolved, rErr := filepath.EvalSymlinks(home); rErr == nil {
+		wantHome = resolved
+	}
+	if filepath.Clean(cwd) != filepath.Clean(wantHome) {
+		t.Errorf("default shell cwd = %q, want home %q", cwd, wantHome)
 	}
 }
