@@ -450,6 +450,10 @@ export function GetSnippetsConfig() {
   return window['go']['main']['App']['GetSnippetsConfig']();
 }
 
+export function GetTemplatesDirectory() {
+  return window['go']['main']['App']['GetTemplatesDirectory']();
+}
+
 export function GetTotpCode(arg1) {
   return window['go']['main']['App']['GetTotpCode'](arg1);
 }
@@ -758,6 +762,10 @@ export function ResetManagedFilePath(arg1) {
   return window['go']['main']['App']['ResetManagedFilePath'](arg1);
 }
 
+export function ResetTemplatesDirectory() {
+  return window['go']['main']['App']['ResetTemplatesDirectory']();
+}
+
 export function ResetVault() {
   return window['go']['main']['App']['ResetVault']();
 }
@@ -988,6 +996,10 @@ export function SetSnippetChainsPath(arg1) {
 
 export function SetSnippetsPath(arg1) {
   return window['go']['main']['App']['SetSnippetsPath'](arg1);
+}
+
+export function SetTemplatesDirectory(arg1) {
+  return window['go']['main']['App']['SetTemplatesDirectory'](arg1);
 }
 
 export function SetWorkspaceStore(arg1) {

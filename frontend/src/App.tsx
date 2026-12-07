@@ -3468,6 +3468,19 @@ export function App({
       }
     });
 
+    const offManagedFiles = rt.EventsOn('managed-files:updated', () => {
+      const api = getWailsBindings();
+      if (api?.ListSnippetChains) {
+        api.ListSnippetChains('').then(setChains).catch(() => { });
+      }
+      if (api?.ListSnippetsFromFile) {
+        api.ListSnippetsFromFile().then(setExternalSnippets).catch(() => { });
+      }
+      if (api?.ListPayloadTemplates) {
+        api.ListPayloadTemplates().then((list) => setSidebarPayloads(list || [])).catch(() => { });
+      }
+    });
+
     const offRawTcpIncoming = rt.EventsOn('raw-tcp:incoming', (raw: unknown) => {
       const evt = raw as RawTcpIncomingEvent;
       if (evt?.sessionId) {
@@ -3513,6 +3526,7 @@ export function App({
       offVaultLock();
       offForward();
       offSync();
+      offManagedFiles();
       offRawTcpIncoming();
     };
   }, [refreshVaultState, refreshForwardState, refreshSyncInfo, refreshRawTcpListeners]);

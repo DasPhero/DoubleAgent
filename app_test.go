@@ -3738,6 +3738,86 @@ func TestApp_EngagementTargetContextAndPromotion_F36(t *testing.T) {
 	}
 }
 
+func TestApp_TemplatesDirectoryPersistence_F33(t *testing.T) {
+	tmpDir := t.TempDir()
+	tmpVault := filepath.Join(tmpDir, "test_tpl_dir.vault")
+	pathsFile := filepath.Join(tmpDir, "managed_paths.json")
+	customTemplatesDir := filepath.Join(tmpDir, "my-synced-templates")
+
+	store := vault.NewStore(vault.StoreOptions{FilePath: tmpVault})
+	if err := store.Initialize(context.Background(), ""); err != nil {
+		t.Fatalf("store.Initialize failed: %v", err)
+	}
+
+	app1 := NewAppWithDependencies(newFakeSshTransport(), nil, store, nil)
+	app1.ctx = context.Background()
+	app1.managedPathsFile = pathsFile
+
+	// 1. Set shared templates directory once to load/initialize all 6 JSON stores
+	files, err := app1.SetTemplatesDirectory(customTemplatesDir)
+	if err != nil {
+		t.Fatalf("SetTemplatesDirectory failed: %v", err)
+	}
+
+	jsonCount := 0
+	for _, f := range files {
+		if f.Kind == "json" {
+			jsonCount++
+			expectedPath := filepath.Join(customTemplatesDir, f.DefaultName)
+			if f.FilePath != expectedPath {
+				t.Errorf("expected %s path %q, got %q", f.ID, expectedPath, f.FilePath)
+			}
+			if !f.Exists {
+				t.Errorf("expected %s to be initialized on disk at %q", f.ID, expectedPath)
+			}
+		}
+	}
+	if jsonCount != 6 {
+		t.Fatalf("expected 6 JSON template stores, got %d", jsonCount)
+	}
+	if app1.GetTemplatesDirectory() != customTemplatesDir {
+		t.Fatalf("expected GetTemplatesDirectory=%q, got %q", customTemplatesDir, app1.GetTemplatesDirectory())
+	}
+
+	// 2. Simulate full app restart with a fresh App instance pointing at the same persisted managed_paths.json
+	app2 := NewAppWithDependencies(newFakeSshTransport(), nil, store, nil)
+	app2.ctx = context.Background()
+	app2.managedPathsFile = pathsFile
+	app2.loadManagedPaths()
+
+	if app2.GetTemplatesDirectory() != customTemplatesDir {
+		t.Fatalf("expected persisted templatesDir %q after restart, got %q", customTemplatesDir, app2.GetTemplatesDirectory())
+	}
+	reloadedFiles, err := app2.ListManagedFiles()
+	if err != nil {
+		t.Fatalf("ListManagedFiles after restart failed: %v", err)
+	}
+	for _, f := range reloadedFiles {
+		if f.Kind == "json" {
+			expectedPath := filepath.Join(customTemplatesDir, f.DefaultName)
+			if f.FilePath != expectedPath {
+				t.Errorf("after restart expected %s path %q, got %q", f.ID, expectedPath, f.FilePath)
+			}
+		}
+	}
+
+	// 3. ResetTemplatesDirectory clears all 6 overrides and persists the reset
+	if _, err := app2.ResetTemplatesDirectory(); err != nil {
+		t.Fatalf("ResetTemplatesDirectory failed: %v", err)
+	}
+	if app2.GetTemplatesDirectory() != "" {
+		t.Fatalf("expected empty templates directory after reset, got %q", app2.GetTemplatesDirectory())
+	}
+
+	app3 := NewAppWithDependencies(newFakeSshTransport(), nil, store, nil)
+	app3.ctx = context.Background()
+	app3.managedPathsFile = pathsFile
+	app3.loadManagedPaths()
+	if app3.GetTemplatesDirectory() != "" {
+		t.Fatalf("expected empty persisted templates directory after reset+restart, got %q", app3.GetTemplatesDirectory())
+	}
+}
+
 
 
 

@@ -139,6 +139,91 @@ describe('SettingsView — Files & Templates Manager', () => {
     expect(openToolMock).toHaveBeenCalledWith('report_templates');
   });
 
+  it('sets and resets all 6 template files at once via Shared Templates Folder controls', async () => {
+    const initialFiles = [
+      {
+        id: 'payload_templates',
+        name: 'Payload Templates',
+        kind: 'json',
+        description: 'Payloads',
+        featureLabel: 'Payload Generator',
+        filePath: '/home/user/.config/DoubleAgent/templates/payload_templates.json',
+        defaultName: 'payload_templates.json',
+        exists: true,
+        itemCount: 10,
+        sizeBytes: 2048,
+      },
+      {
+        id: 'snippet_chains',
+        name: 'Snippet Chains',
+        kind: 'json',
+        description: 'Chains',
+        featureLabel: 'Snippet Chains',
+        filePath: '/home/user/.config/DoubleAgent/templates/snippet_chains.json',
+        defaultName: 'snippet_chains.json',
+        exists: true,
+        itemCount: 5,
+        sizeBytes: 2048,
+      },
+    ];
+    const updatedFiles = initialFiles.map((f) => ({
+      ...f,
+      filePath: `/home/user/sync/templates/${f.defaultName}`,
+    }));
+
+    const listMock = vi.fn(async () => initialFiles);
+    const getDirMock = vi.fn(async () => '/home/user/.config/DoubleAgent/templates');
+    const selectDirMock = vi.fn(async () => '/home/user/sync/templates');
+    const setDirMock = vi.fn(async () => updatedFiles);
+    const resetDirMock = vi.fn(async () => initialFiles);
+
+    (window as unknown as { go: unknown }).go = {
+      main: {
+        App: {
+          ListManagedFiles: listMock,
+          GetTemplatesDirectory: getDirMock,
+          SelectDirectoryDialog: selectDirMock,
+          SetTemplatesDirectory: setDirMock,
+          ResetTemplatesDirectory: resetDirMock,
+        },
+      },
+    };
+
+    render(
+      <SettingsView
+        activeTab="files"
+        onTabChange={vi.fn()}
+        globalSettings={DEFAULT_SETTINGS}
+        onUpdateSettings={vi.fn()}
+        onResetSettings={vi.fn()}
+        vaultLocked={false}
+        passwordless={true}
+        helloPending={false}
+        quickUnlockReady={false}
+        modalError=""
+        onEnableQuickUnlock={vi.fn(async () => {})}
+        onChangePassword={vi.fn(async () => {})}
+        onResetVault={vi.fn(async () => {})}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('/home/user/.config/DoubleAgent/templates')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Browse Templates Folder/i }));
+    await waitFor(() => {
+      expect(selectDirMock).toHaveBeenCalled();
+      expect(setDirMock).toHaveBeenCalledWith('/home/user/sync/templates');
+      expect(screen.getByText('/home/user/sync/templates/snippet_chains.json')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Reset All to Default/i }));
+    await waitFor(() => {
+      expect(resetDirMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('resets all keyboard shortcuts and leader key settings via two-step inline confirmation', () => {
     const updateMock = vi.fn();
     render(

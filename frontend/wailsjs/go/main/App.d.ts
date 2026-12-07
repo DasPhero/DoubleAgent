@@ -227,6 +227,8 @@ export function GetSnippetContext(arg1:string):Promise<core.SnippetContext>;
 
 export function GetSnippetsConfig():Promise<core.SnippetsFileConfig>;
 
+export function GetTemplatesDirectory():Promise<string>;
+
 export function GetTotpCode(arg1:string):Promise<core.TotpCodeResponse>;
 
 export function GetVaultSummary():Promise<core.VaultSummary>;
@@ -381,6 +383,8 @@ export function ResetManagedFileDefaults(arg1:string):Promise<core.ExternalManag
 
 export function ResetManagedFilePath(arg1:string):Promise<core.ExternalManagedFileInfo>;
 
+export function ResetTemplatesDirectory():Promise<Array<core.ExternalManagedFileInfo>>;
+
 export function ResetVault():Promise<void>;
 
 export function ResizeTerminal(arg1:string,arg2:number,arg3:number):Promise<void>;
@@ -496,6 +500,8 @@ export function SetSerialRTS(arg1:string,arg2:boolean):Promise<void>;
 export function SetSnippetChainsPath(arg1:string):Promise<core.SnippetChainsFileConfig>;
 
 export function SetSnippetsPath(arg1:string):Promise<core.SnippetsFileConfig>;
+
+export function SetTemplatesDirectory(arg1:string):Promise<Array<core.ExternalManagedFileInfo>>;
 
 export function SetWorkspaceStore(arg1:data.WorkspaceStore):Promise<void>;
 

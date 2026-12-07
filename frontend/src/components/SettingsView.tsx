@@ -20,6 +20,9 @@ interface WailsSyncApi {
   MergeExternalVaultFile?: (filePath: string, password: string) => Promise<VaultConflictReport>;
   ListManagedFiles?: () => Promise<ExternalManagedFileInfo[]>;
   SetManagedFilePath?: (fileId: string, customPath: string) => Promise<ExternalManagedFileInfo>;
+  GetTemplatesDirectory?: () => Promise<string>;
+  SetTemplatesDirectory?: (dirPath: string) => Promise<ExternalManagedFileInfo[]>;
+  ResetTemplatesDirectory?: () => Promise<ExternalManagedFileInfo[]>;
   ResetManagedFileDefaults?: (fileId: string) => Promise<ExternalManagedFileInfo>;
   ResetManagedFilePath?: (fileId: string) => Promise<ExternalManagedFileInfo>;
   RevealPathInExplorer?: (targetPath: string) => Promise<void>;
@@ -108,9 +111,26 @@ export function SettingsView({
   const [managedFilesLoading, setManagedFilesLoading] = useState<boolean>(false);
   const [managedFileMsg, setManagedFileMsg] = useState<string>('');
   const [managedFileErr, setManagedFileErr] = useState<string>('');
+  const [templatesDirInput, setTemplatesDirInput] = useState<string>('');
+  const [templatesDirSaving, setTemplatesDirSaving] = useState<boolean>(false);
   const [settingsResetMsg, setSettingsResetMsg] = useState<string>('');
   const [confirmResetShortcuts, setConfirmResetShortcuts] = useState<boolean>(false);
   const [shortcutsResetMsg, setShortcutsResetMsg] = useState<string>('');
+
+  const detectCommonTemplatesDir = React.useCallback((list: ExternalManagedFileInfo[]): string => {
+    const jsonFiles = list.filter((mf) => mf.kind === 'json');
+    if (jsonFiles.length === 0) return '';
+    const dirs = jsonFiles.map((mf) => {
+      const normalized = mf.filePath.replace(/\\/g, '/');
+      const idx = normalized.lastIndexOf('/');
+      return idx > 0 ? mf.filePath.slice(0, idx) : '';
+    });
+    const first = dirs[0];
+    if (first && dirs.every((d) => d === first)) {
+      return first;
+    }
+    return '';
+  }, []);
 
   const loadManagedFiles = React.useCallback(async () => {
     const api = getWailsSyncApi();
@@ -119,13 +139,20 @@ export function SettingsView({
     setManagedFileErr('');
     try {
       const list = await api.ListManagedFiles();
-      setManagedFiles(list || []);
+      const safeList = list || [];
+      setManagedFiles(safeList);
+      if (api.GetTemplatesDirectory) {
+        const savedDir = await api.GetTemplatesDirectory();
+        setTemplatesDirInput(savedDir || detectCommonTemplatesDir(safeList));
+      } else {
+        setTemplatesDirInput(detectCommonTemplatesDir(safeList));
+      }
     } catch (err: unknown) {
       setManagedFileErr(err instanceof Error ? err.message : String(err));
     } finally {
       setManagedFilesLoading(false);
     }
-  }, []);
+  }, [detectCommonTemplatesDir]);
 
   React.useEffect(() => {
     if (activeTab === 'sync' && onRefreshSync) {
@@ -1604,6 +1631,162 @@ export function SettingsView({
                 {managedFileErr}
               </div>
             )}
+
+            {/* Shared Templates Folder (All 6 JSON Stores at Once, Persisted Across Restarts) */}
+            {(() => {
+              const api = getWailsSyncApi();
+              const jsonStores = managedFiles.filter((mf) => mf.kind === 'json');
+              const commonDir = detectCommonTemplatesDir(managedFiles);
+              const handleApplySharedDir = async (dirPath: string) => {
+                const target = dirPath.trim();
+                if (!target || !api?.SetTemplatesDirectory) return;
+                setTemplatesDirSaving(true);
+                setManagedFileErr('');
+                setManagedFileMsg('');
+                try {
+                  const updated = await api.SetTemplatesDirectory(target);
+                  setManagedFiles(updated || []);
+                  setTemplatesDirInput(target);
+                  setManagedFileMsg(`Loaded all 6 JSON template stores from ${target} (saved across restarts).`);
+                } catch (err: unknown) {
+                  setManagedFileErr(err instanceof Error ? err.message : String(err));
+                  await loadManagedFiles();
+                } finally {
+                  setTemplatesDirSaving(false);
+                }
+              };
+              return (
+                <div
+                  style={{
+                    marginBottom: '1rem',
+                    background: 'color-mix(in srgb, var(--accent-bright) 7%, rgba(6, 12, 22, 0.92))',
+                    border: '1px solid color-mix(in srgb, var(--accent-bright) 42%, transparent)',
+                    borderLeft: '3px solid var(--accent-bright)',
+                    padding: '0.9rem 1rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.55rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <CyberIcon name="folder" size={15} />
+                      <strong style={{ color: 'var(--accent-bright)', fontSize: '0.88rem', letterSpacing: '0.04em' }}>
+                        SHARED TEMPLATES FOLDER (ALL {jsonStores.length || 6} JSON STORES)
+                      </strong>
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '0.68rem',
+                        fontFamily: 'JetBrains Mono, monospace',
+                        color: commonDir ? '#34d399' : '#fbbf24',
+                        padding: '1px 6px',
+                        border: `1px solid ${commonDir ? 'rgba(16, 185, 129, 0.45)' : 'rgba(245, 158, 11, 0.45)'}`,
+                        background: commonDir ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
+                      }}
+                    >
+                      {commonDir ? 'UNIFIED FOLDER · PERSISTED' : 'MIXED / INDIVIDUAL PATHS'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                    Point once to a folder (e.g. a Syncthing or Git templates directory) to load Payload Templates, Snippet Chains, Command Snippets, Finding Templates, Evidence Templates, and Report Templates together. Saved automatically across restarts.
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      aria-label="Shared Templates Folder Path"
+                      className="cyber-hud-input font-mono"
+                      style={{ flex: 1, minWidth: '240px', fontSize: '0.76rem' }}
+                      value={templatesDirInput}
+                      onChange={(e) => setTemplatesDirInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleApplySharedDir(templatesDirInput);
+                        }
+                      }}
+                      placeholder="/path/to/your/templates"
+                    />
+                    {api?.SetTemplatesDirectory && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm btn-primary"
+                        disabled={templatesDirSaving || !templatesDirInput.trim()}
+                        onClick={() => void handleApplySharedDir(templatesDirInput)}
+                      >
+                        <CyberIcon name="check" size={12} />
+                        <span>{templatesDirSaving ? 'Loading...' : 'Apply Folder'}</span>
+                      </button>
+                    )}
+                    {api?.SelectDirectoryDialog && api?.SetTemplatesDirectory && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm btn-primary"
+                        disabled={templatesDirSaving}
+                        onClick={async () => {
+                          setManagedFileErr('');
+                          setManagedFileMsg('');
+                          try {
+                            const folder = await api.SelectDirectoryDialog?.('Select Shared Templates Folder (All 6 JSON Stores)');
+                            if (folder) {
+                              await handleApplySharedDir(folder);
+                            }
+                          } catch (err: unknown) {
+                            setManagedFileErr(err instanceof Error ? err.message : String(err));
+                          }
+                        }}
+                      >
+                        <CyberIcon name="folder" size={12} />
+                        <span>Browse Templates Folder</span>
+                      </button>
+                    )}
+                    {api?.RevealPathInExplorer && (templatesDirInput || commonDir) && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        onClick={async () => {
+                          setManagedFileErr('');
+                          try {
+                            await api.RevealPathInExplorer?.(templatesDirInput || commonDir);
+                          } catch (err: unknown) {
+                            setManagedFileErr(err instanceof Error ? err.message : String(err));
+                          }
+                        }}
+                      >
+                        <CyberIcon name="folder" size={12} />
+                        <span>Open Folder</span>
+                      </button>
+                    )}
+                    {api?.ResetTemplatesDirectory && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        disabled={templatesDirSaving}
+                        onClick={async () => {
+                          setTemplatesDirSaving(true);
+                          setManagedFileErr('');
+                          setManagedFileMsg('');
+                          try {
+                            const updated = await api.ResetTemplatesDirectory?.();
+                            const safe = updated || [];
+                            setManagedFiles(safe);
+                            setTemplatesDirInput(detectCommonTemplatesDir(safe));
+                            setManagedFileMsg('Reverted all 6 template stores back to default templates directory.');
+                          } catch (err: unknown) {
+                            setManagedFileErr(err instanceof Error ? err.message : String(err));
+                          } finally {
+                            setTemplatesDirSaving(false);
+                          }
+                        }}
+                      >
+                        <CyberIcon name="refresh" size={12} />
+                        <span>Reset All to Default</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               {managedFiles.length === 0 && !managedFilesLoading ? (

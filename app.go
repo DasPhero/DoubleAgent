@@ -68,6 +68,8 @@ type App struct {
 	pendingMergeExternalPayload *core.VaultPayload
 	pendingMergeFilePath        string
 	skipGlobalVaultPointer      bool
+	managedPathsFile            string
+	templatesDirPath            string
 	payloadFilePath             string
 	chainsFilePath              string
 	snippetsFilePath            string
@@ -170,6 +172,98 @@ func defaultKnownHostsPath() string {
 	return filepath.Join(cfgDir, "DoubleAgent", "known_hosts.json")
 }
 
+func defaultManagedPathsFile() string {
+	cfgDir, err := os.UserConfigDir()
+	if err != nil || cfgDir == "" {
+		return ""
+	}
+	return filepath.Join(cfgDir, "DoubleAgent", "managed_paths.json")
+}
+
+type managedPathsConfig struct {
+	TemplatesDir          string `json:"templatesDir,omitempty"`
+	PayloadTemplatesPath  string `json:"payloadTemplatesPath,omitempty"`
+	SnippetChainsPath     string `json:"snippetChainsPath,omitempty"`
+	CommandSnippetsPath   string `json:"commandSnippetsPath,omitempty"`
+	FindingTemplatesPath  string `json:"findingTemplatesPath,omitempty"`
+	EvidenceTemplatesPath string `json:"evidenceTemplatesPath,omitempty"`
+	ReportTemplatesPath   string `json:"reportTemplatesPath,omitempty"`
+	StagingDirPath        string `json:"stagingDirPath,omitempty"`
+}
+
+func (a *App) getManagedPathsFilePath() string {
+	a.mu.Lock()
+	override := a.managedPathsFile
+	skip := a.skipGlobalVaultPointer
+	a.mu.Unlock()
+	if override != "" {
+		return override
+	}
+	if skip {
+		return ""
+	}
+	return defaultManagedPathsFile()
+}
+
+func (a *App) loadManagedPaths() {
+	cfgPath := a.getManagedPathsFilePath()
+	if cfgPath == "" {
+		return
+	}
+	raw, err := os.ReadFile(cfgPath)
+	if err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+		return
+	}
+	var cfg managedPathsConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return
+	}
+	a.mu.Lock()
+	a.templatesDirPath = strings.TrimSpace(cfg.TemplatesDir)
+	a.payloadFilePath = strings.TrimSpace(cfg.PayloadTemplatesPath)
+	a.chainsFilePath = strings.TrimSpace(cfg.SnippetChainsPath)
+	a.snippetsFilePath = strings.TrimSpace(cfg.CommandSnippetsPath)
+	a.findingTemplatesFilePath = strings.TrimSpace(cfg.FindingTemplatesPath)
+	a.evidenceTemplatesFilePath = strings.TrimSpace(cfg.EvidenceTemplatesPath)
+	a.reportTemplatesFilePath = strings.TrimSpace(cfg.ReportTemplatesPath)
+	a.stagingDirPath = strings.TrimSpace(cfg.StagingDirPath)
+	a.mu.Unlock()
+}
+
+func (a *App) persistManagedPaths() {
+	cfgPath := a.getManagedPathsFilePath()
+	if cfgPath == "" {
+		return
+	}
+	a.mu.Lock()
+	cfg := managedPathsConfig{
+		TemplatesDir:          a.templatesDirPath,
+		PayloadTemplatesPath:  a.payloadFilePath,
+		SnippetChainsPath:     a.chainsFilePath,
+		CommandSnippetsPath:   a.snippetsFilePath,
+		FindingTemplatesPath:  a.findingTemplatesFilePath,
+		EvidenceTemplatesPath: a.evidenceTemplatesFilePath,
+		ReportTemplatesPath:   a.reportTemplatesFilePath,
+		StagingDirPath:        a.stagingDirPath,
+	}
+	a.mu.Unlock()
+
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
+		return
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return
+	}
+	tmp := cfgPath + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return
+	}
+	if err := os.Rename(tmp, cfgPath); err != nil {
+		_ = os.Remove(tmp)
+	}
+}
+
 // NewApp creates a new App application struct with the default SSH transport and encrypted Vault store.
 func NewApp() *App {
 	kh := ssh.NewKnownHostsStoreWithPath(defaultKnownHostsPath())
@@ -242,6 +336,7 @@ func NewAppWithDependencies(
 		app.skipGlobalVaultPointer = true
 	}
 	app.vaultStore = vaultStore
+	app.loadManagedPaths()
 	app.workspaceStore = data.NewWorkspaceStore(defaultWorkspacePath())
 	app.pivotMgr = pivot.NewManager(func(info core.PivotInstanceInfo) {
 		app.emit(app.ctx, "pivot:updated", info)
@@ -3135,6 +3230,9 @@ func (a *App) getSnippetsFilePath() string {
 	if a.snippetsFilePath != "" {
 		return a.snippetsFilePath
 	}
+	if a.templatesDirPath != "" {
+		return filepath.Join(a.templatesDirPath, core.CommandSnippetsFileName)
+	}
 	return core.ResolveSnippetsFilePath("")
 }
 
@@ -3160,6 +3258,8 @@ func (a *App) SetSnippetsPath(customPath string) (*core.SnippetsFileConfig, erro
 	if _, err := core.LoadSnippetsFromFile(clean); err != nil {
 		return nil, err
 	}
+	a.persistManagedPaths()
+	a.emit(a.ctx, "managed-files:updated", true)
 	cfg := core.GetSnippetsFileConfig(clean)
 	return &cfg, nil
 }
@@ -3690,6 +3790,9 @@ func (a *App) getChainsFilePath() string {
 	if a.chainsFilePath != "" {
 		return a.chainsFilePath
 	}
+	if a.templatesDirPath != "" {
+		return filepath.Join(a.templatesDirPath, "snippet_chains.json")
+	}
 	return core.ResolveChainsFilePath("")
 }
 
@@ -3717,6 +3820,8 @@ func (a *App) SetSnippetChainsPath(customPath string) (*core.SnippetChainsFileCo
 		return nil, err
 	}
 
+	a.persistManagedPaths()
+	a.emit(a.ctx, "managed-files:updated", true)
 	cfg := core.GetSnippetChainsFileConfig(clean)
 	return &cfg, nil
 }
@@ -3808,6 +3913,9 @@ func (a *App) getPayloadFilePath() string {
 	if a.payloadFilePath != "" {
 		return a.payloadFilePath
 	}
+	if a.templatesDirPath != "" {
+		return filepath.Join(a.templatesDirPath, "payload_templates.json")
+	}
 	return core.ResolveDefaultPayloadFilePath("")
 }
 
@@ -3835,6 +3943,8 @@ func (a *App) SetPayloadTemplatesPath(customPath string) (*core.PayloadFileConfi
 		return nil, err
 	}
 
+	a.persistManagedPaths()
+	a.emit(a.ctx, "managed-files:updated", true)
 	cfg := core.GetPayloadFileConfig(clean)
 	return &cfg, nil
 }
@@ -5919,6 +6029,9 @@ func (a *App) getFindingTemplatesFilePath() string {
 	if a.findingTemplatesFilePath != "" {
 		return a.findingTemplatesFilePath
 	}
+	if a.templatesDirPath != "" {
+		return filepath.Join(a.templatesDirPath, core.FindingTemplatesFileName)
+	}
 	return core.ResolveFindingTemplatesFilePath("")
 }
 
@@ -5928,6 +6041,9 @@ func (a *App) getEvidenceTemplatesFilePath() string {
 	if a.evidenceTemplatesFilePath != "" {
 		return a.evidenceTemplatesFilePath
 	}
+	if a.templatesDirPath != "" {
+		return filepath.Join(a.templatesDirPath, core.EvidenceTemplatesFileName)
+	}
 	return core.ResolveEvidenceTemplatesFilePath("")
 }
 
@@ -5936,6 +6052,9 @@ func (a *App) getReportTemplatesFilePath() string {
 	defer a.mu.Unlock()
 	if a.reportTemplatesFilePath != "" {
 		return a.reportTemplatesFilePath
+	}
+	if a.templatesDirPath != "" {
+		return filepath.Join(a.templatesDirPath, core.ReportTemplatesFileName)
 	}
 	return core.ResolveReportTemplatesFilePath("")
 }
@@ -6253,7 +6372,100 @@ func (a *App) SetManagedFilePath(fileID string, customPath string) (*core.Extern
 		return nil, fmt.Errorf("managed file %q does not support path override here", fileID)
 	}
 
+	a.persistManagedPaths()
+	a.emit(a.ctx, "managed-files:updated", true)
 	return a.findManagedFileInfo(fileID, "update")
+}
+
+// GetTemplatesDirectory returns the configured shared templates directory, or empty string when using defaults.
+func (a *App) GetTemplatesDirectory() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.templatesDirPath
+}
+
+// SetTemplatesDirectory configures one shared folder for all 6 external JSON template stores at once,
+// loads/initializes them, persists the configuration across restarts, and returns the updated managed file list.
+func (a *App) SetTemplatesDirectory(dirPath string) ([]core.ExternalManagedFileInfo, error) {
+	trimmed := strings.TrimSpace(dirPath)
+	if trimmed == "" {
+		return nil, errors.New("templates directory path must not be empty")
+	}
+
+	clean := filepath.Clean(trimmed)
+	if fi, err := os.Stat(clean); err == nil {
+		if !fi.IsDir() {
+			clean = filepath.Dir(clean)
+		}
+	} else if os.IsNotExist(err) {
+		if mkErr := os.MkdirAll(clean, 0o700); mkErr != nil {
+			return nil, fmt.Errorf("failed to create templates directory %q: %w", clean, mkErr)
+		}
+	} else {
+		return nil, fmt.Errorf("failed to inspect templates directory %q: %w", clean, err)
+	}
+
+	payloadPath := filepath.Join(clean, "payload_templates.json")
+	chainsPath := filepath.Join(clean, "snippet_chains.json")
+	snippetsPath := filepath.Join(clean, core.CommandSnippetsFileName)
+	findingPath := filepath.Join(clean, core.FindingTemplatesFileName)
+	evidencePath := filepath.Join(clean, core.EvidenceTemplatesFileName)
+	reportPath := filepath.Join(clean, core.ReportTemplatesFileName)
+
+	a.mu.Lock()
+	a.templatesDirPath = clean
+	a.payloadFilePath = payloadPath
+	a.chainsFilePath = chainsPath
+	a.snippetsFilePath = snippetsPath
+	a.findingTemplatesFilePath = findingPath
+	a.evidenceTemplatesFilePath = evidencePath
+	a.reportTemplatesFilePath = reportPath
+	a.mu.Unlock()
+
+	var loadErrors []string
+	if _, err := core.LoadPayloadTemplates(payloadPath); err != nil {
+		loadErrors = append(loadErrors, fmt.Sprintf("payload_templates.json: %v", err))
+	}
+	if _, err := core.LoadSnippetChainsFromFile(chainsPath); err != nil {
+		loadErrors = append(loadErrors, fmt.Sprintf("snippet_chains.json: %v", err))
+	}
+	if _, err := core.LoadSnippetsFromFile(snippetsPath); err != nil {
+		loadErrors = append(loadErrors, fmt.Sprintf("%s: %v", core.CommandSnippetsFileName, err))
+	}
+	if _, err := core.LoadFindingTemplates(findingPath); err != nil {
+		loadErrors = append(loadErrors, fmt.Sprintf("%s: %v", core.FindingTemplatesFileName, err))
+	}
+	if _, err := core.LoadEvidenceTemplates(evidencePath); err != nil {
+		loadErrors = append(loadErrors, fmt.Sprintf("%s: %v", core.EvidenceTemplatesFileName, err))
+	}
+	if _, err := core.LoadReportTemplates(reportPath); err != nil {
+		loadErrors = append(loadErrors, fmt.Sprintf("%s: %v", core.ReportTemplatesFileName, err))
+	}
+
+	a.persistManagedPaths()
+	a.emit(a.ctx, "managed-files:updated", true)
+
+	if len(loadErrors) > 0 {
+		return nil, fmt.Errorf("templates directory set to %q, but failed to load some files: %s", clean, strings.Join(loadErrors, "; "))
+	}
+	return a.ListManagedFiles()
+}
+
+// ResetTemplatesDirectory clears the shared templates folder and all 6 template file overrides, reverting to defaults.
+func (a *App) ResetTemplatesDirectory() ([]core.ExternalManagedFileInfo, error) {
+	a.mu.Lock()
+	a.templatesDirPath = ""
+	a.payloadFilePath = ""
+	a.chainsFilePath = ""
+	a.snippetsFilePath = ""
+	a.findingTemplatesFilePath = ""
+	a.evidenceTemplatesFilePath = ""
+	a.reportTemplatesFilePath = ""
+	a.mu.Unlock()
+
+	a.persistManagedPaths()
+	a.emit(a.ctx, "managed-files:updated", true)
+	return a.ListManagedFiles()
 }
 
 // ResetManagedFileDefaults restores a JSON template store to its seeded starter presets.
@@ -6314,6 +6526,8 @@ func (a *App) ResetManagedFilePath(fileID string) (*core.ExternalManagedFileInfo
 	}
 	a.mu.Unlock()
 
+	a.persistManagedPaths()
+	a.emit(a.ctx, "managed-files:updated", true)
 	return a.findManagedFileInfo(fileID, "path reset")
 }
 
