@@ -16,7 +16,7 @@ var (
 func IsBuiltinSnippetVariable(varName string) bool {
 	upper := strings.ToUpper(strings.TrimSpace(varName))
 	switch upper {
-	case "HOST", "IP", "HOSTNAME", "USER", "USERNAME", "PORT", "CWD", "DIR", "TIMESTAMP", "DATE", "TIME", "LOCAL_IP", "PASSWORD":
+	case "HOST", "IP", "HOSTNAME", "TARGET_IP", "RHOST", "TARGET_HOST", "TARGET_HOSTNAME", "TARGET_RANGE", "RANGE", "SUBNET", "CIDR", "DOMAIN", "USER", "USERNAME", "PORT", "CWD", "DIR", "TIMESTAMP", "DATE", "TIME", "LOCAL_IP", "LHOST", "PASSWORD":
 		return true
 	default:
 		return strings.HasPrefix(upper, "SECRET:")
@@ -124,6 +124,14 @@ func getBuiltinVariableDescription(name string) string {
 	switch strings.ToUpper(name) {
 	case "HOST", "IP":
 		return "Target IP address or host (auto-injected)"
+	case "TARGET_IP", "RHOST":
+		return "Active engagement target IP address (auto-injected)"
+	case "TARGET_HOST", "TARGET_HOSTNAME":
+		return "Active engagement target hostname or label (auto-injected)"
+	case "TARGET_RANGE", "RANGE", "SUBNET", "CIDR":
+		return "Active engagement IP range or CIDR subnet (auto-injected)"
+	case "DOMAIN":
+		return "Active engagement domain name (auto-injected)"
 	case "HOSTNAME":
 		return "Target host label or system hostname (auto-injected)"
 	case "USER", "USERNAME":
@@ -138,8 +146,8 @@ func getBuiltinVariableDescription(name string) string {
 		return "Current date YYYY-MM-DD (auto-injected)"
 	case "TIME":
 		return "Current time HH:MM:SS (auto-injected)"
-	case "LOCAL_IP":
-		return "Local client loopback / IP address"
+	case "LOCAL_IP", "LHOST":
+		return "Local attacker loopback / IP address"
 	case "PASSWORD":
 		return "Session password from Vault (auto-injected)"
 	default:
@@ -198,6 +206,43 @@ func ResolveSnippet(
 			if ctx.Address != "" {
 				return ctx.Address
 			}
+			if ctx.TargetIP != "" {
+				return ctx.TargetIP
+			}
+		case "TARGET_IP", "RHOST":
+			if ctx.TargetIP != "" {
+				return ctx.TargetIP
+			}
+			if ctx.IP != "" {
+				return ctx.IP
+			}
+			if ctx.Address != "" {
+				return ctx.Address
+			}
+		case "TARGET_HOST", "TARGET_HOSTNAME":
+			if ctx.TargetHost != "" {
+				return ctx.TargetHost
+			}
+			if ctx.Hostname != "" {
+				return ctx.Hostname
+			}
+			if ctx.HostLabel != "" {
+				return ctx.HostLabel
+			}
+			if ctx.TargetIP != "" {
+				return ctx.TargetIP
+			}
+			if ctx.Address != "" {
+				return ctx.Address
+			}
+		case "TARGET_RANGE", "RANGE", "SUBNET", "CIDR":
+			if ctx.TargetRange != "" {
+				return ctx.TargetRange
+			}
+		case "DOMAIN":
+			if ctx.Domain != "" {
+				return ctx.Domain
+			}
 		case "HOSTNAME":
 			if ctx.Hostname != "" {
 				return ctx.Hostname
@@ -240,7 +285,12 @@ func ResolveSnippet(
 				return ctx.Time
 			}
 			return time.Now().Format("15:04:05")
-		case "LOCAL_IP":
+		case "LOCAL_IP", "LHOST":
+			if ctx.CustomVars != nil {
+				if val, ok := lookupUserValue(ctx.CustomVars, "LHOST"); ok && val != "" {
+					return val
+				}
+			}
 			return "127.0.0.1"
 		}
 

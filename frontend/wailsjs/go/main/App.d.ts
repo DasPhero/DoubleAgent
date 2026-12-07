@@ -349,6 +349,8 @@ export function OpenTerminalWithOptions(arg1:string,arg2:core.TerminalSpawnOptio
 
 export function ParseApiCurl(arg1:string):Promise<core.ApiRequestItem>;
 
+export function ParseEngagementScopeRanges(arg1:string):Promise<Array<core.TargetRange>>;
+
 export function ParseOTPAuthURI(arg1:string):Promise<core.TotpRecord>;
 
 export function ParsePuTTYRegContent(arg1:string):Promise<core.ImportScanResult>;
@@ -358,6 +360,8 @@ export function ParseRouteProbeTargets(arg1:string):Promise<Array<string>>;
 export function ParseTermiusContent(arg1:string):Promise<core.ImportScanResult>;
 
 export function PreviewHexPayload(arg1:string):Promise<core.HexParsePreview>;
+
+export function PromoteEngagementToMultiTarget(arg1:string):Promise<core.Engagement>;
 
 export function PushLocalFileToRemoteStaging(arg1:string):Promise<string>;
 
@@ -474,6 +478,8 @@ export function SendRawTcpHex(arg1:string,arg2:string):Promise<number>;
 export function SendSerialBreak(arg1:string):Promise<void>;
 
 export function SetActiveEngagement(arg1:string):Promise<void>;
+
+export function SetActiveEngagementTarget(arg1:string,arg2:string,arg3:string):Promise<core.Engagement>;
 
 export function SetActiveExecutionContext(arg1:string):Promise<core.RemoteExecutionContext>;
 

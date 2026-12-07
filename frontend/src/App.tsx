@@ -68,8 +68,8 @@ import { RawTcpModal } from './components/RawTcpModal';
 import { CredentialStoreModal } from './components/CredentialStoreModal';
 import { EvidenceVaultModal } from './components/EvidenceVaultModal';
 import { EngagementHubModal } from './components/EngagementHubModal';
-import { NewEngagementModal } from './components/NewEngagementModal';
-import { Engagement, CredentialEntry, EvidenceItem, FindingItem } from './types/pentest';
+import { NewEngagementModal, PrimaryTargetInput } from './components/NewEngagementModal';
+import { Engagement, EngagementMode, TargetRange, CredentialEntry, EvidenceItem, FindingItem } from './types/pentest';
 import { TerminalContextMenu } from './components/TerminalContextMenu';
 import {
   SaveSelectionCredModal,
@@ -1044,6 +1044,9 @@ interface WailsAppBindings {
   SetActiveEngagement?: (id: string) => Promise<void>;
   AssignHostToEngagement?: (hostId: string, engagementId: string) => Promise<void>;
   SaveEngagement?: (e: Engagement) => Promise<void>;
+  SetActiveEngagementTarget?: (engagementId: string, hostId: string, rangeId: string) => Promise<Engagement>;
+  PromoteEngagementToMultiTarget?: (engagementId: string) => Promise<Engagement>;
+  ParseEngagementScopeRanges?: (scopeText: string) => Promise<TargetRange[]>;
   DeleteEngagement?: (id: string) => Promise<void>;
   ExportEngagementPackage?: (engagementId: string, password: string) => Promise<string>;
   ExportEngagementFile?: (engagementId: string, password: string, targetPath: string) => Promise<void>;
@@ -1152,7 +1155,7 @@ export interface SerialPortInfo {
 }
 
 export type SidebarPanel = 'hosts' | 'snippets' | 'chains' | 'payloads' | 'pivot' | 'forwards' | 'transfer' | 'listeners' | 'notes' | 'totp' | 'credentials';
-export type NavDropdownMenu = 'view' | 'engagement-selector' | 'engagement-tools' | 'terminals' | 'offense' | 'networking' | 'intel';
+export type NavDropdownMenu = 'view' | 'engagement-selector' | 'target-selector' | 'engagement-tools' | 'terminals' | 'offense' | 'networking' | 'intel';
 
 interface WailsRuntime {
   EventsOn: (eventName: string, callback: (data: unknown) => void) => () => void;
@@ -1682,8 +1685,11 @@ export function App({
   const [activeEngagement, setActiveEngagement] = useState<Engagement | null>(null);
   const [engagementsList, setEngagementsList] = useState<Engagement[]>([]);
   const [showNewEngagementModal, setShowNewEngagementModal] = useState<boolean>(false);
+  const [newEngagementInitialMode, setNewEngagementInitialMode] = useState<EngagementMode>('multi');
   const [editingEngagement, setEditingEngagement] = useState<Engagement | null>(null);
   const [filterByEngagementScope, setFilterByEngagementScope] = useState<boolean>(true);
+  const [quickTargetLabel, setQuickTargetLabel] = useState<string>('');
+  const [quickTargetAddress, setQuickTargetAddress] = useState<string>('');
 
   useEffect(() => {
     if (activeSidebarPanel === 'credentials' || showWinrmModal) {
@@ -4536,13 +4542,39 @@ export function App({
     }
   };
 
-  const handleSaveEngagement = async (eng: Engagement) => {
+  const handleSaveEngagement = async (eng: Engagement, primaryTarget?: PrimaryTargetInput) => {
     const api = getWailsBindings();
     if (!api?.SaveEngagement) return;
     try {
-      await api.SaveEngagement(eng);
+      const toSave: Engagement = { ...eng };
+      if (toSave.mode === 'single' && primaryTarget?.address.trim()) {
+        const existingPrimary = toSave.primaryHostId
+          ? vaultSummary.hosts.find((h) => h.id === toSave.primaryHostId)
+          : undefined;
+        const primaryHostId = existingPrimary?.id || `host-target-${Date.now()}`;
+        const hostRecord = {
+          id: primaryHostId,
+          label: primaryTarget.label.trim() || toSave.name,
+          address: primaryTarget.address.trim(),
+          port: existingPrimary?.effectivePort || 0,
+          groupId: existingPrimary?.groupId || '',
+          identityId: existingPrimary?.identityId || '',
+          initialDir: existingPrimary?.initialDir || '',
+          tags: existingPrimary?.tags && existingPrimary.tags.length > 0 ? existingPrimary.tags : ['target'],
+          color: existingPrimary?.color || '',
+          favorite: existingPrimary?.favorite || false,
+          engagementId: toSave.id,
+        };
+        if (api.SaveHost) {
+          await api.SaveHost(hostRecord);
+        }
+        toSave.primaryHostId = primaryHostId;
+        toSave.activeTargetHostId = primaryHostId;
+      }
+
+      await api.SaveEngagement(toSave);
       if (api.SetActiveEngagement) {
-        await api.SetActiveEngagement(eng.id);
+        await api.SetActiveEngagement(toSave.id);
       }
       if (api.GetActiveEngagement) {
         const act = await api.GetActiveEngagement();
@@ -4553,9 +4585,84 @@ export function App({
         setEngagementsList(list || []);
       }
       await refreshVaultState();
-      setStatusMessage(`Saved engagement "${eng.name}".`);
+      setStatusMessage(
+        toSave.mode === 'single'
+          ? `Saved single target "${toSave.name}".`
+          : `Saved engagement "${toSave.name}".`
+      );
     } catch (err: unknown) {
       console.error('Failed to save engagement:', err);
+    }
+  };
+
+  const handleSelectActiveTarget = async (hostId: string, rangeId: string = '__keep__') => {
+    if (!activeEngagement) return;
+    const api = getWailsBindings();
+    if (!api?.SetActiveEngagementTarget) return;
+    try {
+      const updated = await api.SetActiveEngagementTarget(activeEngagement.id, hostId, rangeId);
+      setActiveEngagement(updated);
+      setEngagementsList((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      if (hostId !== '__keep__') {
+        const h = vaultSummary.hosts.find((cand) => cand.id === hostId);
+        setStatusMessage(h ? `Active target: ${h.label} (${h.address})` : 'Cleared active target host (Engagement overview).');
+      } else if (rangeId !== '__keep__') {
+        const r = (updated.scopeRanges || []).find((cand) => cand.id === rangeId);
+        setStatusMessage(r ? `Active scope range: ${r.cidr}` : 'Cleared active scope range.');
+      }
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : 'Failed to switch active target.');
+    }
+  };
+
+  const handlePromoteEngagementToMulti = async (engagementId: string) => {
+    const api = getWailsBindings();
+    if (!api?.PromoteEngagementToMultiTarget) return;
+    try {
+      const updated = await api.PromoteEngagementToMultiTarget(engagementId);
+      setActiveEngagement((prev) => (prev?.id === updated.id ? updated : prev));
+      setEngagementsList((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      setStatusMessage(`Promoted "${updated.name}" to Multi-Target Engagement.`);
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : 'Failed to promote engagement.');
+    }
+  };
+
+  const handleQuickAddTargetHost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeEngagement) return;
+    const addr = quickTargetAddress.trim();
+    if (!addr) return;
+    const label = quickTargetLabel.trim() || addr;
+    const api = getWailsBindings();
+    if (!api?.SaveHost) return;
+    const newId = `host-target-${Date.now()}`;
+    try {
+      await api.SaveHost({
+        id: newId,
+        label,
+        address: addr,
+        port: 0,
+        groupId: '',
+        identityId: '',
+        tags: ['target'],
+        favorite: false,
+        engagementId: activeEngagement.id,
+      });
+      if (activeEngagement.mode === 'single' && api.PromoteEngagementToMultiTarget) {
+        await api.PromoteEngagementToMultiTarget(activeEngagement.id);
+      }
+      if (api.SetActiveEngagementTarget) {
+        const updated = await api.SetActiveEngagementTarget(activeEngagement.id, newId, '__keep__');
+        setActiveEngagement(updated);
+        setEngagementsList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      }
+      setQuickTargetLabel('');
+      setQuickTargetAddress('');
+      await refreshVaultState();
+      setStatusMessage(`Added target "${label}" (${addr}) to ${activeEngagement.name}.`);
+    } catch (err: unknown) {
+      setStatusMessage(err instanceof Error ? err.message : 'Failed to add target host.');
     }
   };
 
@@ -4564,7 +4671,11 @@ export function App({
     sessionId: string,
     selectedText: string
   ) => {
-    const targetHostId = findHostForSessionId(sessionId, tabs);
+    const targetHostId =
+      findHostForSessionId(sessionId, tabs) ||
+      activeEngagement?.activeTargetHostId ||
+      activeEngagement?.primaryHostId ||
+      undefined;
     setTerminalContextMenu({
       x: e.clientX,
       y: e.clientY,
@@ -4833,6 +4944,46 @@ export function App({
     }
   };
 
+  const engagementTargets = useMemo(() => {
+    if (!activeEngagement) return [];
+    return vaultSummary.hosts.filter(
+      (h) => h.engagementId === activeEngagement.id || h.id === activeEngagement.primaryHostId
+    );
+  }, [activeEngagement, vaultSummary.hosts]);
+
+  const activeTargetHost = useMemo(() => {
+    if (!activeEngagement) return undefined;
+    const explicitId = activeEngagement.activeTargetHostId || activeEngagement.primaryHostId;
+    if (explicitId) {
+      const found = vaultSummary.hosts.find((h) => h.id === explicitId);
+      if (found) return found;
+    }
+    if (activeEngagement.mode === 'single' && engagementTargets.length > 0) {
+      return engagementTargets[0];
+    }
+    return undefined;
+  }, [activeEngagement, vaultSummary.hosts, engagementTargets]);
+
+  const activeScopeRange = useMemo(() => {
+    const ranges = activeEngagement?.scopeRanges || [];
+    if (ranges.length === 0) return undefined;
+    if (activeEngagement?.activeRangeId) {
+      const matched = ranges.find((r) => r.id === activeEngagement.activeRangeId && !r.excluded);
+      if (matched) return matched;
+    }
+    return ranges.find((r) => !r.excluded);
+  }, [activeEngagement]);
+
+  const hostEngagementMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const h of vaultSummary.hosts) {
+      if (h.engagementId) {
+        map[h.id] = h.engagementId;
+      }
+    }
+    return map;
+  }, [vaultSummary.hosts]);
+
   const handleTriggerSnippet = useCallback(
     async (snippet: Snippet, targetSessionId?: string, mode: 'run' | 'insert' = 'run'): Promise<void> => {
       const sessId = targetSessionId || sessionId;
@@ -4853,7 +5004,20 @@ export function App({
         date: new Date().toISOString().slice(0, 10),
         time: new Date().toTimeString().slice(0, 8),
         workingDir: getSessionCwd(sessId) || '~',
+        targetId: activeTargetHost?.id || undefined,
+        targetIp: activeTargetHost?.address || undefined,
+        targetHost: activeTargetHost?.label || activeTargetHost?.address || undefined,
+        targetRange: activeScopeRange?.cidr || undefined,
+        domain: activeEngagement?.defaultDomain || undefined,
+        engagementId: activeEngagement?.id || undefined,
       };
+      if (!activePane?.hostId && !activeTab?.hostId && activeTargetHost?.address) {
+        ctx.hostId = activeTargetHost.id;
+        ctx.hostLabel = activeTargetHost.label;
+        ctx.address = activeTargetHost.address;
+        ctx.ip = activeTargetHost.address;
+        ctx.hostname = activeTargetHost.label || activeTargetHost.address;
+      }
 
       const api = getWailsBindings();
       if (api?.GetSnippetContext) {
@@ -4900,7 +5064,7 @@ export function App({
         }
       }
     },
-    [sessionId]
+    [sessionId, activeEngagement, activePane?.hostId, activeScopeRange, activeTab?.hostId, activeTargetHost]
   );
 
   const mergedSnippets = useMemo(() => {
@@ -5030,26 +5194,76 @@ export function App({
     });
   }, [sidebarPayloads, sidebarPayloadQuery, sidebarPayloadOs]);
 
-  const activeHostId = activePane?.hostId || activeTab?.hostId;
+  const activeHostId = activePane?.hostId || activeTab?.hostId || activeTargetHost?.id;
 
-  // Sync Scratchpad buffer when switching host or when the host's single scratchpad note updates in vault
+  const handleInsertActiveTargetValue = useCallback(
+    async (kind: 'ip' | 'domain' | 'range'): Promise<void> => {
+      const sessionHost = (activePane?.hostId || activeTab?.hostId)
+        ? vaultSummary.hosts.find((h) => h.id === (activePane?.hostId || activeTab?.hostId))
+        : undefined;
+      let value = '';
+      let label = '';
+      if (kind === 'ip') {
+        value = activeTargetHost?.address || sessionHost?.address || '';
+        label = 'Target IP';
+      } else if (kind === 'domain') {
+        value = activeEngagement?.defaultDomain || activeTargetHost?.address || '';
+        label = 'Target Domain';
+      } else {
+        value = activeScopeRange?.cidr || '';
+        label = 'Scope Range';
+      }
+
+      if (!value) {
+        setStatusMessage(`No active ${label.toLowerCase()} configured for the current engagement.`);
+        return;
+      }
+
+      const api = getWailsBindings();
+      if (sessionId && api?.WriteTerminal) {
+        try {
+          await api.WriteTerminal(sessionId, value);
+          focusersRef.current.get(sessionId)?.({ scroll: false });
+          setStatusMessage(`Inserted ${label}: ${value}`);
+          return;
+        } catch (err: unknown) {
+          setStatusMessage(err instanceof Error ? err.message : `Failed to insert ${label}.`);
+          return;
+        }
+      }
+
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        setStatusMessage(`Copied ${label} (${value}) to clipboard (no active terminal).`);
+      }
+    },
+    [activeEngagement, activePane?.hostId, activeScopeRange, activeTab?.hostId, activeTargetHost, sessionId, vaultSummary.hosts]
+  );
+
+  // Sync Scratchpad buffer when switching engagement/target or when its scratchpad note updates in vault
   const lastSyncedScratchpadKeyRef = useRef<string>('');
   useEffect(() => {
     const hostId = activeHostId || '';
-    const canonicalId = hostId ? `note-scratchpad-${hostId}` : 'note-scratchpad-global';
+    const engId = activeEngagement?.id || '';
+    const canonicalId = hostId
+      ? `note-scratchpad-${hostId}`
+      : engId
+        ? `note-scratchpad-eng-${engId}`
+        : 'note-scratchpad-global';
     const existingNote = notes.find(
       (n) =>
         !n.isFolder &&
         (n.id === canonicalId ||
           ((n.hostId || '') === hostId &&
+            (n.engagementId || '') === engId &&
             (n.id.startsWith('note-sp-') || n.title.toLowerCase().startsWith('scratchpad'))))
     );
-    const syncKey = `${hostId}::${existingNote?.id || ''}::${existingNote?.updatedAt || ''}`;
-    if (existingNote && lastSyncedScratchpadKeyRef.current !== syncKey) {
+    const syncKey = `${engId}::${hostId}::${existingNote?.id || ''}::${existingNote?.updatedAt || ''}`;
+    if (lastSyncedScratchpadKeyRef.current !== syncKey) {
       lastSyncedScratchpadKeyRef.current = syncKey;
-      setScratchpadContent(existingNote.body || '');
+      setScratchpadContent(existingNote?.body || '');
     }
-  }, [activeHostId, notes]);
+  }, [activeHostId, activeEngagement?.id, notes]);
 
   const filteredDrawerCreds = useMemo(() => {
     const list = drawerCreds || [];
@@ -5109,28 +5323,36 @@ export function App({
       return;
     }
     const hostId = activeHostId || '';
-    const canonicalId = hostId ? `note-scratchpad-${hostId}` : 'note-scratchpad-global';
+    const engId = activeEngagement?.id || '';
+    const canonicalId = hostId
+      ? `note-scratchpad-${hostId}`
+      : engId
+        ? `note-scratchpad-eng-${engId}`
+        : 'note-scratchpad-global';
     const existingNote = notes.find(
       (n) =>
         !n.isFolder &&
         (n.id === canonicalId ||
           ((n.hostId || '') === hostId &&
+            (n.engagementId || '') === engId &&
             (n.id.startsWith('note-sp-') || n.title.toLowerCase().startsWith('scratchpad'))))
     );
     const noteId = existingNote?.id || canonicalId;
     const hostObj = vaultSummary.hosts.find((h) => h.id === hostId);
-    const hostLabel = hostObj?.label || hostObj?.address || activeTab?.title || '';
+    const hostLabel = hostObj?.label || hostObj?.address || activeEngagement?.name || activeTab?.title || '';
     const now = new Date().toISOString();
     const title =
       existingNote && !existingNote.title.startsWith('Scratchpad Loot (')
         ? existingNote.title
         : hostId && hostLabel
           ? `Scratchpad (${hostLabel})`
-          : 'Scratchpad';
+          : engId && activeEngagement?.name
+            ? `Scratchpad (${activeEngagement.name})`
+            : 'Scratchpad';
     const note: NotePage = {
       id: noteId,
       hostId,
-      engagementId: existingNote?.engagementId ?? (activeEngagement?.id || ''),
+      engagementId: existingNote?.engagementId || engId,
       parentId: existingNote?.parentId || '',
       isFolder: false,
       title,
@@ -5147,7 +5369,7 @@ export function App({
         t.tabType === 'notes' ? { ...t, notesInitialNoteId: noteId } : t
       )
     );
-    setStatusMessage(`Saved scratchpad to Host Notes: "${title}".`);
+    setStatusMessage(`Saved scratchpad to Notes: "${title}".`);
   };
 
   const handleExecuteSnippetFromModal = async (userValues: Record<string, string>): Promise<void> => {
@@ -5208,19 +5430,27 @@ export function App({
       return;
     }
 
-    const currentHost = activeTab?.hostId ? vaultSummary.hosts.find((h) => h.id === activeTab.hostId) : undefined;
+    const effectiveTargetId = activePane?.hostId || activeTab?.hostId || activeTargetHost?.id;
+    const currentHost = effectiveTargetId ? vaultSummary.hosts.find((h) => h.id === effectiveTargetId) : undefined;
     const api = getWailsBindings();
     let ctx: SnippetContext = {
-      hostId: activeTab?.hostId || undefined,
+      hostId: effectiveTargetId || undefined,
       hostLabel: currentHost?.label || undefined,
       address: currentHost?.address || undefined,
       hostname: currentHost?.label || currentHost?.address || undefined,
+      ip: currentHost?.address || undefined,
       port: currentHost?.effectivePort || 22,
       username: currentHost?.effectiveUser || undefined,
       workingDir: getSessionCwd(sessId) || '~',
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
       date: new Date().toISOString().slice(0, 10),
       time: new Date().toTimeString().slice(0, 8),
+      targetId: activeTargetHost?.id || undefined,
+      targetIp: activeTargetHost?.address || undefined,
+      targetHost: activeTargetHost?.label || activeTargetHost?.address || undefined,
+      targetRange: activeScopeRange?.cidr || undefined,
+      domain: activeEngagement?.defaultDomain || undefined,
+      engagementId: activeEngagement?.id || undefined,
     };
 
     if (api?.GetSnippetContext) {
@@ -7645,7 +7875,7 @@ export function App({
       }
 
       if (node.paneType === 'notes') {
-        const targetHostId = node.notesHostId || node.hostId || '';
+        const targetHostId = node.notesHostId || node.hostId || activeTargetHost?.id || '';
         return (
           <div
             key={node.id}
@@ -8917,6 +9147,15 @@ export function App({
       case 'inject_totp':
         void handleTerminalTotpClick();
         break;
+      case 'insert_target_ip':
+        void handleInsertActiveTargetValue('ip');
+        break;
+      case 'insert_target_domain':
+        void handleInsertActiveTargetValue('domain');
+        break;
+      case 'insert_target_range':
+        void handleInsertActiveTargetValue('range');
+        break;
       case 'open_snippets':
         setShowSnippetsModal(true);
         break;
@@ -9555,6 +9794,7 @@ export function App({
                       <div className="nav-dropdown-section-title">Saved Engagements ({engagementsList.length})</div>
                       {engagementsList.map((eng) => {
                         const isSelected = activeEngagement?.id === eng.id;
+                        const isSingle = eng.mode === 'single';
                         return (
                           <button
                             key={eng.id}
@@ -9571,10 +9811,24 @@ export function App({
                             }}
                           >
                             <span className="nav-item-label" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                              <CyberIcon name={isSelected ? 'check' : 'target'} size={12} />
+                              <CyberIcon name={isSelected ? 'check' : isSingle ? 'target' : 'network'} size={12} />
                               <span>{eng.name}</span>
                             </span>
-                            {isSelected && <span className="nav-item-shortcut">ACTIVE</span>}
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                              <span
+                                style={{
+                                  fontSize: '0.6rem',
+                                  fontWeight: 700,
+                                  padding: '0.05rem 0.3rem',
+                                  borderRadius: '2px',
+                                  border: '1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent)',
+                                  color: isSingle ? '#38bdf8' : '#a78bfa',
+                                }}
+                              >
+                                {isSingle ? 'SINGLE' : 'MULTI'}
+                              </span>
+                              {isSelected && <span className="nav-item-shortcut">ACTIVE</span>}
+                            </span>
                           </button>
                         );
                       })}
@@ -9589,6 +9843,23 @@ export function App({
                     onClick={() => {
                       setActiveDropdownMenu(null);
                       setEditingEngagement(null);
+                      setNewEngagementInitialMode('single');
+                      setShowNewEngagementModal(true);
+                    }}
+                  >
+                    <span className="nav-item-label" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#38bdf8' }}>
+                      <CyberIcon name="target" size={12} />
+                      <span>New Single Target...</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="nav-dropdown-item"
+                    onClick={() => {
+                      setActiveDropdownMenu(null);
+                      setEditingEngagement(null);
+                      setNewEngagementInitialMode('multi');
                       setShowNewEngagementModal(true);
                     }}
                   >
@@ -9600,6 +9871,283 @@ export function App({
                 </div>
               )}
             </div>
+
+            {/* Active Target / IP Range Selector & Quick-Insert Controls (F-36) */}
+            {activeEngagement && (
+              <div
+                className="nav-menu-container"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                onMouseEnter={() => handleMenuEnter('target-selector')}
+                onMouseMove={handleMenuMove}
+                onMouseLeave={handleMenuLeave}
+              >
+                <button
+                  type="button"
+                  aria-label="Select Active Target or Scope Range"
+                  aria-haspopup="true"
+                  aria-expanded={activeDropdownMenu === 'target-selector'}
+                  className={`nav-menu-trigger ${activeDropdownMenu === 'target-selector' ? 'active' : ''}`}
+                  onClick={() =>
+                    setActiveDropdownMenu((prev) =>
+                      prev === 'target-selector' ? null : 'target-selector'
+                    )
+                  }
+                  style={{
+                    borderColor: activeTargetHost || activeScopeRange ? 'color-mix(in srgb, var(--accent-bright) 45%, transparent)' : undefined,
+                    maxWidth: '220px',
+                  }}
+                  title={
+                    activeTargetHost
+                      ? `Active Target: ${activeTargetHost.label} (${activeTargetHost.address})${activeScopeRange ? ` · Range: ${activeScopeRange.cidr}` : ''}${activeEngagement.defaultDomain ? ` · Domain: ${activeEngagement.defaultDomain}` : ''}`
+                      : 'Select or add active target host / IP range for this engagement'
+                  }
+                >
+                  <CyberIcon name="target" size={12} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'JetBrains Mono, monospace', fontSize: '0.73rem' }}>
+                    {activeTargetHost
+                      ? activeTargetHost.address
+                      : activeScopeRange
+                        ? activeScopeRange.cidr
+                        : 'Select Target'}
+                  </span>
+                  <CyberIcon name="chevron-down" size={11} />
+                </button>
+
+                {activeTargetHost && (
+                  <button
+                    type="button"
+                    className="nav-menu-trigger"
+                    aria-label="Insert Active Target IP"
+                    onClick={() => void handleInsertActiveTargetValue('ip')}
+                    style={{ padding: '0 0.45rem', minWidth: 'unset', color: 'var(--accent-bright)' }}
+                    title={`Insert Target IP (${activeTargetHost.address}) into active terminal (Alt+I)`}
+                  >
+                    <CyberIcon name="bolt" size={12} />
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700 }}>IP</span>
+                  </button>
+                )}
+
+                {activeEngagement.defaultDomain && (
+                  <button
+                    type="button"
+                    className="nav-menu-trigger"
+                    aria-label="Insert Active Target Domain"
+                    onClick={() => void handleInsertActiveTargetValue('domain')}
+                    style={{ padding: '0 0.45rem', minWidth: 'unset', color: '#38bdf8' }}
+                    title={`Insert Domain (${activeEngagement.defaultDomain}) into active terminal (Alt+G)`}
+                  >
+                    <CyberIcon name="globe" size={12} />
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700 }}>DOM</span>
+                  </button>
+                )}
+
+                {activeDropdownMenu === 'target-selector' && (
+                  <div
+                    className="nav-dropdown-menu"
+                    role="menu"
+                    aria-label="Active Target and Scope Range Menu"
+                    onMouseEnter={() => handleMenuEnter('target-selector')}
+                    onMouseMove={handleMenuMove}
+                    style={{ minWidth: '290px', maxWidth: '340px' }}
+                  >
+                    <div className="nav-dropdown-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Target Hosts ({engagementTargets.length})</span>
+                      {activeEngagement.mode === 'single' && (
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm"
+                          style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem' }}
+                          onClick={() => {
+                            setActiveDropdownMenu(null);
+                            void handlePromoteEngagementToMulti(activeEngagement.id);
+                          }}
+                          title="Upgrade Single Target to Multi-Target Engagement"
+                        >
+                          Promote to Multi
+                        </button>
+                      )}
+                    </div>
+
+                    {engagementTargets.map((h) => {
+                      const isCurrent = activeTargetHost?.id === h.id;
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          role="menuitem"
+                          className="nav-dropdown-item"
+                          onClick={() => {
+                            setActiveDropdownMenu(null);
+                            void handleSelectActiveTarget(h.id);
+                          }}
+                          style={{
+                            color: isCurrent ? 'var(--accent-bright)' : undefined,
+                            backgroundColor: isCurrent ? 'color-mix(in srgb, var(--accent-bright) 12%, transparent)' : undefined,
+                          }}
+                        >
+                          <span className="nav-item-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
+                            <CyberIcon name={isCurrent ? 'check' : 'target'} size={12} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {h.label} <code style={{ opacity: 0.8 }}>({h.address})</code>
+                            </span>
+                          </span>
+                          {isCurrent && <span className="nav-item-shortcut">ACTIVE</span>}
+                        </button>
+                      );
+                    })}
+
+                    {activeEngagement.mode !== 'single' && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="nav-dropdown-item"
+                        onClick={() => {
+                          setActiveDropdownMenu(null);
+                          void handleSelectActiveTarget('');
+                        }}
+                      >
+                        <span className="nav-item-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#94a3b8' }}>
+                          <CyberIcon name="globe" size={12} />
+                          <span>Engagement Overview (No Specific Host)</span>
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Quick Add Target Host */}
+                    <div className="nav-dropdown-divider" />
+                    <form
+                      onSubmit={(e) => {
+                        void handleQuickAddTargetHost(e);
+                      }}
+                      style={{ padding: '0.35rem 0.55rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div style={{ fontSize: '0.66rem', color: '#94a3b8', fontWeight: 700, letterSpacing: '0.05em' }}>
+                        QUICK ADD TARGET HOST
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.3rem' }}>
+                        <input
+                          type="text"
+                          className="cyber-hud-input"
+                          style={{ height: '26px', fontSize: '0.72rem' }}
+                          placeholder="Label (e.g. DC01)"
+                          value={quickTargetLabel}
+                          onChange={(e) => setQuickTargetLabel(e.target.value)}
+                          aria-label="Quick Target Label"
+                        />
+                        <input
+                          type="text"
+                          className="cyber-hud-input"
+                          style={{ height: '26px', fontSize: '0.72rem', fontFamily: 'JetBrains Mono, monospace' }}
+                          placeholder="IP / Host"
+                          value={quickTargetAddress}
+                          onChange={(e) => setQuickTargetAddress(e.target.value)}
+                          aria-label="Quick Target IP"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="cyber-hud-btn btn-sm btn-primary"
+                        disabled={!quickTargetAddress.trim()}
+                        style={{ justifyContent: 'center', height: '26px', fontSize: '0.7rem' }}
+                      >
+                        <CyberIcon name="plus" size={11} />
+                        <span>Add &amp; Select Target</span>
+                      </button>
+                    </form>
+
+                    {/* Structured IP Ranges / CIDRs */}
+                    {(activeEngagement.scopeRanges || []).length > 0 && (
+                      <>
+                        <div className="nav-dropdown-divider" />
+                        <div className="nav-dropdown-section-title">
+                          IP Ranges / Subnets ({(activeEngagement.scopeRanges || []).length})
+                        </div>
+                        {(activeEngagement.scopeRanges || []).map((r) => {
+                          const isCurrentRange = activeScopeRange?.id === r.id;
+                          return (
+                            <button
+                              key={r.id}
+                              type="button"
+                              role="menuitem"
+                              disabled={Boolean(r.excluded)}
+                              className="nav-dropdown-item"
+                              onClick={() => {
+                                if (r.excluded) return;
+                                setActiveDropdownMenu(null);
+                                void handleSelectActiveTarget('__keep__', r.id);
+                              }}
+                              style={{
+                                opacity: r.excluded ? 0.55 : 1,
+                                color: r.excluded ? '#fca5a5' : isCurrentRange ? 'var(--accent-bright)' : undefined,
+                                backgroundColor: isCurrentRange ? 'color-mix(in srgb, var(--accent-bright) 12%, transparent)' : undefined,
+                              }}
+                            >
+                              <span className="nav-item-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                <CyberIcon name={r.excluded ? 'warning' : isCurrentRange ? 'check' : 'network'} size={12} />
+                                <code style={{ textDecoration: r.excluded ? 'line-through' : 'none' }}>{r.cidr}</code>
+                                {r.label && r.label !== r.cidr && (
+                                  <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>({r.label})</span>
+                                )}
+                              </span>
+                              <span className="nav-item-shortcut">
+                                {r.excluded ? 'OOS' : isCurrentRange ? 'ACTIVE' : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+
+                    {/* Quick Insert Actions */}
+                    <div className="nav-dropdown-divider" />
+                    <div className="nav-dropdown-section-title">Quick Insert into Terminal</div>
+                    {activeTargetHost && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="nav-dropdown-item"
+                        onClick={() => {
+                          setActiveDropdownMenu(null);
+                          void handleInsertActiveTargetValue('ip');
+                        }}
+                      >
+                        <span className="nav-item-label">Insert Target IP ({activeTargetHost.address})</span>
+                        <span className="nav-item-shortcut">Alt+I</span>
+                      </button>
+                    )}
+                    {activeEngagement.defaultDomain && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="nav-dropdown-item"
+                        onClick={() => {
+                          setActiveDropdownMenu(null);
+                          void handleInsertActiveTargetValue('domain');
+                        }}
+                      >
+                        <span className="nav-item-label">Insert Domain ({activeEngagement.defaultDomain})</span>
+                        <span className="nav-item-shortcut">Alt+G</span>
+                      </button>
+                    )}
+                    {activeScopeRange && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="nav-dropdown-item"
+                        onClick={() => {
+                          setActiveDropdownMenu(null);
+                          void handleInsertActiveTargetValue('range');
+                        }}
+                      >
+                        <span className="nav-item-label">Insert Range ({activeScopeRange.cidr})</span>
+                        <span className="nav-item-shortcut">Alt+Shift+R</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Engagement Dropdown */}
             <div
@@ -12434,7 +12982,12 @@ export function App({
                         className="btn-secondary btn-sm"
                         onClick={() => {
                           const hostId = activeHostId || '';
-                          const canonicalId = hostId ? `note-scratchpad-${hostId}` : 'note-scratchpad-global';
+                          const engId = activeEngagement?.id || '';
+                          const canonicalId = hostId
+                            ? `note-scratchpad-${hostId}`
+                            : engId
+                              ? `note-scratchpad-eng-${engId}`
+                              : 'note-scratchpad-global';
                           setNotesModalHostId(hostId || undefined);
                           setNotesModalInitialNoteId(canonicalId);
                           setShowNotesModal(true);
@@ -12447,14 +13000,41 @@ export function App({
                         type="button"
                         className="btn-primary btn-sm"
                         onClick={() => void handleSaveScratchpadToHostNotes()}
-                        title="Save scratchpad buffer into this host's scratchpad note"
+                        title="Save scratchpad buffer into this target's scratchpad note"
                       >
                         Save
                       </button>
                     </div>
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', padding: '0.1rem 0 0.3rem 0' }}>
-                    Target: <strong style={{ color: 'var(--accent-bright)' }}>{activeTab?.title || 'Global Workspace'}</strong>
+                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', padding: '0.1rem 0 0.3rem 0', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <div>
+                      Context:{' '}
+                      <strong style={{ color: 'var(--accent-bright)' }}>
+                        {activeEngagement
+                          ? `${activeEngagement.name}${activeTargetHost ? ` · ${activeTargetHost.label}` : ''}`
+                          : activeHostId
+                            ? vaultSummary.hosts.find((h) => h.id === activeHostId)?.label || activeTab?.title || 'Host'
+                            : 'General / Global Workspace'}
+                      </strong>
+                    </div>
+                    {activeEngagement && engagementTargets.length > 0 && (
+                      <select
+                        aria-label="Scratchpad target host"
+                        className="cyber-hud-select font-mono"
+                        style={{ width: '100%', fontSize: '0.7rem', height: '24px' }}
+                        value={activeTargetHost?.id || ''}
+                        onChange={(e) => void handleSelectActiveTarget(e.target.value)}
+                      >
+                        {activeEngagement.mode !== 'single' && (
+                          <option value="">Engagement Overview ({activeEngagement.name})</option>
+                        )}
+                        {engagementTargets.map((h) => (
+                          <option key={h.id} value={h.id}>
+                            Target: {h.label} ({h.address})
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                   <textarea
                     className="drawer-scratchpad-textarea"
@@ -13525,8 +14105,12 @@ export function App({
                           label: h.label,
                           address: h.address,
                         }))}
-                        activeHostId={tab.notesHostId}
+                        activeHostId={tab.notesHostId || activeTargetHost?.id}
                         initialNoteId={tab.notesInitialNoteId}
+                        activeEngagementId={activeEngagement?.id || null}
+                        activeEngagementName={activeEngagement?.name || null}
+                        engagements={engagementsList}
+                        hostEngagementMap={hostEngagementMap}
                         onSaveNote={handleSaveNote}
                         onDeleteNote={handleDeleteNote}
                         onClose={() => void handleCloseTab(tab.id)}
@@ -16087,6 +16671,8 @@ export function App({
         <SnippetRunModal
           snippet={runModalSnippet}
           context={runModalContext}
+          availableTargets={engagementTargets.map((h) => ({ id: h.id, label: h.label, address: h.address }))}
+          availableRanges={activeEngagement?.scopeRanges || []}
           mode={runModalMode}
           onExecute={handleExecuteSnippetFromModal}
           onInsert={async (resolvedCmd) => {
@@ -16176,8 +16762,12 @@ export function App({
                 label: h.label,
                 address: h.address,
               }))}
-              activeHostId={notesModalHostId}
+              activeHostId={notesModalHostId || activeTargetHost?.id}
               initialNoteId={notesModalInitialNoteId}
+              activeEngagementId={activeEngagement?.id || null}
+              activeEngagementName={activeEngagement?.name || null}
+              engagements={engagementsList}
+              hostEngagementMap={hostEngagementMap}
               onSaveNote={handleSaveNote}
               onDeleteNote={handleDeleteNote}
               onOpenAsTab={() => {
@@ -16363,6 +16953,20 @@ export function App({
         <NewEngagementModal
           isOpen={showNewEngagementModal}
           existingEngagement={editingEngagement}
+          initialMode={newEngagementInitialMode}
+          existingPrimaryHost={
+            editingEngagement?.primaryHostId
+              ? vaultSummary.hosts.find((h) => h.id === editingEngagement.primaryHostId) || null
+              : null
+          }
+          onParseScopeRanges={async (text) => {
+            const api = getWailsBindings();
+            if (api?.ParseEngagementScopeRanges) {
+              return api.ParseEngagementScopeRanges(text);
+            }
+            return [];
+          }}
+          onPromoteToMulti={handlePromoteEngagementToMulti}
           onSave={handleSaveEngagement}
           onClose={() => {
             setShowNewEngagementModal(false);
@@ -16918,6 +17522,8 @@ export function App({
           sessionId={runnerActiveSessionId}
           hostLabel={runnerModalContext.hostLabel}
           context={runnerModalContext}
+          availableTargets={engagementTargets.map((h) => ({ id: h.id, label: h.label, address: h.address }))}
+          availableRanges={activeEngagement?.scopeRanges || []}
           onExecuteStep={handleExecuteChainStepFromRunner}
           onClose={() => {
             setRunnerModalChain(null);

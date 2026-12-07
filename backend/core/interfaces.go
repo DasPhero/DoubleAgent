@@ -389,20 +389,26 @@ type Snippet struct {
 	ConfirmBeforeRun bool              `json:"confirmBeforeRun"`
 }
 
-// SnippetContext holds session context for automatic variable interpolation (F-15).
+// SnippetContext holds session context for automatic variable interpolation (F-15, F-36).
 type SnippetContext struct {
-	HostID     string            `json:"hostId,omitempty"`
-	HostLabel  string            `json:"hostLabel,omitempty"`
-	Address    string            `json:"address,omitempty"`
-	Hostname   string            `json:"hostname,omitempty"`
-	IP         string            `json:"ip,omitempty"`
-	Port       uint16            `json:"port,omitempty"`
-	Username   string            `json:"username,omitempty"`
-	WorkingDir string            `json:"workingDir,omitempty"`
-	Timestamp  string            `json:"timestamp,omitempty"`
-	Date       string            `json:"date,omitempty"`
-	Time       string            `json:"time,omitempty"`
-	CustomVars map[string]string `json:"customVars,omitempty"`
+	HostID       string            `json:"hostId,omitempty"`
+	HostLabel    string            `json:"hostLabel,omitempty"`
+	Address      string            `json:"address,omitempty"`
+	Hostname     string            `json:"hostname,omitempty"`
+	IP           string            `json:"ip,omitempty"`
+	Port         uint16            `json:"port,omitempty"`
+	Username     string            `json:"username,omitempty"`
+	WorkingDir   string            `json:"workingDir,omitempty"`
+	Timestamp    string            `json:"timestamp,omitempty"`
+	Date         string            `json:"date,omitempty"`
+	Time         string            `json:"time,omitempty"`
+	TargetID     string            `json:"targetId,omitempty"`
+	TargetIP     string            `json:"targetIp,omitempty"`
+	TargetHost   string            `json:"targetHost,omitempty"`
+	TargetRange  string            `json:"targetRange,omitempty"`
+	Domain       string            `json:"domain,omitempty"`
+	EngagementID string            `json:"engagementId,omitempty"`
+	CustomVars   map[string]string `json:"customVars,omitempty"`
 }
 
 // SnippetChainStep represents a single sequential command stage in an automated or interactive attack chain (Spec F-16).

@@ -23,6 +23,9 @@ export type ShortcutActionId =
   | 'disconnect_active'
   | 'inject_password'
   | 'inject_totp'
+  | 'insert_target_ip'
+  | 'insert_target_domain'
+  | 'insert_target_range'
   | 'open_keychain'
   | 'open_tunnels'
   | 'open_snippets'
@@ -238,6 +241,30 @@ export const SYSTEM_SHORTCUTS: ShortcutDefinition[] = [
     category: 'sessions',
     defaultKey: 'Ctrl+Shift+O',
     leaderKey: 'o',
+  },
+  {
+    actionId: 'insert_target_ip',
+    label: 'Insert Active Target IP',
+    description: 'Insert active engagement target IP into the focused terminal',
+    category: 'sessions',
+    defaultKey: 'Alt+I',
+    leaderKey: 'I',
+  },
+  {
+    actionId: 'insert_target_domain',
+    label: 'Insert Active Target Domain',
+    description: 'Insert active engagement domain name into the focused terminal',
+    category: 'sessions',
+    defaultKey: 'Alt+G',
+    leaderKey: 'G',
+  },
+  {
+    actionId: 'insert_target_range',
+    label: 'Insert Active Scope Range',
+    description: 'Insert active engagement IP range / CIDR into the focused terminal',
+    category: 'sessions',
+    defaultKey: 'Alt+Shift+R',
+    leaderKey: 'R',
   },
 
   // Tools & Modals

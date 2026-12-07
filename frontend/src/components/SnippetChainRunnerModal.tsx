@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { SnippetChain, SnippetVariable, SnippetContext } from '../types/snippet';
+import { TargetRange } from '../types/pentest';
 import { CyberIcon } from './CyberIcon';
 
 export interface SnippetChainRunnerModalProps {
@@ -7,17 +8,24 @@ export interface SnippetChainRunnerModalProps {
   sessionId: string;
   hostLabel?: string;
   context: SnippetContext;
+  availableTargets?: Array<{ id: string; label: string; address: string }>;
+  availableRanges?: TargetRange[];
   onExecuteStep: (stepIndex: number, userValues: Record<string, string>) => Promise<void>;
   onClose: () => void;
 }
 
 type StepStatus = 'pending' | 'running' | 'completed' | 'skipped' | 'failed';
 
+const TARGET_IP_VARS = new Set(['IP', 'HOST', 'TARGET_IP', 'RHOST']);
+const TARGET_RANGE_VARS = new Set(['SUBNET', 'RANGE', 'CIDR', 'TARGET_RANGE']);
+
 export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = ({
   chain,
   sessionId,
   hostLabel,
   context,
+  availableTargets = [],
+  availableRanges = [],
   onExecuteStep,
   onClose,
 }) => {
@@ -70,8 +78,16 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
     const initial: Record<string, string> = {};
     for (const v of chainVariables) {
       const upper = v.name.toUpperCase();
-      if (upper === 'HOST' || upper === 'IP') {
-        initial[v.name] = context.ip || context.address || '';
+      if (upper === 'TARGET_IP' || upper === 'RHOST') {
+        initial[v.name] = context.targetIp || context.ip || context.address || '';
+      } else if (upper === 'HOST' || upper === 'IP') {
+        initial[v.name] = context.ip || context.targetIp || context.address || '';
+      } else if (upper === 'TARGET_HOST' || upper === 'TARGET_HOSTNAME') {
+        initial[v.name] = context.targetHost || context.hostname || context.hostLabel || context.targetIp || '';
+      } else if (upper === 'TARGET_RANGE' || upper === 'RANGE' || upper === 'SUBNET' || upper === 'CIDR') {
+        initial[v.name] = context.targetRange || v.defaultValue || '';
+      } else if (upper === 'DOMAIN') {
+        initial[v.name] = context.domain || v.defaultValue || '';
       } else if (upper === 'HOSTNAME') {
         initial[v.name] = context.hostname || context.hostLabel || context.address || '';
       } else if (upper === 'USER' || upper === 'USERNAME') {
@@ -80,7 +96,7 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
         initial[v.name] = context.port ? String(context.port) : (v.defaultValue || '22');
       } else if (upper === 'CWD' || upper === 'DIR') {
         initial[v.name] = context.workingDir || '~';
-      } else if (upper === 'LOCAL_IP') {
+      } else if (upper === 'LOCAL_IP' || upper === 'LHOST') {
         initial[v.name] = '127.0.0.1';
       } else if (v.defaultValue) {
         initial[v.name] = v.defaultValue;
@@ -123,12 +139,16 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
 
       // Check context
       const upper = name.toUpperCase();
-      if (upper === 'HOST' || upper === 'IP') return context.ip || context.address || '{{HOST}}';
+      if (upper === 'TARGET_IP' || upper === 'RHOST') return context.targetIp || context.ip || context.address || `{{${name}}}`;
+      if (upper === 'HOST' || upper === 'IP') return context.ip || context.targetIp || context.address || '{{HOST}}';
+      if (upper === 'TARGET_HOST' || upper === 'TARGET_HOSTNAME') return context.targetHost || context.hostname || context.hostLabel || `{{${name}}}`;
+      if (upper === 'TARGET_RANGE' || upper === 'RANGE' || upper === 'SUBNET' || upper === 'CIDR') return context.targetRange || defVal || `{{${name}}}`;
+      if (upper === 'DOMAIN') return context.domain || defVal || '{{DOMAIN}}';
       if (upper === 'HOSTNAME') return context.hostname || context.hostLabel || '{{HOSTNAME}}';
       if (upper === 'USER' || upper === 'USERNAME') return context.username || '{{USER}}';
       if (upper === 'PORT') return context.port ? String(context.port) : defVal || '22';
       if (upper === 'CWD' || upper === 'DIR') return context.workingDir || '~';
-      if (upper === 'LOCAL_IP') return '127.0.0.1';
+      if (upper === 'LOCAL_IP' || upper === 'LHOST') return '127.0.0.1';
 
       if (defVal) return defVal;
       return `{{${name}}}`;
@@ -323,24 +343,69 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
               <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-bright)', marginBottom: '0.5rem' }}>
                 CHAIN PARAMETERS & VARIABLE RESOLUTION:
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem' }}>
-                {chainVariables.map((v) => (
-                  <div key={v.name}>
-                    <label style={{ display: 'block', fontSize: '0.68rem', color: '#94a3b8', marginBottom: '0.2rem' }}>
-                      {v.name}
-                    </label>
-                    <input
-                      type="text"
-                      className="cyber-hud-input"
-                      value={userValues[v.name] || ''}
-                      onChange={(e) =>
-                        setUserValues({ ...userValues, [v.name]: e.target.value })
-                      }
-                      style={{ width: '100%', fontSize: '0.76rem', height: '30px' }}
-                      placeholder={v.defaultValue || v.name}
-                    />
-                  </div>
-                ))}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: '0.5rem' }}>
+                {chainVariables.map((v) => {
+                  const upper = v.name.toUpperCase();
+                  const showTargetPicker = TARGET_IP_VARS.has(upper) && availableTargets.length > 0;
+                  const showRangePicker = TARGET_RANGE_VARS.has(upper) && availableRanges.length > 0;
+                  return (
+                    <div key={v.name}>
+                      <label style={{ display: 'block', fontSize: '0.68rem', color: '#94a3b8', marginBottom: '0.2rem' }}>
+                        {v.name}
+                      </label>
+                      <input
+                        type="text"
+                        className="cyber-hud-input"
+                        value={userValues[v.name] || ''}
+                        onChange={(e) =>
+                          setUserValues({ ...userValues, [v.name]: e.target.value })
+                        }
+                        style={{ width: '100%', fontSize: '0.76rem', height: '30px' }}
+                        placeholder={v.defaultValue || v.name}
+                      />
+                      {showTargetPicker && (
+                        <select
+                          aria-label={`Pick engagement target for ${v.name}`}
+                          className="cyber-hud-select font-mono"
+                          style={{ width: '100%', marginTop: '0.25rem', fontSize: '0.7rem', height: '25px' }}
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setUserValues({ ...userValues, [v.name]: e.target.value });
+                            }
+                          }}
+                        >
+                          <option value="">Pick target host...</option>
+                          {availableTargets.map((t) => (
+                            <option key={t.id} value={t.address}>
+                              {t.label ? `${t.label} (${t.address})` : t.address}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {showRangePicker && (
+                        <select
+                          aria-label={`Pick engagement scope range for ${v.name}`}
+                          className="cyber-hud-select font-mono"
+                          style={{ width: '100%', marginTop: '0.25rem', fontSize: '0.7rem', height: '25px' }}
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setUserValues({ ...userValues, [v.name]: e.target.value });
+                            }
+                          }}
+                        >
+                          <option value="">Pick IP range / CIDR...</option>
+                          {availableRanges.map((r) => (
+                            <option key={r.id} value={r.cidr} disabled={Boolean(r.excluded)}>
+                              {r.excluded ? `[OUT OF SCOPE] ${r.cidr}` : r.label && r.label !== r.cidr ? `${r.label} (${r.cidr})` : r.cidr}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

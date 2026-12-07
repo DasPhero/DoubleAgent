@@ -27,6 +27,12 @@ export interface SnippetContext {
   timestamp?: string;
   date?: string;
   time?: string;
+  targetId?: string;
+  targetIp?: string;
+  targetHost?: string;
+  targetRange?: string;
+  domain?: string;
+  engagementId?: string;
   customVars?: Record<string, string>;
 }
 

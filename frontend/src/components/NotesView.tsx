@@ -8,6 +8,10 @@ interface NotesViewProps {
   hosts: NoteHostOption[];
   activeHostId?: string;
   initialNoteId?: string | null;
+  activeEngagementId?: string | null;
+  activeEngagementName?: string | null;
+  engagements?: Array<{ id: string; name: string; mode?: string }>;
+  hostEngagementMap?: Record<string, string>;
   onSaveNote: (note: NotePage) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
   onOpenAsTab?: () => void;
@@ -19,11 +23,21 @@ export const NotesView: React.FC<NotesViewProps> = ({
   hosts,
   activeHostId,
   initialNoteId,
+  activeEngagementId,
+  activeEngagementName,
+  engagements,
+  hostEngagementMap,
   onSaveNote,
   onDeleteNote,
   onOpenAsTab,
   onClose,
 }) => {
+  const hasEngagementContext = Boolean(activeEngagementId) || Boolean(engagements && engagements.length > 0);
+  const [selectedEngagementFilter, setSelectedEngagementFilter] = useState<string>(() => {
+    if (activeEngagementId) return activeEngagementId;
+    if (engagements && engagements.length > 0) return 'general';
+    return 'all';
+  });
   const [selectedHostFilter, setSelectedHostFilter] = useState<string>(activeHostId || 'all');
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(
     initialNoteId || (notes.length > 0 ? notes[0].id : null)
@@ -33,11 +47,31 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   useEffect(() => {
+    if (activeEngagementId) {
+      setSelectedEngagementFilter(activeEngagementId);
+    } else if (engagements && engagements.length > 0) {
+      setSelectedEngagementFilter('general');
+    }
+  }, [activeEngagementId, engagements]);
+
+  useEffect(() => {
     if (initialNoteId) {
       setSelectedNoteId(initialNoteId);
       setSelectedHostFilter('all');
+      const targetNote = notes.find((n) => n.id === initialNoteId);
+      if (targetNote) {
+        const effectiveEng =
+          targetNote.engagementId ||
+          (targetNote.hostId && hostEngagementMap ? hostEngagementMap[targetNote.hostId] : '') ||
+          '';
+        if (effectiveEng) {
+          setSelectedEngagementFilter(effectiveEng);
+        } else if (hasEngagementContext) {
+          setSelectedEngagementFilter('general');
+        }
+      }
     }
-  }, [initialNoteId]);
+  }, [initialNoteId, notes, hostEngagementMap, hasEngagementContext]);
 
   // Currently editing note state
   const selectedNote = useMemo(() => {
@@ -47,6 +81,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [editTitle, setEditTitle] = useState(selectedNote?.title || '');
   const [editBody, setEditBody] = useState(selectedNote?.body || '');
   const [editHostId, setEditHostId] = useState(selectedNote?.hostId || '');
+  const [editEngagementId, setEditEngagementId] = useState(selectedNote?.engagementId || '');
   const [editParentId, setEditParentId] = useState(selectedNote?.parentId || '');
   const [editIsFolder, setEditIsFolder] = useState(selectedNote?.isFolder || false);
   const [isSaving, setIsSaving] = useState(false);
@@ -58,15 +93,25 @@ export const NotesView: React.FC<NotesViewProps> = ({
       setEditTitle(selectedNote.title);
       setEditBody(selectedNote.body);
       setEditHostId(selectedNote.hostId || '');
+      setEditEngagementId(selectedNote.engagementId || '');
       setEditParentId(selectedNote.parentId || '');
       setEditIsFolder(selectedNote.isFolder);
       setSaveStatus(null);
     }
   }, [selectedNote, selectedNote?.body, selectedNote?.title, selectedNote?.updatedAt]);
 
-  // Filter notes based on host and search query
+  // Filter notes based on engagement, host, and search query
   const filteredNotes = useMemo(() => {
     return notes.filter((n) => {
+      const effectiveNoteEng =
+        n.engagementId || (n.hostId && hostEngagementMap ? hostEngagementMap[n.hostId] : '') || '';
+      const matchesEngagement =
+        selectedEngagementFilter === 'all'
+          ? true
+          : selectedEngagementFilter === 'general'
+          ? !effectiveNoteEng
+          : effectiveNoteEng === selectedEngagementFilter;
+
       const matchesHost =
         selectedHostFilter === 'all'
           ? true
@@ -80,16 +125,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
           ? true
           : n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q);
 
-      return matchesHost && matchesSearch;
+      return matchesEngagement && matchesHost && matchesSearch;
     });
-  }, [notes, selectedHostFilter, searchQuery]);
+  }, [notes, selectedEngagementFilter, selectedHostFilter, searchQuery, hostEngagementMap]);
 
-  // Auto-select first available note if none is selected
+  // Auto-select first available note if current selection is missing or filtered out
   useEffect(() => {
-    if ((!selectedNoteId || !notes.some((n) => n.id === selectedNoteId)) && filteredNotes.length > 0) {
+    if (filteredNotes.length === 0) {
+      return;
+    }
+    if (!selectedNoteId || !filteredNotes.some((n) => n.id === selectedNoteId)) {
       setSelectedNoteId(filteredNotes[0].id);
     }
-  }, [filteredNotes, notes, selectedNoteId]);
+  }, [filteredNotes, selectedNoteId]);
 
   // Hierarchical tree structure (if parent isn't in filtered set, treat as root so search results are always visible)
   const filteredIds = useMemo(() => new Set(filteredNotes.map((n) => n.id)), [filteredNotes]);
@@ -116,14 +164,20 @@ export const NotesView: React.FC<NotesViewProps> = ({
         ? selectedNote.id
         : selectedNote?.parentId || '';
 
+    const defaultEngagementId =
+      selectedEngagementFilter !== 'all' && selectedEngagementFilter !== 'general'
+        ? selectedEngagementFilter
+        : activeEngagementId || '';
+
     const defaultHostId =
       selectedHostFilter !== 'all' && selectedHostFilter !== 'global'
         ? selectedHostFilter
-        : selectedNote?.hostId || '';
+        : activeHostId || selectedNote?.hostId || '';
 
     const newNote: NotePage = {
       id: newId,
       hostId: defaultHostId,
+      engagementId: defaultEngagementId,
       parentId,
       isFolder,
       title: isFolder ? 'New Folder' : 'Untitled Note',
@@ -148,6 +202,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
         title: editTitle.trim() || (editIsFolder ? 'New Folder' : 'Untitled Note'),
         body: editBody,
         hostId: editHostId || '',
+        engagementId: editEngagementId || '',
         parentId: editParentId || '',
         isFolder: editIsFolder,
         updatedAt: new Date().toISOString(),
@@ -171,6 +226,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       title: editTitle.trim() || selectedNote.title,
       body: newBody,
       hostId: editHostId || '',
+      engagementId: editEngagementId || '',
       parentId: editParentId || '',
       updatedAt: new Date().toISOString(),
     });
@@ -225,6 +281,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <h2 className="notes-header-title" style={{ color: 'var(--accent-bright)', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <CyberIcon name="note" size={16} /> Host Notes &amp; Documentation
           </h2>
+          {activeEngagementName && (
+            <span className="notes-count-badge" style={{ background: 'rgba(16, 185, 129, 0.14)', color: '#6ee7b7', border: '1px solid rgba(16, 185, 129, 0.35)' }}>
+              {activeEngagementName}
+            </span>
+          )}
           <span className="notes-count-badge" style={{ background: 'color-mix(in srgb, var(--accent-bright) 15%, transparent)', color: 'var(--accent-bright)', border: '1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent)' }}>{filteredNotes.length} items</span>
         </div>
         <div className="notes-header-right">
@@ -255,9 +316,32 @@ export const NotesView: React.FC<NotesViewProps> = ({
       <div className="notes-body">
         {/* Left Navigation Tree */}
         <div className={`notes-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
+          {/* Engagement Scope Filter Dropdown */}
+          {hasEngagementContext && (
+            <div className="notes-filter-box" style={{ paddingBottom: '0.25rem' }}>
+              <label className="notes-filter-label" htmlFor="engagement-filter-select">Context:</label>
+              <select
+                id="engagement-filter-select"
+                aria-label="Filter notes by engagement"
+                className="notes-filter-select cyber-hud-select font-mono"
+                value={selectedEngagementFilter}
+                onChange={(e) => setSelectedEngagementFilter(e.target.value)}
+              >
+                <option value="all">All Workspaces</option>
+                <option value="general">General / Casual Notes</option>
+                {(engagements || []).map((eng) => (
+                  <option key={eng.id} value={eng.id}>
+                    {eng.mode === 'single' ? '[SINGLE] ' : '[MULTI] '}
+                    {eng.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Host Filter Dropdown */}
           <div className="notes-filter-box">
-            <label className="notes-filter-label" htmlFor="host-filter-select">Scope:</label>
+            <label className="notes-filter-label" htmlFor="host-filter-select">Target:</label>
             <select
               id="host-filter-select"
               aria-label="Filter notes by host"
@@ -265,9 +349,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
               value={selectedHostFilter}
               onChange={(e) => setSelectedHostFilter(e.target.value)}
             >
-              <option value="all">All Notes</option>
-              <option value="global">Global Workspace Notes</option>
-              <optgroup label="Saved Hosts">
+              <option value="all">All Targets</option>
+              <option value="global">
+                {selectedEngagementFilter !== 'all' && selectedEngagementFilter !== 'general'
+                  ? 'Engagement Overview (No Host)'
+                  : 'Global Workspace Notes'}
+              </option>
+              <optgroup label="Saved Hosts / Targets">
                 {hosts.map((h) => (
                   <option key={h.id} value={h.id}>
                     {h.label || h.address}
@@ -346,6 +434,25 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   placeholder="Note Title..."
                 />
                 <div className="note-actions-bar">
+                  {/* Engagement Link Selector */}
+                  {hasEngagementContext && (
+                    <select
+                      aria-label="Link note to engagement"
+                      className="note-host-select"
+                      value={editEngagementId}
+                      onChange={(e) => setEditEngagementId(e.target.value)}
+                      title="Link note to engagement"
+                    >
+                      <option value="">(General / No Engagement)</option>
+                      {(engagements || []).map((eng) => (
+                        <option key={eng.id} value={eng.id}>
+                          {eng.mode === 'single' ? '[SINGLE] ' : '[MULTI] '}
+                          {eng.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
                   {/* Host Link Selector */}
                   <select
                     aria-label="Link note to host"
@@ -354,7 +461,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     onChange={(e) => setEditHostId(e.target.value)}
                     title="Link note to host"
                   >
-                    <option value="">(Global Note)</option>
+                    <option value="">(No Specific Target)</option>
                     {hosts.map((h) => (
                       <option key={h.id} value={h.id}>
                         {h.label || h.address}

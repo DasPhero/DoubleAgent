@@ -1035,10 +1035,36 @@ export namespace core {
 	        this.warningThresholdPercent = source["warningThresholdPercent"];
 	    }
 	}
+	export class TargetRange {
+	    id: string;
+	    label: string;
+	    cidr: string;
+	    notes?: string;
+	    excluded?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TargetRange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.cidr = source["cidr"];
+	        this.notes = source["notes"];
+	        this.excluded = source["excluded"];
+	    }
+	}
 	export class Engagement {
 	    id: string;
 	    name: string;
+	    mode?: string;
 	    scope: string;
+	    primaryHostId?: string;
+	    defaultDomain?: string;
+	    scopeRanges?: TargetRange[];
+	    activeTargetHostId?: string;
+	    activeRangeId?: string;
 	    timeframe: string;
 	    lockoutPolicy: LockoutPolicy;
 	    customCategories?: string[];
@@ -1056,7 +1082,13 @@ export namespace core {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.name = source["name"];
+	        this.mode = source["mode"];
 	        this.scope = source["scope"];
+	        this.primaryHostId = source["primaryHostId"];
+	        this.defaultDomain = source["defaultDomain"];
+	        this.scopeRanges = this.convertValues(source["scopeRanges"], TargetRange);
+	        this.activeTargetHostId = source["activeTargetHostId"];
+	        this.activeRangeId = source["activeRangeId"];
 	        this.timeframe = source["timeframe"];
 	        this.lockoutPolicy = this.convertValues(source["lockoutPolicy"], LockoutPolicy);
 	        this.customCategories = source["customCategories"];
@@ -4245,6 +4277,12 @@ export namespace core {
 	    timestamp?: string;
 	    date?: string;
 	    time?: string;
+	    targetId?: string;
+	    targetIp?: string;
+	    targetHost?: string;
+	    targetRange?: string;
+	    domain?: string;
+	    engagementId?: string;
 	    customVars?: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
@@ -4264,6 +4302,12 @@ export namespace core {
 	        this.timestamp = source["timestamp"];
 	        this.date = source["date"];
 	        this.time = source["time"];
+	        this.targetId = source["targetId"];
+	        this.targetIp = source["targetIp"];
+	        this.targetHost = source["targetHost"];
+	        this.targetRange = source["targetRange"];
+	        this.domain = source["domain"];
+	        this.engagementId = source["engagementId"];
 	        this.customVars = source["customVars"];
 	    }
 	}
@@ -4493,6 +4537,7 @@ export namespace core {
 		    return a;
 		}
 	}
+	
 	
 	
 	export class TerminalSpawnOptions {

@@ -669,3 +669,17 @@ Highlighting text in any terminal session displays four quick-save targets:
   - Supports password authentication, Ed25519 and RSA private keys (with optional passphrase), and keyboard-interactive 2FA prompts.
   - Blocks connections immediately if a previously trusted server changes its host key (`core.ErrHostKeyMismatch`).
   - Strips untrusted `OSC 52` clipboard-write escape sequences from remote terminal output.
+- **Single-Target & Multi-Target Engagements, Scope Ranges & Local-Shell Target Context (`F-15`, `F-16`, `F-17`, `F-18`, `F-36`)**:
+  - **Three Clear Contexts**:
+    - **General / Casual (`No Engagement`)**: Everyday SSH hosts and general workspace notes.
+    - **Single Target (`SINGLE`)**: Dedicated to a single box/server (e.g., HTB/standalone DC). Automatically binds a primary target host (IP/hostname + optional default domain) so Notes, Scratchpad, Credentials, Evidence, Findings, and Reports belong to that target even when working exclusively from a local shell. Upgrade to **Multi-Target** in 1 click at any time without losing any records.
+    - **Multi-Target Engagement (`MULTI`)**: Supports multiple target hosts (including lightweight non-SSH targets via **Quick Add Target Host**) and structured **IP Ranges / CIDRs** (with optional **Out of Scope / Excluded** flags and 1-click **Parse Ranges** from pasted scope text).
+  - **Active Target & Range Switcher + Quick-Insert**:
+    - When an engagement is active, the top bar displays the **Active Target / Scope Range** selector right next to the Engagement switcher.
+    - Click **`IP`** or **`DOM`** (or use configurable shortcuts **`Alt+I`** for Target IP, **`Alt+G`** for Domain, **`Alt+Shift+R`** for Scope Range) to insert the active target value straight into your focused terminal.
+  - **Local-Shell Template Variables & Quick-Pickers**:
+    - In local shells and `F-46` Remote Companion Agent shells, `{{IP}}`/`{{HOST}}`/`{{TARGET_IP}}`/`{{RHOST}}`, `{{TARGET_HOST}}`, `{{TARGET_RANGE}}`/`{{SUBNET}}`/`{{CIDR}}`, and `{{DOMAIN}}` automatically resolve from the active engagement target & scope range (`{{LOCAL_IP}}`/`{{LHOST}}` stay local).
+    - Both the **Snippet Runner** and **Snippet Chain Runner** include inline dropdowns to pick any target host or in-scope IP range (with out-of-scope ranges clearly marked and disabled).
+  - **Engagement-Scoped Notes, Scratchpad & Quick-Save**:
+    - `NotesView` filters by engagement (`All Workspaces`, `General / Casual Notes`, or specific engagement) and automatically tags new notes with the active engagement and target host.
+    - The sidebar **Scratchpad & Notes** maintains separate scratchpad notes per target/engagement (with a target dropdown directly in the scratchpad header), and right-click Terminal Quick-Save (Note / Credential / Evidence / Finding) automatically pre-fills the active target host even from local shells.

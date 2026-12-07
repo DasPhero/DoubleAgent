@@ -694,6 +694,10 @@ export function ParseApiCurl(arg1) {
   return window['go']['main']['App']['ParseApiCurl'](arg1);
 }
 
+export function ParseEngagementScopeRanges(arg1) {
+  return window['go']['main']['App']['ParseEngagementScopeRanges'](arg1);
+}
+
 export function ParseOTPAuthURI(arg1) {
   return window['go']['main']['App']['ParseOTPAuthURI'](arg1);
 }
@@ -712,6 +716,10 @@ export function ParseTermiusContent(arg1) {
 
 export function PreviewHexPayload(arg1) {
   return window['go']['main']['App']['PreviewHexPayload'](arg1);
+}
+
+export function PromoteEngagementToMultiTarget(arg1) {
+  return window['go']['main']['App']['PromoteEngagementToMultiTarget'](arg1);
 }
 
 export function PushLocalFileToRemoteStaging(arg1) {
@@ -944,6 +952,10 @@ export function SendSerialBreak(arg1) {
 
 export function SetActiveEngagement(arg1) {
   return window['go']['main']['App']['SetActiveEngagement'](arg1);
+}
+
+export function SetActiveEngagementTarget(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetActiveEngagementTarget'](arg1, arg2, arg3);
 }
 
 export function SetActiveExecutionContext(arg1) {

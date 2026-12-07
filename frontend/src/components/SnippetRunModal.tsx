@@ -1,10 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { Snippet, SnippetContext, SnippetVariable } from '../types/snippet';
+import { TargetRange } from '../types/pentest';
 import { CyberIcon } from './CyberIcon';
 
 export interface SnippetRunModalProps {
   snippet: Snippet;
   context: SnippetContext;
+  availableTargets?: Array<{ id: string; label: string; address: string }>;
+  availableRanges?: TargetRange[];
   mode?: 'run' | 'insert';
   onExecute: (userValues: Record<string, string>) => Promise<void>;
   onInsert?: (resolvedCommand: string, userValues: Record<string, string>) => Promise<void>;
@@ -53,6 +56,8 @@ function extractVariablesFromSnippet(snippet: Snippet): SnippetVariable[] {
 export function SnippetRunModal({
   snippet,
   context,
+  availableTargets = [],
+  availableRanges = [],
   mode = 'run',
   onExecute,
   onInsert,
@@ -66,8 +71,16 @@ export function SnippetRunModal({
 
     for (const v of vars) {
       const upper = v.name.toUpperCase();
-      if (upper === 'HOST' || upper === 'IP') {
-        initial[v.name] = context.ip || context.address || '';
+      if (upper === 'TARGET_IP' || upper === 'RHOST') {
+        initial[v.name] = context.targetIp || context.ip || context.address || '';
+      } else if (upper === 'HOST' || upper === 'IP') {
+        initial[v.name] = context.ip || context.targetIp || context.address || '';
+      } else if (upper === 'TARGET_HOST' || upper === 'TARGET_HOSTNAME') {
+        initial[v.name] = context.targetHost || context.hostname || context.hostLabel || context.targetIp || '';
+      } else if (upper === 'TARGET_RANGE' || upper === 'RANGE' || upper === 'SUBNET' || upper === 'CIDR') {
+        initial[v.name] = context.targetRange || v.defaultValue || '';
+      } else if (upper === 'DOMAIN') {
+        initial[v.name] = context.domain || v.defaultValue || '';
       } else if (upper === 'HOSTNAME') {
         initial[v.name] = context.hostname || context.hostLabel || context.address || '';
       } else if (upper === 'USER' || upper === 'USERNAME') {
@@ -82,7 +95,7 @@ export function SnippetRunModal({
         initial[v.name] = context.date || new Date().toISOString().slice(0, 10);
       } else if (upper === 'TIME') {
         initial[v.name] = context.time || new Date().toTimeString().slice(0, 8);
-      } else if (upper === 'LOCAL_IP') {
+      } else if (upper === 'LOCAL_IP' || upper === 'LHOST') {
         initial[v.name] = '127.0.0.1';
       } else if (v.defaultValue) {
         initial[v.name] = v.defaultValue;
@@ -135,11 +148,16 @@ export function SnippetRunModal({
 
       // Check context
       const upper = name.toUpperCase();
-      if (upper === 'HOST' || upper === 'IP') return context.ip || context.address || '{{HOST}}';
+      if (upper === 'TARGET_IP' || upper === 'RHOST') return context.targetIp || context.ip || context.address || `{{${name}}}`;
+      if (upper === 'HOST' || upper === 'IP') return context.ip || context.targetIp || context.address || '{{HOST}}';
+      if (upper === 'TARGET_HOST' || upper === 'TARGET_HOSTNAME') return context.targetHost || context.hostname || context.hostLabel || `{{${name}}}`;
+      if (upper === 'TARGET_RANGE' || upper === 'RANGE' || upper === 'SUBNET' || upper === 'CIDR') return context.targetRange || defaultValue || `{{${name}}}`;
+      if (upper === 'DOMAIN') return context.domain || defaultValue || '{{DOMAIN}}';
       if (upper === 'HOSTNAME') return context.hostname || context.hostLabel || '{{HOSTNAME}}';
       if (upper === 'USER' || upper === 'USERNAME') return context.username || '{{USER}}';
       if (upper === 'PORT') return context.port ? String(context.port) : '22';
       if (upper === 'CWD' || upper === 'DIR') return context.workingDir || '~';
+      if (upper === 'LOCAL_IP' || upper === 'LHOST') return '127.0.0.1';
       if (upper === 'PASSWORD') return '••••••••';
 
       return `{{${name}}}`;
@@ -270,6 +288,15 @@ export function SnippetRunModal({
                 const isAuto =
                   upper === 'HOST' ||
                   upper === 'IP' ||
+                  upper === 'TARGET_IP' ||
+                  upper === 'RHOST' ||
+                  upper === 'TARGET_HOST' ||
+                  upper === 'TARGET_HOSTNAME' ||
+                  upper === 'TARGET_RANGE' ||
+                  upper === 'RANGE' ||
+                  upper === 'SUBNET' ||
+                  upper === 'CIDR' ||
+                  upper === 'DOMAIN' ||
                   upper === 'HOSTNAME' ||
                   upper === 'USER' ||
                   upper === 'USERNAME' ||
@@ -279,9 +306,16 @@ export function SnippetRunModal({
                   upper === 'TIMESTAMP' ||
                   upper === 'DATE' ||
                   upper === 'TIME' ||
-                  upper === 'LOCAL_IP';
+                  upper === 'LOCAL_IP' ||
+                  upper === 'LHOST';
 
                 const isSecret = v.secretRef || upper === 'PASSWORD' || v.name.startsWith('SECRET:');
+                const showTargetPicker =
+                  (upper === 'IP' || upper === 'HOST' || upper === 'TARGET_IP' || upper === 'RHOST') &&
+                  availableTargets.length > 0;
+                const showRangePicker =
+                  (upper === 'SUBNET' || upper === 'RANGE' || upper === 'CIDR' || upper === 'TARGET_RANGE') &&
+                  availableRanges.length > 0;
 
                 return (
                   <div key={v.name} className="snippet-var-row" style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
@@ -296,17 +330,59 @@ export function SnippetRunModal({
                       )}
                     </label>
                     {!isSecret ? (
-                      <input
-                        id={`var-${v.name}`}
-                        type="text"
-                        className="cyber-hud-input"
-                        value={values[v.name] || ''}
-                        onChange={(e) =>
-                          setValues((prev) => ({ ...prev, [v.name]: e.target.value }))
-                        }
-                        placeholder={v.defaultValue ? `Default: ${v.defaultValue}` : 'Enter value...'}
-                        style={{ width: '100%' }}
-                      />
+                      <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                        <input
+                          id={`var-${v.name}`}
+                          type="text"
+                          className="cyber-hud-input"
+                          value={values[v.name] || ''}
+                          onChange={(e) =>
+                            setValues((prev) => ({ ...prev, [v.name]: e.target.value }))
+                          }
+                          placeholder={v.defaultValue ? `Default: ${v.defaultValue}` : 'Enter value...'}
+                          style={{ flex: 1 }}
+                        />
+                        {showTargetPicker && (
+                          <select
+                            aria-label={`Pick engagement target for ${v.name}`}
+                            className="cyber-hud-select font-mono"
+                            style={{ maxWidth: '210px', fontSize: '0.74rem' }}
+                            value=""
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                setValues((prev) => ({ ...prev, [v.name]: e.target.value }));
+                              }
+                            }}
+                          >
+                            <option value="">Pick target...</option>
+                            {availableTargets.map((t) => (
+                              <option key={t.id} value={t.address}>
+                                {t.label ? `${t.label} (${t.address})` : t.address}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {showRangePicker && (
+                          <select
+                            aria-label={`Pick engagement scope range for ${v.name}`}
+                            className="cyber-hud-select font-mono"
+                            style={{ maxWidth: '210px', fontSize: '0.74rem' }}
+                            value=""
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                setValues((prev) => ({ ...prev, [v.name]: e.target.value }));
+                              }
+                            }}
+                          >
+                            <option value="">Pick range...</option>
+                            {availableRanges.map((r) => (
+                              <option key={r.id} value={r.cidr} disabled={Boolean(r.excluded)}>
+                                {r.excluded ? `[OOS] ${r.cidr}` : r.label && r.label !== r.cidr ? `${r.label} (${r.cidr})` : r.cidr}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
                     ) : (
                       <input
                         id={`var-${v.name}`}

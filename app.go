@@ -3220,7 +3220,9 @@ func (a *App) ListSnippets() ([]core.Snippet, error) {
 	return payload.Snippets, nil
 }
 
-// GetSnippetContext constructs the auto-injected context for an active terminal session (F-15).
+// GetSnippetContext constructs the auto-injected context for an active terminal session (F-15, F-36).
+// When running in a local or remote-agent shell with an active engagement target, IP/HOST resolve to
+// the active engagement target IP instead of 127.0.0.1, while LOCAL_IP/LHOST remain local.
 func (a *App) GetSnippetContext(sessionID string) core.SnippetContext {
 	ctx := core.SnippetContext{
 		Timestamp: time.Now().Format("2006-01-02 15:04:05"),
@@ -3232,12 +3234,82 @@ func (a *App) GetSnippetContext(sessionID string) core.SnippetContext {
 	hostID := a.sessionHostID[sessionID]
 	req, hasReq := a.sessionRequests[sessionID]
 	_, isLocal := a.localSessions[sessionID]
+	_, isRemotePty := a.remotePtys[sessionID]
 	_, isSerial := a.serialSessions[sessionID]
 	a.mu.Unlock()
 
+	var payload core.VaultPayload
+	var hasPayload bool
+	if a.vaultStore != nil {
+		if p, err := a.vaultStore.GetPayload(); err == nil {
+			payload = p
+			hasPayload = true
+		}
+	}
+
+	// Populate engagement-scoped target & range defaults when an engagement is active (F-36).
+	if hasPayload {
+		for _, rawEng := range payload.Engagements {
+			if !rawEng.IsActive {
+				continue
+			}
+			eng := core.NormalizeEngagement(rawEng)
+			ctx.EngagementID = eng.ID
+			ctx.Domain = eng.DefaultDomain
+
+			// Resolve active target host: ActiveTargetHostID -> PrimaryHostID -> sole engagement host in single mode
+			targetHostID := eng.ActiveTargetHostID
+			if targetHostID == "" {
+				targetHostID = eng.PrimaryHostID
+			}
+			if targetHostID == "" && eng.Mode == core.EngagementModeSingle {
+				for _, h := range payload.Hosts {
+					if h.EngagementID == eng.ID {
+						targetHostID = h.ID
+						break
+					}
+				}
+			}
+			if targetHostID != "" {
+				for _, h := range payload.Hosts {
+					if h.ID == targetHostID {
+						ctx.TargetID = h.ID
+						ctx.TargetIP = h.Address
+						if h.Label != "" {
+							ctx.TargetHost = h.Label
+						} else {
+							ctx.TargetHost = h.Address
+						}
+						break
+					}
+				}
+			}
+
+			// Resolve active non-excluded scope range, falling back to first non-excluded range
+			if len(eng.ScopeRanges) > 0 {
+				var firstIncluded string
+				for _, r := range eng.ScopeRanges {
+					if r.Excluded {
+						continue
+					}
+					if firstIncluded == "" {
+						firstIncluded = r.CIDR
+					}
+					if eng.ActiveRangeID != "" && r.ID == eng.ActiveRangeID {
+						ctx.TargetRange = r.CIDR
+						break
+					}
+				}
+				if ctx.TargetRange == "" {
+					ctx.TargetRange = firstIncluded
+				}
+			}
+			break
+		}
+	}
+
 	if hostID != "" {
-		payload, err := a.vaultStore.GetPayload()
-		if err == nil {
+		if hasPayload {
 			resolved, err := core.ResolveEffectiveHost(hostID, payload)
 			if err == nil {
 				ctx.HostID = hostID
@@ -3256,7 +3328,7 @@ func (a *App) GetSnippetContext(sessionID string) core.SnippetContext {
 		ctx.IP = req.Address
 		ctx.Port = req.Port
 		ctx.Username = req.Username
-	} else if isLocal {
+	} else if isLocal || isRemotePty {
 		hostname, _ := os.Hostname()
 		user := os.Getenv("USERNAME")
 		if user == "" {
@@ -3264,10 +3336,20 @@ func (a *App) GetSnippetContext(sessionID string) core.SnippetContext {
 		}
 		cwd, _ := os.Getwd()
 		ctx.Hostname = hostname
-		ctx.Address = "127.0.0.1"
-		ctx.IP = "127.0.0.1"
 		ctx.Username = user
 		ctx.WorkingDir = cwd
+		if ctx.TargetIP != "" {
+			ctx.HostID = ctx.TargetID
+			ctx.HostLabel = ctx.TargetHost
+			ctx.Address = ctx.TargetIP
+			ctx.IP = ctx.TargetIP
+			if ctx.TargetHost != "" {
+				ctx.Hostname = ctx.TargetHost
+			}
+		} else {
+			ctx.Address = "127.0.0.1"
+			ctx.IP = "127.0.0.1"
+		}
 	} else if isSerial {
 		ctx.HostLabel = "Serial Hardware Port"
 		ctx.Address = sessionID
@@ -5231,6 +5313,7 @@ func (a *App) AssignHostToEngagement(hostID, engagementID string) error {
 
 // SaveEngagement inserts or updates an engagement in the vault (F-36).
 func (a *App) SaveEngagement(e core.Engagement) error {
+	e = core.NormalizeEngagement(e)
 	if err := core.ValidateEngagement(e); err != nil {
 		return err
 	}
@@ -5245,6 +5328,11 @@ func (a *App) SaveEngagement(e core.Engagement) error {
 		if existing.ID == e.ID {
 			idx = i
 			break
+		}
+	}
+	if e.IsActive {
+		for i := range payload.Engagements {
+			payload.Engagements[i].IsActive = false
 		}
 	}
 	if idx >= 0 {
@@ -5266,6 +5354,109 @@ func (a *App) SaveEngagement(e core.Engagement) error {
 	}
 	a.emit(a.ctx, "vault:updated", true)
 	return nil
+}
+
+// SetActiveEngagementTarget sets the active target host and/or active scope range for an engagement (F-36).
+// Pass hostID or rangeID as "" to clear that selection (or pass "__keep__" to leave unchanged).
+func (a *App) SetActiveEngagementTarget(engagementID, hostID, rangeID string) (*core.Engagement, error) {
+	a.vaultStore.Touch()
+	payload, err := a.vaultStore.GetPayload()
+	if err != nil {
+		return nil, err
+	}
+	idx := -1
+	for i := range payload.Engagements {
+		if payload.Engagements[i].ID == engagementID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return nil, fmt.Errorf("engagement %q not found", engagementID)
+	}
+
+	eng := core.NormalizeEngagement(payload.Engagements[idx])
+	if hostID != "__keep__" {
+		trimmedHost := strings.TrimSpace(hostID)
+		if trimmedHost != "" {
+			hostFound := false
+			for _, h := range payload.Hosts {
+				if h.ID == trimmedHost {
+					hostFound = true
+					break
+				}
+			}
+			if !hostFound {
+				return nil, fmt.Errorf("target host %q not found", trimmedHost)
+			}
+		}
+		eng.ActiveTargetHostID = trimmedHost
+	}
+	if rangeID != "__keep__" {
+		trimmedRange := strings.TrimSpace(rangeID)
+		if trimmedRange != "" {
+			rangeFound := false
+			for _, r := range eng.ScopeRanges {
+				if r.ID == trimmedRange {
+					rangeFound = true
+					break
+				}
+			}
+			if !rangeFound {
+				return nil, fmt.Errorf("scope range %q not found in engagement", trimmedRange)
+			}
+		}
+		eng.ActiveRangeID = trimmedRange
+	}
+	eng.UpdatedAt = time.Now()
+	payload.Engagements[idx] = eng
+
+	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
+		return nil, err
+	}
+	a.emit(a.ctx, "vault:updated", true)
+	res := eng
+	return &res, nil
+}
+
+// PromoteEngagementToMultiTarget upgrades a Single-Target engagement to Multi-Target mode
+// while preserving its primary host, notes, credentials, evidence, and findings (F-36).
+func (a *App) PromoteEngagementToMultiTarget(engagementID string) (*core.Engagement, error) {
+	a.vaultStore.Touch()
+	payload, err := a.vaultStore.GetPayload()
+	if err != nil {
+		return nil, err
+	}
+	idx := -1
+	for i := range payload.Engagements {
+		if payload.Engagements[i].ID == engagementID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return nil, fmt.Errorf("engagement %q not found", engagementID)
+	}
+
+	eng := core.NormalizeEngagement(payload.Engagements[idx])
+	eng.Mode = core.EngagementModeMulti
+	if eng.ActiveTargetHostID == "" && eng.PrimaryHostID != "" {
+		eng.ActiveTargetHostID = eng.PrimaryHostID
+	}
+	eng.UpdatedAt = time.Now()
+	payload.Engagements[idx] = eng
+
+	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
+		return nil, err
+	}
+	a.emit(a.ctx, "vault:updated", true)
+	res := eng
+	return &res, nil
+}
+
+// ParseEngagementScopeRanges parses free-text scope lines into structured TargetRange items (F-36).
+func (a *App) ParseEngagementScopeRanges(scopeText string) []core.TargetRange {
+	return core.ParseScopeRanges(scopeText)
 }
 
 // DeleteEngagement removes an engagement and its associated credentials from the vault (F-36).

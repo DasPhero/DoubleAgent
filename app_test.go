@@ -3645,6 +3645,99 @@ func TestApp_ManagedFilesAndExternalTemplates(t *testing.T) {
 	}
 }
 
+func TestApp_EngagementTargetContextAndPromotion_F36(t *testing.T) {
+	tmpVault := filepath.Join(t.TempDir(), "test_eng_target.vault")
+	store := vault.NewStore(vault.StoreOptions{FilePath: tmpVault})
+	if err := store.Initialize(context.Background(), ""); err != nil {
+		t.Fatalf("store.Initialize failed: %v", err)
+	}
+
+	app := NewAppWithDependencies(newFakeSshTransport(), nil, store, nil)
+	app.ctx = context.Background()
+
+	// Register a simulated local shell session
+	localSessID := "local-test-session-1"
+	app.mu.Lock()
+	app.localSessions[localSessID] = nil
+	app.mu.Unlock()
+
+	// 1. Create primary target host & single-target engagement
+	if err := app.SaveHost(core.HostRecord{
+		ID:           "host-dc01",
+		Label:        "DC01",
+		Address:      "10.129.123.252",
+		EngagementID: "eng-single-1",
+	}); err != nil {
+		t.Fatalf("SaveHost dc01 failed: %v", err)
+	}
+	if err := app.SaveEngagement(core.Engagement{
+		ID:            "eng-single-1",
+		Name:          "HTB Forest",
+		Mode:          core.EngagementModeSingle,
+		PrimaryHostID: "host-dc01",
+		DefaultDomain: "htb.local",
+		IsActive:      true,
+	}); err != nil {
+		t.Fatalf("SaveEngagement single failed: %v", err)
+	}
+
+	// Local shell context should automatically resolve IP/HOST to active target IP instead of 127.0.0.1
+	ctx1 := app.GetSnippetContext(localSessID)
+	if ctx1.IP != "10.129.123.252" || ctx1.TargetIP != "10.129.123.252" {
+		t.Fatalf("expected local shell IP/TargetIP=10.129.123.252, got IP=%q TargetIP=%q", ctx1.IP, ctx1.TargetIP)
+	}
+	if ctx1.Domain != "htb.local" {
+		t.Fatalf("expected Domain=htb.local, got %q", ctx1.Domain)
+	}
+	if ctx1.TargetHost != "DC01" {
+		t.Fatalf("expected TargetHost=DC01, got %q", ctx1.TargetHost)
+	}
+
+	// 2. Promote Single Target to Multi-Target Engagement
+	promoted, err := app.PromoteEngagementToMultiTarget("eng-single-1")
+	if err != nil {
+		t.Fatalf("PromoteEngagementToMultiTarget failed: %v", err)
+	}
+	if promoted.Mode != core.EngagementModeMulti {
+		t.Fatalf("expected multi mode after promotion, got %q", promoted.Mode)
+	}
+	if promoted.ActiveTargetHostID != "host-dc01" {
+		t.Fatalf("expected primary target preserved as active target, got %q", promoted.ActiveTargetHostID)
+	}
+
+	// 3. Add a second host & structured IP ranges (including an excluded range)
+	if err := app.SaveHost(core.HostRecord{
+		ID:           "host-web01",
+		Label:        "WEB01",
+		Address:      "10.129.123.10",
+		EngagementID: "eng-single-1",
+	}); err != nil {
+		t.Fatalf("SaveHost web01 failed: %v", err)
+	}
+	promoted.ScopeRanges = []core.TargetRange{
+		{ID: "r-oos", Label: "Gateway", CIDR: "10.129.123.1", Excluded: true},
+		{ID: "r-lan", Label: "Internal LAN", CIDR: "10.129.123.0/24"},
+		{ID: "r-dmz", Label: "DMZ", CIDR: "10.129.124.0/24"},
+	}
+	if err := app.SaveEngagement(*promoted); err != nil {
+		t.Fatalf("SaveEngagement updated ranges failed: %v", err)
+	}
+
+	// Switch active target to WEB01 and active range to DMZ
+	updated, err := app.SetActiveEngagementTarget("eng-single-1", "host-web01", "r-dmz")
+	if err != nil {
+		t.Fatalf("SetActiveEngagementTarget failed: %v", err)
+	}
+	if updated.ActiveTargetHostID != "host-web01" || updated.ActiveRangeID != "r-dmz" {
+		t.Fatalf("unexpected active target/range: %+v", updated)
+	}
+
+	ctx2 := app.GetSnippetContext(localSessID)
+	if ctx2.IP != "10.129.123.10" || ctx2.TargetHost != "WEB01" || ctx2.TargetRange != "10.129.124.0/24" {
+		t.Fatalf("unexpected local context after target/range switch: %+v", ctx2)
+	}
+}
+
 
 
 
