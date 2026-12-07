@@ -2414,6 +2414,135 @@ func TestApp_SnippetChains_F16(t *testing.T) {
 	}
 }
 
+func TestApp_SnippetChainsExternalFileExecution_F16(t *testing.T) {
+	tmpVault := filepath.Join(t.TempDir(), "test_ext_chains.vault")
+	store := vault.NewStore(vault.StoreOptions{FilePath: tmpVault})
+	if err := store.Initialize(context.Background(), ""); err != nil {
+		t.Fatalf("store.Initialize failed: %v", err)
+	}
+
+	fake := newFakeSshTransport()
+	var app *App
+	app = NewAppWithDependencies(fake, nil, store, func(_ context.Context, eventName string, optionalData ...interface{}) {
+		if eventName == "ssh:hostkey-prompt" && len(optionalData) > 0 {
+			if info, ok := optionalData[0].(core.HostKeyInfo); ok {
+				go func() {
+					_ = app.ResolveHostKeyPrompt(info.HostPattern, info.Port, true)
+				}()
+			}
+		}
+	})
+	app.ctx = context.Background()
+
+	// Configure isolated external snippet_chains.json and command_snippets.json files
+	extDir := t.TempDir()
+	chainsPath := filepath.Join(extDir, "snippet_chains.json")
+	snippetsPath := filepath.Join(extDir, "command_snippets.json")
+
+	if _, err := app.SetSnippetChainsPath(chainsPath); err != nil {
+		t.Fatalf("SetSnippetChainsPath failed: %v", err)
+	}
+	if _, err := app.SetSnippetsPath(snippetsPath); err != nil {
+		t.Fatalf("SetSnippetsPath failed: %v", err)
+	}
+
+	// Save an external-only snippet referenced by step 2 of the external chain
+	if err := app.SaveSnippetToFile(core.Snippet{
+		ID:   "ext-snip-ldap",
+		Name: "LDAP Naming Context",
+		Body: "ldapsearch -x -H ldap://{{IP}} -s base namingcontexts",
+	}); err != nil {
+		t.Fatalf("SaveSnippetToFile failed: %v", err)
+	}
+
+	// Save an external-only chain (NOT stored in the vault, NOT a built-in preset)
+	extChain := core.SnippetChain{
+		ID:       "chain-ad-unauth-recon",
+		Name:     "AD: Unauthenticated Domain Controller Enumeration",
+		TargetOS: "any",
+		Category: "Recon",
+		Steps: []core.SnippetChainStep{
+			{
+				ID:               "step-smb-null",
+				Title:            "Step 1: SMB Null & Guest Session Check",
+				Command:          "nxc smb {{IP}} -u '' -p '' --shares",
+				ConfirmBeforeRun: true,
+			},
+			{
+				ID:               "step-ldap-ref",
+				Title:            "Step 2: Anonymous LDAP Naming Context Discovery",
+				SnippetID:        "ext-snip-ldap",
+				ConfirmBeforeRun: true,
+			},
+		},
+	}
+	if err := app.SaveSnippetChainToFile(extChain); err != nil {
+		t.Fatalf("SaveSnippetChainToFile failed: %v", err)
+	}
+
+	// 1. ListSnippetChains must include external-file-only chains
+	listed, err := app.ListSnippetChains("")
+	if err != nil {
+		t.Fatalf("ListSnippetChains failed: %v", err)
+	}
+	found := false
+	for _, c := range listed {
+		if c.ID == "chain-ad-unauth-recon" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected external chain %q in ListSnippetChains", extChain.ID)
+	}
+
+	// 2. GetSnippetChainVariables must find external-file-only chain
+	vars, err := app.GetSnippetChainVariables("chain-ad-unauth-recon")
+	if err != nil {
+		t.Fatalf("GetSnippetChainVariables failed: %v", err)
+	}
+	if len(vars) != 1 || vars[0].Name != "IP" {
+		t.Fatalf("expected [IP] variable, got %+v", vars)
+	}
+
+	// 3. Connect session and resolve/execute both inline and snippetId-referenced steps
+	sessionID, err := app.ConnectSSH(core.ConnectRequest{
+		Address:  "127.0.0.1",
+		Port:     22,
+		Username: "tester",
+		Password: "pw",
+		Size:     core.TerminalSize{Cols: 80, Rows: 24},
+	})
+	if err != nil {
+		t.Fatalf("ConnectSSH failed: %v", err)
+	}
+
+	userVals := map[string]string{"IP": "10.129.123.252"}
+
+	resolved0, err := app.ResolveSnippetChainStep("chain-ad-unauth-recon", 0, sessionID, userVals)
+	if err != nil {
+		t.Fatalf("ResolveSnippetChainStep step 0 failed: %v", err)
+	}
+	if resolved0 != "nxc smb 10.129.123.252 -u '' -p '' --shares" {
+		t.Fatalf("unexpected resolved step 0: %q", resolved0)
+	}
+
+	resolved1, err := app.ResolveSnippetChainStep("chain-ad-unauth-recon", 1, sessionID, userVals)
+	if err != nil {
+		t.Fatalf("ResolveSnippetChainStep step 1 (external snippetId) failed: %v", err)
+	}
+	if resolved1 != "ldapsearch -x -H ldap://10.129.123.252 -s base namingcontexts" {
+		t.Fatalf("unexpected resolved step 1: %q", resolved1)
+	}
+
+	if err := app.ExecuteSnippetChainStep(sessionID, "chain-ad-unauth-recon", 0, userVals); err != nil {
+		t.Fatalf("ExecuteSnippetChainStep step 0 failed: %v", err)
+	}
+	if !strings.Contains(fake.stdinBuf.String(), "nxc smb 10.129.123.252 -u '' -p '' --shares\n") {
+		t.Fatalf("expected step 0 command written to terminal, got: %q", fake.stdinBuf.String())
+	}
+}
+
 func TestApp_PayloadGenerator_F33(t *testing.T) {
 	tmpVault := filepath.Join(t.TempDir(), "test_payload_vault.vault")
 	store := vault.NewStore(vault.StoreOptions{FilePath: tmpVault})

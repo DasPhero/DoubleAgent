@@ -5167,17 +5167,21 @@ export function App({
 
   const handleSaveSnippetChain = async (chain: SnippetChain) => {
     const api = getWailsBindings();
+    const toSave: SnippetChain = {
+      ...chain,
+      id: chain.id || `chain-${Date.now()}`,
+    };
     if (api?.SaveSnippetChainToFile) {
       try {
-        await api.SaveSnippetChainToFile(chain);
+        await api.SaveSnippetChainToFile(toSave);
       } catch {
         // Continue to vault save
       }
     }
     if (api?.SaveSnippetChain) {
-      await api.SaveSnippetChain(chain);
+      await api.SaveSnippetChain(toSave);
       await refreshVaultState();
-      setStatusMessage(`Saved snippet chain "${chain.name}".`);
+      setStatusMessage(`Saved snippet chain "${toSave.name}".`);
     }
   };
 

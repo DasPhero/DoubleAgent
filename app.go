@@ -3421,7 +3421,35 @@ func (a *App) DeleteSnippetChain(chainID string) error {
 	return nil
 }
 
-// ListSnippetChains returns all custom and built-in snippet chains filtered by hostID (F-16).
+// findSnippetChain looks up a snippet chain by ID across the external snippet_chains.json file,
+// the encrypted vault, and built-in presets (F-16/F-33).
+func (a *App) findSnippetChain(payload *core.VaultPayload, chainID string) *core.SnippetChain {
+	if fileChains, fErr := core.LoadSnippetChainsFromFile(a.getChainsFilePath()); fErr == nil {
+		for _, c := range fileChains {
+			if c.ID == chainID {
+				copyC := c
+				return &copyC
+			}
+		}
+	}
+	if payload != nil {
+		for _, c := range payload.SnippetChains {
+			if c.ID == chainID {
+				copyC := c
+				return &copyC
+			}
+		}
+	}
+	for _, p := range core.GetBuiltinSnippetChains() {
+		if p.ID == chainID {
+			copyP := p
+			return &copyP
+		}
+	}
+	return nil
+}
+
+// ListSnippetChains returns all custom, external-file, and built-in snippet chains filtered by hostID (F-16).
 func (a *App) ListSnippetChains(hostID string) ([]core.SnippetChain, error) {
 	a.vaultStore.Touch()
 	payload, err := a.vaultStore.GetPayload()
@@ -3439,6 +3467,16 @@ func (a *App) ListSnippetChains(hostID string) ([]core.SnippetChain, error) {
 	// Overlay user vault chains (can override or add)
 	for _, c := range payload.SnippetChains {
 		chainMap[c.ID] = c
+	}
+
+	// Overlay external snippet_chains.json entries so chains defined or edited on disk
+	// are available on startup, refresh, and execution (F-16/F-33).
+	if fileChains, fErr := core.LoadSnippetChainsFromFile(a.getChainsFilePath()); fErr == nil {
+		for _, c := range fileChains {
+			if c.ID != "" {
+				chainMap[c.ID] = c
+			}
+		}
 	}
 
 	allChains := make([]core.SnippetChain, 0, len(chainMap))
@@ -3474,21 +3512,7 @@ func (a *App) GetSnippetChainVariables(chainID string) ([]core.SnippetVariable, 
 		return nil, err
 	}
 
-	var targetChain *core.SnippetChain
-	for _, c := range payload.SnippetChains {
-		if c.ID == chainID {
-			targetChain = &c
-			break
-		}
-	}
-	if targetChain == nil {
-		for _, p := range core.GetBuiltinSnippetChains() {
-			if p.ID == chainID {
-				targetChain = &p
-				break
-			}
-		}
-	}
+	targetChain := a.findSnippetChain(&payload, chainID)
 	if targetChain == nil {
 		return nil, fmt.Errorf("snippet chain %q not found", chainID)
 	}
@@ -3504,21 +3528,7 @@ func (a *App) ResolveSnippetChainStep(chainID string, stepIndex int, sessionID s
 		return "", err
 	}
 
-	var targetChain *core.SnippetChain
-	for _, c := range payload.SnippetChains {
-		if c.ID == chainID {
-			targetChain = &c
-			break
-		}
-	}
-	if targetChain == nil {
-		for _, p := range core.GetBuiltinSnippetChains() {
-			if p.ID == chainID {
-				targetChain = &p
-				break
-			}
-		}
-	}
+	targetChain := a.findSnippetChain(&payload, chainID)
 	if targetChain == nil {
 		return "", fmt.Errorf("snippet chain %q not found", chainID)
 	}
@@ -3562,7 +3572,16 @@ func (a *App) ResolveSnippetChainStep(chainID string, stepIndex int, sessionID s
 	snippetLookup := func(snippetID string) (*core.Snippet, error) {
 		for _, s := range payload.Snippets {
 			if s.ID == snippetID {
-				return &s, nil
+				copyS := s
+				return &copyS, nil
+			}
+		}
+		if fileSnips, fErr := core.LoadSnippetsFromFile(a.getSnippetsFilePath()); fErr == nil {
+			for _, s := range fileSnips {
+				if s.ID == snippetID {
+					copyS := s
+					return &copyS, nil
+				}
 			}
 		}
 		return nil, nil
