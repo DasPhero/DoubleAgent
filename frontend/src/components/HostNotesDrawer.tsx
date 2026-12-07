@@ -6,6 +6,8 @@ import { CyberIcon } from './CyberIcon';
 interface HostNotesDrawerProps {
   isOpen: boolean;
   hostId: string;
+  engagementId?: string;
+  engagementName?: string;
   notes: NotePage[];
   hosts: NoteHostOption[];
   onSaveNote: (note: NotePage) => Promise<void>;
@@ -21,6 +23,8 @@ interface HostNotesDrawerProps {
 export const HostNotesDrawer: React.FC<HostNotesDrawerProps> = ({
   isOpen,
   hostId,
+  engagementId = '',
+  engagementName = '',
   notes,
   hosts,
   onSaveNote,
@@ -34,11 +38,14 @@ export const HostNotesDrawer: React.FC<HostNotesDrawerProps> = ({
 }) => {
   const host = useMemo(() => hosts.find((h) => h.id === hostId), [hosts, hostId]);
   const hostNotes = useMemo(() => {
-    if (!hostId) {
-      return notes.filter((n) => !n.hostId);
+    if (hostId) {
+      return notes.filter((n) => n.hostId === hostId);
     }
-    return notes.filter((n) => n.hostId === hostId);
-  }, [notes, hostId]);
+    if (engagementId) {
+      return notes.filter((n) => !n.hostId && n.engagementId === engagementId);
+    }
+    return notes.filter((n) => !n.hostId && !n.engagementId);
+  }, [notes, hostId, engagementId]);
 
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(
     hostNotes.length > 0 ? hostNotes[0].id : null
@@ -69,10 +76,13 @@ export const HostNotesDrawer: React.FC<HostNotesDrawerProps> = ({
     const newNote: NotePage = {
       id: newId,
       hostId,
+      engagementId: engagementId || '',
       isFolder: false,
       title: 'New Note',
       type: 'markdown',
-      body: '# New Note\n\nNotes for ' + (host?.label || host?.address || 'this host'),
+      body:
+        '# New Note\n\nNotes for ' +
+        (host?.label || host?.address || engagementName || 'General Workspace'),
       order: hostNotes.length + 1,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -137,9 +147,9 @@ export const HostNotesDrawer: React.FC<HostNotesDrawerProps> = ({
             <CyberIcon name="note" size={14} />
           </span>
           <div className="drawer-titles">
-            <span className="drawer-sub">{isPinned ? 'Pinned Notes' : 'Host Notes'}</span>
+            <span className="drawer-sub">{isPinned ? 'Pinned Notes' : hostId ? 'Target Notes' : engagementName ? 'Engagement Notes' : 'Workspace Notes'}</span>
             <span className="drawer-host-name">
-              {host?.label || host?.address || (hostId ? 'Host' : 'Global Notes')}
+              {host?.label || host?.address || (hostId ? 'Host' : engagementName || 'General Notes')}
             </span>
           </div>
         </div>

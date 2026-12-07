@@ -6259,9 +6259,9 @@ export function App({
     if (!activeTab || !activePane) {
       return;
     }
-    const hostId = targetHostId || activePane.hostId || activeTab.hostId;
+    const hostId = targetHostId !== undefined ? targetHostId : (activePane.hostId || activeTab.hostId || activeTargetHost?.id || '');
     const hostObj = vaultSummary.hosts.find((h) => h.id === hostId);
-    const hostLabel = hostObj?.label || hostObj?.address || 'Host Notes';
+    const hostLabel = hostObj?.label || hostObj?.address || activeEngagement?.name || 'General Notes';
 
     tabCounterRef.current += 1;
     const newPaneId = `pane-notes-${tabCounterRef.current}`;
@@ -7892,6 +7892,8 @@ export function App({
               isOpen={true}
               isPinned={true}
               hostId={targetHostId}
+              engagementId={activeEngagement?.id || ''}
+              engagementName={activeEngagement?.name || ''}
               notes={notes}
               hosts={vaultSummary.hosts.map((h) => ({
                 id: h.id,
@@ -8571,23 +8573,32 @@ export function App({
                 <span className="sr-only">{isBroadcastingThis ? 'ACTIVE' : 'Cast'}</span>
                 {isBroadcastingThis && <span className="hud-micro-tag">CAST</span>}
               </button>
-              {node.hostId && (
-                <div className="pane-notes-group">
-                  <button
-                    type="button"
-                    className={`pane-hud-btn ${openNotesDrawerHostId === node.hostId ? 'active' : ''}`}
-                    aria-label={`Toggle Host Notes for ${node.title}`}
-                    title="Toggle Host Notes Drawer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const hid = node.hostId ?? '';
-                      setOpenNotesDrawerHostId((prev) => (prev === hid ? null : hid));
-                    }}
-                  >
-                    <CyberIcon name="note" size={12} />
-                  </button>
-                </div>
-              )}
+              <div className="pane-notes-group">
+                <button
+                  type="button"
+                  className={`pane-hud-btn ${
+                    openNotesDrawerHostId !== null &&
+                    openNotesDrawerHostId === (node.hostId || activeTargetHost?.id || '')
+                      ? 'active'
+                      : ''
+                  }`}
+                  aria-label={`Toggle Host Notes for ${node.title}`}
+                  title={
+                    node.hostId || activeTargetHost?.id
+                      ? 'Toggle Target Notes Drawer (Right Side)'
+                      : activeEngagement
+                        ? `Toggle Engagement Notes Drawer (${activeEngagement.name})`
+                        : 'Toggle Workspace Notes Drawer (Right Side)'
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const hid = node.hostId || activeTargetHost?.id || '';
+                    setOpenNotesDrawerHostId((prev) => (prev === hid ? null : hid));
+                  }}
+                >
+                  <CyberIcon name="note" size={12} />
+                </button>
+              </div>
               {totalPanes > 1 && (
                 <>
                   <button
@@ -10560,7 +10571,8 @@ export function App({
               title="Hosts & Target Inventory (Ctrl+1)"
               aria-label="Hosts and Targets Panel"
             >
-              <CyberIcon name="network" size={18} />
+              <CyberIcon name="network" size={17} />
+              <span className="activity-bar-label">Hosts</span>
             </button>
 
             {/* 2. Quick Snippets */}
@@ -10578,7 +10590,8 @@ export function App({
               title="Quick Snippets & Commands (Ctrl+2)"
               aria-label="Quick Snippets Panel"
             >
-              <CyberIcon name="bolt" size={18} />
+              <CyberIcon name="bolt" size={17} />
+              <span className="activity-bar-label">Snippets</span>
             </button>
 
             {/* 3. Snippet Chains & Exploits (F-16) */}
@@ -10596,7 +10609,8 @@ export function App({
               title="Snippet Chains & Exploits (Ctrl+3)"
               aria-label="Snippet Chains Panel"
             >
-              <CyberIcon name="chain" size={18} />
+              <CyberIcon name="chain" size={17} />
+              <span className="activity-bar-label">Chains</span>
             </button>
 
             {/* 3b. Payload Generator & Reverse/Bind Shells */}
@@ -10614,7 +10628,8 @@ export function App({
               title="Payload Generator & Shells"
               aria-label="Payload Generator Panel"
             >
-              <CyberIcon name="target" size={18} />
+              <CyberIcon name="target" size={17} />
+              <span className="activity-bar-label">Payloads</span>
             </button>
 
             {/* 4. Network Pivoting & Relay Launcher */}
@@ -10632,7 +10647,8 @@ export function App({
               title="Network Pivoting & Tunnel Launcher"
               aria-label="Network Pivoting Panel"
             >
-              <CyberIcon name="pivot-hop" size={18} />
+              <CyberIcon name="pivot-hop" size={17} />
+              <span className="activity-bar-label">Pivot</span>
             </button>
 
             {/* 4b. Port Forwards Quick Start / Stop */}
@@ -10650,7 +10666,8 @@ export function App({
               title="Port Forwards & SSH Tunnels (-L / -R / -D)"
               aria-label="Port Forwards Panel"
             >
-              <CyberIcon name="tunnel" size={18} />
+              <CyberIcon name="tunnel" size={17} />
+              <span className="activity-bar-label">Tunnels</span>
             </button>
 
             {/* 5. File Transfer Helper & Staging */}
@@ -10668,7 +10685,8 @@ export function App({
               title="File Transfer Helper & Staging Servers"
               aria-label="File Transfer Helper Panel"
             >
-              <CyberIcon name="upload" size={18} />
+              <CyberIcon name="upload" size={17} />
+              <span className="activity-bar-label">Transfer</span>
             </button>
 
             {/* 6. Active Listeners */}
@@ -10686,7 +10704,8 @@ export function App({
               title="Active Listeners & Catchers (Ctrl+4)"
               aria-label="Active Listeners Panel"
             >
-              <CyberIcon name="radar" size={18} />
+              <CyberIcon name="radar" size={17} />
+              <span className="activity-bar-label">Listen</span>
             </button>
 
             {/* Cyberpunk Section Divider between Global Ops and Host-Specific Context */}
@@ -10711,7 +10730,8 @@ export function App({
               title="Host Notes & Scratchpad (Ctrl+5)"
               aria-label="Scratchpad and Notes Panel"
             >
-              <CyberIcon name="note" size={18} />
+              <CyberIcon name="note" size={17} />
+              <span className="activity-bar-label">Notes</span>
             </button>
 
             {/* 6. 2FA / TOTP Authenticators (Active Host + Global) (F-20) */}
@@ -10729,7 +10749,8 @@ export function App({
               title="2FA / TOTP Authenticators for Active Host & Global (Ctrl+6)"
               aria-label="2FA and TOTP Panel"
             >
-              <CyberIcon name="totp" size={18} />
+              <CyberIcon name="totp" size={17} />
+              <span className="activity-bar-label">2FA</span>
             </button>
 
             {/* 7. Credentials & Loot (Host & Engagement Bound) (F-36) */}
@@ -10747,7 +10768,8 @@ export function App({
               title="Host & Engagement Credentials Pool (Ctrl+7)"
               aria-label="Credentials Panel"
             >
-              <CyberIcon name="key" size={18} />
+              <CyberIcon name="key" size={17} />
+              <span className="activity-bar-label">Creds</span>
             </button>
           </div>
 
@@ -10759,7 +10781,8 @@ export function App({
               title={sidebarCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
               aria-label={sidebarCollapsed ? 'Expand Sidebar' : 'Toggle Sidebar (Ctrl+B)'}
             >
-              <CyberIcon name={sidebarCollapsed ? 'chevron-right' : 'chevron-left'} size={16} />
+              <CyberIcon name={sidebarCollapsed ? 'chevron-right' : 'chevron-left'} size={15} />
+              <span className="activity-bar-label">{sidebarCollapsed ? 'Show' : 'Hide'}</span>
             </button>
           </div>
         </div>
@@ -14419,10 +14442,12 @@ export function App({
                   </div>
                 );
               })}
-              {openNotesDrawerHostId && (
+              {openNotesDrawerHostId !== null && (
                 <HostNotesDrawer
-                  isOpen={Boolean(openNotesDrawerHostId)}
+                  isOpen={openNotesDrawerHostId !== null}
                   hostId={openNotesDrawerHostId}
+                  engagementId={activeEngagement?.id || ''}
+                  engagementName={activeEngagement?.name || ''}
                   notes={notes}
                   hosts={vaultSummary.hosts.map((h) => ({
                     id: h.id,
@@ -14442,8 +14467,8 @@ export function App({
                     startWorkspaceDrag({
                       type: 'tool',
                       toolType: 'notes',
-                      hostId: openNotesDrawerHostId,
-                      title: 'Host Notes',
+                      hostId: openNotesDrawerHostId || undefined,
+                      title: openNotesDrawerHostId ? 'Host Notes' : activeEngagement?.name || 'Notes',
                     })
                   }
                   onHeaderDragEnd={() => startWorkspaceDrag(null)}

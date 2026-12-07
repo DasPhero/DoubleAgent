@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { NewEngagementModal } from './NewEngagementModal';
 import { NotesView } from './NotesView';
+import { HostNotesDrawer } from './HostNotesDrawer';
 import { SnippetChainRunnerModal } from './SnippetChainRunnerModal';
 import { Engagement } from '../types/pentest';
 import { NotePage } from '../types/note';
@@ -229,5 +230,61 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
     expect(
       screen.getByText('nxc smb 10.129.123.10 -d htb.local && nmap -sn 10.129.124.0/24')
     ).toBeInTheDocument();
+  });
+
+  it('opens HostNotesDrawer in engagement scope when triggered from a local shell without hostId', async () => {
+    const onSaveNote = vi.fn().mockResolvedValue(undefined);
+    const notes: NotePage[] = [
+      {
+        id: 'n-global',
+        hostId: '',
+        engagementId: '',
+        isFolder: false,
+        title: 'Global Scratch',
+        type: 'markdown',
+        body: 'Global body',
+        order: 1,
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+      },
+      {
+        id: 'n-eng-overview',
+        hostId: '',
+        engagementId: 'eng-acme',
+        isFolder: false,
+        title: 'ACME Kickoff Notes',
+        type: 'markdown',
+        body: 'Scope confirmed',
+        order: 2,
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+      },
+    ];
+
+    render(
+      <HostNotesDrawer
+        isOpen={true}
+        hostId=""
+        engagementId="eng-acme"
+        engagementName="ACME Pentest"
+        notes={notes}
+        hosts={[]}
+        onSaveNote={onSaveNote}
+        onDeleteNote={vi.fn().mockResolvedValue(undefined)}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Engagement Notes')).toBeInTheDocument();
+    expect(screen.getByText('ACME Pentest')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'ACME Kickoff Notes' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Global Scratch' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /New Note/i }));
+    await waitFor(() => {
+      expect(onSaveNote).toHaveBeenCalledTimes(1);
+    });
+    expect(onSaveNote.mock.calls[0][0].engagementId).toBe('eng-acme');
+    expect(onSaveNote.mock.calls[0][0].hostId).toBe('');
   });
 });
