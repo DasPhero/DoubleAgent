@@ -42,6 +42,8 @@ import type {
   RemoteDaemonSSHRequest,
   RemoteDaemonStatus,
   RemoteDaemonTLSRequest,
+  SessionWorkingDirInfo,
+  TerminalFileDropResult,
 } from './types/remoteDaemon';
 import { SignalAnalyzerView } from './components/SignalAnalyzerView';
 import { SftpBrowserView } from './components/SftpBrowserView';
@@ -1141,6 +1143,16 @@ interface WailsAppBindings {
   DownloadWinrmFile?: (sessionId: string, remotePath: string, localPath: string) => Promise<WinrmTransferResult>;
   ListActiveTerminalSessions?: () => Promise<ActiveTerminalSessionSummary[]>;
   GetTerminalScrollback?: (sessionId: string) => Promise<string>;
+  GetSessionWorkingDir?: (sessionId: string, fallbackCwd: string) => Promise<SessionWorkingDirInfo>;
+  UploadDroppedFileChunkToSession?: (
+    uploadId: string,
+    sessionId: string,
+    fileName: string,
+    fallbackCwd: string,
+    dataBase64: string,
+    chunkIndex: number,
+    isFinal: boolean
+  ) => Promise<TerminalFileDropResult>;
 }
 
 export interface SerialAutoDetectResult {
@@ -1692,6 +1704,30 @@ export function App({
   const [remoteDaemonAttachProgress, setRemoteDaemonAttachProgress] = useState<RemoteDaemonProgressEvent | null>(null);
   const [daemonTerminalSessions, setDaemonTerminalSessions] = useState<ActiveTerminalSessionSummary[]>([]);
   const prevDaemonAttachedRef = useRef<boolean>(false);
+
+  // Terminal pane OS file drag-and-drop -> upload into live shell pwd
+  const [terminalFileDropHover, setTerminalFileDropHover] = useState<{
+    paneId: string;
+    sessionId: string;
+    cwdInfo: SessionWorkingDirInfo | null;
+    loading: boolean;
+  } | null>(null);
+  const [terminalFileDropProgress, setTerminalFileDropProgress] = useState<
+    Record<
+      string,
+      {
+        currentFile: string;
+        fileIndex: number;
+        totalFiles: number;
+        percent: number;
+        destDir: string;
+        doneMessage?: string;
+        error?: string;
+      }
+    >
+  >({});
+  const terminalFileDropDepthRef = useRef<Map<string, number>>(new Map());
+  const terminalFileDropTimersRef = useRef<Map<string, number>>(new Map());
 
   const openRemoteDaemonModal = useCallback((tab?: RemoteDaemonModalTab) => {
     setRemoteDaemonModalTab(tab);
@@ -6249,6 +6285,180 @@ export function App({
     refreshDaemonTerminalSessions();
   };
 
+  // Prevent WebView from navigating away if an OS file is dropped outside a terminal pane.
+  useEffect(() => {
+    const hasFiles = (e: DragEvent): boolean => {
+      const types = e.dataTransfer?.types;
+      return Boolean(types && Array.from(types).includes('Files'));
+    };
+    const onWindowDragOver = (e: DragEvent) => {
+      if (hasFiles(e)) {
+        e.preventDefault();
+      }
+    };
+    const onWindowDrop = (e: DragEvent) => {
+      if (hasFiles(e)) {
+        e.preventDefault();
+        terminalFileDropDepthRef.current.clear();
+        setTerminalFileDropHover(null);
+      }
+    };
+    window.addEventListener('dragover', onWindowDragOver);
+    window.addEventListener('drop', onWindowDrop);
+    return () => {
+      window.removeEventListener('dragover', onWindowDragOver);
+      window.removeEventListener('drop', onWindowDrop);
+    };
+  }, []);
+
+  const isOsFileDrag = (e: React.DragEvent): boolean => {
+    if (workspaceDragRef.current) return false;
+    const types = e.dataTransfer?.types;
+    if (types && Array.from(types).includes('Files')) {
+      return true;
+    }
+    return Boolean(e.dataTransfer?.files && e.dataTransfer.files.length > 0);
+  };
+
+  const uint8ArrayToBase64 = (bytes: Uint8Array): string => {
+    if (bytes.length === 0) return '';
+    let binary = '';
+    const sliceSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += sliceSize) {
+      const sub = bytes.subarray(i, Math.min(i + sliceSize, bytes.length));
+      binary += String.fromCharCode(...sub);
+    }
+    return btoa(binary);
+  };
+
+  const readFileSliceBytes = async (blob: Blob): Promise<Uint8Array> => {
+    if (typeof blob.arrayBuffer === 'function') {
+      return new Uint8Array(await blob.arrayBuffer());
+    }
+    return new Promise<Uint8Array>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+      reader.onerror = () => reject(reader.error || new Error('failed to read dropped file'));
+      reader.readAsArrayBuffer(blob);
+    });
+  };
+
+  const scheduleClearTerminalDropStatus = (sessionId: string, delayMs: number) => {
+    const existing = terminalFileDropTimersRef.current.get(sessionId);
+    if (existing) {
+      window.clearTimeout(existing);
+    }
+    const timer = window.setTimeout(() => {
+      terminalFileDropTimersRef.current.delete(sessionId);
+      setTerminalFileDropProgress((prev) => {
+        if (!prev[sessionId]) return prev;
+        return Object.fromEntries(Object.entries(prev).filter(([k]) => k !== sessionId));
+      });
+    }, delayMs);
+    terminalFileDropTimersRef.current.set(sessionId, timer);
+  };
+
+  const handleDropFilesOnTerminal = async (
+    sessionId: string,
+    paneTitle: string,
+    fallbackCwd: string,
+    files: File[]
+  ): Promise<void> => {
+    const api = getWailsBindings();
+    if (!api?.UploadDroppedFileChunkToSession) {
+      setStatusMessage('Terminal file drop upload binding unavailable.');
+      return;
+    }
+    if (files.length === 0) return;
+
+    const existingTimer = terminalFileDropTimersRef.current.get(sessionId);
+    if (existingTimer) {
+      window.clearTimeout(existingTimer);
+      terminalFileDropTimersRef.current.delete(sessionId);
+    }
+
+    const chunkSize = 1024 * 1024; // 1 MiB raw per RPC chunk
+    let lastDestDir = fallbackCwd || '~';
+    const uploadedNames: string[] = [];
+
+    try {
+      for (let fIdx = 0; fIdx < files.length; fIdx++) {
+        const file = files[fIdx];
+        const uploadId = `drop-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        const totalSize = file.size || 0;
+        const totalChunks = Math.max(1, Math.ceil(totalSize / chunkSize));
+
+        for (let cIdx = 0; cIdx < totalChunks; cIdx++) {
+          const start = cIdx * chunkSize;
+          const end = Math.min(start + chunkSize, totalSize);
+          const bytes = totalSize > 0 ? await readFileSliceBytes(file.slice(start, end)) : new Uint8Array(0);
+          const dataB64 = uint8ArrayToBase64(bytes);
+          const isFinal = cIdx === totalChunks - 1;
+          const pct = totalSize > 0 ? Math.min(99, Math.round((end / totalSize) * 100)) : 99;
+
+          setTerminalFileDropProgress((prev) => ({
+            ...prev,
+            [sessionId]: {
+              currentFile: file.name,
+              fileIndex: fIdx + 1,
+              totalFiles: files.length,
+              percent: pct,
+              destDir: lastDestDir,
+            },
+          }));
+
+          const res = await api.UploadDroppedFileChunkToSession(
+            uploadId,
+            sessionId,
+            file.name,
+            fallbackCwd,
+            dataB64,
+            cIdx,
+            isFinal
+          );
+          if (res?.destDir) {
+            lastDestDir = res.destDir;
+          }
+          if (isFinal) {
+            uploadedNames.push(res?.fileName || file.name);
+          }
+        }
+      }
+
+      const summary =
+        uploadedNames.length === 1
+          ? `Uploaded ${uploadedNames[0]} -> ${lastDestDir}`
+          : `Uploaded ${uploadedNames.length} files -> ${lastDestDir}`;
+      setTerminalFileDropProgress((prev) => ({
+        ...prev,
+        [sessionId]: {
+          currentFile: uploadedNames[uploadedNames.length - 1] || '',
+          fileIndex: files.length,
+          totalFiles: files.length,
+          percent: 100,
+          destDir: lastDestDir,
+          doneMessage: summary,
+        },
+      }));
+      setStatusMessage(`${summary} (${paneTitle})`);
+      scheduleClearTerminalDropStatus(sessionId, 4500);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setTerminalFileDropProgress((prev) => ({
+        ...prev,
+        [sessionId]: {
+          currentFile: '',
+          fileIndex: 0,
+          totalFiles: files.length,
+          percent: 0,
+          destDir: lastDestDir,
+          error: msg,
+        },
+      }));
+      setStatusMessage(`File drop upload failed on ${paneTitle}: ${msg}`);
+    }
+  };
+
   const handleAttachRemoteAgent = async (sshSessionId: string, label: string): Promise<void> => {
     const api = getWailsBindings();
     if (!api?.AttachRemoteAgent) return;
@@ -8666,12 +8876,96 @@ export function App({
 
       const currentSize = paneFontSizes.get(node.sessionId) || globalSettings.fontSize;
       const isBroadcastingThis = getBroadcastTargetSessionIds().includes(node.sessionId);
+      const isFileDropHovering = terminalFileDropHover?.paneId === node.id;
+      const fileDropStatus = terminalFileDropProgress[node.sessionId];
+      const paneFallbackCwd = node.cwd || getSessionCwd(node.sessionId) || '';
+
       return (
         <div
           key={node.id}
-          className={`split-pane ${isPaneActive ? 'active' : ''} ${isBroadcastingThis ? 'is-broadcasting' : ''} ${isDragSource ? 'is-dragging-pane' : ''}`}
+          className={`split-pane ${isPaneActive ? 'active' : ''} ${isBroadcastingThis ? 'is-broadcasting' : ''} ${isDragSource ? 'is-dragging-pane' : ''} ${isFileDropHovering ? 'is-file-drop-target' : ''}`}
           aria-label={`Pane ${node.title}`}
-          {...commonPaneDragEvents}
+          onDragEnter={(e) => {
+            if (!isOsFileDrag(e)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const prevDepth = terminalFileDropDepthRef.current.get(node.id) || 0;
+            terminalFileDropDepthRef.current.set(node.id, prevDepth + 1);
+            if (prevDepth === 0) {
+              const isAlive = liveSessions.has(node.sessionId);
+              setTerminalFileDropHover({
+                paneId: node.id,
+                sessionId: node.sessionId,
+                cwdInfo: isAlive
+                  ? {
+                      path: paneFallbackCwd || '~',
+                      source: paneFallbackCwd ? 'terminal-cwd' : 'home',
+                      canDrop: true,
+                      exact: Boolean(paneFallbackCwd),
+                    }
+                  : { path: '', source: 'unsupported', canDrop: false, exact: false },
+                loading: isAlive,
+              });
+              if (isAlive) {
+                const api = getWailsBindings();
+                if (api?.GetSessionWorkingDir) {
+                  void api
+                    .GetSessionWorkingDir(node.sessionId, paneFallbackCwd)
+                    .then((info) => {
+                      setTerminalFileDropHover((curr) =>
+                        curr && curr.paneId === node.id ? { ...curr, cwdInfo: info, loading: false } : curr
+                      );
+                    })
+                    .catch(() => {
+                      setTerminalFileDropHover((curr) =>
+                        curr && curr.paneId === node.id ? { ...curr, loading: false } : curr
+                      );
+                    });
+                } else {
+                  setTerminalFileDropHover((curr) =>
+                    curr && curr.paneId === node.id ? { ...curr, loading: false } : curr
+                  );
+                }
+              }
+            }
+          }}
+          onDragOver={(e) => {
+            if (isOsFileDrag(e)) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (e.dataTransfer) {
+                e.dataTransfer.dropEffect = 'copy';
+              }
+              return;
+            }
+            commonPaneDragEvents.onDragOver(e);
+          }}
+          onDragLeave={(e) => {
+            if (!terminalFileDropDepthRef.current.has(node.id)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const nextDepth = (terminalFileDropDepthRef.current.get(node.id) || 1) - 1;
+            if (nextDepth <= 0) {
+              terminalFileDropDepthRef.current.delete(node.id);
+              setTerminalFileDropHover((curr) => (curr && curr.paneId === node.id ? null : curr));
+            } else {
+              terminalFileDropDepthRef.current.set(node.id, nextDepth);
+            }
+          }}
+          onDrop={(e) => {
+            terminalFileDropDepthRef.current.delete(node.id);
+            setTerminalFileDropHover((curr) => (curr && curr.paneId === node.id ? null : curr));
+            if (isOsFileDrag(e)) {
+              e.preventDefault();
+              e.stopPropagation();
+              const droppedFiles = Array.from(e.dataTransfer?.files || []);
+              if (droppedFiles.length > 0 && liveSessions.has(node.sessionId)) {
+                void handleDropFilesOnTerminal(node.sessionId, node.title, paneFallbackCwd, droppedFiles);
+              }
+              return;
+            }
+            commonPaneDragEvents.onDrop(e);
+          }}
           onClick={() => {
             setTabs((prev) =>
               prev.map((t) => (t.id === tab.id ? { ...t, activePaneId: node.id } : t))
@@ -9326,6 +9620,92 @@ export function App({
                   </button>
                 </div>
               </div>
+            </div>
+          )}
+
+          {isFileDropHovering && terminalFileDropHover && (
+            <div className="terminal-file-drop-overlay" role="status" aria-label={`Drop files to upload to ${node.title}`}>
+              <div className="terminal-file-drop-card">
+                <CyberIcon
+                  name={terminalFileDropHover.cwdInfo?.canDrop === false ? 'warning' : 'upload'}
+                  size={24}
+                />
+                <div className="terminal-file-drop-title">
+                  {terminalFileDropHover.cwdInfo?.canDrop === false
+                    ? 'FILE DROP NOT SUPPORTED ON THIS SESSION'
+                    : 'DROP FILES TO UPLOAD INTO SHELL PWD'}
+                </div>
+                {terminalFileDropHover.cwdInfo?.canDrop !== false && (
+                  <>
+                    <div className="terminal-file-drop-path">
+                      <CyberIcon name="folder" size={12} />
+                      <code>
+                        {terminalFileDropHover.cwdInfo?.path || paneFallbackCwd || '~'}
+                      </code>
+                    </div>
+                    <div className="terminal-file-drop-meta">
+                      {terminalFileDropHover.loading
+                        ? 'Resolving live working directory...'
+                        : terminalFileDropHover.cwdInfo?.exact
+                          ? 'Live working directory detected'
+                          : terminalFileDropHover.cwdInfo?.source === 'sftp-home'
+                            ? 'SSH home directory (shell does not emit OSC-7 CWD)'
+                            : 'Session target directory'}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {fileDropStatus && (
+            <div
+              className={`terminal-drop-progress-bar ${fileDropStatus.error ? 'is-error' : fileDropStatus.doneMessage ? 'is-done' : ''}`}
+              role="status"
+              aria-label={`File upload status for ${node.title}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="terminal-drop-progress-row">
+                <span className="terminal-drop-progress-text">
+                  <CyberIcon
+                    name={fileDropStatus.error ? 'warning' : fileDropStatus.doneMessage ? 'check' : 'upload'}
+                    size={12}
+                  />
+                  {fileDropStatus.error ? (
+                    <span>Upload failed: {fileDropStatus.error}</span>
+                  ) : fileDropStatus.doneMessage ? (
+                    <span>{fileDropStatus.doneMessage}</span>
+                  ) : (
+                    <span>
+                      Uploading {fileDropStatus.fileIndex}/{fileDropStatus.totalFiles}:{' '}
+                      <code>{fileDropStatus.currentFile}</code> ({fileDropStatus.percent}%) →{' '}
+                      <code>{fileDropStatus.destDir}</code>
+                    </span>
+                  )}
+                </span>
+                {(fileDropStatus.error || fileDropStatus.doneMessage) && (
+                  <button
+                    type="button"
+                    className="terminal-drop-progress-close"
+                    aria-label="Dismiss upload notice"
+                    onClick={() => {
+                      setTerminalFileDropProgress((prev) =>
+                        Object.fromEntries(Object.entries(prev).filter(([k]) => k !== node.sessionId))
+                      );
+                    }}
+                  >
+                    <CyberIcon name="close" size={11} />
+                  </button>
+                )}
+              </div>
+              {!fileDropStatus.error && !fileDropStatus.doneMessage && (
+                <div className="terminal-drop-progress-track">
+                  <div
+                    className="terminal-drop-progress-fill"
+                    style={{ width: `${Math.max(4, fileDropStatus.percent)}%` }}
+                  />
+                </div>
+              )}
             </div>
           )}
 

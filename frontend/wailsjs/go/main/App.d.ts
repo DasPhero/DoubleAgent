@@ -227,6 +227,8 @@ export function GetRemoteExecutionContext():Promise<core.RemoteExecutionContext>
 
 export function GetSessionLogStatus(arg1:string):Promise<core.SessionLogStatus>;
 
+export function GetSessionWorkingDir(arg1:string,arg2:string):Promise<core.SessionWorkingDirInfo>;
+
 export function GetShellStabilizePresets():Promise<Array<core.ShellStabilizePreset>>;
 
 export function GetSnippetChainVariables(arg1:string):Promise<Array<core.SnippetVariable>>;
@@ -578,6 +580,8 @@ export function SuggestFreeLocalPort(arg1:number):Promise<number>;
 export function UnlockVault(arg1:string):Promise<void>;
 
 export function UnlockVaultWithHello():Promise<void>;
+
+export function UploadDroppedFileChunkToSession(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:number,arg7:boolean):Promise<core.TerminalFileDropResult>;
 
 export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
 

@@ -450,6 +450,10 @@ export function GetSessionLogStatus(arg1) {
   return window['go']['main']['App']['GetSessionLogStatus'](arg1);
 }
 
+export function GetSessionWorkingDir(arg1, arg2) {
+  return window['go']['main']['App']['GetSessionWorkingDir'](arg1, arg2);
+}
+
 export function GetShellStabilizePresets() {
   return window['go']['main']['App']['GetShellStabilizePresets']();
 }
@@ -1152,6 +1156,10 @@ export function UnlockVault(arg1) {
 
 export function UnlockVaultWithHello() {
   return window['go']['main']['App']['UnlockVaultWithHello']();
+}
+
+export function UploadDroppedFileChunkToSession(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
+  return window['go']['main']['App']['UploadDroppedFileChunkToSession'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
 }
 
 export function UploadWinrmFile(arg1, arg2, arg3) {

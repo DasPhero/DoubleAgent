@@ -210,3 +210,21 @@ type ActiveTerminalSessionSummary struct {
 	BufferedBytes int    `json:"bufferedBytes"`
 	LastLine      string `json:"lastLine,omitempty"`
 }
+
+// SessionWorkingDirInfo describes the resolved live working directory for terminal file drops.
+type SessionWorkingDirInfo struct {
+	Path    string `json:"path"`
+	Source  string `json:"source"` // "proc" | "osc7" | "terminal-cwd" | "initial-dir" | "sftp-home" | "home" | "unsupported"
+	CanDrop bool   `json:"canDrop"`
+	Exact   bool   `json:"exact"`
+}
+
+// TerminalFileDropResult reports the outcome of a chunked drag-and-drop upload onto a terminal pane.
+type TerminalFileDropResult struct {
+	UploadID     string `json:"uploadId"`
+	DestPath     string `json:"destPath"`
+	DestDir      string `json:"destDir"`
+	FileName     string `json:"fileName"`
+	BytesWritten int64  `json:"bytesWritten"`
+	Done         bool   `json:"done"`
+}

@@ -3524,4 +3524,93 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       delete (window as unknown as { go?: unknown }).go;
     }
   });
+
+  it('uploads multiple files dropped directly onto a live terminal pane into its current working directory (F-49)', async () => {
+    const getCwdMock = vi.fn().mockResolvedValue({
+      path: '/opt/test',
+      source: 'proc',
+      canDrop: true,
+      exact: true,
+    });
+    const uploadChunkMock = vi.fn().mockImplementation(
+      async (uploadId: string, _sid: string, fileName: string) => ({
+        uploadId,
+        destPath: `/opt/test/${fileName}`,
+        destDir: '/opt/test',
+        fileName,
+        bytesWritten: 5,
+        done: true,
+      })
+    );
+
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          GetVaultSummary: async () => ({
+            locked: false,
+            groups: [],
+            hosts: [],
+            identities: [],
+            engagements: [],
+          }),
+          OpenLocalTerminal: async () => 'local-drop-1',
+          GetSessionWorkingDir: getCwdMock,
+          UploadDroppedFileChunkToSession: uploadChunkMock,
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      // Open a local terminal tab from the launcher
+      fireEvent.click(await screen.findByRole('button', { name: /PowerShell/i }));
+      const pane = await screen.findByLabelText(/Pane Local/i);
+
+      const file1 = new File(['hello'], 'caido-1.json', { type: 'application/json' });
+      const file2 = new File(['world'], 'caido-2.txt', { type: 'text/plain' });
+
+      fireEvent.dragEnter(pane, {
+        dataTransfer: {
+          types: ['Files'],
+          files: [file1, file2],
+        },
+      });
+
+      expect(await screen.findByText('DROP FILES TO UPLOAD INTO SHELL PWD')).toBeInTheDocument();
+      expect(await screen.findByText('/opt/test')).toBeInTheDocument();
+
+      fireEvent.drop(pane, {
+        dataTransfer: {
+          types: ['Files'],
+          files: [file1, file2],
+        },
+      });
+
+      await waitFor(() => {
+        expect(uploadChunkMock).toHaveBeenCalledTimes(2);
+      });
+      expect(uploadChunkMock).toHaveBeenCalledWith(
+        expect.any(String),
+        'local-drop-1',
+        'caido-1.json',
+        expect.any(String),
+        btoa('hello'),
+        0,
+        true
+      );
+      expect(uploadChunkMock).toHaveBeenCalledWith(
+        expect.any(String),
+        'local-drop-1',
+        'caido-2.txt',
+        expect.any(String),
+        btoa('world'),
+        0,
+        true
+      );
+      expect(await screen.findByText('Uploaded 2 files -> /opt/test')).toBeInTheDocument();
+    } finally {
+      delete (window as unknown as { go?: unknown }).go;
+    }
+  });
 });

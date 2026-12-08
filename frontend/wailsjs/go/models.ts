@@ -4424,6 +4424,24 @@ export namespace core {
 	        this.lineCount = source["lineCount"];
 	    }
 	}
+	export class SessionWorkingDirInfo {
+	    path: string;
+	    source: string;
+	    canDrop: boolean;
+	    exact: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SessionWorkingDirInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.source = source["source"];
+	        this.canDrop = source["canDrop"];
+	        this.exact = source["exact"];
+	    }
+	}
 	export class ShellStabilizePreset {
 	    id: string;
 	    name: string;
@@ -4769,6 +4787,28 @@ export namespace core {
 	}
 	
 	
+	export class TerminalFileDropResult {
+	    uploadId: string;
+	    destPath: string;
+	    destDir: string;
+	    fileName: string;
+	    bytesWritten: number;
+	    done: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TerminalFileDropResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uploadId = source["uploadId"];
+	        this.destPath = source["destPath"];
+	        this.destDir = source["destDir"];
+	        this.fileName = source["fileName"];
+	        this.bytesWritten = source["bytesWritten"];
+	        this.done = source["done"];
+	    }
+	}
 	
 	export class TerminalSpawnOptions {
 	    mode: string;

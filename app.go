@@ -59,6 +59,8 @@ type App struct {
 	sessionRequests   map[string]core.ConnectRequest
 	sessionMeta       map[string]terminalSessionMeta
 	sessionScrollback map[string][]byte
+	sessionCwd        map[string]string
+	droppedUploads    map[string]*activeDroppedUpload
 	pendingKeys      map[string]chan bool
 	sftpClients      map[string]core.SftpClient
 	transferTasks    map[string]*activeTransferTask
@@ -332,6 +334,8 @@ func NewAppWithDependencies(
 		sessionRequests:   make(map[string]core.ConnectRequest),
 		sessionMeta:       make(map[string]terminalSessionMeta),
 		sessionScrollback: make(map[string][]byte),
+		sessionCwd:        make(map[string]string),
+		droppedUploads:    make(map[string]*activeDroppedUpload),
 		pendingKeys:       make(map[string]chan bool),
 		sftpClients:       make(map[string]core.SftpClient),
 		transferTasks:     make(map[string]*activeTransferTask),
@@ -422,6 +426,11 @@ func (a *App) shutdown(ctx context.Context) {
 	a.rawTcpSessions = make(map[string]core.RawTcpSession)
 	a.sessionMeta = make(map[string]terminalSessionMeta)
 	a.sessionScrollback = make(map[string][]byte)
+	a.sessionCwd = make(map[string]string)
+	for _, u := range a.droppedUploads {
+		u.cleanup()
+	}
+	a.droppedUploads = make(map[string]*activeDroppedUpload)
 	a.mu.Unlock()
 
 	for _, srv := range servers {
@@ -2063,6 +2072,7 @@ func (a *App) DisconnectSession(sessionID string) error {
 	delete(a.sessionRequests, sessionID)
 	delete(a.sessionMeta, sessionID)
 	delete(a.sessionScrollback, sessionID)
+	delete(a.sessionCwd, sessionID)
 
 	var tunnelsToClose []core.ForwardTunnel
 	for tid, tun := range a.activeTunnels {
@@ -2166,6 +2176,7 @@ func (a *App) streamReaderLoop(sessionID string, r io.Reader, emitExitOnEOF bool
 		if n > 0 {
 			sanitized := StripOSC52Sequences(buf[:n])
 			if len(sanitized) > 0 {
+				a.recordSessionOSC7(sessionID, sanitized)
 				a.appendTerminalScrollback(sessionID, sanitized)
 				if a.logMgr != nil {
 					a.logMgr.WriteOutput(sessionID, string(sanitized))
@@ -2192,6 +2203,7 @@ func (a *App) streamReaderLoop(sessionID string, r io.Reader, emitExitOnEOF bool
 				delete(a.sessionRequests, sessionID)
 				delete(a.sessionMeta, sessionID)
 				delete(a.sessionScrollback, sessionID)
+				delete(a.sessionCwd, sessionID)
 				a.mu.Unlock()
 				a.emit(a.ctx, "terminal:exit", core.TerminalExitEvent{
 					SessionID: sessionID,

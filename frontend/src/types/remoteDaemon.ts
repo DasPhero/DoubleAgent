@@ -92,6 +92,22 @@ export interface ActiveTerminalSessionSummary {
   lastLine?: string;
 }
 
+export interface SessionWorkingDirInfo {
+  path: string;
+  source: string;
+  canDrop: boolean;
+  exact: boolean;
+}
+
+export interface TerminalFileDropResult {
+  uploadId: string;
+  destPath: string;
+  destDir: string;
+  fileName: string;
+  bytesWritten: number;
+  done: boolean;
+}
+
 export interface RemoteDaemonProgressEvent {
   stage: string;
   message: string;

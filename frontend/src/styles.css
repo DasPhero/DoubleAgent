@@ -11215,6 +11215,153 @@ body.perf-low-latency .terminal-bg-layer {
   background: var(--accent-glow) !important;
 }
 
+/* Terminal Pane Drag-and-Drop File Upload -> Live Shell PWD */
+.split-pane.is-file-drop-target {
+  outline: 1px solid var(--accent-bright);
+  outline-offset: -1px;
+}
+
+.terminal-file-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: color-mix(in srgb, var(--bg-base) 84%, transparent);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.terminal-file-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: 440px;
+  width: 100%;
+  padding: 1.35rem 1.5rem;
+  background: var(--bg-card);
+  border: 1.5px dashed var(--border-accent);
+  border-radius: 2px;
+  color: var(--accent-bright);
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 24px var(--accent-glow);
+}
+
+.terminal-file-drop-title {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-main);
+}
+
+.terminal-file-drop-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  padding: 0.3rem 0.65rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-accent);
+  border-radius: 2px;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  overflow: hidden;
+}
+
+.terminal-file-drop-path code {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terminal-file-drop-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.terminal-drop-progress-bar {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0.7rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-accent);
+  border-radius: 2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  font-size: 0.75rem;
+  color: var(--text-main);
+}
+
+.terminal-drop-progress-bar.is-done {
+  border-color: var(--accent-bright);
+  color: var(--accent-text);
+}
+
+.terminal-drop-progress-bar.is-error {
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+.terminal-drop-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.terminal-drop-progress-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-drop-progress-text code {
+  font-family: var(--font-mono);
+  color: var(--accent-text);
+}
+
+.terminal-drop-progress-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.1rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.terminal-drop-progress-close:hover {
+  color: var(--text-main);
+}
+
+.terminal-drop-progress-track {
+  height: 3px;
+  background: var(--border-subtle);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.terminal-drop-progress-fill {
+  height: 100%;
+  background: var(--accent-bright);
+  transition: width 120ms ease-out;
+}
+
 @media (max-width: 760px) {
   .remote-daemon-tunnel-top-row,
   .remote-daemon-grid-4 {
