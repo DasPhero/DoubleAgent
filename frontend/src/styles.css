@@ -11317,3 +11317,328 @@ body.perf-low-latency .terminal-bg-layer {
     background: color-mix(in srgb, var(--accent-bright) 50%, transparent);
   }
 }
+
+/* --- Docked Sidebar Chain Runner & Inline Sudo Elevation Prompt (F-16) --- */
+.chain-sidebar-runner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chain-sidebar-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--bg-glass);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-bright) 28%, transparent);
+  flex-shrink: 0;
+}
+
+.chain-sidebar-progress-label {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--accent-text);
+}
+
+.chain-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-bright);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chain-sidebar-target {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chain-sidebar-progress-bar {
+  display: flex;
+  gap: 3px;
+  height: 5px;
+}
+
+.chain-prog-seg {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--border-subtle);
+  transition: background-color 0.15s ease;
+}
+
+.chain-prog-seg.is-current {
+  background: color-mix(in srgb, var(--accent-bright) 60%, transparent);
+}
+
+.chain-prog-seg.is-running {
+  background: var(--accent-bright);
+}
+
+.chain-prog-seg.is-completed {
+  background: #10b981;
+}
+
+.chain-prog-seg.is-awaiting_sudo,
+.chain-prog-seg.is-skipped {
+  background: #f59e0b;
+}
+
+.chain-prog-seg.is-failed {
+  background: #ef4444;
+}
+
+.chain-sidebar-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.chain-sidebar-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.chain-sudo-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.7rem;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  border-radius: 2px;
+}
+
+.chain-sudo-prompt-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #fbbf24;
+}
+
+.chain-sudo-prompt-line {
+  padding: 0.3rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-main);
+  word-break: break-all;
+  user-select: text;
+}
+
+.chain-sudo-retry-notice {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: #fca5a5;
+}
+
+.chain-sudo-remember {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.chain-sudo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chain-sudo-config {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.55rem 0.65rem;
+  background: var(--bg-card);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 2px;
+}
+
+.chain-sudo-config-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #fbbf24;
+}
+
+.chain-vars-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.5rem 0.65rem;
+  background: var(--bg-card);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 24%, transparent);
+  border-radius: 2px;
+}
+
+.chain-vars-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.chain-vars-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.chain-var-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.chain-sidebar-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.chain-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.55rem 0.65rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.chain-step-card:hover {
+  border-color: color-mix(in srgb, var(--accent-bright) 50%, transparent);
+}
+
+.chain-step-card.is-current {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 8%, var(--bg-card));
+}
+
+.chain-step-card.is-completed {
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+.chain-step-card.is-awaiting_sudo {
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.chain-step-card.is-failed {
+  border-color: rgba(239, 68, 68, 0.6);
+}
+
+.chain-step-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.chain-step-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.chain-step-num {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--accent-bright);
+  flex-shrink: 0;
+}
+
+.chain-step-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chain-step-sudo-tag {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  padding: 0.05rem 0.3rem;
+  border-radius: 2px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  color: #fbbf24;
+  flex-shrink: 0;
+}
+
+.chain-step-card-btns {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.chain-step-desc {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.chain-step-cmd {
+  margin: 0;
+  padding: 0.38rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent-text);
+  white-space: pre-wrap;
+  word-break: break-all;
+  line-height: 1.35;
+}
