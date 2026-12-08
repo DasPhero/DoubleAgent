@@ -59,6 +59,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Mode A (SSH Attach) state
   const [sshTargetChoice, setSshTargetChoice] = useState<string>('manual');
@@ -66,6 +67,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   const [sshPort, setSshPort] = useState('22');
   const [sshUser, setSshUser] = useState('kali');
   const [sshPassword, setSshPassword] = useState('');
+  const [showSshPassword, setShowSshPassword] = useState(false);
   const [sshPrivateKey, setSshPrivateKey] = useState('');
   const [sshSocketPath, setSshSocketPath] = useState('~/.doubleagent/daemon.sock');
   const [sshAutoDeploy, setSshAutoDeploy] = useState(true);
@@ -74,6 +76,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   // Mode B (Direct TLS 1.3) state
   const [tlsAddress, setTlsAddress] = useState('');
   const [tlsToken, setTlsToken] = useState('');
+  const [showTlsToken, setShowTlsToken] = useState(false);
   const [tlsFingerprint, setTlsFingerprint] = useState('');
   const [tlsLabel, setTlsLabel] = useState('');
   const [pendingTofuFingerprint, setPendingTofuFingerprint] = useState<string | null>(null);
@@ -119,11 +122,15 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
 
   if (!open) return null;
 
-  const copyText = (text: string, label: string) => {
+  const copyText = (key: string, text: string, label: string) => {
     if (navigator?.clipboard?.writeText) {
       void navigator.clipboard.writeText(text);
     }
+    setCopiedKey(key);
     setInfoMsg(`Copied ${label} to clipboard.`);
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1800);
   };
 
   const handleAttachSSHSubmit = async (e: React.FormEvent) => {
@@ -280,674 +287,811 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
     }
   };
 
+  const tunnelCount = status.tunnels?.length || 0;
+
   return (
     <div
-      className="cyber-modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Remote Daemon Connection"
+      className="modal-backdrop cyber-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="cyber-dialog remote-daemon-modal" style={{ maxWidth: 760, width: '94vw' }}>
-        <div className="cyber-dialog-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <CyberIcon name="desktop" size={16} />
-            <div>
-              <div style={{ fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', fontSize: '0.88rem' }}>
-                Remote Daemon Mode
-              </div>
-              <div style={{ fontSize: '0.72rem', opacity: 0.72 }}>
-                Thin-Client GUI attached to a full headless DoubleAgent backend on your attack box
-              </div>
-            </div>
-          </div>
-          <button type="button" className="cyber-btn-close" onClick={onClose} aria-label="Close Remote Daemon Modal">
-            <CyberIcon name="close" size={14} />
-          </button>
-        </div>
+      <div
+        className="cyber-totp-container is-modal-view"
+        style={{ width: '96%', maxWidth: '920px', maxHeight: '88vh' }}
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Remote Daemon Connection"
+      >
+        {/* Tactical Reticle Corner Overlays */}
+        <div className="cyber-corner-reticle cyber-corner-tl" />
+        <div className="cyber-corner-reticle cyber-corner-tr" />
+        <div className="cyber-corner-reticle cyber-corner-bl" />
+        <div className="cyber-corner-reticle cyber-corner-br" />
 
-        {/* Status Summary Strip */}
-        <div className="remote-daemon-status-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span
-              className={`status-led led-sm ${status.attached ? 'led-active led-pulse' : ''}`}
-              aria-hidden="true"
-            />
-            {status.attached && status.info ? (
-              <div style={{ fontSize: '0.78rem' }}>
-                <strong>ATTACHED:</strong> {status.info.hostname} ({status.info.os}/{status.info.arch}, PID {status.info.pid})
-                {' · '}
-                <span style={{ opacity: 0.8 }}>
-                  Mode: {status.info.mode.toUpperCase()} · {status.info.target}
+        {/* Cyberpunk HUD Header Bar */}
+        <div className="cyber-totp-hud-header">
+          <div className="cyber-hud-title-block">
+            <div className="cyber-hud-tag-line">
+              <span className="cyber-hazard-stripes">///</span>
+              <span className="cyber-hud-tag">DAEMON-LINK</span>
+              <span className="cyber-hud-delim">//</span>
+              <span className="cyber-hud-subtag">THIN-CLIENT HUD</span>
+            </div>
+            <h2 className="cyber-hud-title" style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              <CyberIcon name="desktop" size={18} />
+              <span>REMOTE DAEMON // HEADLESS BACKEND</span>
+            </h2>
+            <div className="cyber-telemetry-strip">
+              {status.attached && status.info ? (
+                <>
+                  <span className="cyber-telemetry-chip chip-green">
+                    <span className="chip-dot" /> ATTACHED: <strong>{status.info.hostname}</strong>
+                  </span>
+                  <span className="cyber-telemetry-chip chip-cyan">
+                    <span className="chip-dot" /> MODE: <strong>{status.info.mode.toUpperCase()}</strong> ({status.info.os}/{status.info.arch} · PID {status.info.pid})
+                  </span>
+                </>
+              ) : (
+                <span className="cyber-telemetry-chip chip-cyan">
+                  <span className="chip-dot" /> MODE: <strong>LOCAL WORKSTATION</strong>
                 </span>
-              </div>
-            ) : (
-              <div style={{ fontSize: '0.78rem', opacity: 0.85 }}>
-                <strong>LOCAL WORKSTATION MODE</strong> — Attach to a remote daemon to run the entire backend, Vault, Notes, and tools on your attack box.
-              </div>
-            )}
-          </div>
-          {status.attached && (
-            <button
-              type="button"
-              className="cyber-hud-btn btn-sm"
-              disabled={busy}
-              onClick={() => void onDetach()}
-            >
-              <CyberIcon name="arrow-left" size={11} />
-              <span>Detach GUI</span>
-            </button>
-          )}
-        </div>
-
-        {/* Mode Tabs */}
-        <div className="remote-daemon-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'ssh'}
-            className={`remote-daemon-tab ${activeTab === 'ssh' ? 'active' : ''}`}
-            onClick={() => setActiveTab('ssh')}
-          >
-            <CyberIcon name="key" size={12} />
-            <span>Attach via SSH (No Open Port)</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'tls'}
-            className={`remote-daemon-tab ${activeTab === 'tls' ? 'active' : ''}`}
-            onClick={() => setActiveTab('tls')}
-          >
-            <CyberIcon name="shield" size={12} />
-            <span>Direct TLS 1.3</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'tunnels'}
-            className={`remote-daemon-tab ${activeTab === 'tunnels' ? 'active' : ''}`}
-            onClick={() => setActiveTab('tunnels')}
-          >
-            <CyberIcon name="tunnel" size={12} />
-            <span>Session Tunnels ({status.tunnels?.length || 0})</span>
-          </button>
-        </div>
-
-        {errorMsg && (
-          <div className="remote-daemon-alert is-error" role="alert">
-            <CyberIcon name="warning" size={14} />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-        {infoMsg && (
-          <div className="remote-daemon-alert is-info" role="status">
-            <CyberIcon name="check" size={14} />
-            <span>{infoMsg}</span>
-          </div>
-        )}
-
-        {/* TAB 1: Mode A (SSH Attach) */}
-        {activeTab === 'ssh' && (
-          <form onSubmit={(e) => void handleAttachSSHSubmit(e)} className="remote-daemon-body">
-            <div className="remote-daemon-field">
-              <label htmlFor="rd-ssh-target">Target Attack Box (SSH)</label>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <select
-                  id="rd-ssh-target"
-                  className="cyber-input"
-                  value={sshTargetChoice}
-                  onChange={(e) => setSshTargetChoice(e.target.value)}
-                  style={{ flex: 1 }}
-                >
-                  {sshTargets.map((t) => (
-                    <option key={`${t.kind}:${t.id}`} value={`${t.kind}:${t.id}`}>
-                      {t.kind === 'session' ? '[Active Session] ' : '[Saved Host] '}
-                      {t.label}
-                      {t.address ? ` (${t.username ? `${t.username}@` : ''}${t.address}:${t.port})` : ''}
-                    </option>
-                  ))}
-                  <option value="manual">Manual SSH Connection...</option>
-                </select>
-                <button
-                  type="button"
-                  className="cyber-hud-btn btn-sm"
-                  onClick={onRefreshTargets}
-                  title="Refresh SSH targets"
-                >
-                  <CyberIcon name="refresh" size={12} />
-                </button>
-              </div>
-            </div>
-
-            {sshTargetChoice === 'manual' && (
-              <div className="remote-daemon-grid-2">
-                <div className="remote-daemon-field">
-                  <label htmlFor="rd-ssh-addr">Host / IP</label>
-                  <input
-                    id="rd-ssh-addr"
-                    className="cyber-input"
-                    placeholder="10.10.14.5 or kali.local"
-                    value={sshAddress}
-                    onChange={(e) => setSshAddress(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="remote-daemon-field">
-                  <label htmlFor="rd-ssh-port">Port</label>
-                  <input
-                    id="rd-ssh-port"
-                    className="cyber-input"
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={sshPort}
-                    onChange={(e) => setSshPort(e.target.value)}
-                  />
-                </div>
-                <div className="remote-daemon-field">
-                  <label htmlFor="rd-ssh-user">Username</label>
-                  <input
-                    id="rd-ssh-user"
-                    className="cyber-input"
-                    value={sshUser}
-                    onChange={(e) => setSshUser(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="remote-daemon-field">
-                  <label htmlFor="rd-ssh-pass">Password (or leave blank for SSH Agent/Key)</label>
-                  <input
-                    id="rd-ssh-pass"
-                    className="cyber-input"
-                    type="password"
-                    value={sshPassword}
-                    onChange={(e) => setSshPassword(e.target.value)}
-                  />
-                </div>
-                <div className="remote-daemon-field" style={{ gridColumn: '1 / -1' }}>
-                  <label htmlFor="rd-ssh-key">Private Key PEM (optional)</label>
-                  <textarea
-                    id="rd-ssh-key"
-                    className="cyber-textarea"
-                    rows={2}
-                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                    value={sshPrivateKey}
-                    onChange={(e) => setSshPrivateKey(e.target.value)}
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="remote-daemon-grid-2">
-              <div className="remote-daemon-field">
-                <label htmlFor="rd-ssh-sock">Remote Unix Socket Path</label>
-                <input
-                  id="rd-ssh-sock"
-                  className="cyber-input"
-                  value={sshSocketPath}
-                  onChange={(e) => setSshSocketPath(e.target.value)}
-                />
-              </div>
-              <div className="remote-daemon-field">
-                <label htmlFor="rd-ssh-label">Display Label (optional)</label>
-                <input
-                  id="rd-ssh-label"
-                  className="cyber-input"
-                  placeholder="Kali Attack Box"
-                  value={sshLabel}
-                  onChange={(e) => setSshLabel(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <label className="remote-daemon-checkbox">
-              <input
-                type="checkbox"
-                checked={sshAutoDeploy}
-                onChange={(e) => setSshAutoDeploy(e.target.checked)}
-              />
-              <span>Auto-deploy &amp; start headless <code>doubleagent-daemon</code> if not already running on the remote host</span>
-            </label>
-
-            <div className="remote-daemon-hint">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <strong>Manual Start on Remote Host:</strong>
-                <button
-                  type="button"
-                  className="cyber-hud-btn btn-sm"
-                  onClick={() => copyText('doubleagent-daemon -d', 'Mode A command')}
-                >
-                  <CyberIcon name="copy" size={11} />
-                  <span>Copy</span>
-                </button>
-              </div>
-              <code>doubleagent-daemon -d</code>
-              <span style={{ opacity: 0.72, fontSize: '0.72rem', display: 'block', marginTop: 4 }}>
-                Listens strictly on <code>~/.doubleagent/daemon.sock</code> (mode 0600). Detaching leaves all terminals, listeners, and pivots alive.
+              )}
+              <span className="cyber-telemetry-chip chip-amber">
+                <span className="chip-dot" /> TUNNELS: <strong>{tunnelCount}</strong>
               </span>
             </div>
+          </div>
 
-            <div className="cyber-dialog-actions">
-              <button type="button" className="cyber-hud-btn btn-cancel" onClick={onClose}>
-                Cancel
+          <div className="cyber-hud-actions-block">
+            {status.attached && (
+              <button
+                type="button"
+                className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                disabled={busy}
+                onClick={() => void onDetach()}
+                title="Disconnect GUI while keeping the remote daemon and all sessions running"
+              >
+                <CyberIcon name="arrow-left" size={12} />
+                <span>DETACH GUI</span>
               </button>
-              <button type="submit" className="cyber-hud-btn btn-primary" disabled={busy}>
-                <CyberIcon name="bolt" size={12} />
-                <span>{busy ? 'Attaching...' : 'Attach over SSH'}</span>
-              </button>
-            </div>
-          </form>
+            )}
+            <button
+              type="button"
+              className="cyber-btn-close"
+              onClick={onClose}
+              aria-label="Close Remote Daemon Modal"
+              title="Close Remote Daemon Modal"
+            >
+              <CyberIcon name="close" size={14} />
+            </button>
+          </div>
+        </div>
+
+        {/* Alert Notices */}
+        {errorMsg && (
+          <div className="cyber-banner cyber-banner-error" role="alert">
+            <span className="banner-icon">
+              <CyberIcon name="warning" size={14} />
+            </span>
+            <span className="banner-text">{errorMsg}</span>
+            <button type="button" onClick={() => setErrorMsg(null)} className="banner-close-btn" aria-label="Dismiss error">
+              <CyberIcon name="close" size={12} />
+            </button>
+          </div>
         )}
 
-        {/* TAB 2: Mode B (Direct TLS 1.3) */}
-        {activeTab === 'tls' && (
-          <form onSubmit={(e) => void handleAttachTLSSubmit(e)} className="remote-daemon-body">
-            <div className="remote-daemon-grid-2">
-              <div className="remote-daemon-field">
-                <label htmlFor="rd-tls-addr">Daemon Address (host:port)</label>
-                <input
-                  id="rd-tls-addr"
-                  className="cyber-input"
-                  placeholder="10.10.14.5:7443"
-                  value={tlsAddress}
-                  onChange={(e) => setTlsAddress(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="remote-daemon-field">
-                <label htmlFor="rd-tls-label">Display Label (optional)</label>
-                <input
-                  id="rd-tls-label"
-                  className="cyber-input"
-                  placeholder="Kali Direct TLS"
-                  value={tlsLabel}
-                  onChange={(e) => setTlsLabel(e.target.value)}
-                />
-              </div>
-            </div>
+        {infoMsg && (
+          <div className="cyber-banner cyber-banner-success" role="status">
+            <span className="banner-icon">
+              <CyberIcon name="check" size={14} />
+            </span>
+            <span className="banner-text">{infoMsg}</span>
+            <button type="button" onClick={() => setInfoMsg(null)} className="banner-close-btn" aria-label="Dismiss notice">
+              <CyberIcon name="close" size={12} />
+            </button>
+          </div>
+        )}
 
-            <div className="remote-daemon-field">
-              <label htmlFor="rd-tls-token">Authentication Token</label>
-              <input
-                id="rd-tls-token"
-                className="cyber-input"
-                type="password"
-                placeholder="Paste 64-character token printed by doubleagent-daemon -d --listen ..."
-                value={tlsToken}
-                onChange={(e) => setTlsToken(e.target.value)}
-                required
-              />
-            </div>
+        {/* Navigation Toolbar */}
+        <div className="cyber-totp-toolbar" role="tablist" aria-label="Remote Daemon Mode Tabs">
+          <div className="cyber-filter-pills">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'ssh'}
+              className={`cyber-pill-btn ${activeTab === 'ssh' ? 'active' : ''}`}
+              onClick={() => setActiveTab('ssh')}
+            >
+              <CyberIcon name="key" size={12} />
+              <span>ATTACH VIA SSH (NO PORT)</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tls'}
+              className={`cyber-pill-btn ${activeTab === 'tls' ? 'active' : ''}`}
+              onClick={() => setActiveTab('tls')}
+            >
+              <CyberIcon name="shield" size={12} />
+              <span>DIRECT TLS 1.3</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tunnels'}
+              className={`cyber-pill-btn ${activeTab === 'tunnels' ? 'active' : ''}`}
+              onClick={() => setActiveTab('tunnels')}
+            >
+              <CyberIcon name="tunnel" size={12} />
+              <span>SESSION TUNNELS</span>
+              <span className={`remote-daemon-count-badge ${tunnelCount > 0 ? 'has-items' : ''}`}>
+                {tunnelCount}
+              </span>
+            </button>
+          </div>
+        </div>
 
-            <div className="remote-daemon-field">
-              <label htmlFor="rd-tls-fp">TLS SHA-256 Certificate Fingerprint (leave blank for first-connect verification)</label>
-              <input
-                id="rd-tls-fp"
-                className="cyber-input"
-                placeholder="AA:BB:CC:... (printed on daemon startup)"
-                value={tlsFingerprint}
-                onChange={(e) => setTlsFingerprint(e.target.value)}
-              />
-            </div>
-
-            {pendingTofuFingerprint && (
-              <div className="remote-daemon-tofu" role="alert">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <CyberIcon name="shield" size={15} />
-                  <strong>Verify Remote Daemon TLS Certificate Fingerprint</strong>
+        {/* Scrolling Body */}
+        <div className="remote-daemon-scroll-body">
+          {/* TAB 1: Mode A (SSH Attach) */}
+          {activeTab === 'ssh' && (
+            <form onSubmit={(e) => void handleAttachSSHSubmit(e)} className="remote-daemon-stack">
+              <div className="cyber-hud-card remote-daemon-card">
+                <div className="remote-daemon-card-header">
+                  <span className="cyber-hazard-stripes">///</span>
+                  <span>MODE A // SSH UNIX SOCKET BRIDGE (ZERO EXPOSED PORTS)</span>
                 </div>
-                <div style={{ fontSize: '0.75rem', opacity: 0.85, marginBottom: 6 }}>
-                  Confirm this SHA-256 fingerprint matches the output on your attack box before sending your auth token:
+
+                <div className="cyber-field-group">
+                  <label className="cyber-label" htmlFor="rd-ssh-target">
+                    TARGET ATTACK BOX (SSH) <span className="req">*</span>
+                  </label>
+                  <div style={{ display: 'flex', gap: '0.45rem' }}>
+                    <select
+                      id="rd-ssh-target"
+                      className="cyber-hud-select"
+                      value={sshTargetChoice}
+                      onChange={(e) => setSshTargetChoice(e.target.value)}
+                      style={{ flex: 1, minWidth: 0 }}
+                    >
+                      {sshTargets.map((t) => (
+                        <option key={`${t.kind}:${t.id}`} value={`${t.kind}:${t.id}`}>
+                          {t.kind === 'session' ? '[Active Session] ' : '[Saved Host] '}
+                          {t.label}
+                          {t.address ? ` (${t.username ? `${t.username}@` : ''}${t.address}:${t.port})` : ''}
+                        </option>
+                      ))}
+                      <option value="manual">Manual SSH Connection...</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={onRefreshTargets}
+                      title="Refresh local SSH targets"
+                    >
+                      <CyberIcon name="refresh" size={12} />
+                      <span>REFRESH</span>
+                    </button>
+                  </div>
                 </div>
-                <code className="remote-daemon-fp-code">{pendingTofuFingerprint}</code>
-                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+
+                {sshTargetChoice === 'manual' && (
+                  <div className="cyber-form-grid-2">
+                    <div className="cyber-field-group">
+                      <label className="cyber-label" htmlFor="rd-ssh-addr">
+                        HOST / IP <span className="req">*</span>
+                      </label>
+                      <input
+                        id="rd-ssh-addr"
+                        className="cyber-hud-input"
+                        placeholder="10.10.14.5 or kali.local"
+                        value={sshAddress}
+                        onChange={(e) => setSshAddress(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="cyber-field-group">
+                      <label className="cyber-label" htmlFor="rd-ssh-port">PORT</label>
+                      <input
+                        id="rd-ssh-port"
+                        className="cyber-hud-input"
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={sshPort}
+                        onChange={(e) => setSshPort(e.target.value)}
+                      />
+                    </div>
+                    <div className="cyber-field-group">
+                      <label className="cyber-label" htmlFor="rd-ssh-user">
+                        USERNAME <span className="req">*</span>
+                      </label>
+                      <input
+                        id="rd-ssh-user"
+                        className="cyber-hud-input"
+                        value={sshUser}
+                        onChange={(e) => setSshUser(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="cyber-field-group">
+                      <label className="cyber-label" htmlFor="rd-ssh-pass">PASSWORD (BLANK FOR AGENT / KEY)</label>
+                      <div className="cyber-secret-wrapper">
+                        <input
+                          id="rd-ssh-pass"
+                          className="cyber-hud-input"
+                          type={showSshPassword ? 'text' : 'password'}
+                          value={sshPassword}
+                          onChange={(e) => setSshPassword(e.target.value)}
+                          style={{ flex: 1 }}
+                        />
+                        <button
+                          type="button"
+                          className="cyber-btn-icon"
+                          onClick={() => setShowSshPassword((v) => !v)}
+                          aria-label={showSshPassword ? 'Hide password' : 'Show password'}
+                        >
+                          <CyberIcon name={showSshPassword ? 'eye-off' : 'eye'} size={13} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="cyber-field-group" style={{ gridColumn: '1 / -1' }}>
+                      <label className="cyber-label" htmlFor="rd-ssh-key">PRIVATE KEY PEM (OPTIONAL)</label>
+                      <textarea
+                        id="rd-ssh-key"
+                        className="cyber-textarea"
+                        rows={2}
+                        placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                        value={sshPrivateKey}
+                        onChange={(e) => setSshPrivateKey(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="cyber-form-grid-2">
+                  <div className="cyber-field-group">
+                    <label className="cyber-label" htmlFor="rd-ssh-sock">REMOTE UNIX SOCKET PATH</label>
+                    <input
+                      id="rd-ssh-sock"
+                      className="cyber-hud-input"
+                      value={sshSocketPath}
+                      onChange={(e) => setSshSocketPath(e.target.value)}
+                    />
+                  </div>
+                  <div className="cyber-field-group">
+                    <label className="cyber-label" htmlFor="rd-ssh-label">DISPLAY LABEL (OPTIONAL)</label>
+                    <input
+                      id="rd-ssh-label"
+                      className="cyber-hud-input"
+                      placeholder="Kali Attack Box"
+                      value={sshLabel}
+                      onChange={(e) => setSshLabel(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <label className="remote-daemon-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={sshAutoDeploy}
+                    onChange={(e) => setSshAutoDeploy(e.target.checked)}
+                  />
+                  <span>
+                    Auto-deploy &amp; start headless <code>doubleagent-daemon</code> via SFTP if not already running
+                  </span>
+                </label>
+              </div>
+
+              <div className="cyber-hud-card remote-daemon-card">
+                <div className="remote-daemon-card-header" style={{ justifyContent: 'space-between' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span className="cyber-hazard-stripes">///</span>
+                    <span>MANUAL REMOTE START COMMAND</span>
+                  </div>
                   <button
                     type="button"
-                    className="cyber-hud-btn btn-primary btn-sm"
-                    disabled={busy}
-                    onClick={() => void submitDirectTLS(pendingTofuFingerprint)}
+                    className={`cyber-btn-copy ${copiedKey === 'cli-ssh' ? 'is-copied' : ''}`}
+                    onClick={() => copyText('cli-ssh', 'doubleagent-daemon -d', 'Mode A command')}
                   >
-                    <CyberIcon name="check" size={11} />
-                    <span>Trust Fingerprint &amp; Connect</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-cancel btn-sm"
-                    onClick={() => setPendingTofuFingerprint(null)}
-                  >
-                    Reject
+                    <CyberIcon name={copiedKey === 'cli-ssh' ? 'check' : 'copy'} size={12} />
+                    <span>{copiedKey === 'cli-ssh' ? 'COPIED' : 'COPY'}</span>
                   </button>
                 </div>
+                <div className="card-code-terminal">doubleagent-daemon -d</div>
+                <div className="cyber-form-hint">
+                  Listens strictly on <code>~/.doubleagent/daemon.sock</code> (mode 0600). Detaching leaves all terminals, listeners, and pivots running persistently on the attack box.
+                </div>
               </div>
-            )}
 
-            <div className="remote-daemon-hint">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <strong>Start Daemon with Direct TLS 1.3 on Remote Host:</strong>
-                <button
-                  type="button"
-                  className="cyber-hud-btn btn-sm"
-                  onClick={() => copyText('doubleagent-daemon -d --listen 0.0.0.0:7443', 'Mode B command')}
-                >
-                  <CyberIcon name="copy" size={11} />
-                  <span>Copy</span>
+              <div className="cyber-dialog-actions">
+                <button type="button" className="cyber-btn cyber-btn-danger" onClick={onClose}>
+                  CANCEL
+                </button>
+                <button type="submit" className="cyber-btn cyber-btn-primary" disabled={busy}>
+                  <CyberIcon name="bolt" size={13} />
+                  <span>{busy ? 'ATTACHING...' : 'ATTACH OVER SSH'}</span>
                 </button>
               </div>
-              <code>doubleagent-daemon -d --listen 0.0.0.0:7443</code>
-            </div>
+            </form>
+          )}
 
-            <div className="cyber-dialog-actions">
-              <button type="button" className="cyber-hud-btn btn-cancel" onClick={onClose}>
-                Cancel
-              </button>
-              <button type="submit" className="cyber-hud-btn btn-primary" disabled={busy}>
-                <CyberIcon name="lock" size={12} />
-                <span>{busy ? 'Connecting...' : 'Connect over TLS 1.3'}</span>
-              </button>
-            </div>
-          </form>
-        )}
+          {/* TAB 2: Mode B (Direct TLS 1.3) */}
+          {activeTab === 'tls' && (
+            <form onSubmit={(e) => void handleAttachTLSSubmit(e)} className="remote-daemon-stack">
+              <div className="cyber-hud-card remote-daemon-card">
+                <div className="remote-daemon-card-header">
+                  <span className="cyber-hazard-stripes">///</span>
+                  <span>MODE B // DIRECT TLS 1.3 + SHA-256 FINGERPRINT PINNING (NO SSH)</span>
+                </div>
 
-        {/* TAB 3: Built-in Session Tunnels & Workstation<->Daemon File Transfer */}
-        {activeTab === 'tunnels' && (
-          <div className="remote-daemon-body">
-            {!status.attached ? (
-              <div className="remote-daemon-empty">
-                <CyberIcon name="tunnel" size={20} />
-                <div>Attach to a Remote Daemon first to open multiplexed Forward, Reverse, and SOCKS5 tunnels.</div>
-              </div>
-            ) : (
-              <>
-                {/* 1-Click SOCKS5 Proxy */}
-                <div className="remote-daemon-section">
-                  <div className="remote-daemon-section-title">
-                    <CyberIcon name="globe" size={13} />
-                    <span>Local Browser Exit — 1-Click SOCKS5 Proxy (Remote DNS on Attack Box)</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.76rem', opacity: 0.8 }}>127.0.0.1 :</span>
+                <div className="cyber-form-grid-2">
+                  <div className="cyber-field-group">
+                    <label className="cyber-label" htmlFor="rd-tls-addr">
+                      DAEMON ADDRESS (HOST:PORT) <span className="req">*</span>
+                    </label>
                     <input
-                      aria-label="SOCKS5 Local Port"
-                      className="cyber-input"
-                      type="number"
-                      min={1}
-                      max={65535}
-                      style={{ width: 100 }}
-                      value={socksPort}
-                      onChange={(e) => setSocksPort(e.target.value)}
+                      id="rd-tls-addr"
+                      className="cyber-hud-input"
+                      placeholder="10.10.14.5:7443"
+                      value={tlsAddress}
+                      onChange={(e) => setTlsAddress(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="cyber-field-group">
+                    <label className="cyber-label" htmlFor="rd-tls-label">DISPLAY LABEL (OPTIONAL)</label>
+                    <input
+                      id="rd-tls-label"
+                      className="cyber-hud-input"
+                      placeholder="Kali Direct TLS"
+                      value={tlsLabel}
+                      onChange={(e) => setTlsLabel(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="cyber-field-group">
+                  <label className="cyber-label" htmlFor="rd-tls-token">
+                    AUTHENTICATION TOKEN <span className="req">*</span>
+                  </label>
+                  <div className="cyber-secret-wrapper">
+                    <input
+                      id="rd-tls-token"
+                      className="cyber-hud-input font-mono"
+                      type={showTlsToken ? 'text' : 'password'}
+                      placeholder="Paste 64-character token printed on daemon startup"
+                      value={tlsToken}
+                      onChange={(e) => setTlsToken(e.target.value)}
+                      required
+                      style={{ flex: 1 }}
                     />
                     <button
                       type="button"
-                      className="cyber-hud-btn btn-primary btn-sm"
-                      disabled={busy}
-                      onClick={() => void handleQuickStartSocks5()}
+                      className="cyber-btn-icon"
+                      onClick={() => setShowTlsToken((v) => !v)}
+                      aria-label={showTlsToken ? 'Hide token' : 'Show token'}
                     >
-                      <CyberIcon name="play" size={11} />
-                      <span>Start SOCKS5 Proxy</span>
+                      <CyberIcon name={showTlsToken ? 'eye-off' : 'eye'} size={13} />
                     </button>
-                    <span style={{ fontSize: '0.72rem', opacity: 0.72 }}>
-                      Point a local browser profile (e.g. FoxyProxy) at <code>socks5h://127.0.0.1:{socksPort || '1080'}</code> to browse directly through the remote host&apos;s VPN/network.
-                    </span>
                   </div>
                 </div>
 
-                {/* Generic Port Forward / Reverse Tunnel Builder */}
-                <form onSubmit={(e) => void handleAddTunnelSubmit(e)} className="remote-daemon-section">
-                  <div className="remote-daemon-section-title">
-                    <CyberIcon name="tunnel" size={13} />
-                    <span>Expose Remote or Local Service Port</span>
-                  </div>
-                  <div className="remote-daemon-grid-4">
-                    <div className="remote-daemon-field">
-                      <label htmlFor="rd-tun-kind">Direction</label>
-                      <select
-                        id="rd-tun-kind"
-                        className="cyber-input"
-                        value={tunnelKind}
-                        onChange={(e) => setTunnelKind(e.target.value as DaemonTunnelKind)}
-                      >
-                        <option value="forward">Forward (Remote -&gt; Local)</option>
-                        <option value="reverse">Reverse (Local -&gt; Remote)</option>
-                      </select>
-                    </div>
-                    <div className="remote-daemon-field">
-                      <label htmlFor="rd-tun-label">Label (optional)</label>
-                      <input
-                        id="rd-tun-label"
-                        className="cyber-input"
-                        placeholder="Web proxy / BloodHound / Tool UI"
-                        value={tunnelLabel}
-                        onChange={(e) => setTunnelLabel(e.target.value)}
-                      />
-                    </div>
-                    <div className="remote-daemon-field">
-                      <label htmlFor="rd-tun-lport">Local Port</label>
-                      <input
-                        id="rd-tun-lport"
-                        className="cyber-input"
-                        type="number"
-                        min={1}
-                        max={65535}
-                        value={tunnelLocalPort}
-                        onChange={(e) => setTunnelLocalPort(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="remote-daemon-field">
-                      <label htmlFor="rd-tun-rport">Remote Port</label>
-                      <input
-                        id="rd-tun-rport"
-                        className="cyber-input"
-                        type="number"
-                        min={1}
-                        max={65535}
-                        value={tunnelRemotePort}
-                        onChange={(e) => setTunnelRemotePort(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="remote-daemon-field">
-                      <label htmlFor="rd-tun-laddr">Local Bind/Target</label>
-                      <input
-                        id="rd-tun-laddr"
-                        className="cyber-input"
-                        value={tunnelLocalAddr}
-                        onChange={(e) => setTunnelLocalAddr(e.target.value)}
-                      />
-                    </div>
-                    <div className="remote-daemon-field">
-                      <label htmlFor="rd-tun-raddr">Remote Target/Bind</label>
-                      <input
-                        id="rd-tun-raddr"
-                        className="cyber-input"
-                        value={tunnelRemoteAddr}
-                        onChange={(e) => setTunnelRemoteAddr(e.target.value)}
-                      />
-                    </div>
-                    <div className="remote-daemon-field" style={{ gridColumn: 'span 2', justifyContent: 'flex-end' }}>
-                      <button type="submit" className="cyber-hud-btn btn-primary btn-sm" disabled={busy}>
-                        <CyberIcon name="plus" size={11} />
-                        <span>Open Session Tunnel</span>
-                      </button>
-                    </div>
-                  </div>
-                </form>
-
-                {/* Active Tunnels List */}
-                <div className="remote-daemon-section">
-                  <div className="remote-daemon-section-title">
-                    <CyberIcon name="network" size={13} />
-                    <span>Active Session Tunnels ({status.tunnels?.length || 0})</span>
-                  </div>
-                  {!status.tunnels || status.tunnels.length === 0 ? (
-                    <div style={{ fontSize: '0.76rem', opacity: 0.7 }}>
-                      No active session tunnels yet. Add a Forward tunnel above to reach any web UI or proxy running on your attack box locally.
-                    </div>
-                  ) : (
-                    <div className="remote-daemon-tunnel-list">
-                      {status.tunnels.map((t) => {
-                        const localEndpoint = `${t.localAddr}:${t.localPort}`;
-                        const copyTarget = t.kind === 'socks5' ? `socks5h://${localEndpoint}` : `http://${localEndpoint}`;
-                        return (
-                          <div key={t.id} className="remote-daemon-tunnel-row">
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span className={`remote-daemon-kind-badge is-${t.kind}`}>
-                                  {t.kind === 'forward' ? 'FWD' : t.kind === 'reverse' ? 'REV' : 'SOCKS5'}
-                                </span>
-                                <strong style={{ fontSize: '0.8rem' }}>{t.label}</strong>
-                              </div>
-                              <div style={{ fontSize: '0.73rem', opacity: 0.82, display: 'flex', alignItems: 'center', gap: 6 }}>
-                                {t.kind === 'socks5' ? (
-                                  <span>{localEndpoint} <CyberIcon name="arrow-right" size={10} /> Remote Network Exit</span>
-                                ) : t.kind === 'forward' ? (
-                                  <span>Local {localEndpoint} <CyberIcon name="arrow-right" size={10} /> Remote {t.remoteAddr}:{t.remotePort}</span>
-                                ) : (
-                                  <span>Remote {t.remoteAddr}:{t.remotePort} <CyberIcon name="arrow-right" size={10} /> Local {localEndpoint}</span>
-                                )}
-                                <span style={{ opacity: 0.65 }}>
-                                  · {t.activeConns} conn · {formatBytes(t.bytesIn)} in / {formatBytes(t.bytesOut)} out
-                                </span>
-                              </div>
-                            </div>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button
-                                type="button"
-                                className="cyber-hud-btn btn-sm"
-                                onClick={() => copyText(copyTarget, t.label)}
-                                title={`Copy ${copyTarget}`}
-                              >
-                                <CyberIcon name="copy" size={11} />
-                              </button>
-                              <button
-                                type="button"
-                                className="cyber-hud-btn btn-danger btn-sm"
-                                onClick={() => void onStopTunnel(t.id)}
-                                aria-label={`Stop tunnel ${t.label}`}
-                              >
-                                <CyberIcon name="stop" size={11} />
-                                <span>Stop</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                <div className="cyber-field-group">
+                  <label className="cyber-label" htmlFor="rd-tls-fp">
+                    TLS SHA-256 CERTIFICATE FINGERPRINT (BLANK FOR FIRST-CONNECT TOFU)
+                  </label>
+                  <input
+                    id="rd-tls-fp"
+                    className="cyber-hud-input"
+                    placeholder="AA:BB:CC:... (printed on daemon startup)"
+                    value={tlsFingerprint}
+                    onChange={(e) => setTlsFingerprint(e.target.value)}
+                  />
                 </div>
 
-                {/* Workstation <-> Daemon File Transfer */}
-                <div className="remote-daemon-section">
-                  <div className="remote-daemon-section-title">
-                    <CyberIcon name="arrow-left-right" size={13} />
-                    <span>Workstation &lt;-&gt; Daemon File Transfer</span>
-                  </div>
-                  <div className="remote-daemon-grid-2">
-                    <div className="remote-daemon-field">
-                      <label htmlFor="rd-upload-dir">Upload Local File to Remote Directory</label>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <input
-                          id="rd-upload-dir"
-                          className="cyber-input"
-                          value={uploadDestDir}
-                          onChange={(e) => setUploadDestDir(e.target.value)}
-                          style={{ flex: 1 }}
-                        />
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          disabled={busy}
-                          onClick={() => void handleUpload()}
-                        >
-                          <CyberIcon name="upload" size={11} />
-                          <span>Upload</span>
-                        </button>
-                      </div>
+                {pendingTofuFingerprint && (
+                  <div className="dialog-warning-banner remote-daemon-tofu-box" role="alert">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}>
+                      <CyberIcon name="shield" size={15} />
+                      <span>VERIFY REMOTE DAEMON TLS CERTIFICATE FINGERPRINT</span>
                     </div>
-                    <div className="remote-daemon-field">
-                      <label htmlFor="rd-download-path">Download Remote File to Workstation</label>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <input
-                          id="rd-download-path"
-                          className="cyber-input"
-                          placeholder="/home/kali/report.docx"
-                          value={downloadRemotePath}
-                          onChange={(e) => setDownloadRemotePath(e.target.value)}
-                          style={{ flex: 1 }}
-                        />
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          disabled={busy}
-                          onClick={() => void handleDownload()}
-                        >
-                          <CyberIcon name="download" size={11} />
-                          <span>Download</span>
-                        </button>
-                      </div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-main)' }}>
+                      Confirm this SHA-256 fingerprint matches the startup output on your attack box before sending your auth token:
                     </div>
-                  </div>
-                </div>
-
-                {/* Footer Lifecycle Controls */}
-                <div className="cyber-dialog-actions" style={{ justifyContent: 'space-between' }}>
-                  <div>
-                    {!confirmStopDaemon ? (
+                    <div className="card-code-terminal" style={{ wordBreak: 'break-all' }}>
+                      {pendingTofuFingerprint}
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
                       <button
                         type="button"
-                        className="cyber-hud-btn btn-danger btn-sm"
-                        disabled={busy}
-                        onClick={() => setConfirmStopDaemon(true)}
+                        className="cyber-btn cyber-btn-danger cyber-btn-sm"
+                        onClick={() => setPendingTofuFingerprint(null)}
                       >
-                        <CyberIcon name="stop" size={11} />
-                        <span>Stop Remote Daemon</span>
+                        REJECT
                       </button>
+                      <button
+                        type="button"
+                        className="cyber-btn cyber-btn-primary cyber-btn-sm"
+                        disabled={busy}
+                        onClick={() => void submitDirectTLS(pendingTofuFingerprint)}
+                      >
+                        <CyberIcon name="check" size={12} />
+                        <span>TRUST FINGERPRINT &amp; CONNECT</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="cyber-hud-card remote-daemon-card">
+                <div className="remote-daemon-card-header" style={{ justifyContent: 'space-between' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span className="cyber-hazard-stripes">///</span>
+                    <span>REMOTE DIRECT TLS START COMMAND</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`cyber-btn-copy ${copiedKey === 'cli-tls' ? 'is-copied' : ''}`}
+                    onClick={() => copyText('cli-tls', 'doubleagent-daemon -d --listen 0.0.0.0:7443', 'Mode B command')}
+                  >
+                    <CyberIcon name={copiedKey === 'cli-tls' ? 'check' : 'copy'} size={12} />
+                    <span>{copiedKey === 'cli-tls' ? 'COPIED' : 'COPY'}</span>
+                  </button>
+                </div>
+                <div className="card-code-terminal">doubleagent-daemon -d --listen 0.0.0.0:7443</div>
+              </div>
+
+              <div className="cyber-dialog-actions">
+                <button type="button" className="cyber-btn cyber-btn-danger" onClick={onClose}>
+                  CANCEL
+                </button>
+                <button type="submit" className="cyber-btn cyber-btn-primary" disabled={busy}>
+                  <CyberIcon name="lock" size={13} />
+                  <span>{busy ? 'CONNECTING...' : 'CONNECT OVER TLS 1.3'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* TAB 3: Built-in Session Tunnels & Workstation<->Daemon File Transfer */}
+          {activeTab === 'tunnels' && (
+            <div className="remote-daemon-stack">
+              {!status.attached ? (
+                <div className="cyber-empty-state">
+                  <div className="cyber-empty-icon">
+                    <CyberIcon name="tunnel" size={34} />
+                  </div>
+                  <div className="cyber-empty-title">NO REMOTE DAEMON ATTACHED</div>
+                  <div className="cyber-empty-desc">
+                    Attach to a headless DoubleAgent daemon over SSH or Direct TLS 1.3 first to open multiplexed Forward, Reverse, and SOCKS5 session tunnels.
+                  </div>
+                  <div className="cyber-empty-actions">
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-primary cyber-btn-sm"
+                      onClick={() => setActiveTab('ssh')}
+                    >
+                      <CyberIcon name="key" size={12} />
+                      <span>ATTACH VIA SSH</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                      onClick={() => setActiveTab('tls')}
+                    >
+                      <CyberIcon name="shield" size={12} />
+                      <span>DIRECT TLS 1.3</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* 1-Click SOCKS5 Proxy */}
+                  <div className="cyber-hud-card remote-daemon-card">
+                    <div className="remote-daemon-card-header">
+                      <span className="cyber-hazard-stripes">///</span>
+                      <CyberIcon name="globe" size={13} />
+                      <span>LOCAL BROWSER EXIT // 1-CLICK SOCKS5 PROXY (REMOTE DNS)</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.55rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span className="cyber-label" style={{ margin: 0 }}>127.0.0.1 :</span>
+                      <input
+                        aria-label="SOCKS5 Local Port"
+                        className="cyber-hud-input"
+                        type="number"
+                        min={1}
+                        max={65535}
+                        style={{ width: '6.5rem' }}
+                        value={socksPort}
+                        onChange={(e) => setSocksPort(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="cyber-btn cyber-btn-primary cyber-btn-sm"
+                        disabled={busy}
+                        onClick={() => void handleQuickStartSocks5()}
+                      >
+                        <CyberIcon name="play" size={12} />
+                        <span>START SOCKS5 PROXY</span>
+                      </button>
+                    </div>
+                    <div className="cyber-form-hint">
+                      Point a local browser profile (e.g. FoxyProxy) at <code>socks5h://127.0.0.1:{socksPort || '1080'}</code> to browse internal VPN/pivoted targets at native speed without RDP.
+                    </div>
+                  </div>
+
+                  {/* Generic Port Forward / Reverse Tunnel Builder */}
+                  <form onSubmit={(e) => void handleAddTunnelSubmit(e)} className="cyber-hud-card remote-daemon-card">
+                    <div className="remote-daemon-card-header">
+                      <span className="cyber-hazard-stripes">///</span>
+                      <CyberIcon name="tunnel" size={13} />
+                      <span>EXPOSE REMOTE OR LOCAL SERVICE PORT</span>
+                    </div>
+                    <div className="remote-daemon-grid-4">
+                      <div className="cyber-field-group">
+                        <label className="cyber-label" htmlFor="rd-tun-kind">DIRECTION</label>
+                        <select
+                          id="rd-tun-kind"
+                          className="cyber-hud-select"
+                          value={tunnelKind}
+                          onChange={(e) => setTunnelKind(e.target.value as DaemonTunnelKind)}
+                        >
+                          <option value="forward">Forward (Remote -&gt; Local)</option>
+                          <option value="reverse">Reverse (Local -&gt; Remote)</option>
+                        </select>
+                      </div>
+                      <div className="cyber-field-group">
+                        <label className="cyber-label" htmlFor="rd-tun-label">LABEL (OPTIONAL)</label>
+                        <input
+                          id="rd-tun-label"
+                          className="cyber-hud-input"
+                          placeholder="Web proxy / BloodHound / UI"
+                          value={tunnelLabel}
+                          onChange={(e) => setTunnelLabel(e.target.value)}
+                        />
+                      </div>
+                      <div className="cyber-field-group">
+                        <label className="cyber-label" htmlFor="rd-tun-lport">
+                          LOCAL PORT <span className="req">*</span>
+                        </label>
+                        <input
+                          id="rd-tun-lport"
+                          className="cyber-hud-input"
+                          type="number"
+                          min={1}
+                          max={65535}
+                          value={tunnelLocalPort}
+                          onChange={(e) => setTunnelLocalPort(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="cyber-field-group">
+                        <label className="cyber-label" htmlFor="rd-tun-rport">
+                          REMOTE PORT <span className="req">*</span>
+                        </label>
+                        <input
+                          id="rd-tun-rport"
+                          className="cyber-hud-input"
+                          type="number"
+                          min={1}
+                          max={65535}
+                          value={tunnelRemotePort}
+                          onChange={(e) => setTunnelRemotePort(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="cyber-field-group">
+                        <label className="cyber-label" htmlFor="rd-tun-laddr">LOCAL BIND / TARGET</label>
+                        <input
+                          id="rd-tun-laddr"
+                          className="cyber-hud-input"
+                          value={tunnelLocalAddr}
+                          onChange={(e) => setTunnelLocalAddr(e.target.value)}
+                        />
+                      </div>
+                      <div className="cyber-field-group">
+                        <label className="cyber-label" htmlFor="rd-tun-raddr">REMOTE TARGET / BIND</label>
+                        <input
+                          id="rd-tun-raddr"
+                          className="cyber-hud-input"
+                          value={tunnelRemoteAddr}
+                          onChange={(e) => setTunnelRemoteAddr(e.target.value)}
+                        />
+                      </div>
+                      <div className="cyber-field-group" style={{ gridColumn: 'span 2', justifyContent: 'flex-end' }}>
+                        <button type="submit" className="cyber-btn cyber-btn-secondary cyber-btn-sm" disabled={busy}>
+                          <CyberIcon name="plus" size={12} />
+                          <span>OPEN SESSION TUNNEL</span>
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+
+                  {/* Active Tunnels List */}
+                  <div className="cyber-hud-card remote-daemon-card">
+                    <div className="remote-daemon-card-header">
+                      <span className="cyber-hazard-stripes">///</span>
+                      <CyberIcon name="network" size={13} />
+                      <span>ACTIVE SESSION TUNNELS ({tunnelCount})</span>
+                    </div>
+                    {!status.tunnels || status.tunnels.length === 0 ? (
+                      <div className="cyber-form-hint">
+                        No active session tunnels yet. Open a Forward tunnel above to reach any web UI or proxy running on your attack box locally.
+                      </div>
                     ) : (
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.73rem', color: '#ff4d6d' }}>Terminate remote daemon &amp; all sessions?</span>
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-danger btn-sm"
-                          disabled={busy}
-                          onClick={() => {
-                            setConfirmStopDaemon(false);
-                            void onStopDaemon();
-                          }}
-                        >
-                          Confirm Stop
-                        </button>
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          onClick={() => setConfirmStopDaemon(false)}
-                        >
-                          Cancel
-                        </button>
+                      <div className="remote-daemon-tunnel-list">
+                        {status.tunnels.map((t) => {
+                          const localEndpoint = `${t.localAddr}:${t.localPort}`;
+                          const copyTarget = t.kind === 'socks5' ? `socks5h://${localEndpoint}` : `http://${localEndpoint}`;
+                          return (
+                            <div key={t.id} className="remote-daemon-tunnel-row">
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                  <span className="status-led led-sm led-active" aria-hidden="true" />
+                                  <span className={`remote-daemon-kind-badge is-${t.kind}`}>
+                                    {t.kind === 'forward' ? 'FWD' : t.kind === 'reverse' ? 'REV' : 'SOCKS5'}
+                                  </span>
+                                  <strong className="remote-daemon-tunnel-title">{t.label}</strong>
+                                </div>
+                                <div className="remote-daemon-tunnel-meta">
+                                  {t.kind === 'socks5' ? (
+                                    <span>{localEndpoint} <CyberIcon name="arrow-right" size={10} /> Remote Network Exit</span>
+                                  ) : t.kind === 'forward' ? (
+                                    <span>Local {localEndpoint} <CyberIcon name="arrow-right" size={10} /> Remote {t.remoteAddr}:{t.remotePort}</span>
+                                  ) : (
+                                    <span>Remote {t.remoteAddr}:{t.remotePort} <CyberIcon name="arrow-right" size={10} /> Local {localEndpoint}</span>
+                                  )}
+                                  <span style={{ color: 'var(--text-muted)' }}>
+                                    · {t.activeConns} conn · {formatBytes(t.bytesIn)} in / {formatBytes(t.bytesOut)} out
+                                  </span>
+                                </div>
+                              </div>
+                              <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  className={`cyber-btn-copy ${copiedKey === t.id ? 'is-copied' : ''}`}
+                                  onClick={() => copyText(t.id, copyTarget, t.label)}
+                                  title={`Copy ${copyTarget}`}
+                                >
+                                  <CyberIcon name={copiedKey === t.id ? 'check' : 'copy'} size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cyber-hud-btn btn-danger btn-sm"
+                                  onClick={() => void onStopTunnel(t.id)}
+                                  aria-label={`Stop tunnel ${t.label}`}
+                                >
+                                  <CyberIcon name="stop" size={11} />
+                                  <span>STOP</span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
+
+                  {/* Workstation <-> Daemon File Transfer */}
+                  <div className="cyber-hud-card remote-daemon-card">
+                    <div className="remote-daemon-card-header">
+                      <span className="cyber-hazard-stripes">///</span>
+                      <CyberIcon name="arrow-left-right" size={13} />
+                      <span>WORKSTATION &lt;-&gt; DAEMON FILE TRANSFER</span>
+                    </div>
+                    <div className="cyber-form-grid-2">
+                      <div className="cyber-field-group">
+                        <label className="cyber-label" htmlFor="rd-upload-dir">UPLOAD LOCAL FILE TO REMOTE DIRECTORY</label>
+                        <div style={{ display: 'flex', gap: '0.45rem' }}>
+                          <input
+                            id="rd-upload-dir"
+                            className="cyber-hud-input"
+                            value={uploadDestDir}
+                            onChange={(e) => setUploadDestDir(e.target.value)}
+                            style={{ flex: 1, minWidth: 0 }}
+                          />
+                          <button
+                            type="button"
+                            className="cyber-hud-btn btn-sm"
+                            disabled={busy}
+                            onClick={() => void handleUpload()}
+                          >
+                            <CyberIcon name="upload" size={12} />
+                            <span>UPLOAD</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="cyber-field-group">
+                        <label className="cyber-label" htmlFor="rd-download-path">DOWNLOAD REMOTE FILE TO WORKSTATION</label>
+                        <div style={{ display: 'flex', gap: '0.45rem' }}>
+                          <input
+                            id="rd-download-path"
+                            className="cyber-hud-input"
+                            placeholder="/home/kali/report.docx"
+                            value={downloadRemotePath}
+                            onChange={(e) => setDownloadRemotePath(e.target.value)}
+                            style={{ flex: 1, minWidth: 0 }}
+                          />
+                          <button
+                            type="button"
+                            className="cyber-hud-btn btn-sm"
+                            disabled={busy}
+                            onClick={() => void handleDownload()}
+                          >
+                            <CyberIcon name="download" size={12} />
+                            <span>DOWNLOAD</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Session Lifecycle Controls */}
+                  <div className="cyber-dialog-actions" style={{ justifyContent: 'space-between' }}>
+                    <div>
+                      {!confirmStopDaemon ? (
+                        <button
+                          type="button"
+                          className="cyber-btn cyber-btn-danger cyber-btn-sm"
+                          disabled={busy}
+                          onClick={() => setConfirmStopDaemon(true)}
+                        >
+                          <CyberIcon name="stop" size={12} />
+                          <span>STOP REMOTE DAEMON</span>
+                        </button>
+                      ) : (
+                        <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span className="remote-daemon-confirm-text">Terminate remote daemon &amp; all sessions?</span>
+                          <button
+                            type="button"
+                            className="cyber-btn cyber-btn-danger cyber-btn-sm"
+                            disabled={busy}
+                            onClick={() => {
+                              setConfirmStopDaemon(false);
+                              void onStopDaemon();
+                            }}
+                          >
+                            CONFIRM STOP
+                          </button>
+                          <button
+                            type="button"
+                            className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                            onClick={() => setConfirmStopDaemon(false)}
+                          >
+                            CANCEL
+                          </button>
+                        </div>
+                      )}
+                    </div>
                     <button
                       type="button"
-                      className="cyber-hud-btn"
+                      className="cyber-btn cyber-btn-secondary cyber-btn-sm"
                       disabled={busy}
                       onClick={() => void onDetach()}
                     >
                       <CyberIcon name="arrow-left" size={12} />
-                      <span>Detach (Keep Running)</span>
-                    </button>
-                    <button type="button" className="cyber-hud-btn btn-primary" onClick={onClose}>
-                      Done
+                      <span>DETACH (KEEP RUNNING)</span>
                     </button>
                   </div>
-                </div>
-              </>
-            )}
-          </div>
-        )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer Info Strip */}
+        <div className="cyber-totp-footer">
+          <span className="footer-hazard">///</span>
+          <span className="footer-text">
+            FULL REMOTE BACKEND · MULTIPLEXED SSH / TLS 1.3 · FORWARD / REVERSE / SOCKS5 SESSION TUNNELS
+          </span>
+          <button type="button" className="cyber-btn cyber-btn-secondary cyber-btn-sm" onClick={onClose}>
+            CLOSE
+          </button>
+        </div>
       </div>
     </div>
   );
