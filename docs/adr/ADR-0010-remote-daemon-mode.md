@@ -6,16 +6,16 @@
 
 ## Context
 
-`F-46` (Ephemeral Remote Companion Agent) routes selected execution primitives (PTY, listeners, file servers, pivots, raw TCP, hex runner, SSH ProxyJump) over an SSH session while keeping the rest of the backend (Vault, API Tester, WinRM, Notes, Evidence, Templates) local. While useful for untrusted/shared jump hosts, operators working from a dedicated attack box (e.g., Kali VM) find the split execution model cognitively heavy and want a clean "Thin-Client GUI + Full Remote Backend" mode where **everything** runs on the remote Kali host and nothing runs locally, with zero manual per-feature parity maintenance.
+`F-46` (Ephemeral Remote Companion Agent) routes selected execution primitives (PTY, listeners, file servers, pivots, raw TCP, hex runner, SSH ProxyJump) over an SSH session while keeping the rest of the backend (Vault, API Tester, WinRM, Notes, Evidence, Templates) local. While useful for untrusted/shared jump hosts, operators working from a dedicated remote Linux host find the split execution model cognitively heavy and want a clean "Thin-Client GUI + Full Remote Backend" mode where **everything** runs on the remote Linux host and nothing runs locally, with zero manual per-feature parity maintenance.
 
-Operators also need easy, built-in access from their local workstation (e.g., local browser) to web services and proxies running on the remote attack box (such as Caido, Burp, BloodHound, Neo4j, or arbitrary internal web apps) without falling back to laggy RDP.
+Operators also need easy, built-in access from their local workstation (e.g., local browser) to web services and proxies running on the remote host (such as local web proxies, dashboards, or arbitrary internal web apps) without falling back to laggy RDP.
 
 ## Decision
 
 1. **Full Headless Daemon Binary (`doubleagent-daemon`, `CGO_ENABLED=0`):**
    - Abstract the 5 Wails runtime UI calls (`EventsEmit`, `OpenFileDialog`, `SaveFileDialog`, `OpenDirectoryDialog`, `ClipboardGetText`) behind a minimal `UIHost` interface (`ui_host.go`, `ui_host_wails.go`, `ui_host_daemon.go`).
    - Build a static pure-Go headless daemon binary (`go build -tags daemon .` → `build/bin/doubleagent-daemon-linux-{amd64,arm64}`) with zero GTK/WebKit2GTK/CGO dependencies that runs the full `App` backend headlessly, plus `-d` support in the desktop binary.
-   - All backend state (Vault, Notes, Evidence, Templates, SSH, SFTP, PTYs, Listeners, Pivots, File Transfer, API Tester, WebSockets, WinRM, Hex Runner, Route Health) lives on the daemon host. This mode is intended for **trusted operator attack boxes** (Kali VM / jump box). `F-46` remains intact alongside it for evaluation.
+   - All backend state (Vault, Notes, Evidence, Templates, SSH, SFTP, PTYs, Listeners, Pivots, File Transfer, API Tester, WebSockets, WinRM, Hex Runner, Route Health) lives on the daemon host. This mode is intended for **trusted remote operator hosts** (dedicated Linux VM / jump host). `F-46` remains intact alongside it for evaluation.
 
 2. **Two Authenticated Transport Modes (Zero New Dependencies):**
    - **Mode A — SSH Attach (Zero Open Ports, Default):** The daemon listens strictly on a `0600` Unix domain socket (`~/.doubleagent/daemon.sock`) on the remote host. The local DoubleAgent client attaches over SSH (`--bridge <socket>` over SSH stdio, optionally auto-deploying/auto-starting the daemon via SFTP) so SSH provides transport encryption and authentication with no exposed TCP port.
@@ -41,4 +41,4 @@ Operators also need easy, built-in access from their local workstation (e.g., lo
 - Zero new external Go or npm dependencies (`go.mod` unchanged).
 - `backend/core` maintains zero forbidden crypto/ssh/pty imports.
 - Existing `F-46` Remote Companion Agent continues to work unchanged on this branch for side-by-side comparison.
-- Reverse-connect daemon mode (Mode C) was intentionally omitted because lab networks generally reach the attack box, not the operator's laptop, and full vault data belongs strictly on trusted operator infrastructure.
+- Reverse-connect daemon mode (Mode C) was intentionally omitted because target networks generally reach the remote host, not the operator's laptop, and full vault data belongs strictly on trusted operator infrastructure.

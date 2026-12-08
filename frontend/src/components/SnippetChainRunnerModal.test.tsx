@@ -45,10 +45,10 @@ const LINUX_SUDO_CHAIN: SnippetChain = {
 
 const BASE_CONTEXT: SnippetContext = {
   hostId: 'host-1',
-  hostLabel: 'kali-box',
+  hostLabel: 'linux-host',
   address: '10.10.14.5',
   ip: '10.10.14.5',
-  hostname: 'kali-box',
+  hostname: 'linux-host',
   username: 'ares',
   port: 22,
   workingDir: '~',
@@ -86,7 +86,7 @@ describe('SnippetChainRunnerModal sudo handling (F-16)', () => {
       <SnippetChainRunnerModal
         chain={LINUX_SUDO_CHAIN}
         sessionId="sess-linux-1"
-        hostLabel="kali-box"
+        hostLabel="linux-host"
         context={BASE_CONTEXT}
         onExecuteStep={onExecuteStep}
         onHasCachedSudoPassword={vi.fn().mockResolvedValue(false)}
@@ -112,13 +112,13 @@ describe('SnippetChainRunnerModal sudo handling (F-16)', () => {
     expect(executedSteps).toEqual([0, 1]);
 
     // Enter password and submit -> sends password and automatically finishes step 3!
-    fireEvent.change(screen.getByLabelText('Sudo password'), { target: { value: 'kali-secret' } });
+    fireEvent.change(screen.getByLabelText('Sudo password'), { target: { value: 'operator-secret' } });
     fireEvent.click(screen.getByRole('button', { name: /SEND PASSWORD & CONTINUE/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/CHAIN EXECUTION COMPLETE/i)).toBeTruthy();
     });
-    expect(onAnswerSudoPrompt).toHaveBeenCalledWith('sess-linux-1', 'kali-secret', false);
+    expect(onAnswerSudoPrompt).toHaveBeenCalledWith('sess-linux-1', 'operator-secret', false);
     expect(executedSteps).toEqual([0, 1, 2]);
   });
 
@@ -140,7 +140,7 @@ describe('SnippetChainRunnerModal sudo handling (F-16)', () => {
       <SnippetChainRunnerModal
         chain={LINUX_SUDO_CHAIN}
         sessionId="sess-linux-1"
-        hostLabel="kali-box"
+        hostLabel="linux-host"
         context={BASE_CONTEXT}
         onExecuteStep={onExecuteStep}
         onHasCachedSudoPassword={vi.fn().mockResolvedValue(false)}
@@ -193,7 +193,7 @@ describe('SnippetChainRunnerModal sudo handling (F-16)', () => {
       <SnippetChainRunnerModal
         chain={LINUX_SUDO_CHAIN}
         sessionId="sess-linux-1"
-        hostLabel="kali-box"
+        hostLabel="linux-host"
         context={BASE_CONTEXT}
         onExecuteStep={onExecuteStep}
         onHasCachedSudoPassword={vi.fn().mockResolvedValue(true)}
@@ -244,7 +244,7 @@ describe('SnippetChainRunnerModal sudo handling (F-16)', () => {
         variant="sidebar"
         chain={LINUX_SUDO_CHAIN}
         sessionId="sess-linux-1"
-        hostLabel="kali-box"
+        hostLabel="linux-host"
         context={BASE_CONTEXT}
         onExecuteStep={onExecuteStep}
         onHasCachedSudoPassword={vi.fn().mockResolvedValue(false)}

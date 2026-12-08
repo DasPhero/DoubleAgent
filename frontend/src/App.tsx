@@ -1284,7 +1284,7 @@ export function App({
   const [sidebarPivotTool, setSidebarPivotTool] = useState<PivotTool>('ligolo-ng');
   const [sidebarPivotPort, setSidebarPivotPort] = useState<number>(11601);
   const [sidebarPivotSubnets, setSidebarPivotSubnets] = useState<string>('10.10.20.0/24');
-  const [sidebarPivotLhost, setSidebarPivotLhost] = useState<string>('10.10.14.1');
+  const [sidebarPivotLhost, setSidebarPivotLhost] = useState<string>('10.0.0.1');
   const [sidebarPivotLocalIPs, setSidebarPivotLocalIPs] = useState<NetworkInterfaceIP[]>([]);
   const [sidebarPivotSshTarget, setSidebarPivotSshTarget] = useState<string>('user@10.10.20.5');
   const [sidebarPivotRelayHostId, setSidebarPivotRelayHostId] = useState<string>('');
@@ -1309,7 +1309,7 @@ export function App({
     md5: string;
     size?: number;
   } | null>(null);
-  const [sidebarTransferLhost, setSidebarTransferLhost] = useState<string>('10.10.14.1');
+  const [sidebarTransferLhost, setSidebarTransferLhost] = useState<string>('10.0.0.1');
   const [sidebarTransferLocalIPs, setSidebarTransferLocalIPs] = useState<NetworkInterfaceIP[]>([]);
   const [sidebarTransferTargetOs, setSidebarTransferTargetOs] = useState<'linux' | 'windows'>('linux');
   const [sidebarTransferTool, setSidebarTransferTool] = useState<'curl' | 'wget' | 'memory'>('curl');
@@ -1379,7 +1379,7 @@ export function App({
           if (ips && ips.length > 0) {
             setSidebarPayloadLocalIPs(ips);
             const vpn = ips.find((i) => i.isVpn) || ips[0];
-            setSidebarPayloadLhost((curr) => (curr === '10.10.14.1' ? vpn.ip : curr));
+            setSidebarPayloadLhost((curr) => (curr === '10.0.0.1' ? vpn.ip : curr));
           }
         }).catch(() => { });
       }
@@ -1417,7 +1417,7 @@ export function App({
           if (ips && ips.length > 0) {
             setSidebarPivotLocalIPs(ips);
             const vpn = ips.find((i) => i.isVpn) || ips[0];
-            setSidebarPivotLhost((curr) => (curr === '10.10.14.1' ? vpn.ip : curr));
+            setSidebarPivotLhost((curr) => (curr === '10.0.0.1' ? vpn.ip : curr));
           }
         }).catch(() => { });
       }
@@ -1434,7 +1434,7 @@ export function App({
           if (ips && ips.length > 0) {
             setSidebarTransferLocalIPs(ips);
             const vpn = ips.find((i) => i.isVpn) || ips[0];
-            setSidebarTransferLhost((curr) => (curr === '10.10.14.1' ? vpn.ip : curr));
+            setSidebarTransferLhost((curr) => (curr === '10.0.0.1' ? vpn.ip : curr));
           }
         }).catch(() => { });
       }
@@ -1482,7 +1482,7 @@ export function App({
       let active = true;
       void api.GenerateFileTransferCommands({
         filename: sidebarTransferSelectedFile.trim() || 'linpeas.sh',
-        localIp: sidebarTransferLhost.trim() || '10.10.14.1',
+        localIp: sidebarTransferLhost.trim() || '10.0.0.1',
         port: Number(sidebarTransferPort) || 8000,
         useTLS: false,
         targetOs: sidebarTransferTargetOs,
@@ -1662,7 +1662,7 @@ export function App({
   const [sidebarPayloads, setSidebarPayloads] = useState<PayloadTemplate[]>([]);
   const [sidebarPayloadQuery, setSidebarPayloadQuery] = useState<string>('');
   const [sidebarPayloadOs, setSidebarPayloadOs] = useState<'all' | 'linux' | 'windows'>('all');
-  const [sidebarPayloadLhost, setSidebarPayloadLhost] = useState<string>('10.10.14.1');
+  const [sidebarPayloadLhost, setSidebarPayloadLhost] = useState<string>('10.0.0.1');
   const [sidebarPayloadLport, setSidebarPayloadLport] = useState<number>(443);
   const [apiTesterDraft, setApiTesterDraft] = useState<ApiRequestItem | null>(null);
   const [sidebarPayloadEncoding, setSidebarPayloadEncoding] = useState<PayloadEncoding>('none');
@@ -1770,13 +1770,13 @@ export function App({
     };
     if (api?.BuildPivotCommands) {
       let active = true;
-      void api.BuildPivotCommands(route, sidebarPivotLhost.trim() || '10.10.14.1').then((res) => {
+      void api.BuildPivotCommands(route, sidebarPivotLhost.trim() || '10.0.0.1').then((res) => {
         if (active && res) setSidebarPivotCommands(res);
       }).catch(() => { });
       return () => { active = false; };
     }
     const targetSub = subs[0] || '10.10.20.0/24';
-    const fallbackLhost = sidebarPivotLhost.trim() || '10.10.14.1';
+    const fallbackLhost = sidebarPivotLhost.trim() || '10.0.0.1';
     if (sidebarPivotTool === 'sshuttle') {
       const jt = sidebarPivotSshTarget.trim() || 'user@10.10.20.5';
       setSidebarPivotCommands({
@@ -2563,7 +2563,7 @@ export function App({
     let active = true;
     void api.RenderPayload({
       templateId: sidebarSelectedPayloadId,
-      lhost: sidebarPayloadLhost || '10.10.14.1',
+      lhost: sidebarPayloadLhost || '10.0.0.1',
       lport: Number(sidebarPayloadLport) || 443,
       encoding: sidebarPayloadEncoding,
     }).then((res) => {
@@ -11567,7 +11567,7 @@ export function App({
                         type="text"
                         className="cyber-hud-input"
                         aria-label="Sidebar Payload LHOST"
-                        placeholder="LHOST (10.10.14.1)"
+                        placeholder="LHOST (10.0.0.1)"
                         value={sidebarPayloadLhost}
                         onChange={(e) => setSidebarPayloadLhost(e.target.value)}
                         style={{ flex: 1, minWidth: 0, fontSize: '0.73rem', padding: '0.28rem 0.45rem' }}
@@ -11979,7 +11979,7 @@ export function App({
                           type="text"
                           className="cyber-hud-input"
                           aria-label="Callback LHOST"
-                          placeholder="Callback LHOST (e.g. 10.10.14.1)"
+                          placeholder="Callback LHOST (e.g. 10.0.0.1)"
                           value={sidebarPivotLhost}
                           onChange={(e) => setSidebarPivotLhost(e.target.value)}
                         />
@@ -15243,7 +15243,7 @@ export function App({
                     !q ||
                     'remote daemon'.includes(q) ||
                     'attach remote'.includes(q) ||
-                    'kali'.includes(q) ||
+                    'linux'.includes(q) ||
                     'socks5'.includes(q) ||
                     'tunnel'.includes(q);
                   if (!showDaemon) return null;
@@ -15618,7 +15618,7 @@ export function App({
                   <label className="cyber-label">Username</label>
                   <input
                     aria-label="Host Username"
-                    placeholder="Username (e.g. root, ubuntu, admin)"
+                    placeholder="Username (e.g. root, admin, operator)"
                     value={hostUser}
                     onChange={(e) => setHostUser(e.target.value)}
                     className="cyber-hud-input"

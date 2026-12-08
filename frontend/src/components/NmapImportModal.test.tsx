@@ -21,8 +21,8 @@ const mockScanResult: NmapScanResult = {
       ipv6: '',
       mac: '',
       macVendor: '',
-      hostnames: ['ares.target.htb'],
-      primaryName: 'ares.target.htb',
+      hostnames: ['srv01.corp.internal'],
+      primaryName: 'srv01.corp.internal',
       state: 'up',
       reason: 'syn-ack',
       osName: 'Linux 5.4',
@@ -103,7 +103,7 @@ describe('NmapImportModal (F-39)', () => {
     // Check parsed telemetry
     await waitFor(() => {
       expect(screen.getByText(/FULL PORT & SERVICE SCAN/i)).toBeDefined();
-      expect(screen.getByText(/ares\.target\.htb/i)).toBeDefined();
+      expect(screen.getByText(/srv01\.corp\.internal/i)).toBeDefined();
       expect(screen.getByText(/22\/tcp/i)).toBeDefined();
       expect(screen.getByText(/80\/tcp/i)).toBeDefined();
     });

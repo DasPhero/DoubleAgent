@@ -122,7 +122,7 @@ func RenderPayload(tmpl PayloadTemplate, opts PayloadRenderOptions) (*PayloadRen
 
 	lhost := strings.TrimSpace(opts.LHOST)
 	if lhost == "" {
-		lhost = "10.10.14.1" // Standard pentest fallback placeholder
+		lhost = "10.0.0.1" // Generic fallback placeholder
 	}
 
 	lport := opts.LPORT
@@ -179,7 +179,7 @@ func RenderPayload(tmpl PayloadTemplate, opts PayloadRenderOptions) (*PayloadRen
 	// OPSEC Analysis (Threat Model & Spec Section 4: "Payload/Listener auf lautem Port")
 	var opsecWarnings []string
 	if lport == 4444 || lport == 1337 || lport == 31337 || lport == 6667 {
-		opsecWarnings = append(opsecWarnings, fmt.Sprintf("Port %d is a widely signatured Metasploit/CTF default; consider stealth egress ports like 443, 80, or 53.", lport))
+		opsecWarnings = append(opsecWarnings, fmt.Sprintf("Port %d is a widely signatured default port; consider standard egress ports like 443, 80, or 53.", lport))
 	}
 	if lhost == "127.0.0.1" || lhost == "localhost" || lhost == "0.0.0.0" {
 		opsecWarnings = append(opsecWarnings, fmt.Sprintf("LHOST %q is a local loopback address; reverse shells will not connect from external targets.", lhost))

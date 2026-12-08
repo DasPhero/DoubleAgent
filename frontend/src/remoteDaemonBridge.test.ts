@@ -14,7 +14,7 @@ describe('remoteDaemonBridge Proxy (F-49)', () => {
   it('routes non-local App methods through InvokeRemoteDaemonRPC when attached and keeps local-only methods local', async () => {
     const localGetVault = vi.fn().mockResolvedValue({ hosts: [{ id: 'local-1' }] });
     const localReadClipboard = vi.fn().mockResolvedValue('laptop-clip');
-    const invokeRPC = vi.fn().mockResolvedValue(JSON.stringify({ hosts: [{ id: 'kali-1' }] }));
+    const invokeRPC = vi.fn().mockResolvedValue(JSON.stringify({ hosts: [{ id: 'remote-1' }] }));
 
     (window as unknown as { go: unknown }).go = {
       main: {
@@ -40,7 +40,7 @@ describe('remoteDaemonBridge Proxy (F-49)', () => {
     // Attached remote daemon mode: proxies GetVaultSummary via Go InvokeRemoteDaemonRPC
     setRemoteDaemonProxyEnabled(true);
     const remoteRes = await winApp.GetVaultSummary();
-    expect(remoteRes).toEqual({ hosts: [{ id: 'kali-1' }] });
+    expect(remoteRes).toEqual({ hosts: [{ id: 'remote-1' }] });
     expect(invokeRPC).toHaveBeenCalledWith('GetVaultSummary', '[]');
 
     // Local-only methods (e.g. ReadClipboard) remain local even when attached

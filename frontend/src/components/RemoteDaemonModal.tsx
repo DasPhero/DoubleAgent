@@ -64,7 +64,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   const [sshTargetChoice, setSshTargetChoice] = useState<string>('manual');
   const [sshAddress, setSshAddress] = useState('');
   const [sshPort, setSshPort] = useState('22');
-  const [sshUser, setSshUser] = useState('kali');
+  const [sshUser, setSshUser] = useState('');
   const [sshPassword, setSshPassword] = useState('');
   const [showSshPassword, setShowSshPassword] = useState(false);
   const [sshPrivateKey, setSshPrivateKey] = useState('');
@@ -521,7 +521,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                       <input
                         id="rd-ssh-addr"
                         className="cyber-hud-input"
-                        placeholder="10.10.14.5 or kali.local"
+                        placeholder="10.0.0.5 or daemon.internal"
                         value={sshAddress}
                         onChange={(e) => setSshAddress(e.target.value)}
                         required
@@ -546,6 +546,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                       <input
                         id="rd-ssh-user"
                         className="cyber-hud-input"
+                        placeholder="operator"
                         value={sshUser}
                         onChange={(e) => setSshUser(e.target.value)}
                         required
@@ -601,7 +602,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                     <input
                       id="rd-ssh-label"
                       className="cyber-hud-input"
-                      placeholder="Kali Attack Box"
+                      placeholder="Remote Linux Host"
                       value={sshLabel}
                       onChange={(e) => setSshLabel(e.target.value)}
                     />
@@ -637,7 +638,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                 </div>
                 <div className="card-code-terminal">doubleagent-daemon -d</div>
                 <div className="cyber-form-hint">
-                  Listens strictly on <code>~/.doubleagent/daemon.sock</code> (mode 0600). Detaching leaves all terminals, listeners, and pivots running persistently on the attack box.
+                  Listens strictly on <code>~/.doubleagent/daemon.sock</code> (mode 0600). Detaching leaves all terminals, listeners, and pivots running persistently on the remote host.
                 </div>
               </div>
 
@@ -670,7 +671,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                     <input
                       id="rd-tls-addr"
                       className="cyber-hud-input"
-                      placeholder="10.10.14.5:7443"
+                      placeholder="10.0.0.5:7443"
                       value={tlsAddress}
                       onChange={(e) => setTlsAddress(e.target.value)}
                       required
@@ -681,7 +682,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                     <input
                       id="rd-tls-label"
                       className="cyber-hud-input"
-                      placeholder="Kali Direct TLS"
+                      placeholder="Remote Direct TLS"
                       value={tlsLabel}
                       onChange={(e) => setTlsLabel(e.target.value)}
                     />
@@ -734,7 +735,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                       <span>VERIFY REMOTE DAEMON TLS CERTIFICATE FINGERPRINT</span>
                     </div>
                     <div style={{ fontSize: '0.76rem', color: 'var(--text-main)' }}>
-                      Confirm this SHA-256 fingerprint matches the startup output on your attack box before sending your auth token:
+                      Confirm this SHA-256 fingerprint matches the startup output on the remote host before sending your auth token:
                     </div>
                     <div className="card-code-terminal" style={{ wordBreak: 'break-all' }}>
                       {pendingTofuFingerprint}

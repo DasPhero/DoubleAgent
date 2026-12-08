@@ -46,7 +46,7 @@ export function ShellStabilizeModal({
   const [cols, setCols] = useState<number>(initialCols || 120);
   const [rows, setRows] = useState<number>(initialRows || 32);
   const [resetTerminal, setResetTerminal] = useState<boolean>(true);
-  const [lhost, setLhost] = useState<string>('10.10.14.1');
+  const [lhost, setLhost] = useState<string>('10.0.0.1');
   const [lport, setLport] = useState<number>(4444);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -341,7 +341,7 @@ export function ShellStabilizeModal({
                     className="cyber-hud-input font-mono"
                     value={lhost}
                     onChange={(e) => setLhost(e.target.value)}
-                    placeholder="10.10.14.1"
+                    placeholder="10.0.0.1"
                   />
                 </div>
                 <div>

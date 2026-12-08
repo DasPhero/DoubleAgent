@@ -36,7 +36,7 @@ type ApiRequestItem struct {
 	Auth            ApiAuthConfig `json:"auth"`
 	BodyType        string        `json:"bodyType"` // "none" | "json" | "form" | "raw" | "hex" | "file"
 	Body            string        `json:"body,omitempty"`
-	FileUploadPath  string        `json:"fileUploadPath,omitempty"`  // execution-host file path (Local or Kali Agent) for bodyType="file"
+	FileUploadPath  string        `json:"fileUploadPath,omitempty"`  // execution-host file path (Local or Remote Agent) for bodyType="file"
 	FileUploadField string        `json:"fileUploadField,omitempty"` // multipart form field name (default "file")
 	RawMode         bool          `json:"rawMode,omitempty"`
 	RawRequest      string        `json:"rawRequest,omitempty"`

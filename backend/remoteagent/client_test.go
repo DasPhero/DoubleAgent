@@ -134,7 +134,7 @@ func TestPhase2ListenersFileServerAndPivotRPC_F46(t *testing.T) {
 	// 1. Remote Listener start/list/stop (external-tool mode requires no port bind in sandbox)
 	lst, err := client.StartListener(ctx, core.ListenerProfile{
 		ID:          "lp-1",
-		Name:        "Kali Test Listener",
+		Name:        "Remote Test Listener",
 		Kind:        "reverse",
 		Tool:        "nc",
 		BindAddress: "127.0.0.1",

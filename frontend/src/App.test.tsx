@@ -3171,7 +3171,7 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       fireEvent.click(engagementSelect);
       fireEvent.click(screen.getByRole('menuitem', { name: /New Engagement/i }));
       expect(await screen.findByText(/New Pentest Engagement/i)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText(/Acme Corp External Penetration Test/i)).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/External Security Assessment/i)).toBeInTheDocument();
       expect(screen.getByPlaceholderText(/Target subnets, IPs, hostnames/i)).toBeInTheDocument();
 
       // Close New Engagement modal

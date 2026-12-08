@@ -17,7 +17,7 @@ describe('ListenerManagerModal (F-32)', () => {
     },
     {
       id: 'prof-nc-4444',
-      name: 'Netcat CTF Listener',
+      name: 'Netcat TCP Listener',
       kind: 'reverse',
       tool: 'nc',
       bindAddress: '0.0.0.0',
@@ -145,7 +145,7 @@ describe('ListenerManagerModal (F-32)', () => {
     fireEvent.click(profilesTab);
 
     await waitFor(() => {
-      expect(screen.getByText('Netcat CTF Listener')).toBeDefined();
+      expect(screen.getByText('Netcat TCP Listener')).toBeDefined();
       expect(screen.getByText('PORT 4444')).toBeDefined();
     });
   });
@@ -178,7 +178,7 @@ describe('ListenerManagerModal (F-32)', () => {
 
     await waitFor(() => {
       expect(screen.getByText('OPSEC ADVISORY')).toBeDefined();
-      expect(screen.getByText(/heavily monitored Metasploit\/CTF default/i)).toBeDefined();
+      expect(screen.getByText(/heavily monitored default port/i)).toBeDefined();
     });
   });
 

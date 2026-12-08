@@ -139,7 +139,7 @@ func BuildShellStabilizeSteps(req ShellStabilizeRequest) ([]ShellStabilizeStep, 
 	}
 
 	if req.Mode == StabilizeModeWindowsConPty || req.Method == StabilizeMethodConPtyShell {
-		lhost := sanitizeShellValue(req.LHost, "10.10.14.1")
+		lhost := sanitizeShellValue(req.LHost, "10.0.0.1")
 		lport := req.LPort
 		if lport <= 0 || lport > 65535 {
 			lport = 4444

@@ -16,17 +16,17 @@ const ATTACHED_STATUS: RemoteDaemonStatus = {
   attached: true,
   mode: 'ssh',
   info: {
-    hostname: 'kali-lab',
+    hostname: 'remote-host',
     os: 'linux',
     arch: 'amd64',
     pid: 4242,
-    homeDir: '/home/kali',
+    homeDir: '/home/operator',
     startedAt: '2026-12-08T00:00:00Z',
     connectedAt: '2026-12-08T00:10:00Z',
     mode: 'ssh',
-    target: 'kali@10.10.14.5',
-    label: 'Kali Lab',
-    socketPath: '/home/kali/.doubleagent/daemon.sock',
+    target: 'operator@10.0.0.5',
+    label: 'Remote Host',
+    socketPath: '/home/operator/.doubleagent/daemon.sock',
     version: '0.1.0',
   },
   tunnels: [
@@ -55,7 +55,7 @@ describe('RemoteDaemonModal (F-49)', () => {
         open={true}
         status={DETACHED_STATUS}
         sshTargets={[
-          { kind: 'host', id: 'h-kali', label: 'Kali Box', address: '10.10.14.5', port: 22, username: 'kali' },
+          { kind: 'host', id: 'h-remote', label: 'Remote Host', address: '10.0.0.5', port: 22, username: 'operator' },
         ]}
         onClose={vi.fn()}
         onRefreshTargets={vi.fn()}
@@ -72,7 +72,7 @@ describe('RemoteDaemonModal (F-49)', () => {
     await waitFor(() => {
       expect(onAttachSSH).toHaveBeenCalledWith(
         expect.objectContaining({
-          hostId: 'h-kali',
+          hostId: 'h-remote',
           autoDeploy: true,
         })
       );

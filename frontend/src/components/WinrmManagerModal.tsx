@@ -1202,14 +1202,14 @@ export const WinrmManagerModal: React.FC<WinrmManagerModalProps> = ({
                 <input
                   aria-label="Download Remote Path"
                   className="cyber-input"
-                  placeholder="Remote path (e.g. C:\Users\Admin\Desktop\flag.txt)"
+                  placeholder="Remote path (e.g. C:\Users\Admin\Documents\report.txt)"
                   value={downloadRemotePath}
                   onChange={(e) => setDownloadRemotePath(e.target.value)}
                 />
                 <input
                   aria-label="Download Local Path"
                   className="cyber-input"
-                  placeholder="Local save path (e.g. C:\loot\flag.txt)"
+                  placeholder="Local save path (e.g. C:\Temp\report.txt)"
                   value={downloadLocalPath}
                   onChange={(e) => setDownloadLocalPath(e.target.value)}
                 />

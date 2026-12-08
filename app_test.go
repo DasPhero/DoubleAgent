@@ -3065,7 +3065,7 @@ func TestApp_TwoStepSshPivot_F24(t *testing.T) {
 	})
 	app.ctx = context.Background()
 
-	id := core.IdentityRecord{ID: "id-jump", Label: "Jump User", Username: "kali", Password: "pw"}
+	id := core.IdentityRecord{ID: "id-jump", Label: "Jump User", Username: "operator", Password: "pw"}
 	if err := app.SaveIdentity(id); err != nil {
 		t.Fatalf("SaveIdentity failed: %v", err)
 	}
@@ -3104,10 +3104,10 @@ func TestApp_TwoStepSshPivot_F24(t *testing.T) {
 	cmdSet := app.BuildPivotCommands(core.NetworkRoute{
 		Name:      "sshuttle DMZ",
 		Tool:      "sshuttle",
-		SshTarget: "kali@10.10.20.5",
+		SshTarget: "operator@10.10.20.5",
 		Subnets:   []string{"10.10.20.0/24"},
 	}, "")
-	if !strings.Contains(cmdSet.LinuxAgentCmd, "sshuttle -r kali@10.10.20.5 10.10.20.0/24") {
+	if !strings.Contains(cmdSet.LinuxAgentCmd, "sshuttle -r operator@10.10.20.5 10.10.20.0/24") {
 		t.Fatalf("unexpected sshuttle BuildPivotCommands output: %+v", cmdSet)
 	}
 }
@@ -3672,10 +3672,10 @@ func TestApp_EngagementTargetContextAndPromotion_F36(t *testing.T) {
 	}
 	if err := app.SaveEngagement(core.Engagement{
 		ID:            "eng-single-1",
-		Name:          "HTB Forest",
+		Name:          "Internal DC01",
 		Mode:          core.EngagementModeSingle,
 		PrimaryHostID: "host-dc01",
-		DefaultDomain: "htb.local",
+		DefaultDomain: "corp.internal",
 		IsActive:      true,
 	}); err != nil {
 		t.Fatalf("SaveEngagement single failed: %v", err)
@@ -3686,8 +3686,8 @@ func TestApp_EngagementTargetContextAndPromotion_F36(t *testing.T) {
 	if ctx1.IP != "10.129.123.252" || ctx1.TargetIP != "10.129.123.252" {
 		t.Fatalf("expected local shell IP/TargetIP=10.129.123.252, got IP=%q TargetIP=%q", ctx1.IP, ctx1.TargetIP)
 	}
-	if ctx1.Domain != "htb.local" {
-		t.Fatalf("expected Domain=htb.local, got %q", ctx1.Domain)
+	if ctx1.Domain != "corp.internal" {
+		t.Fatalf("expected Domain=corp.internal, got %q", ctx1.Domain)
 	}
 	if ctx1.TargetHost != "DC01" {
 		t.Fatalf("expected TargetHost=DC01, got %q", ctx1.TargetHost)

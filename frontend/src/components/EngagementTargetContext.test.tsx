@@ -22,11 +22,11 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
       />
     );
 
-    fireEvent.change(screen.getByLabelText(/Target \/ Box Name/i), {
-      target: { value: 'HTB Forest' },
+    fireEvent.change(screen.getByLabelText(/Target \/ Host Name/i), {
+      target: { value: 'Internal DC01' },
     });
     fireEvent.change(screen.getByLabelText(/Default Domain/i), {
-      target: { value: 'htb.local' },
+      target: { value: 'corp.internal' },
     });
     fireEvent.change(screen.getByLabelText(/Primary Target IP/i), {
       target: { value: '10.129.123.252' },
@@ -40,11 +40,11 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
 
     const [savedEng, primaryTarget] = onSave.mock.calls[0];
     expect(savedEng.mode).toBe('single');
-    expect(savedEng.name).toBe('HTB Forest');
-    expect(savedEng.defaultDomain).toBe('htb.local');
+    expect(savedEng.name).toBe('Internal DC01');
+    expect(savedEng.defaultDomain).toBe('corp.internal');
     expect(primaryTarget).toEqual({
       address: '10.129.123.252',
-      label: 'HTB Forest',
+      label: 'Internal DC01',
     });
   });
 
@@ -57,7 +57,7 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
       mode: 'single',
       scope: '10.129.123.252',
       primaryHostId: 'host-dc01',
-      defaultDomain: 'htb.local',
+      defaultDomain: 'corp.internal',
       timeframe: '',
       lockoutPolicy: {
         maxAttemptsPerUser: 3,
@@ -150,8 +150,8 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
         hosts={[{ id: 'host-dc01', label: 'DC01', address: '10.129.123.252' }]}
         activeHostId="host-dc01"
         activeEngagementId="eng-1"
-        activeEngagementName="HTB Forest"
-        engagements={[{ id: 'eng-1', name: 'HTB Forest', mode: 'single' }]}
+        activeEngagementName="Internal DC01"
+        engagements={[{ id: 'eng-1', name: 'Internal DC01', mode: 'single' }]}
         onSaveNote={onSaveNote}
         onDeleteNote={vi.fn().mockResolvedValue(undefined)}
       />
@@ -198,7 +198,7 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
           targetIp: '10.129.123.252',
           targetHost: 'DC01',
           targetRange: '10.129.123.0/24',
-          domain: 'htb.local',
+          domain: 'corp.internal',
         }}
         availableTargets={[
           { id: 'host-dc01', label: 'DC01', address: '10.129.123.252' },
@@ -215,7 +215,7 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
     );
 
     expect(
-      screen.getByText('nxc smb 10.129.123.252 -d htb.local && nmap -sn 10.129.123.0/24')
+      screen.getByText('nxc smb 10.129.123.252 -d corp.internal && nmap -sn 10.129.123.0/24')
     ).toBeInTheDocument();
 
     // Switch target host using quick-picker
@@ -228,7 +228,7 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
     });
 
     expect(
-      screen.getByText('nxc smb 10.129.123.10 -d htb.local && nmap -sn 10.129.124.0/24')
+      screen.getByText('nxc smb 10.129.123.10 -d corp.internal && nmap -sn 10.129.124.0/24')
     ).toBeInTheDocument();
   });
 

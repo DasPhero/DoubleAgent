@@ -415,7 +415,7 @@ func GenerateTargetTransferCommands(opts FileTransferCommandOptions) FileTransfe
 		baseName = "payload.bin"
 	}
 
-	localIP := sanitizeTransferArg(opts.LocalIP, "10.10.14.1")
+	localIP := sanitizeTransferArg(opts.LocalIP, "10.0.0.1")
 	port := opts.Port
 	if port == 0 {
 		port = 8000

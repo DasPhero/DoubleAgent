@@ -158,14 +158,14 @@ echo "Done"
 			TargetIP:    "10.129.123.252",
 			TargetHost:  "DC01",
 			TargetRange: "10.129.123.0/24",
-			Domain:      "htb.local",
+			Domain:      "corp.internal",
 		}
 		tmpl := "nxc smb {{TARGET_IP}} -d {{DOMAIN}} && nmap -sn {{SUBNET}} # {{TARGET_HOST}} from {{LOCAL_IP}}"
 		resolved, err := core.ResolveSnippet(tmpl, targetCtx, nil, nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		expected := "nxc smb 10.129.123.252 -d htb.local && nmap -sn 10.129.123.0/24 # DC01 from 127.0.0.1"
+		expected := "nxc smb 10.129.123.252 -d corp.internal && nmap -sn 10.129.123.0/24 # DC01 from 127.0.0.1"
 		if resolved != expected {
 			t.Fatalf("expected %q, got %q", expected, resolved)
 		}

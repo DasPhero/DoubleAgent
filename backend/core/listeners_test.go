@@ -60,8 +60,8 @@ func TestAnalyzeListenerOpsec_F32(t *testing.T) {
 	if len(warn4444) == 0 {
 		t.Fatalf("expected warning for port 4444, got 0")
 	}
-	if !strings.Contains(warn4444[0], "Metasploit/CTF") {
-		t.Errorf("expected warning mentioning Metasploit/CTF, got: %s", warn4444[0])
+	if !strings.Contains(warn4444[0], "signatured default port") {
+		t.Errorf("expected warning mentioning signatured default port, got: %s", warn4444[0])
 	}
 
 	// Loopback address on reverse listener should warn

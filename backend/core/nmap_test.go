@@ -40,7 +40,7 @@ const samplePortScanXML = `<?xml version="1.0" encoding="UTF-8"?>
     <status state="up" reason="syn-ack" reason_ttl="64"/>
     <address addr="10.10.10.5" addrtype="ipv4"/>
     <hostnames>
-      <hostname name="ares.target.htb" type="PTR"/>
+      <hostname name="srv01.corp.internal" type="PTR"/>
     </hostnames>
     <ports>
       <extraports state="closed" count="998"/>
@@ -139,8 +139,8 @@ func TestNmap_ParsePortScan_F39(t *testing.T) {
 	}
 
 	h := result.Hosts[0]
-	if h.PrimaryName != "ares.target.htb" {
-		t.Errorf("expected primary name ares.target.htb, got %s", h.PrimaryName)
+	if h.PrimaryName != "srv01.corp.internal" {
+		t.Errorf("expected primary name srv01.corp.internal, got %s", h.PrimaryName)
 	}
 	if h.OSName != "Linux 5.4" {
 		t.Errorf("expected OS Linux 5.4, got %s", h.OSName)
@@ -220,8 +220,8 @@ func TestNmap_ImportScan_F39(t *testing.T) {
 	if host.Address != "10.10.10.5" {
 		t.Errorf("expected host address 10.10.10.5, got %s", host.Address)
 	}
-	if host.Label != "ares.target.htb" {
-		t.Errorf("expected host label ares.target.htb, got %s", host.Label)
+	if host.Label != "srv01.corp.internal" {
+		t.Errorf("expected host label srv01.corp.internal, got %s", host.Label)
 	}
 	if host.Port != 22 {
 		t.Errorf("expected host primary port 22, got %d", host.Port)

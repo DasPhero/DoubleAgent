@@ -206,7 +206,7 @@ export const ExecContextControl: React.FC<ExecContextControlProps> = ({
           <div className="nav-dropdown-header">ATTACH TO ACTIVE SSH SESSION</div>
           {attachableSessions.length === 0 ? (
             <div className="exec-context-empty">
-              Connect to a Linux/Kali SSH host first, then attach the ephemeral agent here.
+              Connect to a Linux SSH host first, then attach the ephemeral agent here.
             </div>
           ) : (
             attachableSessions.map((sess) => {

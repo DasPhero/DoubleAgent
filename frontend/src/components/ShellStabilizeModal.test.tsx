@@ -48,7 +48,7 @@ describe('F-34 Shell Stabilization & PTY Upgrade', () => {
       term: 'xterm-256color',
       cols: 140,
       rows: 42,
-      lhost: '10.10.14.1',
+      lhost: '10.0.0.1',
       lport: 4444,
       resetTerminal: false,
     });
@@ -64,8 +64,8 @@ describe('F-34 Shell Stabilization & PTY Upgrade', () => {
     render(
       <ShellStabilizeModal
         isOpen={true}
-        sessionId="ssh-kali-1"
-        sessionTitle="kali@10.10.10.5"
+        sessionId="ssh-linux-1"
+        sessionTitle="operator@10.0.0.5"
         isRawTcp={false}
         initialCols={120}
         initialRows={32}
@@ -82,7 +82,7 @@ describe('F-34 Shell Stabilization & PTY Upgrade', () => {
     // Switch to Windows ConPTY
     fireEvent.click(screen.getByRole('button', { name: /Windows Target/i }));
 
-    expect(screen.getByText(/Invoke-ConPtyShell 10\.10\.14\.1 4444 -Rows 32 -Cols 120/)).toBeInTheDocument();
+    expect(screen.getByText(/Invoke-ConPtyShell 10\.0\.0\.1 4444 -Rows 32 -Cols 120/)).toBeInTheDocument();
     expect(screen.getByText(/Windows vs\. Linux Architecture/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Stabilize Shell Now/i }));
@@ -92,14 +92,14 @@ describe('F-34 Shell Stabilization & PTY Upgrade', () => {
     });
 
     expect(submittedReq).toEqual({
-      sessionId: 'ssh-kali-1',
+      sessionId: 'ssh-linux-1',
       method: 'conptyshell',
       mode: 'windows_conpty',
       shellPath: '/bin/bash',
       term: 'xterm-256color',
       cols: 120,
       rows: 32,
-      lhost: '10.10.14.1',
+      lhost: '10.0.0.1',
       lport: 4444,
       resetTerminal: false,
     });

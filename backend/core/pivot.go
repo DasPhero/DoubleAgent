@@ -539,7 +539,7 @@ func AnalyzePivotOpsec(route NetworkRoute) []string {
 
 	if tool == "sshuttle" {
 		if strings.TrimSpace(route.SshTarget) == "" {
-			warnings = append(warnings, "Specify the reachable SSH jump target (e.g. user@10.10.14.5) to run sshuttle.")
+			warnings = append(warnings, "Specify the reachable SSH jump target (e.g. user@10.0.0.5) to run sshuttle.")
 		}
 		if len(route.Subnets) == 0 {
 			warnings = append(warnings, "Add at least one internal CIDR subnet (e.g. 10.10.20.0/24) to route through sshuttle.")
@@ -555,7 +555,7 @@ func AnalyzePivotOpsec(route NetworkRoute) []string {
 	}
 
 	if route.ListenPort == 4444 || route.ListenPort == 1337 || route.ListenPort == 31337 {
-		warnings = append(warnings, fmt.Sprintf("Port %d is a common signatured CTF/offsec port; prefer 443, 8443, or 11601 with TLS.", route.ListenPort))
+		warnings = append(warnings, fmt.Sprintf("Port %d is a commonly signatured default port; prefer 443, 8443, or 11601 with TLS.", route.ListenPort))
 	}
 
 	addr := strings.TrimSpace(route.BindAddress)

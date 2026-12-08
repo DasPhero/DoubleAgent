@@ -223,7 +223,7 @@ func startPlatformShellWithOptions(ctx context.Context, opts ShellOptions) (Sess
 	// Ensure TERM, COLORTERM, and a UTF-8 locale are set for interactive shells
 	// (zsh/bash/vim/htop). Headless daemons launched over non-interactive SSH often
 	// inherit no LANG/LC_CTYPE, causing zsh to treat multi-byte UTF-8 prompt glyphs
-	// (e.g. Kali's "└─$") as 3 columns each and miscalculate cursor redraw positions.
+	// (e.g. multi-byte UTF-8 prompts like "└─$") as 3 columns each and miscalculate cursor redraw positions.
 	cmd.Env = ensureInteractiveShellEnv(os.Environ())
 
 	cmd.Stdin = pts

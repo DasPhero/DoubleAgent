@@ -85,9 +85,9 @@ func ValidateListenerProfile(profile ListenerProfile) error {
 func AnalyzeListenerOpsec(kind string, bindAddress string, port uint16) []string {
 	var warnings []string
 
-	// Signature CTF & Metasploit Default Ports (Spec Line 73)
+	// Commonly Signatured Default Ports (Spec Line 73)
 	if port == 4444 || port == 1337 || port == 31337 || port == 6667 {
-		warnings = append(warnings, fmt.Sprintf("Port %d is a heavily signatured Metasploit/CTF default; consider stealth egress ports like 443, 80, 53, or 8443.", port))
+		warnings = append(warnings, fmt.Sprintf("Port %d is a heavily signatured default port; consider standard egress ports like 443, 80, 53, or 8443.", port))
 	}
 
 	// Loopback Bind Address for Reverse Listeners

@@ -92,7 +92,7 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
 
   // Selected target command generator state
   const [selectedFilename, setSelectedFilename] = useState<string>('linpeas.sh');
-  const [localIP, setLocalIP] = useState<string>('10.10.14.1');
+  const [localIP, setLocalIP] = useState<string>('10.0.0.1');
   const [targetOS, setTargetOS] = useState<'all' | 'linux' | 'windows' | 'macos'>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'download' | 'verify' | 'upload' | 'memory'>('all');
   const [targetDestDir, setTargetDestDir] = useState<string>('');
@@ -217,7 +217,7 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
 
     const opts: FileTransferCommandOptions = {
       filename: selectedFilename.trim() || 'linpeas.sh',
-      localIp: localIP.trim() || '10.10.14.1',
+      localIp: localIP.trim() || '10.0.0.1',
       port: activePort,
       useTLS,
       targetOs: targetOS,

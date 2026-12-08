@@ -345,7 +345,7 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
                 style={{ justifyContent: 'center', padding: '0.55rem 0.75rem' }}
               >
                 <CyberIcon name="target" size={14} />
-                <span>Single Target (Box / Server)</span>
+                <span>Single Target (Host / Server)</span>
               </button>
               <button
                 type="button"
@@ -397,7 +397,7 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: '0.75rem' }}>
             <div>
               <label htmlFor="eng-name-input" className="cyber-label">
-                {mode === 'single' ? 'Target / Box Name *' : 'Engagement Name *'}
+                {mode === 'single' ? 'Target / Host Name *' : 'Engagement Name *'}
               </label>
               <input
                 id="eng-name-input"
@@ -405,8 +405,8 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
                 className="cyber-hud-input"
                 placeholder={
                   mode === 'single'
-                    ? 'e.g. HTB Forest DC01'
-                    : 'e.g. Acme Corp External Penetration Test'
+                    ? 'e.g. Internal DC01'
+                    : 'e.g. External Security Assessment'
                 }
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -423,7 +423,7 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
                 id="eng-domain-input"
                 type="text"
                 className="cyber-hud-input"
-                placeholder="e.g. htb.local or corp.acme.local"
+                placeholder="e.g. corp.internal"
                 value={defaultDomain}
                 onChange={(e) => setDefaultDomain(e.target.value)}
               />
@@ -441,7 +441,7 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
                   type="text"
                   className="cyber-hud-input"
                   style={{ fontFamily: 'JetBrains Mono, monospace' }}
-                  placeholder="e.g. 10.129.123.252"
+                  placeholder="e.g. 10.0.10.25"
                   value={primaryTargetAddress}
                   onChange={(e) => setPrimaryTargetAddress(e.target.value)}
                   required={mode === 'single'}
@@ -521,7 +521,7 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
                     type="text"
                     className="cyber-hud-input"
                     style={{ fontFamily: 'JetBrains Mono, monospace' }}
-                    placeholder="CIDR / Range (e.g. 10.129.123.0/24)"
+                    placeholder="CIDR / Range (e.g. 10.0.10.0/24)"
                     value={newRangeCidr}
                     onChange={(e) => setNewRangeCidr(e.target.value)}
                     onKeyDown={(e) => {

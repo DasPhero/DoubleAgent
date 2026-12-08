@@ -74,7 +74,7 @@ func TestGlobalOpsOverview_AggregatesLocalAndRemoteSimultaneously_F46(t *testing
 	defer func() { _ = client.Close() }()
 
 	remoteInfo, err := client.StartListener(ctx, core.ListenerProfile{
-		Name:        "Kali Catcher",
+		Name:        "Remote Catcher",
 		Kind:        "reverse",
 		Tool:        "builtin",
 		BindAddress: "127.0.0.1",
@@ -85,11 +85,11 @@ func TestGlobalOpsOverview_AggregatesLocalAndRemoteSimultaneously_F46(t *testing
 	}
 
 	app.mu.Lock()
-	app.remoteAgents["ssh-kali-1"] = client
-	app.remoteAgentInfos["ssh-kali-1"] = core.RemoteAgentInfo{
-		SessionID:   "ssh-kali-1",
-		Label:       "kali-box",
-		Hostname:    "kali",
+	app.remoteAgents["ssh-linux-1"] = client
+	app.remoteAgentInfos["ssh-linux-1"] = core.RemoteAgentInfo{
+		SessionID:   "ssh-linux-1",
+		Label:       "linux-host",
+		Hostname:    "linux-host",
 		PrimaryIP:   "10.10.14.8",
 		ConnectedAt: "2026-11-27T12:00:00Z",
 	}
@@ -108,7 +108,7 @@ func TestGlobalOpsOverview_AggregatesLocalAndRemoteSimultaneously_F46(t *testing
 	}
 
 	// Stop the remote agent listener directly while active context is still LOCAL!
-	if err := app.StopOpsEndpoint("ssh-kali-1", "shell-listener", remoteInfo.ID); err != nil {
+	if err := app.StopOpsEndpoint("ssh-linux-1", "shell-listener", remoteInfo.ID); err != nil {
 		t.Fatalf("StopOpsEndpoint(remote) failed: %v", err)
 	}
 	after := app.GetGlobalOpsOverview()
@@ -139,21 +139,21 @@ func TestPrivilegedPortElevation_TriesVaultPasswordAndPromptsWhenUnavailable_F46
 	}, nil, nil)
 	defer func() { _ = client.Close() }()
 
-	agentInfo := &core.RemoteAgentInfo{SessionID: "ssh-kali-2", Hostname: "kali"}
+	agentInfo := &core.RemoteAgentInfo{SessionID: "ssh-linux-2", Hostname: "linux-host"}
 
 	// Case 1: No NOPASSWD and no Vault/session password -> must ask user via ELEVATION_PASSWORD_REQUIRED sentinel.
-	_, err := app.elevateRemoteBind(ctx, "ssh-kali-2", agentInfo, client, "0.0.0.0", 443, "")
+	_, err := app.elevateRemoteBind(ctx, "ssh-linux-2", agentInfo, client, "0.0.0.0", 443, "")
 	if err == nil || !strings.HasPrefix(err.Error(), core.ElevationPasswordRequiredPrefix) {
 		t.Fatalf("expected ELEVATION_PASSWORD_REQUIRED error, got: %v", err)
 	}
 
 	// Case 2: Cached session password matches sudo -> elevates cleanly without prompting!
-	mockTr.acceptPassword = "kali-secret-pw"
+	mockTr.acceptPassword = "operator-secret-pw"
 	app.mu.Lock()
-	app.sessionPasswords["ssh-kali-2"] = "kali-secret-pw"
+	app.sessionPasswords["ssh-linux-2"] = "operator-secret-pw"
 	app.mu.Unlock()
 
-	tok, err := app.elevateRemoteBind(ctx, "ssh-kali-2", agentInfo, client, "0.0.0.0", 443, "")
+	tok, err := app.elevateRemoteBind(ctx, "ssh-linux-2", agentInfo, client, "0.0.0.0", 443, "")
 	if err != nil || tok == "" {
 		t.Fatalf("expected elevation to succeed with cached/vault password, got token=%q err=%v", tok, err)
 	}

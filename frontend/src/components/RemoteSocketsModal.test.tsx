@@ -60,7 +60,7 @@ describe('RemoteSocketsModal (F-45)', () => {
       <RemoteSocketsModal
         isOpen
         onClose={onClose}
-        sshSessions={[{ id: 'ssh-1', label: 'kali@10.10.10.5' }]}
+        sshSessions={[{ id: 'ssh-1', label: 'operator@10.0.0.5' }]}
         defaultSessionId="ssh-1"
         activeEngagementId="eng-1"
         onOpenApiUrl={onOpenApiUrl}

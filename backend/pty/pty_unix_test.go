@@ -19,7 +19,7 @@ func envToMap(env []string) map[string]string {
 
 func TestEnsureInteractiveShellEnv_UTF8LocaleFallback_F49(t *testing.T) {
 	// 1. Minimal headless SSH environment (no LANG / LC_CTYPE / TERM) -> sets UTF-8 + xterm-256color
-	m1 := envToMap(ensureInteractiveShellEnv([]string{"HOME=/home/kali", "PATH=/usr/bin"}))
+	m1 := envToMap(ensureInteractiveShellEnv([]string{"HOME=/home/operator", "PATH=/usr/bin"}))
 	if m1["TERM"] != "xterm-256color" {
 		t.Fatalf("expected TERM=xterm-256color, got %q", m1["TERM"])
 	}

@@ -103,7 +103,7 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
   const [scopeMode, setScopeMode] = useState<'engagement' | 'global'>(
     activeEngagementId ? 'engagement' : 'global'
   );
-  const [lhost, setLhost] = useState<string>('10.10.14.1');
+  const [lhost, setLhost] = useState<string>('10.0.0.1');
   const [sshTarget, setSshTarget] = useState<string>('user@10.10.20.5');
   const [relayHostId, setRelayHostId] = useState<string>(hosts[0]?.id || '');
   const [forwardMode, setForwardMode] = useState<'local' | 'socks'>('local');
@@ -143,7 +143,7 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
       setLocalIPs(ips || []);
       if (ips && ips.length > 0) {
         const vpn = ips.find((i) => i.isVpn) || ips[0];
-        setLhost((curr) => (curr === '10.10.14.1' ? vpn.ip : curr));
+        setLhost((curr) => (curr === '10.0.0.1' ? vpn.ip : curr));
       }
       if ((actives || []).some((p) => p.status === 'running' || p.status === 'error')) {
         setActiveTab((prev) => (prev === 'launch' ? 'active' : prev));
@@ -216,7 +216,7 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
   // Live command preview generation
   useEffect(() => {
     let mounted = true;
-    void buildCommands(currentDraftRoute, lhost.trim() || '10.10.14.1')
+    void buildCommands(currentDraftRoute, lhost.trim() || '10.0.0.1')
       .then((res) => {
         if (mounted) setCommandSet(res);
       })
@@ -703,7 +703,7 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
                           className="cyber-hud-input"
                           value={sshTarget}
                           onChange={(e) => setSshTarget(e.target.value)}
-                          placeholder="kali@10.10.20.5"
+                          placeholder="user@10.0.20.5"
                         />
                       </div>
                       <div style={{ fontSize: '0.7rem', color: '#6ee7b7', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.45rem 0.6rem', borderRadius: 4 }}>
@@ -1059,7 +1059,7 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
                       className="cyber-hud-input"
                       value={lhost}
                       onChange={(e) => setLhost(e.target.value)}
-                      placeholder="10.10.14.x"
+                      placeholder="10.0.0.x"
                     />
                   </div>
 

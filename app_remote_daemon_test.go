@@ -13,7 +13,7 @@ import (
 )
 
 func TestApp_RemoteDaemonTLSAttachRPCAndTunnels_F49(t *testing.T) {
-	// 1. Spin up a real headless remote App instance (simulating the Kali daemon host)
+	// 1. Spin up a real headless remote App instance (simulating the remote Linux daemon host)
 	remoteVault := vault.NewStore(vault.StoreOptions{
 		FilePath: t.TempDir() + "/remote.vault",
 	})
@@ -28,8 +28,8 @@ func TestApp_RemoteDaemonTLSAttachRPCAndTunnels_F49(t *testing.T) {
 
 	// Seed a host inside the REMOTE daemon's vault so we can prove RPC reads from remote, NOT local!
 	if err := remoteApp.SaveHost(core.HostRecord{
-		ID:      "kali-target-1",
-		Label:   "Internal DC01 (From Kali)",
+		ID:      "remote-target-1",
+		Label:   "Internal DC01 (Remote)",
 		Address: "10.10.20.10",
 		Port:    22,
 	}); err != nil {
@@ -75,12 +75,12 @@ func TestApp_RemoteDaemonTLSAttachRPCAndTunnels_F49(t *testing.T) {
 		Address:     ln.Addr().String(),
 		Token:       token,
 		Fingerprint: fp,
-		Label:       "Kali Attack Box",
+		Label:       "Remote Linux Host",
 	})
 	if err != nil {
 		t.Fatalf("AttachRemoteDaemonTLS failed: %v", err)
 	}
-	if !status.Attached || status.Mode != "tls" || status.Info == nil || status.Info.Label != "Kali Attack Box" {
+	if !status.Attached || status.Mode != "tls" || status.Info == nil || status.Info.Label != "Remote Linux Host" {
 		t.Fatalf("unexpected attached status: %+v", status)
 	}
 
@@ -95,12 +95,12 @@ func TestApp_RemoteDaemonTLSAttachRPCAndTunnels_F49(t *testing.T) {
 	}
 	found := false
 	for _, h := range summary.Hosts {
-		if h.ID == "kali-target-1" && h.Address == "10.10.20.10" {
+		if h.ID == "remote-target-1" && h.Address == "10.10.20.10" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("expected remote host kali-target-1 in proxied VaultSummary, got %+v", summary.Hosts)
+		t.Fatalf("expected remote host remote-target-1 in proxied VaultSummary, got %+v", summary.Hosts)
 	}
 
 	// 4. Verify local-only methods cannot be recursively proxied

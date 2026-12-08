@@ -49,7 +49,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
 
   // Selected template & parameters
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
-  const [lhost, setLhost] = useState<string>(activeHostAddress || '10.10.14.1');
+  const [lhost, setLhost] = useState<string>(activeHostAddress || '10.0.0.1');
   const [lport, setLport] = useState<number>(443);
   const [encoding, setEncoding] = useState<PayloadEncoding>('none');
   const [customVars, setCustomVars] = useState<Record<string, string>>({});
@@ -583,7 +583,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
                 className="cyber-input"
                 value={lhost}
                 onChange={(e) => setLhost(e.target.value)}
-                placeholder="e.g. 10.10.14.1"
+                placeholder="e.g. 10.0.0.1"
                 style={{ flex: 1, height: '34px' }}
               />
               {activeHostAddress && (

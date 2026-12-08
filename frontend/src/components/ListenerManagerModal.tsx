@@ -85,7 +85,7 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
     const warns: string[] = [];
     if (formPort === 4444 || formPort === 1337 || formPort === 31337 || formPort === 6667) {
       warns.push(
-        `Port ${formPort} is a heavily monitored Metasploit/CTF default; consider stealth egress ports like 443, 80, 53, or 8443.`
+        `Port ${formPort} is a heavily monitored default port; consider standard egress ports like 443, 80, 53, or 8443.`
       );
     }
     const isLoopback = formBindAddr === '127.0.0.1' || formBindAddr === 'localhost' || formBindAddr === '::1';

@@ -235,7 +235,7 @@ func TestDirectTLSAuthAndFingerprintPinning_F49(t *testing.T) {
 }
 
 func TestDaemonSessionTunnelsForwardReverseSocks5_F49(t *testing.T) {
-	// Start an echo TCP service simulating a service on Kali (e.g. Caido/Burp/BloodHound)
+	// Start an echo TCP service simulating a service on the remote host (e.g. local proxy/web UI)
 	echoLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen echo: %v", err)
@@ -370,7 +370,7 @@ func TestDaemonSessionTunnelsForwardReverseSocks5_F49(t *testing.T) {
 	freeSocksPort := uint16(freeSocksLn.Addr().(*net.TCPAddr).Port)
 	_ = freeSocksLn.Close()
 	socksInfo, err := client.StartTunnel(ctx, core.DaemonTunnelSpec{
-		Label:     "Kali SOCKS5",
+		Label:     "Remote SOCKS5",
 		Kind:      core.DaemonTunnelSocks5,
 		LocalAddr: "127.0.0.1",
 		LocalPort: freeSocksPort,

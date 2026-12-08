@@ -280,7 +280,7 @@ export const RawTcpModal: React.FC<RawTcpModalProps> = ({
                     className="cyber-hud-input"
                     value={host}
                     onChange={(e) => setHost(e.target.value)}
-                    placeholder="127.0.0.1 or target.htb"
+                    placeholder="127.0.0.1 or target.internal"
                     required
                   />
                 </div>

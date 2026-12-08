@@ -9,7 +9,7 @@ describe('ExecContextControl (F-46)', () => {
     render(
       <ExecContextControl
         context={{ mode: 'local', attachedAgents: [] }}
-        sshSessions={[{ sessionId: 'ssh-1', label: 'kali@192.168.1.50' }]}
+        sshSessions={[{ sessionId: 'ssh-1', label: 'operator@192.168.1.50' }]}
         busySessionId={null}
         onAttachAgent={attachMock}
         onSelectContext={vi.fn()}
@@ -23,9 +23,9 @@ describe('ExecContextControl (F-46)', () => {
     expect(trigger).toHaveTextContent('Exec: Local');
 
     fireEvent.click(trigger);
-    const attachBtn = screen.getByRole('menuitem', { name: /Attach Agent → kali@192\.168\.1\.50/i });
+    const attachBtn = screen.getByRole('menuitem', { name: /Attach Agent → operator@192\.168\.1\.50/i });
     fireEvent.click(attachBtn);
-    expect(attachMock).toHaveBeenCalledWith('ssh-1', 'kali@192.168.1.50');
+    expect(attachMock).toHaveBeenCalledWith('ssh-1', 'operator@192.168.1.50');
   });
 
   it('displays active remote agent badge, remote actions, and supports switching/detaching', () => {
@@ -41,13 +41,13 @@ describe('ExecContextControl (F-46)', () => {
           activeSessionId: 'ssh-1',
           activeAgent: {
             sessionId: 'ssh-1',
-            label: 'kali@192.168.1.50',
-            hostname: 'kali',
+            label: 'operator@192.168.1.50',
+            hostname: 'linux-agent',
             os: 'linux',
             arch: 'amd64',
-            homeDir: '/home/kali',
+            homeDir: '/home/operator',
             defaultShell: '/usr/bin/zsh',
-            stagingDir: '/home/kali/.doubleagent/staging',
+            stagingDir: '/home/operator/.doubleagent/staging',
             primaryIp: '10.10.14.8',
             connectedAt: '2026-11-19T14:00:00Z',
             active: true,
@@ -55,20 +55,20 @@ describe('ExecContextControl (F-46)', () => {
           attachedAgents: [
             {
               sessionId: 'ssh-1',
-              label: 'kali@192.168.1.50',
-              hostname: 'kali',
+              label: 'operator@192.168.1.50',
+              hostname: 'linux-agent',
               os: 'linux',
               arch: 'amd64',
-              homeDir: '/home/kali',
+              homeDir: '/home/operator',
               defaultShell: '/usr/bin/zsh',
-              stagingDir: '/home/kali/.doubleagent/staging',
+              stagingDir: '/home/operator/.doubleagent/staging',
               primaryIp: '10.10.14.8',
               connectedAt: '2026-11-19T14:00:00Z',
               active: true,
             },
           ],
         }}
-        sshSessions={[{ sessionId: 'ssh-1', label: 'kali@192.168.1.50' }]}
+        sshSessions={[{ sessionId: 'ssh-1', label: 'operator@192.168.1.50' }]}
         busySessionId={null}
         onAttachAgent={vi.fn()}
         onSelectContext={selectMock}
@@ -79,7 +79,7 @@ describe('ExecContextControl (F-46)', () => {
     );
 
     const trigger = screen.getByRole('button', { name: 'Execution Context' });
-    expect(trigger).toHaveTextContent('Agent: kali (10.10.14.8)');
+    expect(trigger).toHaveTextContent('Agent: linux-agent (10.10.14.8)');
 
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('menuitem', { name: /Open Remote Shell/i }));
@@ -94,7 +94,7 @@ describe('ExecContextControl (F-46)', () => {
     expect(selectMock).toHaveBeenCalledWith('');
 
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('button', { name: 'Detach kali' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Detach linux-agent' }));
     expect(detachMock).toHaveBeenCalledWith('ssh-1');
   });
 

