@@ -1119,6 +1119,7 @@ export function SettingsView({
                             <div
                               tabIndex={0}
                               className="key-record-box"
+                              data-shortcut-recorder="true"
                               onKeyDown={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
@@ -1326,6 +1327,7 @@ export function SettingsView({
                     <div
                       tabIndex={0}
                       className="key-record-box"
+                      data-shortcut-recorder="true"
                       style={{ width: '100%', boxSizing: 'border-box', cursor: 'pointer' }}
                       onFocus={() => setIsRecordingCustom(true)}
                       onBlur={() => setIsRecordingCustom(false)}

@@ -3613,4 +3613,106 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       delete (window as unknown as { go?: unknown }).go;
     }
   });
+
+  it('intercepts Alt+I in capture phase when terminal helper textarea is focused and inserts active target IP (F-18, F-36)', async () => {
+    const writeTerminalMock = vi.fn().mockResolvedValue(undefined);
+
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          HealthCheck: async () => ({
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: false,
+            quickUnlockReady: false,
+          }),
+          GetVaultSummary: async () => ({
+            locked: false,
+            groups: [],
+            hosts: [
+              {
+                id: 'host-dc01',
+                label: 'Internal DC01',
+                address: '10.0.10.25',
+                port: 22,
+                username: 'operator',
+                engagementId: 'eng-1',
+              },
+            ],
+            keys: [],
+            identities: [],
+            proxyProfiles: [],
+            snippets: [],
+            totpRecords: [],
+          }),
+          ListEngagements: async () => [
+            {
+              id: 'eng-1',
+              name: 'Internal DC01',
+              mode: 'single',
+              primaryHostId: 'host-dc01',
+              activeTargetHostId: 'host-dc01',
+              defaultDomain: 'corp.internal',
+            },
+          ],
+          GetActiveEngagement: async () => ({
+            id: 'eng-1',
+            name: 'Internal DC01',
+            mode: 'single',
+            primaryHostId: 'host-dc01',
+            activeTargetHostId: 'host-dc01',
+            defaultDomain: 'corp.internal',
+          }),
+          OpenLocalTerminal: async () => 'local-keybind-1',
+          WriteTerminal: writeTerminalMock,
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      // Wait until active engagement target is loaded
+      expect(await screen.findByTitle(/Insert Target IP \(10\.0\.10\.25\)/i)).toBeInTheDocument();
+
+      // Open a local terminal tab
+      fireEvent.click(await screen.findByRole('button', { name: /PowerShell/i }));
+      const pane = await screen.findByLabelText(/Pane Local/i);
+
+      // Simulate focus inside xterm.js helper textarea
+      const helperTextarea = document.createElement('textarea');
+      helperTextarea.className = 'xterm-helper-textarea';
+      pane.appendChild(helperTextarea);
+      helperTextarea.focus();
+
+      // Press Alt+I directly on the xterm helper textarea
+      const altIEvent = new KeyboardEvent('keydown', {
+        key: 'i',
+        code: 'KeyI',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      helperTextarea.dispatchEvent(altIEvent);
+
+      expect(altIEvent.defaultPrevented).toBe(true);
+      await waitFor(() => {
+        expect(writeTerminalMock).toHaveBeenCalledWith('local-keybind-1', '10.0.10.25');
+      });
+
+      // Verify Ctrl+2 switches Activity Bar to Snippets even while focused in xterm-helper-textarea
+      const ctrl2Event = new KeyboardEvent('keydown', {
+        key: '2',
+        code: 'Digit2',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      helperTextarea.dispatchEvent(ctrl2Event);
+      expect(ctrl2Event.defaultPrevented).toBe(true);
+      expect(await screen.findByLabelText('Filter Snippets')).toBeInTheDocument();
+    } finally {
+      delete (window as unknown as { go?: unknown }).go;
+    }
+  });
 });

@@ -6,7 +6,19 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import '@xterm/xterm/css/xterm.css';
 
-import { CustomShortcutItem } from '../types/shortcuts';
+import { CustomShortcutItem, matchesAnyAppShortcut } from '../types/shortcuts';
+
+// Tracks the latest global shortcut settings across all pooled xterm.js instances so
+// attachCustomKeyEventHandler always blocks configured app/custom shortcuts from leaking into the PTY.
+let activeGlobalShortcutSettings: Pick<
+  AppGlobalSettings,
+  'keybindings' | 'customShortcuts' | 'leaderKeyEnabled' | 'leaderKey'
+> = {
+  keybindings: {},
+  customShortcuts: [],
+  leaderKeyEnabled: false,
+  leaderKey: 'Ctrl+B',
+};
 
 export interface AppGlobalSettings {
   fontFamily: string;
@@ -469,6 +481,13 @@ export function TerminalView({
   const lineEndingRef = useRef(lineEnding);
   lineEndingRef.current = lineEnding;
 
+  const cfg = settings || DEFAULT_SETTINGS;
+  activeGlobalShortcutSettings = {
+    keybindings: cfg.keybindings,
+    customShortcuts: cfg.customShortcuts,
+    leaderKeyEnabled: cfg.leaderKeyEnabled,
+    leaderKey: cfg.leaderKey,
+  };
   const onInputRef = useRef(onInput);
   onInputRef.current = onInput;
   const onResizeRef = useRef(onResize);
@@ -551,28 +570,6 @@ export function TerminalView({
       );
 
       term.attachCustomKeyEventHandler((e: KeyboardEvent) => {
-        if (
-          e.altKey &&
-          (e.key === 'ArrowUp' ||
-            e.key === 'ArrowDown' ||
-            e.key === 'ArrowLeft' ||
-            e.key === 'ArrowRight')
-        ) {
-          return false;
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-          return false;
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key === ',') {
-          return false;
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-          e.preventDefault();
-          if (e.type === 'keydown') {
-            onToggleSearchRef.current?.(sessionId);
-          }
-          return false;
-        }
         if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C')) {
           if (term.hasSelection()) {
             if (e.type === 'keydown') {
@@ -598,6 +595,36 @@ export function TerminalView({
                 inputCallbacks.get(sessionId)?.(text);
               }
             });
+          }
+          return false;
+        }
+        // Prevent any configured DoubleAgent system/custom shortcut (Alt+I, Alt+G, Alt+Arrow,
+        // Ctrl+K, Ctrl+F, Ctrl+1..6, leader key, etc.) from leaking into xterm.js / PTY.
+        if (matchesAnyAppShortcut(e, activeGlobalShortcutSettings)) {
+          if (e.type === 'keydown' || e.type === 'keypress') {
+            e.preventDefault();
+          }
+          return false;
+        }
+        if (
+          e.altKey &&
+          (e.key === 'ArrowUp' ||
+            e.key === 'ArrowDown' ||
+            e.key === 'ArrowLeft' ||
+            e.key === 'ArrowRight')
+        ) {
+          return false;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          return false;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+          return false;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          if (e.type === 'keydown') {
+            onToggleSearchRef.current?.(sessionId);
           }
           return false;
         }

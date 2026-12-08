@@ -332,11 +332,17 @@ export const SYSTEM_SHORTCUTS: ShortcutDefinition[] = [
  * Returns empty string if only modifier keys were pressed.
  */
 export function normalizeKeyboardShortcut(e: KeyboardEvent): string {
+  // Never hijack AltGr (Ctrl+Alt on Windows/Linux EU layouts used for @, {, [, ], }, \, |, ~).
+  if (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph')) {
+    return '';
+  }
+
   const isModifierOnly =
     e.key === 'Control' ||
     e.key === 'Shift' ||
     e.key === 'Alt' ||
-    e.key === 'Meta';
+    e.key === 'Meta' ||
+    e.key === 'AltGraph';
   if (isModifierOnly) return '';
 
   const parts: string[] = [];
@@ -346,6 +352,20 @@ export function normalizeKeyboardShortcut(e: KeyboardEvent): string {
   if (e.shiftKey) parts.push('Shift');
 
   let keyPart = e.key;
+  // On some OS/keyboard layouts, holding Alt produces a Dead key or composed non-ASCII character
+  // (e.g. 'î' or 'ı' for Alt+I). Fall back to physical e.code for letters/digits when Alt is held.
+  if (
+    e.altKey &&
+    e.code &&
+    (keyPart === 'Dead' || keyPart === 'Unidentified' || (keyPart.length === 1 && keyPart.charCodeAt(0) > 127))
+  ) {
+    if (/^Key[A-Z]$/.test(e.code)) {
+      keyPart = e.code.slice(3);
+    } else if (/^Digit[0-9]$/.test(e.code)) {
+      keyPart = e.code.slice(5);
+    }
+  }
+
   if (keyPart === ' ') {
     keyPart = 'Space';
   } else if (keyPart === 'Escape') {
@@ -434,5 +454,52 @@ export function findShortcutConflict(
     }
   }
   return null;
+}
+
+/**
+ * Checks whether a KeyboardEvent matches any active DoubleAgent application shortcut
+ * (leader key, Activity Bar Ctrl+1..6, system shortcuts, or user custom shortcuts)
+ * so xterm.js does not swallow it or forward escape sequences into the PTY.
+ */
+export function matchesAnyAppShortcut(
+  e: KeyboardEvent,
+  opts: {
+    keybindings?: Record<string, string>;
+    customShortcuts?: CustomShortcutItem[];
+    leaderKeyEnabled?: boolean;
+    leaderKey?: string;
+  }
+): boolean {
+  if (typeof e.getModifierState === 'function' && e.getModifierState('AltGraph')) {
+    return false;
+  }
+
+  if (opts.leaderKeyEnabled) {
+    const leaderKey = opts.leaderKey || 'Ctrl+B';
+    if (matchesShortcut(e, leaderKey)) {
+      return true;
+    }
+  }
+
+  // Activity Bar panel switching (Ctrl+1..Ctrl+6)
+  if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key >= '1' && e.key <= '6') {
+    return true;
+  }
+
+  const bindings = opts.keybindings || {};
+  for (const def of SYSTEM_SHORTCUTS) {
+    const activeKey = bindings[def.actionId] || def.defaultKey;
+    if (matchesShortcut(e, activeKey)) {
+      return true;
+    }
+  }
+
+  for (const sc of opts.customShortcuts || []) {
+    if (matchesShortcut(e, sc.keyCombo)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 

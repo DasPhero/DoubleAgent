@@ -9938,6 +9938,11 @@ export function App({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
+      // Allow Settings -> Shortcuts recorder boxes to capture keystrokes without firing actions.
+      if (e.target instanceof HTMLElement && e.target.closest('[data-shortcut-recorder="true"]')) {
+        return;
+      }
+
       // 1. Escape key cancels overlays and disarms leader mode / broadcast mode
       if (e.key === 'Escape') {
         if (broadcastState.enabled) {
@@ -9961,10 +9966,16 @@ export function App({
         return;
       }
 
+      // xterm.js captures keystrokes via a hidden <textarea class="xterm-helper-textarea">.
+      // Treat xterm's helper textarea as terminal focus, NOT a regular form input.
+      const isXtermTextarea =
+        e.target instanceof HTMLTextAreaElement &&
+        e.target.classList.contains('xterm-helper-textarea');
       const isInput =
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement;
+        !isXtermTextarea &&
+        (e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLSelectElement);
 
       // 2. Leader Key Mode (if enabled)
       if (globalSettings.leaderKeyEnabled) {
@@ -10024,31 +10035,37 @@ export function App({
       if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && !isInput) {
         if (e.key === '1') {
           e.preventDefault();
+          e.stopPropagation();
           setActiveSidebarPanel('hosts');
           setSidebarCollapsed(false);
           return;
         } else if (e.key === '2') {
           e.preventDefault();
+          e.stopPropagation();
           setActiveSidebarPanel('snippets');
           setSidebarCollapsed(false);
           return;
         } else if (e.key === '3') {
           e.preventDefault();
+          e.stopPropagation();
           setActiveSidebarPanel('chains');
           setSidebarCollapsed(false);
           return;
         } else if (e.key === '4') {
           e.preventDefault();
+          e.stopPropagation();
           setActiveSidebarPanel('listeners');
           setSidebarCollapsed(false);
           return;
         } else if (e.key === '5') {
           e.preventDefault();
+          e.stopPropagation();
           setActiveSidebarPanel('notes');
           setSidebarCollapsed(false);
           return;
         } else if (e.key === '6') {
           e.preventDefault();
+          e.stopPropagation();
           setActiveSidebarPanel('credentials');
           setSidebarCollapsed(false);
           return;
@@ -10056,7 +10073,7 @@ export function App({
       }
 
       // 3. Normal / Direct Shortcut Matching
-      // When inside an input element, only trigger combinations with Ctrl / Alt / Meta
+      // When inside a regular form input element, only trigger combinations with Ctrl / Alt / Meta
       if (isInput && !e.ctrlKey && !e.altKey && !e.metaKey) {
         return;
       }
@@ -10067,7 +10084,9 @@ export function App({
         if (matchesShortcut(e, configuredKey)) {
           e.preventDefault();
           e.stopPropagation();
-          executeShortcutActionRef.current(def.actionId);
+          if (!e.repeat || def.actionId === 'font_zoom_in' || def.actionId === 'font_zoom_out') {
+            executeShortcutActionRef.current(def.actionId);
+          }
           return;
         }
       }
@@ -10078,14 +10097,18 @@ export function App({
         if (matchesShortcut(e, sc.keyCombo)) {
           e.preventDefault();
           e.stopPropagation();
-          executeCustomShortcutRef.current(sc);
+          if (!e.repeat) {
+            executeCustomShortcutRef.current(sc);
+          }
           return;
         }
       }
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    // Listen in capture phase so DoubleAgent shortcuts always intercept BEFORE xterm.js's
+    // helper textarea can emit raw escape sequences (\x1bi) or characters ('i') to the PTY.
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [
     globalSettings.leaderKeyEnabled,
     globalSettings.leaderKey,
