@@ -100,6 +100,15 @@ type DaemonSshTargetSummary struct {
 	Username string `json:"username"`
 }
 
+// RemoteDaemonProgressEvent reports live attachment/deployment phase and SFTP upload progress to the GUI (F-49).
+type RemoteDaemonProgressEvent struct {
+	Stage      string `json:"stage"`
+	Message    string `json:"message"`
+	BytesSent  int64  `json:"bytesSent,omitempty"`
+	BytesTotal int64  `json:"bytesTotal,omitempty"`
+	Percent    int    `json:"percent"` // 0..100, or -1 for indeterminate
+}
+
 // NormalizeTLSFingerprint normalizes a SHA-256 hex certificate fingerprint to uppercase colon-separated form.
 func NormalizeTLSFingerprint(fp string) string {
 	cleaned := strings.ToUpper(strings.TrimSpace(fp))

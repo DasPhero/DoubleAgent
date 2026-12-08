@@ -177,4 +177,35 @@ describe('RemoteDaemonModal (F-49)', () => {
       expect(onStopTunnel).toHaveBeenCalledWith('dtun-1');
     });
   });
+
+  it('displays live attach stage and byte-level SFTP upload progress', () => {
+    render(
+      <RemoteDaemonModal
+        open={true}
+        status={DETACHED_STATUS}
+        attachProgress={{
+          stage: 'uploading',
+          message: 'Uploading doubleagent-daemon-linux-amd64 (7.0 / 14.0 MiB · 50%)...',
+          bytesSent: 7 * 1024 * 1024,
+          bytesTotal: 14 * 1024 * 1024,
+          percent: 50,
+        }}
+        sshTargets={[]}
+        onClose={vi.fn()}
+        onRefreshTargets={vi.fn()}
+        onAttachSSH={vi.fn()}
+        onAttachTLS={vi.fn()}
+        onDetach={vi.fn()}
+        onStopDaemon={vi.fn()}
+        onStartTunnel={vi.fn()}
+        onStopTunnel={vi.fn()}
+        onUploadFile={vi.fn()}
+        onDownloadFile={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('UPLOADING')).toBeTruthy();
+    expect(screen.getByText(/Uploading doubleagent-daemon-linux-amd64/i)).toBeTruthy();
+    expect(screen.getByText(/7\.00 MiB \/ 14\.00 MiB · 50%/i)).toBeTruthy();
+  });
 });

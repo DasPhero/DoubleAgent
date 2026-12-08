@@ -11228,3 +11228,92 @@ body.perf-low-latency .terminal-bg-layer {
   font-size: 0.72rem;
   color: #fca5a5;
 }
+
+.remote-daemon-progress-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 1.25rem;
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-base));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-bright) 42%, transparent);
+  flex-shrink: 0;
+}
+
+.remote-daemon-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.remote-daemon-stage-badge {
+  display: inline-block;
+  padding: 0.1rem 0.42rem;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--accent-bright) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 55%, transparent);
+  color: var(--accent-bright);
+  flex-shrink: 0;
+}
+
+.remote-daemon-progress-msg {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.remote-daemon-progress-pct {
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.remote-daemon-progress-bar {
+  height: 6px;
+}
+
+@keyframes remote-daemon-scan {
+  0% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.95;
+    background: var(--accent-bright);
+  }
+  100% {
+    opacity: 0.22;
+  }
+}
+
+.remote-daemon-progress-bar.is-indeterminate .seg-cell {
+  animation: remote-daemon-scan 1.2s ease-in-out infinite;
+}
+
+.remote-daemon-progress-bar.is-indeterminate .seg-cell:nth-child(4n + 2) {
+  animation-delay: 0.2s;
+}
+
+.remote-daemon-progress-bar.is-indeterminate .seg-cell:nth-child(4n + 3) {
+  animation-delay: 0.4s;
+}
+
+.remote-daemon-progress-bar.is-indeterminate .seg-cell:nth-child(4n + 4) {
+  animation-delay: 0.6s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remote-daemon-progress-bar.is-indeterminate .seg-cell {
+    animation: none;
+    background: color-mix(in srgb, var(--accent-bright) 50%, transparent);
+  }
+}

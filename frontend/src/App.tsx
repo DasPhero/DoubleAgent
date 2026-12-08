@@ -37,6 +37,7 @@ import type {
   DaemonSshTargetSummary,
   DaemonTunnelInfo,
   DaemonTunnelSpec,
+  RemoteDaemonProgressEvent,
   RemoteDaemonSSHRequest,
   RemoteDaemonStatus,
   RemoteDaemonTLSRequest,
@@ -1683,6 +1684,7 @@ export function App({
   const [showRemoteDaemonModal, setShowRemoteDaemonModal] = useState<boolean>(false);
   const [remoteDaemonModalTab, setRemoteDaemonModalTab] = useState<RemoteDaemonModalTab | undefined>(undefined);
   const [remoteDaemonSshTargets, setRemoteDaemonSshTargets] = useState<DaemonSshTargetSummary[]>([]);
+  const [remoteDaemonAttachProgress, setRemoteDaemonAttachProgress] = useState<RemoteDaemonProgressEvent | null>(null);
   const prevDaemonAttachedRef = useRef<boolean>(false);
 
   const openRemoteDaemonModal = useCallback((tab?: RemoteDaemonModalTab) => {
@@ -2360,9 +2362,20 @@ export function App({
         setRemoteDaemonStatus(raw as RemoteDaemonStatus);
       }
     });
+    const offDaemonProgress = rt.EventsOn('remote-daemon:progress', (raw: unknown) => {
+      if (raw && typeof raw === 'object') {
+        const evt = raw as RemoteDaemonProgressEvent;
+        if (evt.stage === 'done') {
+          setRemoteDaemonAttachProgress(null);
+        } else {
+          setRemoteDaemonAttachProgress(evt);
+        }
+      }
+    });
     const offDaemonDisconnected = rt.EventsOn('remote-daemon:disconnected', (raw: unknown) => {
       const evt = raw as { hostname?: string; reason?: string } | null;
       const host = evt?.hostname || 'remote daemon';
+      setRemoteDaemonAttachProgress(null);
       setStatusMessage(
         `Disconnected from remote daemon on ${host} (${evt?.reason || 'link closed'}) — reverted to Local Workstation.`
       );
@@ -2376,6 +2389,7 @@ export function App({
       if (typeof offListeners === 'function') offListeners();
       if (typeof offListenerIncoming === 'function') offListenerIncoming();
       if (typeof offDaemonUpdated === 'function') offDaemonUpdated();
+      if (typeof offDaemonProgress === 'function') offDaemonProgress();
       if (typeof offDaemonDisconnected === 'function') offDaemonDisconnected();
     };
   }, [syncContextDependentState, refreshGlobalOpsOverview]);
@@ -6020,11 +6034,20 @@ export function App({
     if (!localApi?.AttachRemoteDaemonSSH) {
       throw new Error('Remote Daemon SSH attach binding unavailable');
     }
-    const status = await localApi.AttachRemoteDaemonSSH(req);
-    setRemoteDaemonStatus(status);
-    setStatusMessage(
-      `Attached to Remote Daemon on ${status.info?.hostname || 'remote host'} via SSH (full remote backend active).`
-    );
+    setRemoteDaemonAttachProgress({
+      stage: 'connecting',
+      message: 'Initializing SSH attach sequence...',
+      percent: -1,
+    });
+    try {
+      const status = await localApi.AttachRemoteDaemonSSH(req);
+      setRemoteDaemonStatus(status);
+      setStatusMessage(
+        `Attached to Remote Daemon on ${status.info?.hostname || 'remote host'} via SSH (full remote backend active).`
+      );
+    } finally {
+      setRemoteDaemonAttachProgress(null);
+    }
   };
 
   const handleAttachRemoteDaemonTLS = async (req: RemoteDaemonTLSRequest): Promise<void> => {
@@ -6032,11 +6055,20 @@ export function App({
     if (!localApi?.AttachRemoteDaemonTLS) {
       throw new Error('Remote Daemon TLS attach binding unavailable');
     }
-    const status = await localApi.AttachRemoteDaemonTLS(req);
-    setRemoteDaemonStatus(status);
-    setStatusMessage(
-      `Attached to Remote Daemon on ${status.info?.hostname || req.address} via TLS 1.3 (full remote backend active).`
-    );
+    setRemoteDaemonAttachProgress({
+      stage: 'tls_dial',
+      message: `Dialing TLS 1.3 to ${req.address}...`,
+      percent: -1,
+    });
+    try {
+      const status = await localApi.AttachRemoteDaemonTLS(req);
+      setRemoteDaemonStatus(status);
+      setStatusMessage(
+        `Attached to Remote Daemon on ${status.info?.hostname || req.address} via TLS 1.3 (full remote backend active).`
+      );
+    } finally {
+      setRemoteDaemonAttachProgress(null);
+    }
   };
 
   const handleDetachRemoteDaemon = async (): Promise<void> => {
@@ -17880,6 +17912,7 @@ export function App({
         open={showRemoteDaemonModal}
         initialTab={remoteDaemonModalTab}
         status={remoteDaemonStatus}
+        attachProgress={remoteDaemonAttachProgress}
         sshTargets={remoteDaemonSshTargets}
         onClose={() => setShowRemoteDaemonModal(false)}
         onRefreshTargets={refreshRemoteDaemonSshTargets}

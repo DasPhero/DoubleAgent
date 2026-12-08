@@ -88,10 +88,23 @@ func AttachOverSSH(
 	sshSessionID string,
 	socketPath string,
 	autoDeploy bool,
+	onProgress func(evt core.RemoteDaemonProgressEvent),
 	onEvent func(name string, data []json.RawMessage),
 	onDisconnect func(reason string),
 	onTunnels func(),
 ) (*Client, core.RemoteDaemonInfo, error) {
+	report := func(stage, msg string, sent, total int64, pct int) {
+		if onProgress != nil {
+			onProgress(core.RemoteDaemonProgressEvent{
+				Stage:      stage,
+				Message:    msg,
+				BytesSent:  sent,
+				BytesTotal: total,
+				Percent:    pct,
+			})
+		}
+	}
+
 	runner, ok := transport.(core.SshBinaryRunner)
 	if !ok {
 		return nil, core.RemoteDaemonInfo{}, errors.New("ssh transport does not support ExecRaw")
@@ -101,6 +114,7 @@ func AttachOverSSH(
 		return nil, core.RemoteDaemonInfo{}, errors.New("ssh transport does not support ExecStream")
 	}
 
+	report("probing", "Probing remote Linux OS, architecture, and home directory...", 0, 0, -1)
 	probeCtx, probeCancel := context.WithTimeout(ctx, 20*time.Second)
 	out, errOut, code, err := runner.ExecRaw(probeCtx, sshSessionID, "uname -s; uname -m; printf '%s\\n' \"$HOME\"", nil, 8192)
 	probeCancel()
@@ -148,6 +162,7 @@ func AttachOverSSH(
 			return nil, core.RemoteDaemonInfo{}, fmt.Errorf("hash local daemon binary: %w", hErr)
 		}
 
+		report("checking", fmt.Sprintf("Checking remote doubleagent-daemon (%s) SHA-256...", goArch), 0, 0, -1)
 		checkCmd := fmt.Sprintf(`mkdir -p %s && chmod 700 %s && (sha256sum %s 2>/dev/null | awk '{print $1}' || true)`,
 			shellSingleQuote(remoteDir), shellSingleQuote(remoteDir), shellSingleQuote(remoteBin))
 		checkCtx, checkCancel := context.WithTimeout(ctx, 20*time.Second)
@@ -156,18 +171,50 @@ func AttachOverSSH(
 		remoteHash := strings.TrimSpace(string(hashOut))
 
 		if !strings.EqualFold(remoteHash, localHash) {
+			binName := filepath.Base(localBin)
+			var totalSize int64
+			if st, stErr := os.Stat(localBin); stErr == nil {
+				totalSize = st.Size()
+			}
+			report("uploading", fmt.Sprintf("Uploading %s (0.0 / %.1f MiB)...", binName, float64(totalSize)/(1024*1024)), 0, totalSize, 0)
+
 			uploadCtx, uploadCancel := context.WithTimeout(ctx, 5*time.Minute)
 			sftpClient, sErr := transport.OpenSftp(uploadCtx, sshSessionID)
 			if sErr != nil {
 				uploadCancel()
 				return nil, core.RemoteDaemonInfo{}, fmt.Errorf("open SFTP to deploy daemon: %w", sErr)
 			}
-			uploadErr := sftpClient.Upload(uploadCtx, localBin, remoteTmp, nil)
+			lastEmit := time.Time{}
+			uploadErr := sftpClient.Upload(uploadCtx, localBin, remoteTmp, func(transferred, total int64) {
+				if total <= 0 {
+					total = totalSize
+				}
+				now := time.Now()
+				if !lastEmit.IsZero() && now.Sub(lastEmit) < 120*time.Millisecond && transferred < total {
+					return
+				}
+				lastEmit = now
+				pct := 0
+				if total > 0 {
+					pct = int((transferred * 100) / total)
+					if pct > 100 {
+						pct = 100
+					}
+				}
+				report(
+					"uploading",
+					fmt.Sprintf("Uploading %s (%.1f / %.1f MiB · %d%%)...", binName, float64(transferred)/(1024*1024), float64(total)/(1024*1024), pct),
+					transferred,
+					total,
+					pct,
+				)
+			})
 			_ = sftpClient.Close()
 			uploadCancel()
 			if uploadErr != nil {
 				return nil, core.RemoteDaemonInfo{}, fmt.Errorf("upload remote daemon binary: %w", uploadErr)
 			}
+			report("installing", "Installing daemon binary (chmod 700 & atomic move)...", totalSize, totalSize, 100)
 			installCmd := fmt.Sprintf(`chmod 700 %s && mv -f %s %s`,
 				shellSingleQuote(remoteTmp), shellSingleQuote(remoteTmp), shellSingleQuote(remoteBin))
 			installCtx, installCancel := context.WithTimeout(ctx, 20*time.Second)
@@ -178,6 +225,7 @@ func AttachOverSSH(
 			}
 		}
 
+		report("starting", fmt.Sprintf("Starting persistent daemon on %s...", sock), 0, 0, -1)
 		// Ensure the persistent daemon is running in the background if socket is not yet alive.
 		ensureCmd := fmt.Sprintf(
 			`if ! %s --check-socket %s >/dev/null 2>&1; then nohup %s -d --socket %s >%s 2>&1 </dev/null & i=0; while [ $i -lt 60 ]; do if %s --check-socket %s >/dev/null 2>&1; then exit 0; fi; sleep 0.1; i=$((i+1)); done; tail -n 20 %s >&2; exit 1; fi`,
@@ -211,6 +259,7 @@ func AttachOverSSH(
 		remoteBin = strings.TrimSpace(string(binOut))
 	}
 
+	report("bridging", "Opening multiplexed SSH bridge & authenticating with remote daemon...", 0, 0, -1)
 	bridgeCmd := fmt.Sprintf(`exec %s --bridge %s`, shellSingleQuote(remoteBin), shellSingleQuote(sock))
 	stream, err := streamer.ExecStream(ctx, sshSessionID, bridgeCmd)
 	if err != nil {

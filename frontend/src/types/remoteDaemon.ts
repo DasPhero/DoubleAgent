@@ -82,6 +82,14 @@ export interface DaemonSshTargetSummary {
   username: string;
 }
 
+export interface RemoteDaemonProgressEvent {
+  stage: string;
+  message: string;
+  bytesSent?: number;
+  bytesTotal?: number;
+  percent: number; // 0..100, or -1 for indeterminate
+}
+
 export interface LocalDaemonControlApi {
   GetRemoteDaemonStatus?: () => Promise<RemoteDaemonStatus>;
   ListLocalDaemonSshTargets?: () => Promise<DaemonSshTargetSummary[]>;

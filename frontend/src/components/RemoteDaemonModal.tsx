@@ -6,6 +6,7 @@ import {
   type DaemonTunnelInfo,
   type DaemonTunnelKind,
   type DaemonTunnelSpec,
+  type RemoteDaemonProgressEvent,
   type RemoteDaemonSSHRequest,
   type RemoteDaemonStatus,
   type RemoteDaemonTLSRequest,
@@ -17,6 +18,7 @@ interface RemoteDaemonModalProps {
   open: boolean;
   initialTab?: RemoteDaemonModalTab;
   status: RemoteDaemonStatus;
+  attachProgress?: RemoteDaemonProgressEvent | null;
   sshTargets: DaemonSshTargetSummary[];
   onClose: () => void;
   onRefreshTargets: () => void;
@@ -41,6 +43,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   open,
   initialTab,
   status,
+  attachProgress,
   sshTargets,
   onClose,
   onRefreshTargets,
@@ -368,6 +371,44 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Live Attachment / Deployment Progress Strip */}
+        {(busy || attachProgress) && (
+          <div className="remote-daemon-progress-strip" role="status" aria-live="polite" aria-label="Remote Daemon Attach Progress">
+            <div className="remote-daemon-progress-row">
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                <span className="status-led led-sm led-active led-pulse" aria-hidden="true" />
+                <span className="remote-daemon-stage-badge">
+                  {(attachProgress?.stage || 'working').replace(/_/g, ' ').toUpperCase()}
+                </span>
+                <span className="remote-daemon-progress-msg">
+                  {attachProgress?.message || 'Working...'}
+                </span>
+              </div>
+              {attachProgress && attachProgress.percent >= 0 && (
+                <span className="remote-daemon-progress-pct">
+                  {attachProgress.bytesTotal && attachProgress.bytesTotal > 0
+                    ? `${formatBytes(attachProgress.bytesSent || 0)} / ${formatBytes(attachProgress.bytesTotal)} · ${attachProgress.percent}%`
+                    : `${attachProgress.percent}%`}
+                </span>
+              )}
+            </div>
+            <div
+              className={`cyber-segment-bar remote-daemon-progress-bar ${
+                !attachProgress || attachProgress.percent < 0 ? 'is-indeterminate' : ''
+              }`}
+              aria-hidden="true"
+            >
+              {Array.from({ length: 20 }, (_, i) => {
+                const filled =
+                  attachProgress && attachProgress.percent >= 0
+                    ? (i + 1) * 5 <= attachProgress.percent
+                    : false;
+                return <span key={i} className={`seg-cell ${filled ? 'seg-active' : ''}`} />;
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Alert Notices */}
         {errorMsg && (

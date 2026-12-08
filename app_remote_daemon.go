@@ -179,6 +179,10 @@ func (a *App) ListLocalDaemonSshTargets() []core.DaemonSshTargetSummary {
 	return out
 }
 
+func (a *App) emitRemoteDaemonProgress(evt core.RemoteDaemonProgressEvent) {
+	a.emit(a.ctx, "remote-daemon:progress", evt)
+}
+
 // AttachRemoteDaemonSSH attaches the local GUI to a persistent headless daemon over SSH (Mode A, zero open ports) (F-49).
 func (a *App) AttachRemoteDaemonSSH(req core.RemoteDaemonSSHRequest) (core.RemoteDaemonStatus, error) {
 	baseCtx := a.ctx
@@ -210,6 +214,11 @@ func (a *App) AttachRemoteDaemonSSH(req core.RemoteDaemonSSHRequest) (core.Remot
 			if err != nil {
 				return core.RemoteDaemonStatus{}, err
 			}
+			a.emitRemoteDaemonProgress(core.RemoteDaemonProgressEvent{
+				Stage:   "connecting",
+				Message: fmt.Sprintf("Connecting via SSH to %s (%s:%d)...", resolved.Label, resolved.Address, resolved.Port),
+				Percent: -1,
+			})
 			sid, err := a.transport.Connect(baseCtx, sshCfg)
 			if err != nil {
 				return core.RemoteDaemonStatus{}, fmt.Errorf("ssh connect to %s: %w", resolved.Address, err)
@@ -255,6 +264,11 @@ func (a *App) AttachRemoteDaemonSSH(req core.RemoteDaemonSSHRequest) (core.Remot
 					return a.promptHostKeyTOFU(info)
 				},
 			}
+			a.emitRemoteDaemonProgress(core.RemoteDaemonProgressEvent{
+				Stage:   "connecting",
+				Message: fmt.Sprintf("Connecting via SSH to %s@%s:%d...", user, addr, port),
+				Percent: -1,
+			})
 			sid, err := a.transport.Connect(baseCtx, sshCfg)
 			if err != nil {
 				return core.RemoteDaemonStatus{}, fmt.Errorf("ssh connect to %s:%d: %w", addr, port, err)
@@ -274,6 +288,7 @@ func (a *App) AttachRemoteDaemonSSH(req core.RemoteDaemonSSHRequest) (core.Remot
 		sshSessionID,
 		req.SocketPath,
 		req.AutoDeploy,
+		a.emitRemoteDaemonProgress,
 		a.forwardRemoteDaemonEvent,
 		func(reason string) {
 			a.handleRemoteDaemonDisconnect(clientRef, reason)
@@ -308,6 +323,11 @@ func (a *App) AttachRemoteDaemonSSH(req core.RemoteDaemonSSHRequest) (core.Remot
 	a.remoteDaemonMu.Unlock()
 
 	a.emit(a.ctx, "remote-daemon:updated", status)
+	a.emitRemoteDaemonProgress(core.RemoteDaemonProgressEvent{
+		Stage:   "done",
+		Message: fmt.Sprintf("Attached to %s via SSH.", info.Hostname),
+		Percent: 100,
+	})
 	return status, nil
 }
 
@@ -326,6 +346,11 @@ func (a *App) AttachRemoteDaemonTLS(req core.RemoteDaemonTLSRequest) (core.Remot
 		return core.RemoteDaemonStatus{}, errors.New("daemon authentication token is required")
 	}
 
+	a.emitRemoteDaemonProgress(core.RemoteDaemonProgressEvent{
+		Stage:   "tls_dial",
+		Message: fmt.Sprintf("Dialing TLS 1.3 to %s and verifying certificate fingerprint...", addr),
+		Percent: -1,
+	})
 	tlsConn, observedFP, err := remotedaemon.DialPinnedTLS(baseCtx, addr, req.Fingerprint)
 	if err != nil {
 		return core.RemoteDaemonStatus{}, err
@@ -333,6 +358,12 @@ func (a *App) AttachRemoteDaemonTLS(req core.RemoteDaemonTLSRequest) (core.Remot
 
 	// Detach any existing remote daemon session only after the new TLS handshake succeeds.
 	a.DetachRemoteDaemon()
+
+	a.emitRemoteDaemonProgress(core.RemoteDaemonProgressEvent{
+		Stage:   "authenticating",
+		Message: "Authenticating token & fetching remote daemon info...",
+		Percent: -1,
+	})
 
 	var clientRef *remotedaemon.Client
 	client, info, err := remotedaemon.ConnectViaConn(
@@ -370,6 +401,11 @@ func (a *App) AttachRemoteDaemonTLS(req core.RemoteDaemonTLSRequest) (core.Remot
 	a.remoteDaemonMu.Unlock()
 
 	a.emit(a.ctx, "remote-daemon:updated", status)
+	a.emitRemoteDaemonProgress(core.RemoteDaemonProgressEvent{
+		Stage:   "done",
+		Message: fmt.Sprintf("Attached to %s via TLS 1.3.", info.Hostname),
+		Percent: 100,
+	})
 	return status, nil
 }
 
