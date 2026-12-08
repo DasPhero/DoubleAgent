@@ -65,8 +65,6 @@ describe('RemoteDaemonModal (F-49)', () => {
         onStopDaemon={vi.fn()}
         onStartTunnel={vi.fn()}
         onStopTunnel={vi.fn()}
-        onUploadFile={vi.fn()}
-        onDownloadFile={vi.fn()}
       />
     );
 
@@ -102,8 +100,6 @@ describe('RemoteDaemonModal (F-49)', () => {
         onStopDaemon={vi.fn()}
         onStartTunnel={vi.fn()}
         onStopTunnel={vi.fn()}
-        onUploadFile={vi.fn()}
-        onDownloadFile={vi.fn()}
       />
     );
 
@@ -155,8 +151,6 @@ describe('RemoteDaemonModal (F-49)', () => {
         onStopDaemon={vi.fn()}
         onStartTunnel={onStartTunnel}
         onStopTunnel={onStopTunnel}
-        onUploadFile={vi.fn()}
-        onDownloadFile={vi.fn()}
       />
     );
 
@@ -176,6 +170,16 @@ describe('RemoteDaemonModal (F-49)', () => {
     await waitFor(() => {
       expect(onStopTunnel).toHaveBeenCalledWith('dtun-1');
     });
+
+    // Verify client-perspective labels, live route preview, lifecycle guidance, and removal of file transfer card
+    expect(screen.getByLabelText(/LISTEN PORT \(THIS PC\)/i)).toBeTruthy();
+    expect(screen.getByLabelText(/TARGET PORT \(REMOTE\)/i)).toBeTruthy();
+    expect(screen.queryByText(/WORKSTATION <-> DAEMON FILE TRANSFER/i)).toBeNull();
+    expect(screen.getByText(/Detach Client \/ Closing App:/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/DIRECTION/i), { target: { value: 'reverse' } });
+    expect(screen.getByLabelText(/LISTEN PORT \(REMOTE DAEMON\)/i)).toBeTruthy();
+    expect(screen.getByLabelText(/TARGET PORT \(ON THIS PC\)/i)).toBeTruthy();
   });
 
   it('displays live attach stage and byte-level SFTP upload progress', () => {
@@ -199,8 +203,6 @@ describe('RemoteDaemonModal (F-49)', () => {
         onStopDaemon={vi.fn()}
         onStartTunnel={vi.fn()}
         onStopTunnel={vi.fn()}
-        onUploadFile={vi.fn()}
-        onDownloadFile={vi.fn()}
       />
     );
 

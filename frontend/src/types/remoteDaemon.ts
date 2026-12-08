@@ -101,6 +101,4 @@ export interface LocalDaemonControlApi {
   StartRemoteDaemonTunnel?: (spec: DaemonTunnelSpec) => Promise<DaemonTunnelInfo>;
   StopRemoteDaemonTunnel?: (tunnelId: string) => Promise<void>;
   ListRemoteDaemonTunnels?: () => Promise<DaemonTunnelInfo[]>;
-  DownloadRemoteDaemonFile?: (remotePath: string) => Promise<string>;
-  UploadLocalFileToRemoteDaemon?: (remoteDestDir: string) => Promise<string>;
 }

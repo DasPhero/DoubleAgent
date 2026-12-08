@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -486,8 +484,8 @@ func (a *App) InvokeRemoteDaemonRPC(method string, argsJSON string) (string, err
 	return string(res), nil
 }
 
-// StartRemoteDaemonTunnel opens a built-in Forward (Remote->Local), Reverse (Local->Remote),
-// or SOCKS5 (Local->Remote Exit) tunnel over the active Remote Daemon link (F-49).
+// StartRemoteDaemonTunnel opens a built-in Local Forward (-L: This PC -> Remote),
+// Reverse Forward (-R: Remote -> This PC), or SOCKS5 tunnel over the active Remote Daemon link (F-49).
 func (a *App) StartRemoteDaemonTunnel(spec core.DaemonTunnelSpec) (core.DaemonTunnelInfo, error) {
 	a.remoteDaemonMu.Lock()
 	client := a.remoteDaemonClient
@@ -528,71 +526,4 @@ func (a *App) ListRemoteDaemonTunnels() []core.DaemonTunnelInfo {
 		return list[i].StartedAt < list[j].StartedAt
 	})
 	return list
-}
-
-// DownloadRemoteDaemonFile pulls a file from the attached remote daemon host and saves it
-// locally via the native workstation Save File dialog (F-49).
-func (a *App) DownloadRemoteDaemonFile(remotePath string) (string, error) {
-	remotePath = strings.TrimSpace(remotePath)
-	if remotePath == "" {
-		return "", errors.New("remote file path is required")
-	}
-	a.remoteDaemonMu.Lock()
-	client := a.remoteDaemonClient
-	a.remoteDaemonMu.Unlock()
-	if client == nil {
-		return "", errors.New("not attached to a remote daemon")
-	}
-	if a.ctx == nil {
-		return "", errors.New("application context not initialized")
-	}
-	defaultName := path.Base(strings.ReplaceAll(remotePath, "\\", "/"))
-	localDest, err := a.getUIHost().SaveFileDialog(a.ctx, "Download File from Remote Daemon", defaultName, []UIFileFilter{
-		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
-	})
-	if err != nil {
-		return "", err
-	}
-	localDest = strings.TrimSpace(localDest)
-	if localDest == "" {
-		return "", nil
-	}
-	ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
-	defer cancel()
-	if _, err := client.DownloadFile(ctx, remotePath, localDest); err != nil {
-		return "", err
-	}
-	return localDest, nil
-}
-
-// UploadLocalFileToRemoteDaemon opens a native local file picker on the workstation and
-// streams the chosen file directly onto the attached remote daemon host (F-49).
-func (a *App) UploadLocalFileToRemoteDaemon(remoteDestDir string) (string, error) {
-	a.remoteDaemonMu.Lock()
-	client := a.remoteDaemonClient
-	info := a.remoteDaemonInfo
-	a.remoteDaemonMu.Unlock()
-	if client == nil || info == nil {
-		return "", errors.New("not attached to a remote daemon")
-	}
-	if a.ctx == nil {
-		return "", errors.New("application context not initialized")
-	}
-	localSrc, err := a.getUIHost().OpenFileDialog(a.ctx, "Upload Local File to Remote Daemon", nil)
-	if err != nil {
-		return "", err
-	}
-	localSrc = strings.TrimSpace(localSrc)
-	if localSrc == "" {
-		return "", nil
-	}
-	destDir := strings.TrimSpace(remoteDestDir)
-	if destDir == "" {
-		destDir = path.Join(info.HomeDir, ".doubleagent", "staging")
-	}
-	remoteDest := path.Join(destDir, filepath.Base(localSrc))
-
-	ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
-	defer cancel()
-	return client.UploadFile(ctx, localSrc, remoteDest)
 }

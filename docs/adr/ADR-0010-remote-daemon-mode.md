@@ -28,13 +28,13 @@ Operators also need easy, built-in access from their local workstation (e.g., lo
    - Detaching the GUI leaves the daemon and all active PTYs, SSH sessions, listeners, pivots, and staging servers running persistently; re-attaching resumes live state.
 
 4. **Built-in Multiplexed Session Tunnels:**
-   - **Forward Tunnels (Remote → Local):** Expose any remote `host:port` (default `127.0.0.1:<port>`) from the daemon host onto local `127.0.0.1:<localPort>`.
-   - **Reverse Tunnels (Local → Remote):** Expose any local `127.0.0.1:<localPort>` onto the daemon host (`<bindAddr>:<remotePort>`).
+   - **Local Forward Tunnels (`-L`, This PC → Remote):** Open a listening port on local `127.0.0.1:<localPort>` and forward traffic to any remote `host:port` (default `127.0.0.1:<port>`) via the daemon host.
+   - **Reverse Forward Tunnels (`-R`, Remote → This PC):** Open a listening port on the daemon host (`<bindAddr>:<remotePort>`) and forward connections back to local `127.0.0.1:<localPort>`.
    - **Built-in SOCKS5 Proxy (`127.0.0.1:<localPort>` → Remote Exit):** RFC 1928 SOCKS5 server (IPv4, IPv6, and domain remote DNS resolution `ATYP=0x03`) exiting directly from the daemon host so a local browser can browse internal/VPN/pivoted targets at native frame rates.
    - All three tunnel types run over the same multiplexed connection and work identically in Mode A (SSH) and Mode B (Direct TLS).
 
-5. **Client ↔ Daemon File Transfer:**
-   - Native OS file dialogs remain local-only; `UploadLocalFileToRemoteDaemon` and `DownloadRemoteDaemonFile` stream files across the daemon connection so reports and staging artifacts move cleanly between laptop and attack box.
+5. **File Transfer:**
+   - Operators use the existing SFTP file browser for browsing and transferring files; the standalone blind-path upload/download panel was intentionally omitted from the Remote Daemon UI to keep the bound surface minimal and ergonomic.
 
 ## Consequences
 

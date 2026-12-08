@@ -121,8 +121,6 @@ export function DisconnectSession(arg1:string):Promise<void>;
 
 export function DiscoverRemoteSockets(arg1:string):Promise<core.RemoteSocketScanResult>;
 
-export function DownloadRemoteDaemonFile(arg1:string):Promise<string>;
-
 export function DownloadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
 
 export function DuplicateSession(arg1:string,arg2:core.TerminalSize):Promise<string>;
@@ -576,8 +574,6 @@ export function SuggestFreeLocalPort(arg1:number):Promise<number>;
 export function UnlockVault(arg1:string):Promise<void>;
 
 export function UnlockVaultWithHello():Promise<void>;
-
-export function UploadLocalFileToRemoteDaemon(arg1:string):Promise<string>;
 
 export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
 

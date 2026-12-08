@@ -6112,22 +6112,6 @@ export function App({
     }
   };
 
-  const handleUploadLocalFileToDaemon = async (remoteDestDir: string): Promise<string> => {
-    const localApi = getLocalDaemonControlApi();
-    if (!localApi?.UploadLocalFileToRemoteDaemon) {
-      throw new Error('UploadLocalFileToRemoteDaemon binding unavailable');
-    }
-    return localApi.UploadLocalFileToRemoteDaemon(remoteDestDir);
-  };
-
-  const handleDownloadRemoteDaemonFile = async (remotePath: string): Promise<string> => {
-    const localApi = getLocalDaemonControlApi();
-    if (!localApi?.DownloadRemoteDaemonFile) {
-      throw new Error('DownloadRemoteDaemonFile binding unavailable');
-    }
-    return localApi.DownloadRemoteDaemonFile(remotePath);
-  };
-
   const handleAttachRemoteAgent = async (sshSessionId: string, label: string): Promise<void> => {
     const api = getWailsBindings();
     if (!api?.AttachRemoteAgent) return;
@@ -17953,8 +17937,6 @@ export function App({
         onStopDaemon={handleStopRemoteDaemon}
         onStartTunnel={handleStartRemoteDaemonTunnel}
         onStopTunnel={handleStopRemoteDaemonTunnel}
-        onUploadFile={handleUploadLocalFileToDaemon}
-        onDownloadFile={handleDownloadRemoteDaemonFile}
       />
       <SudoPromptModal
         isOpen={Boolean(sudoPromptState)}

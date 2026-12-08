@@ -238,10 +238,6 @@ export function DiscoverRemoteSockets(arg1) {
   return window['go']['main']['App']['DiscoverRemoteSockets'](arg1);
 }
 
-export function DownloadRemoteDaemonFile(arg1) {
-  return window['go']['main']['App']['DownloadRemoteDaemonFile'](arg1);
-}
-
 export function DownloadWinrmFile(arg1, arg2, arg3) {
   return window['go']['main']['App']['DownloadWinrmFile'](arg1, arg2, arg3);
 }
@@ -1148,10 +1144,6 @@ export function UnlockVault(arg1) {
 
 export function UnlockVaultWithHello() {
   return window['go']['main']['App']['UnlockVaultWithHello']();
-}
-
-export function UploadLocalFileToRemoteDaemon(arg1) {
-  return window['go']['main']['App']['UploadLocalFileToRemoteDaemon'](arg1);
 }
 
 export function UploadWinrmFile(arg1, arg2, arg3) {

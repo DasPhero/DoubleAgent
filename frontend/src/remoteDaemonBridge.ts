@@ -12,8 +12,6 @@ const LOCAL_ONLY_METHODS = new Set<string>([
   'StartRemoteDaemonTunnel',
   'StopRemoteDaemonTunnel',
   'ListRemoteDaemonTunnels',
-  'DownloadRemoteDaemonFile',
-  'UploadLocalFileToRemoteDaemon',
   'ReadClipboard',
   'IsRemoteDisplayEnvironment',
 ]);

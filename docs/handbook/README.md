@@ -711,13 +711,12 @@ The pure-Go static binary `doubleagent-daemon-linux-{amd64,arm64}` requires zero
 1. Open **`View ▾ → Attach Remote Daemon...`** (or press `Ctrl+K` and search **Attach Remote Daemon**).
 2. Choose **Attach via SSH (No Open Port)** to select an active SSH session, a saved local Vault SSH host, or enter manual SSH credentials — or choose **Direct TLS 1.3** and enter the daemon address, token, and SHA-256 fingerprint (blank fingerprint triggers an interactive Trust-On-First-Use confirmation).
 3. Once attached, the top HUD banner displays **`REMOTE DAEMON: <host>`** and every tool, Vault, and terminal runs natively on the remote host.
-4. Click **Detach** at any time to disconnect the GUI without stopping the daemon — all terminals, listeners, pivots, and staging servers continue running in the background until you re-attach or explicitly click **Stop Remote Daemon**.
+4. Click **Detach Client (Keep Daemon Alive)** (or simply close the desktop window) to disconnect only the local GUI without stopping the daemon — all remote terminals, listeners, pivots, and staging servers keep running in the background until you re-attach (local session tunnels close until you re-attach). Click **Stop Remote Daemon** to shut down the remote daemon process and end all remote sessions.
 
 ### Built-in Session Tunnels & Local Browser Access
 
 While attached, open the **Session Tunnels** tab (or click **TUNNELS** in the top banner) to multiplex traffic over the existing daemon link (works identically in both SSH and Direct TLS modes):
 
-- **Forward Tunnel (Remote → Local):** Expose any port running on your attack box (for example a web proxy, BloodHound, Neo4j, or internal web dashboard on `127.0.0.1:<port>`) onto a local workstation port so you can open it directly in your local browser at native speed.
-- **Reverse Tunnel (Local → Remote):** Expose any local workstation port onto the remote daemon host.
+- **Local Forward (`-L`, This PC → Remote):** Opens a listening port on this PC (default `127.0.0.1:<port>`) and forwards traffic through the daemon to a service running on or reachable from the remote host (e.g., BloodHound, Neo4j, or an internal web dashboard).
+- **Reverse Forward (`-R`, Remote → This PC):** Opens a listening port on the remote daemon host and forwards incoming connections back to a service running on this PC.
 - **1-Click SOCKS5 Proxy (Remote Exit):** Starts a local RFC 1928 SOCKS5 proxy (`127.0.0.1:1080` by default) exiting from the remote daemon host with **remote DNS resolution** — point a local browser profile (e.g. FoxyProxy with `socks5h://127.0.0.1:1080`) here to browse internal VPN/pivoted targets without needing RDP.
-- **Workstation ↔ Daemon File Transfer:** Upload local files directly to a remote directory on the daemon host or download remote reports/artifacts directly onto your workstation.

@@ -28,8 +28,6 @@ interface RemoteDaemonModalProps {
   onStopDaemon: () => Promise<void>;
   onStartTunnel: (spec: DaemonTunnelSpec) => Promise<DaemonTunnelInfo>;
   onStopTunnel: (tunnelId: string) => Promise<void>;
-  onUploadFile: (remoteDestDir: string) => Promise<string>;
-  onDownloadFile: (remotePath: string) => Promise<string>;
 }
 
 function formatBytes(bytes: number): string {
@@ -53,8 +51,6 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   onStopDaemon,
   onStartTunnel,
   onStopTunnel,
-  onUploadFile,
-  onDownloadFile,
 }) => {
   const [activeTab, setActiveTab] = useState<RemoteDaemonModalTab>(
     initialTab || (status.attached ? 'tunnels' : 'ssh')
@@ -92,10 +88,6 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   const [tunnelRemoteAddr, setTunnelRemoteAddr] = useState('127.0.0.1');
   const [tunnelRemotePort, setTunnelRemotePort] = useState('8080');
   const [socksPort, setSocksPort] = useState('1080');
-
-  // File Transfer state
-  const [uploadDestDir, setUploadDestDir] = useState('~/.doubleagent/staging');
-  const [downloadRemotePath, setDownloadRemotePath] = useState('');
 
   // Two-click confirmation for Stop Remote Daemon
   const [confirmStopDaemon, setConfirmStopDaemon] = useState(false);
@@ -247,42 +239,6 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
       });
       setTunnelLabel('');
       setInfoMsg(`Tunnel "${created.label}" started.`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleUpload = async () => {
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setBusy(true);
-    try {
-      const dest = await onUploadFile(uploadDestDir.trim());
-      if (dest) {
-        setInfoMsg(`Uploaded file to remote daemon: ${dest}`);
-      }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDownload = async () => {
-    if (!downloadRemotePath.trim()) {
-      setErrorMsg('Enter a remote file path on the daemon host to download.');
-      return;
-    }
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setBusy(true);
-    try {
-      const saved = await onDownloadFile(downloadRemotePath.trim());
-      if (saved) {
-        setInfoMsg(`Downloaded remote file to local workstation: ${saved}`);
-      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -907,9 +863,9 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                     <div className="remote-daemon-card-header">
                       <span className="cyber-hazard-stripes">///</span>
                       <CyberIcon name="tunnel" size={13} />
-                      <span>EXPOSE REMOTE OR LOCAL SERVICE PORT</span>
+                      <span>PORT FORWARDING (CLIENT PERSPECTIVE)</span>
                     </div>
-                    <div className="remote-daemon-grid-4">
+                    <div className="remote-daemon-tunnel-top-row">
                       <div className="cyber-field-group">
                         <label className="cyber-label" htmlFor="rd-tun-kind">DIRECTION</label>
                         <select
@@ -918,8 +874,8 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                           value={tunnelKind}
                           onChange={(e) => setTunnelKind(e.target.value as DaemonTunnelKind)}
                         >
-                          <option value="forward">Forward (Remote -&gt; Local)</option>
-                          <option value="reverse">Reverse (Local -&gt; Remote)</option>
+                          <option value="forward">Local Forward (-L): Open port on this PC -&gt; reach remote target</option>
+                          <option value="reverse">Reverse Forward (-R): Open port on remote daemon -&gt; reach this PC</option>
                         </select>
                       </div>
                       <div className="cyber-field-group">
@@ -927,65 +883,137 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                         <input
                           id="rd-tun-label"
                           className="cyber-hud-input"
-                          placeholder="Web proxy / BloodHound / UI"
+                          placeholder="BloodHound / Web UI / Proxy"
                           value={tunnelLabel}
                           onChange={(e) => setTunnelLabel(e.target.value)}
                         />
                       </div>
-                      <div className="cyber-field-group">
-                        <label className="cyber-label" htmlFor="rd-tun-lport">
-                          LOCAL PORT <span className="req">*</span>
-                        </label>
-                        <input
-                          id="rd-tun-lport"
-                          className="cyber-hud-input"
-                          type="number"
-                          min={1}
-                          max={65535}
-                          value={tunnelLocalPort}
-                          onChange={(e) => setTunnelLocalPort(e.target.value)}
-                          required
-                        />
+                    </div>
+
+                    {tunnelKind === 'forward' ? (
+                      <div className="remote-daemon-grid-4">
+                        <div className="cyber-field-group">
+                          <label className="cyber-label" htmlFor="rd-tun-laddr">LISTEN ADDRESS (THIS PC)</label>
+                          <input
+                            id="rd-tun-laddr"
+                            className="cyber-hud-input"
+                            value={tunnelLocalAddr}
+                            onChange={(e) => setTunnelLocalAddr(e.target.value)}
+                          />
+                        </div>
+                        <div className="cyber-field-group">
+                          <label className="cyber-label" htmlFor="rd-tun-lport">
+                            LISTEN PORT (THIS PC) <span className="req">*</span>
+                          </label>
+                          <input
+                            id="rd-tun-lport"
+                            className="cyber-hud-input"
+                            type="number"
+                            min={1}
+                            max={65535}
+                            value={tunnelLocalPort}
+                            onChange={(e) => setTunnelLocalPort(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="cyber-field-group">
+                          <label className="cyber-label" htmlFor="rd-tun-raddr">TARGET HOST (VIA DAEMON)</label>
+                          <input
+                            id="rd-tun-raddr"
+                            className="cyber-hud-input"
+                            value={tunnelRemoteAddr}
+                            onChange={(e) => setTunnelRemoteAddr(e.target.value)}
+                          />
+                        </div>
+                        <div className="cyber-field-group">
+                          <label className="cyber-label" htmlFor="rd-tun-rport">
+                            TARGET PORT (REMOTE) <span className="req">*</span>
+                          </label>
+                          <input
+                            id="rd-tun-rport"
+                            className="cyber-hud-input"
+                            type="number"
+                            min={1}
+                            max={65535}
+                            value={tunnelRemotePort}
+                            onChange={(e) => setTunnelRemotePort(e.target.value)}
+                            required
+                          />
+                        </div>
                       </div>
-                      <div className="cyber-field-group">
-                        <label className="cyber-label" htmlFor="rd-tun-rport">
-                          REMOTE PORT <span className="req">*</span>
-                        </label>
-                        <input
-                          id="rd-tun-rport"
-                          className="cyber-hud-input"
-                          type="number"
-                          min={1}
-                          max={65535}
-                          value={tunnelRemotePort}
-                          onChange={(e) => setTunnelRemotePort(e.target.value)}
-                          required
-                        />
+                    ) : (
+                      <div className="remote-daemon-grid-4">
+                        <div className="cyber-field-group">
+                          <label className="cyber-label" htmlFor="rd-tun-raddr">LISTEN ADDRESS (REMOTE DAEMON)</label>
+                          <input
+                            id="rd-tun-raddr"
+                            className="cyber-hud-input"
+                            value={tunnelRemoteAddr}
+                            onChange={(e) => setTunnelRemoteAddr(e.target.value)}
+                          />
+                        </div>
+                        <div className="cyber-field-group">
+                          <label className="cyber-label" htmlFor="rd-tun-rport">
+                            LISTEN PORT (REMOTE DAEMON) <span className="req">*</span>
+                          </label>
+                          <input
+                            id="rd-tun-rport"
+                            className="cyber-hud-input"
+                            type="number"
+                            min={1}
+                            max={65535}
+                            value={tunnelRemotePort}
+                            onChange={(e) => setTunnelRemotePort(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="cyber-field-group">
+                          <label className="cyber-label" htmlFor="rd-tun-laddr">TARGET HOST (ON THIS PC)</label>
+                          <input
+                            id="rd-tun-laddr"
+                            className="cyber-hud-input"
+                            value={tunnelLocalAddr}
+                            onChange={(e) => setTunnelLocalAddr(e.target.value)}
+                          />
+                        </div>
+                        <div className="cyber-field-group">
+                          <label className="cyber-label" htmlFor="rd-tun-lport">
+                            TARGET PORT (ON THIS PC) <span className="req">*</span>
+                          </label>
+                          <input
+                            id="rd-tun-lport"
+                            className="cyber-hud-input"
+                            type="number"
+                            min={1}
+                            max={65535}
+                            value={tunnelLocalPort}
+                            onChange={(e) => setTunnelLocalPort(e.target.value)}
+                            required
+                          />
+                        </div>
                       </div>
-                      <div className="cyber-field-group">
-                        <label className="cyber-label" htmlFor="rd-tun-laddr">LOCAL BIND / TARGET</label>
-                        <input
-                          id="rd-tun-laddr"
-                          className="cyber-hud-input"
-                          value={tunnelLocalAddr}
-                          onChange={(e) => setTunnelLocalAddr(e.target.value)}
-                        />
+                    )}
+
+                    <div className="remote-daemon-tunnel-action-row">
+                      <div className="remote-daemon-route-preview">
+                        {tunnelKind === 'forward' ? (
+                          <span>
+                            Opens <code>{tunnelLocalAddr || '127.0.0.1'}:{tunnelLocalPort || '?'}</code> on <strong>this PC</strong>{' '}
+                            <CyberIcon name="arrow-right" size={11} /> forwards to{' '}
+                            <code>{tunnelRemoteAddr || '127.0.0.1'}:{tunnelRemotePort || '?'}</code> on/via <strong>remote daemon</strong>.
+                          </span>
+                        ) : (
+                          <span>
+                            Opens <code>{tunnelRemoteAddr || '127.0.0.1'}:{tunnelRemotePort || '?'}</code> on <strong>remote daemon</strong>{' '}
+                            <CyberIcon name="arrow-right" size={11} /> forwards back to{' '}
+                            <code>{tunnelLocalAddr || '127.0.0.1'}:{tunnelLocalPort || '?'}</code> on <strong>this PC</strong>.
+                          </span>
+                        )}
                       </div>
-                      <div className="cyber-field-group">
-                        <label className="cyber-label" htmlFor="rd-tun-raddr">REMOTE TARGET / BIND</label>
-                        <input
-                          id="rd-tun-raddr"
-                          className="cyber-hud-input"
-                          value={tunnelRemoteAddr}
-                          onChange={(e) => setTunnelRemoteAddr(e.target.value)}
-                        />
-                      </div>
-                      <div className="cyber-field-group" style={{ gridColumn: 'span 2', justifyContent: 'flex-end' }}>
-                        <button type="submit" className="cyber-btn cyber-btn-secondary cyber-btn-sm" disabled={busy}>
-                          <CyberIcon name="plus" size={12} />
-                          <span>OPEN SESSION TUNNEL</span>
-                        </button>
-                      </div>
+                      <button type="submit" className="cyber-btn cyber-btn-secondary cyber-btn-sm" disabled={busy}>
+                        <CyberIcon name="plus" size={12} />
+                        <span>OPEN SESSION TUNNEL</span>
+                      </button>
                     </div>
                   </form>
 
@@ -998,7 +1026,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                     </div>
                     {!status.tunnels || status.tunnels.length === 0 ? (
                       <div className="cyber-form-hint">
-                        No active session tunnels yet. Open a Forward tunnel above to reach any web UI or proxy running on your attack box locally.
+                        No active session tunnels yet. Open a Local Forward (-L) above to reach a web UI or proxy running on the remote host from this PC.
                       </div>
                     ) : (
                       <div className="remote-daemon-tunnel-list">
@@ -1011,17 +1039,17 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                                   <span className="status-led led-sm led-active" aria-hidden="true" />
                                   <span className={`remote-daemon-kind-badge is-${t.kind}`}>
-                                    {t.kind === 'forward' ? 'FWD' : t.kind === 'reverse' ? 'REV' : 'SOCKS5'}
+                                    {t.kind === 'forward' ? 'FWD -L' : t.kind === 'reverse' ? 'REV -R' : 'SOCKS5'}
                                   </span>
                                   <strong className="remote-daemon-tunnel-title">{t.label}</strong>
                                 </div>
                                 <div className="remote-daemon-tunnel-meta">
                                   {t.kind === 'socks5' ? (
-                                    <span>{localEndpoint} <CyberIcon name="arrow-right" size={10} /> Remote Network Exit</span>
+                                    <span>This PC {localEndpoint} <CyberIcon name="arrow-right" size={10} /> Remote Network Exit</span>
                                   ) : t.kind === 'forward' ? (
-                                    <span>Local {localEndpoint} <CyberIcon name="arrow-right" size={10} /> Remote {t.remoteAddr}:{t.remotePort}</span>
+                                    <span>This PC {localEndpoint} <CyberIcon name="arrow-right" size={10} /> Remote {t.remoteAddr}:{t.remotePort}</span>
                                   ) : (
-                                    <span>Remote {t.remoteAddr}:{t.remotePort} <CyberIcon name="arrow-right" size={10} /> Local {localEndpoint}</span>
+                                    <span>Remote {t.remoteAddr}:{t.remotePort} <CyberIcon name="arrow-right" size={10} /> This PC {localEndpoint}</span>
                                   )}
                                   <span style={{ color: 'var(--text-muted)' }}>
                                     · {t.activeConns} conn · {formatBytes(t.bytesIn)} in / {formatBytes(t.bytesOut)} out
@@ -1054,106 +1082,67 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                     )}
                   </div>
 
-                  {/* Workstation <-> Daemon File Transfer */}
+                  {/* Session Lifecycle Controls */}
                   <div className="cyber-hud-card remote-daemon-card">
                     <div className="remote-daemon-card-header">
                       <span className="cyber-hazard-stripes">///</span>
-                      <CyberIcon name="arrow-left-right" size={13} />
-                      <span>WORKSTATION &lt;-&gt; DAEMON FILE TRANSFER</span>
+                      <CyberIcon name="desktop" size={13} />
+                      <span>DAEMON LIFECYCLE</span>
                     </div>
-                    <div className="cyber-form-grid-2">
-                      <div className="cyber-field-group">
-                        <label className="cyber-label" htmlFor="rd-upload-dir">UPLOAD LOCAL FILE TO REMOTE DIRECTORY</label>
-                        <div style={{ display: 'flex', gap: '0.45rem' }}>
-                          <input
-                            id="rd-upload-dir"
-                            className="cyber-hud-input"
-                            value={uploadDestDir}
-                            onChange={(e) => setUploadDestDir(e.target.value)}
-                            style={{ flex: 1, minWidth: 0 }}
-                          />
-                          <button
-                            type="button"
-                            className="cyber-hud-btn btn-sm"
-                            disabled={busy}
-                            onClick={() => void handleUpload()}
-                          >
-                            <CyberIcon name="upload" size={12} />
-                            <span>UPLOAD</span>
-                          </button>
-                        </div>
+                    <div className="remote-daemon-lifecycle-hints">
+                      <div>
+                        <strong>Detach Client / Closing App:</strong> Disconnects only this desktop window and returns to local mode. The remote daemon stays alive in the background with all open shells, listeners, and pivots preserved for re-attach (local session tunnels close until you re-attach).
                       </div>
-                      <div className="cyber-field-group">
-                        <label className="cyber-label" htmlFor="rd-download-path">DOWNLOAD REMOTE FILE TO WORKSTATION</label>
-                        <div style={{ display: 'flex', gap: '0.45rem' }}>
-                          <input
-                            id="rd-download-path"
-                            className="cyber-hud-input"
-                            placeholder="/home/kali/report.docx"
-                            value={downloadRemotePath}
-                            onChange={(e) => setDownloadRemotePath(e.target.value)}
-                            style={{ flex: 1, minWidth: 0 }}
-                          />
-                          <button
-                            type="button"
-                            className="cyber-hud-btn btn-sm"
-                            disabled={busy}
-                            onClick={() => void handleDownload()}
-                          >
-                            <CyberIcon name="download" size={12} />
-                            <span>DOWNLOAD</span>
-                          </button>
-                        </div>
+                      <div>
+                        <strong>Stop Remote Daemon:</strong> Shuts down the remote daemon process on the host and terminates all remote sessions, listeners, and pivots.
                       </div>
                     </div>
-                  </div>
-
-                  {/* Session Lifecycle Controls */}
-                  <div className="cyber-dialog-actions" style={{ justifyContent: 'space-between' }}>
-                    <div>
-                      {!confirmStopDaemon ? (
-                        <button
-                          type="button"
-                          className="cyber-btn cyber-btn-danger cyber-btn-sm"
-                          disabled={busy}
-                          onClick={() => setConfirmStopDaemon(true)}
-                        >
-                          <CyberIcon name="stop" size={12} />
-                          <span>STOP REMOTE DAEMON</span>
-                        </button>
-                      ) : (
-                        <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                          <span className="remote-daemon-confirm-text">Terminate remote daemon &amp; all sessions?</span>
+                    <div className="cyber-dialog-actions" style={{ justifyContent: 'space-between', marginTop: '0.25rem' }}>
+                      <div>
+                        {!confirmStopDaemon ? (
                           <button
                             type="button"
                             className="cyber-btn cyber-btn-danger cyber-btn-sm"
                             disabled={busy}
-                            onClick={() => {
-                              setConfirmStopDaemon(false);
-                              void onStopDaemon();
-                            }}
+                            onClick={() => setConfirmStopDaemon(true)}
                           >
-                            CONFIRM STOP
+                            <CyberIcon name="stop" size={12} />
+                            <span>STOP REMOTE DAEMON</span>
                           </button>
-                          <button
-                            type="button"
-                            className="cyber-btn cyber-btn-secondary cyber-btn-sm"
-                            onClick={() => setConfirmStopDaemon(false)}
-                          >
-                            CANCEL
-                          </button>
-                        </div>
-                      )}
+                        ) : (
+                          <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <span className="remote-daemon-confirm-text">Terminate remote daemon &amp; all sessions?</span>
+                            <button
+                              type="button"
+                              className="cyber-btn cyber-btn-danger cyber-btn-sm"
+                              disabled={busy}
+                              onClick={() => {
+                                setConfirmStopDaemon(false);
+                                void onStopDaemon();
+                              }}
+                            >
+                              CONFIRM STOP
+                            </button>
+                            <button
+                              type="button"
+                              className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                              onClick={() => setConfirmStopDaemon(false)}
+                            >
+                              CANCEL
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                        disabled={busy}
+                        onClick={() => void onDetach()}
+                      >
+                        <CyberIcon name="arrow-left" size={12} />
+                        <span>DETACH CLIENT (KEEP DAEMON ALIVE)</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="cyber-btn cyber-btn-secondary cyber-btn-sm"
-                      disabled={busy}
-                      onClick={() => void onDetach()}
-                    >
-                      <CyberIcon name="arrow-left" size={12} />
-                      <span>DETACH (KEEP RUNNING)</span>
-                    </button>
                   </div>
                 </>
               )}

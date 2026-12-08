@@ -31,8 +31,6 @@ var remoteDaemonRPCBlocklist = map[string]bool{
 	"StartRemoteDaemonTunnel":       true,
 	"StopRemoteDaemonTunnel":        true,
 	"ListRemoteDaemonTunnels":       true,
-	"DownloadRemoteDaemonFile":      true,
-	"UploadLocalFileToRemoteDaemon": true,
 	"ReadClipboard":                 true,
 	"IsRemoteDisplayEnvironment":    true,
 }
