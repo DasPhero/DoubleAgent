@@ -220,20 +220,11 @@ func startPlatformShellWithOptions(ctx context.Context, opts ShellOptions) (Sess
 		cmd.Dir = opts.WorkingDir
 	}
 
-	// Ensure TERM and COLORTERM are set for interactive shells (zsh/bash/vim/htop).
-	env := os.Environ()
-	hasTerm := false
-	for i, kv := range env {
-		if strings.HasPrefix(kv, "TERM=") {
-			env[i] = "TERM=xterm-256color"
-			hasTerm = true
-		}
-	}
-	if !hasTerm {
-		env = append(env, "TERM=xterm-256color")
-	}
-	env = append(env, "COLORTERM=truecolor")
-	cmd.Env = env
+	// Ensure TERM, COLORTERM, and a UTF-8 locale are set for interactive shells
+	// (zsh/bash/vim/htop). Headless daemons launched over non-interactive SSH often
+	// inherit no LANG/LC_CTYPE, causing zsh to treat multi-byte UTF-8 prompt glyphs
+	// (e.g. Kali's "└─$") as 3 columns each and miscalculate cursor redraw positions.
+	cmd.Env = ensureInteractiveShellEnv(os.Environ())
 
 	cmd.Stdin = pts
 	cmd.Stdout = pts
@@ -263,4 +254,81 @@ func startPlatformShellWithOptions(ctx context.Context, opts ShellOptions) (Sess
 		cmd:       cmd,
 		ptmx:      ptmx,
 	}, nil
+}
+
+func isUTF8Locale(val string) bool {
+	low := strings.ToLower(strings.TrimSpace(val))
+	return strings.Contains(low, "utf-8") || strings.Contains(low, "utf8")
+}
+
+// ensureInteractiveShellEnv normalizes TERM, COLORTERM, and UTF-8 locale variables
+// so shells spawned by headless daemons over non-interactive SSH compute Unicode
+// prompt widths accurately (preventing cursor-column drift on zsh tab completion).
+func ensureInteractiveShellEnv(base []string) []string {
+	env := make([]string, 0, len(base)+4)
+	hasTerm := false
+	hasColorTerm := false
+	hasUTF8Lang := false
+	hasNonUTF8LCAll := false
+	hasNonUTF8LCCtype := false
+
+	for _, kv := range base {
+		switch {
+		case strings.HasPrefix(kv, "TERM="):
+			env = append(env, "TERM=xterm-256color")
+			hasTerm = true
+		case strings.HasPrefix(kv, "COLORTERM="):
+			env = append(env, "COLORTERM=truecolor")
+			hasColorTerm = true
+		case strings.HasPrefix(kv, "LANG="):
+			val := strings.TrimPrefix(kv, "LANG=")
+			if isUTF8Locale(val) {
+				env = append(env, kv)
+				hasUTF8Lang = true
+			} else {
+				env = append(env, "LANG=C.UTF-8")
+				hasUTF8Lang = true
+			}
+		case strings.HasPrefix(kv, "LC_ALL="):
+			val := strings.TrimPrefix(kv, "LC_ALL=")
+			if val == "" || isUTF8Locale(val) {
+				env = append(env, kv)
+				if isUTF8Locale(val) {
+					hasUTF8Lang = true
+				}
+			} else {
+				// Replace non-UTF-8 LC_ALL (e.g. C/POSIX) which would override LANG.
+				env = append(env, "LC_ALL=C.UTF-8")
+				hasNonUTF8LCAll = true
+				hasUTF8Lang = true
+			}
+		case strings.HasPrefix(kv, "LC_CTYPE="):
+			val := strings.TrimPrefix(kv, "LC_CTYPE=")
+			if val == "" || isUTF8Locale(val) {
+				env = append(env, kv)
+				if isUTF8Locale(val) {
+					hasUTF8Lang = true
+				}
+			} else {
+				env = append(env, "LC_CTYPE=C.UTF-8")
+				hasNonUTF8LCCtype = true
+				hasUTF8Lang = true
+			}
+		default:
+			env = append(env, kv)
+		}
+	}
+	_ = hasNonUTF8LCAll
+	_ = hasNonUTF8LCCtype
+
+	if !hasTerm {
+		env = append(env, "TERM=xterm-256color")
+	}
+	if !hasColorTerm {
+		env = append(env, "COLORTERM=truecolor")
+	}
+	if !hasUTF8Lang {
+		env = append(env, "LANG=C.UTF-8")
+	}
+	return env
 }
