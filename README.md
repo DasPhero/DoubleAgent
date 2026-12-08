@@ -24,9 +24,13 @@ DoubleAgent is a modern, lean, cross-platform (Windows + Linux) native **SSH cli
 | --- | --- |
 | ![Hosts sidebar and workspace launcher](./images/screenshots/01-hosts-launcher.png) | ![Interactive network topology map](./images/screenshots/04-network-map.png) |
 
-| Exploit / snippet chains | Listener manager |
+| Docked sidebar snippet chains | Listener manager |
 | --- | --- |
-| ![Multi-stage snippet chains with step breakdown](./images/screenshots/05-exploit-chains.png) | ![Listener manager with active catchers](./images/screenshots/06-listener-manager.png) |
+| ![Docked sidebar snippet chain playbook alongside a live terminal](./images/screenshots/05-exploit-chains.png) | ![Listener manager with active catchers](./images/screenshots/06-listener-manager.png) |
+
+| API tester & HTTP repeater | Remote daemon & session tunnels |
+| --- | --- |
+| ![API tester and HTTP repeater routed through SOCKS5](./images/screenshots/07-api-tester.png) | ![Remote daemon mode with built-in SOCKS5 and forward session tunnels](./images/screenshots/08-remote-daemon.png) |
 
 ### Color themes
 
