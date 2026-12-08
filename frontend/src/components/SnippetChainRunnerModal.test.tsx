@@ -232,4 +232,44 @@ describe('SnippetChainRunnerModal sudo handling (F-16)', () => {
     });
     expect(onAnswerSudoPrompt).toHaveBeenLastCalledWith('sess-linux-1', 'real-sudo-pw', false);
   });
+
+  it('renders docked in the left sidebar without a modal overlay and runs single steps without spamming remaining steps', async () => {
+    const executedSteps: number[] = [];
+    const onExecuteStep = vi.fn(async (stepIndex: number) => {
+      executedSteps.push(stepIndex);
+    });
+
+    const { container } = render(
+      <SnippetChainRunnerModal
+        variant="sidebar"
+        chain={LINUX_SUDO_CHAIN}
+        sessionId="sess-linux-1"
+        hostLabel="kali-box"
+        context={BASE_CONTEXT}
+        onExecuteStep={onExecuteStep}
+        onHasCachedSudoPassword={vi.fn().mockResolvedValue(false)}
+        onClose={vi.fn()}
+      />
+    );
+
+    // Must NOT render a blocking modal overlay in sidebar mode
+    expect(container.querySelector('.cyber-modal-overlay')).toBeNull();
+    // All 3 steps are immediately visible as interactive playbook cards
+    expect(screen.getByText('Check Identity')).toBeTruthy();
+    expect(screen.getByText('Check Sudo Privileges')).toBeTruthy();
+    expect(screen.getByText('Find SUID')).toBeTruthy();
+
+    // Clicking RUN STEP 1 executes ONLY step 1 (zero terminal spam) and advances pointer to step 2
+    fireEvent.click(screen.getByRole('button', { name: /RUN STEP 1/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /RUN STEP 2/i })).toBeTruthy();
+    });
+    expect(executedSteps).toEqual([0]);
+
+    // Clicking individual step #3 play button executes just step 3 directly
+    fireEvent.click(screen.getByRole('button', { name: 'Execute step 3 directly' }));
+    await waitFor(() => {
+      expect(executedSteps).toEqual([0, 2]);
+    });
+  });
 });

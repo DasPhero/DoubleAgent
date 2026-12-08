@@ -10,6 +10,7 @@ export interface SnippetChainRunnerModalProps {
   sessionId: string;
   hostLabel?: string;
   context: SnippetContext;
+  variant?: 'modal' | 'sidebar';
   availableTargets?: Array<{ id: string; label: string; address: string }>;
   availableRanges?: TargetRange[];
   onExecuteStep: (stepIndex: number, userValues: Record<string, string>) => Promise<void>;
@@ -100,6 +101,7 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
   sessionId,
   hostLabel,
   context,
+  variant = 'modal',
   availableTargets = [],
   availableRanges = [],
   onExecuteStep,
@@ -110,13 +112,18 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
   sudoObserveWindowMs = DEFAULT_SUDO_OBSERVE_MS,
   onClose,
 }) => {
+  const isSidebar = variant === 'sidebar';
+
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [stepStatuses, setStepStatuses] = useState<StepStatus[]>(() =>
     chain.steps.map(() => 'pending')
   );
   const [executing, setExecuting] = useState(false);
+  const [runningAll, setRunningAll] = useState(false);
   const [error, setError] = useState('');
   const [completedAll, setCompletedAll] = useState(false);
+  const [copiedStepIdx, setCopiedStepIdx] = useState<number | null>(null);
+  const [varsExpanded, setVarsExpanded] = useState(true);
 
   // Sudo elevation handling state (F-16)
   const chainHasSudoSteps = useMemo(
@@ -140,6 +147,21 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
   const hasTerminalSubRef = useRef(false);
   const abortedRef = useRef(false);
   const activePromptResolveRef = useRef<((res: SudoPromptResolution) => void) | null>(null);
+  const rememberedPasswordRef = useRef('');
+  const cachedRejectedRef = useRef(false);
+
+  // Reset runner state whenever a different chain is selected in the sidebar.
+  useEffect(() => {
+    setCurrentStepIndex(0);
+    setStepStatuses(chain.steps.map(() => 'pending'));
+    setCompletedAll(false);
+    setError('');
+    setActiveSudoPrompt(null);
+    setExecuting(false);
+    setRunningAll(false);
+    rememberedPasswordRef.current = '';
+    cachedRejectedRef.current = false;
+  }, [chain.id, chain.steps]);
 
   useEffect(() => {
     let cancelled = false;
@@ -312,7 +334,6 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
       const matches = step.command.matchAll(regex);
       for (const m of matches) {
         const raw = m[1].trim();
-        // Skip secret references or passwords
         if (raw.toUpperCase().startsWith('SECRET:') || raw.toUpperCase() === 'PASSWORD') {
           continue;
         }
@@ -372,15 +393,9 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
     return initial;
   });
 
-  const currentStep = chain.steps[currentStepIndex];
-
-  // Resolve current step command with preview interpolation
-  const resolvedCommandPreview = useMemo(() => {
-    if (!currentStep) return '';
-    let cmd = currentStep.command;
+  const resolveStepPreview = (rawCommand: string): string => {
     const regex = /\{\{([^{}]+)\}\}/g;
-
-    cmd = cmd.replace(regex, (_, raw) => {
+    return rawCommand.replace(regex, (_, raw) => {
       const trimmed = raw.trim();
       let name = trimmed;
       let defVal = '';
@@ -395,14 +410,12 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
         name = trimmed.split(':')[0].trim();
       }
 
-      // Check user values
       for (const [k, val] of Object.entries(userValues)) {
         if (k.toLowerCase() === name.toLowerCase() && val) {
           return val;
         }
       }
 
-      // Check context
       const upper = name.toUpperCase();
       if (upper === 'TARGET_IP' || upper === 'RHOST') return context.targetIp || context.ip || context.address || `{{${name}}}`;
       if (upper === 'HOST' || upper === 'IP') return context.ip || context.targetIp || context.address || '{{HOST}}';
@@ -418,21 +431,25 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
       if (defVal) return defVal;
       return `{{${name}}}`;
     });
+  };
 
-    return cmd;
-  }, [currentStep, userValues, context]);
+  const currentStep = chain.steps[currentStepIndex];
+  const resolvedCommandPreview = currentStep ? resolveStepPreview(currentStep.command) : '';
 
-  // Execute current step (and auto-continue subsequent steps if chain.autoRunWithoutPrompt is set or step.confirmBeforeRun is false)
-  const handleExecuteCurrentStep = async () => {
-    if (!currentStep) return;
+  // Core runner executing starting at startIndex; when autoContinue is false, runs strictly 1 step (zero terminal spam).
+  const runStepsFrom = async (startIndex: number, autoContinue: boolean): Promise<void> => {
+    if (startIndex < 0 || startIndex >= chain.steps.length) return;
     setExecuting(true);
+    setRunningAll(autoContinue);
     setError('');
+    setCompletedAll(false);
     abortedRef.current = false;
 
     const updatedStatuses = [...stepStatuses];
-    let idx = currentStepIndex;
-    let rememberedSudoPassword = preEnteredSudoPassword;
-    let cachedPasswordRejected = false;
+    let idx = startIndex;
+    if (preEnteredSudoPassword && !rememberedPasswordRef.current) {
+      rememberedPasswordRef.current = preEnteredSudoPassword;
+    }
 
     try {
       while (idx < chain.steps.length) {
@@ -450,7 +467,9 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
         const observeMs =
           isSudoStep && hasTerminalSubRef.current
             ? Math.max(baseDelay, sudoObserveWindowMs)
-            : baseDelay;
+            : autoContinue
+              ? baseDelay
+              : 0;
 
         let detectedPrompt = await waitForSudoPromptOrTimeout(observeMs);
 
@@ -470,12 +489,12 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
               break;
             }
 
-            // Try pre-entered / remembered password or Go-cached session/Vault password once automatically.
-            if (!triedAutoForThisStep && (rememberedSudoPassword || (sudoMode === 'cached' && hasCachedSudoPassword && !cachedPasswordRejected))) {
+            const remembered = rememberedPasswordRef.current;
+            if (!triedAutoForThisStep && (remembered || (sudoMode === 'cached' && hasCachedSudoPassword && !cachedRejectedRef.current))) {
               triedAutoForThisStep = true;
-              const useCached = !rememberedSudoPassword && sudoMode === 'cached';
+              const useCached = !remembered && sudoMode === 'cached';
               outputTailRef.current = '';
-              await answerSudoPassword(rememberedSudoPassword, useCached);
+              await answerSudoPassword(remembered, useCached);
 
               const nextPrompt = await waitForSudoPromptOrTimeout(sudoObserveWindowMs);
               if (!nextPrompt) {
@@ -483,24 +502,23 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
                 break;
               }
               if (useCached) {
-                cachedPasswordRejected = true;
+                cachedRejectedRef.current = true;
               } else {
-                rememberedSudoPassword = '';
+                rememberedPasswordRef.current = '';
               }
               retryNotice = detectSudoRetryNotice(outputTailRef.current)
-                ? 'Sudo rejected the password (Sorry, try again). Enter the correct password or cancel sudo to continue.'
-                : 'Sudo prompted again. Enter the password or cancel sudo to continue.';
+                ? 'Sudo rejected the password (Sorry, try again). Enter the correct password or cancel sudo.'
+                : 'Sudo prompted again. Enter the password or cancel sudo.';
               detectedPrompt = nextPrompt;
               continue;
             }
 
-            // Pause and ask the operator inline inside the Chain Runner modal.
             const decision = await requestInteractiveSudoPrompt(idx, detectedPrompt, retryNotice);
             if (decision.action === 'abort_chain') {
               await sendTerminalRaw('\x03');
               updatedStatuses[idx] = 'failed';
               setStepStatuses([...updatedStatuses]);
-              setError('Chain aborted while awaiting sudo password.');
+              setError('Chain paused/aborted while awaiting sudo password.');
               stepAborted = true;
               break;
             }
@@ -512,7 +530,7 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
             }
 
             if (decision.remember && decision.password) {
-              rememberedSudoPassword = decision.password;
+              rememberedPasswordRef.current = decision.password;
               setPreEnteredSudoPassword(decision.password);
             }
             outputTailRef.current = '';
@@ -523,10 +541,10 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
               detectedPrompt = null;
               break;
             }
-            rememberedSudoPassword = '';
+            rememberedPasswordRef.current = '';
             retryNotice = detectSudoRetryNotice(outputTailRef.current)
-              ? 'Sudo rejected the password (Sorry, try again). Try again or cancel sudo to continue.'
-              : 'Sudo prompted again. Enter the password or cancel sudo to continue.';
+              ? 'Sudo rejected the password (Sorry, try again). Try again or cancel sudo.'
+              : 'Sudo prompted again. Enter the password or cancel sudo.';
             detectedPrompt = followUpPrompt;
           }
 
@@ -543,7 +561,7 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
           const nextNeedsConfirm = !chain.autoRunWithoutPrompt && nextStep.confirmBeforeRun;
           idx += 1;
           setCurrentStepIndex(idx);
-          if (nextNeedsConfirm) {
+          if (!autoContinue || nextNeedsConfirm) {
             break;
           }
         } else {
@@ -563,6 +581,16 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
       sudoWaiterRef.current = null;
       setActiveSudoPrompt(null);
       setExecuting(false);
+      setRunningAll(false);
+    }
+  };
+
+  const handleStopRunAll = () => {
+    abortedRef.current = true;
+    if (activePromptResolveRef.current) {
+      const resolve = activePromptResolveRef.current;
+      activePromptResolveRef.current = null;
+      resolve({ action: 'abort_chain' });
     }
   };
 
@@ -578,6 +606,23 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
     }
   };
 
+  const handleResetChain = () => {
+    setCurrentStepIndex(0);
+    setStepStatuses(chain.steps.map(() => 'pending'));
+    setCompletedAll(false);
+    setError('');
+  };
+
+  const handleCopyStepCommand = (idx: number, cmd: string) => {
+    if (navigator?.clipboard?.writeText) {
+      void navigator.clipboard.writeText(cmd);
+    }
+    setCopiedStepIdx(idx);
+    window.setTimeout(() => {
+      setCopiedStepIdx((prev) => (prev === idx ? null : prev));
+    }, 1500);
+  };
+
   const handleCloseModal = () => {
     abortedRef.current = true;
     if (activePromptResolveRef.current) {
@@ -588,6 +633,436 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
     onClose();
   };
 
+  const completedCount = stepStatuses.filter((s) => s === 'completed' || s === 'skipped').length;
+
+  const renderInlineSudoPromptCard = () => {
+    if (!activeSudoPrompt) return null;
+    return (
+      <form
+        className="chain-sudo-prompt"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!inlineSudoPassword) return;
+          activeSudoPrompt.resolve({
+            action: 'submit',
+            password: inlineSudoPassword,
+            remember: rememberInlinePassword,
+          });
+        }}
+        aria-label="Sudo Password Prompt"
+      >
+        <div className="chain-sudo-prompt-header">
+          <span className="status-led led-sm led-warn led-pulse" aria-hidden="true" />
+          <CyberIcon name="lock" size={12} />
+          <span>SUDO PASSWORD REQUIRED · STEP {activeSudoPrompt.stepIndex + 1}</span>
+        </div>
+
+        <div className="chain-sudo-prompt-line">{activeSudoPrompt.promptLine}</div>
+
+        {activeSudoPrompt.retryNotice && (
+          <div className="chain-sudo-retry-notice">{activeSudoPrompt.retryNotice}</div>
+        )}
+
+        <div className="cyber-secret-wrapper">
+          <input
+            ref={inlinePasswordInputRef}
+            type={showInlineSudoPassword ? 'text' : 'password'}
+            className="cyber-hud-input font-mono"
+            aria-label="Sudo password"
+            placeholder="Enter sudo password..."
+            value={inlineSudoPassword}
+            onChange={(e) => setInlineSudoPassword(e.target.value)}
+            style={{ flex: 1, minWidth: 0, height: '28px', fontSize: '0.75rem' }}
+          />
+          <button
+            type="button"
+            className="cyber-btn-icon"
+            onClick={() => setShowInlineSudoPassword((v) => !v)}
+            aria-label={showInlineSudoPassword ? 'Hide sudo password' : 'Show sudo password'}
+          >
+            <CyberIcon name={showInlineSudoPassword ? 'eye-off' : 'eye'} size={12} />
+          </button>
+        </div>
+
+        <label className="chain-sudo-remember">
+          <input
+            type="checkbox"
+            checked={rememberInlinePassword}
+            onChange={(e) => setRememberInlinePassword(e.target.checked)}
+          />
+          <span>Reuse for remaining sudo steps (memory only)</span>
+        </label>
+
+        <div className="chain-sudo-actions">
+          <button
+            type="submit"
+            className="cyber-hud-btn btn-primary btn-sm"
+            disabled={!inlineSudoPassword}
+          >
+            <CyberIcon name="check" size={11} />
+            <span>SEND PASSWORD &amp; CONTINUE</span>
+          </button>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm"
+            onClick={() => activeSudoPrompt.resolve({ action: 'cancel_sudo' })}
+            title="Send Ctrl+C to cancel sudo and continue executing the remaining chain steps"
+          >
+            <CyberIcon name="skip" size={11} />
+            <span>CANCEL SUDO (CTRL+C) &amp; CONTINUE</span>
+          </button>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-danger btn-sm"
+            onClick={() => activeSudoPrompt.resolve({ action: 'abort_chain' })}
+          >
+            <CyberIcon name="stop" size={11} />
+            <span>ABORT CHAIN</span>
+          </button>
+        </div>
+      </form>
+    );
+  };
+
+  const renderSudoHandlingBar = () => {
+    if (!chainHasSudoSteps || completedAll || activeSudoPrompt) return null;
+    return (
+      <div className="chain-sudo-config">
+        <div className="chain-sudo-config-head">
+          <CyberIcon name="shield" size={12} />
+          <span>SUDO HANDLING</span>
+        </div>
+        <select
+          aria-label="Sudo prompt handling mode"
+          className="cyber-hud-select font-mono"
+          value={sudoMode}
+          disabled={executing}
+          onChange={(e) => setSudoMode(e.target.value as SudoHandlingMode)}
+          style={{ width: '100%', fontSize: '0.71rem', height: '27px' }}
+        >
+          {hasCachedSudoPassword && (
+            <option value="cached">Auto-answer via cached session / Vault password</option>
+          )}
+          <option value="ask">Pause &amp; prompt for sudo password when asked</option>
+          <option value="skip_ctrl_c">Skip sudo prompts automatically (Ctrl+C)</option>
+        </select>
+        {sudoMode === 'ask' && (
+          <div className="cyber-secret-wrapper">
+            <input
+              type={showPreEnteredPassword ? 'text' : 'password'}
+              className="cyber-hud-input font-mono"
+              aria-label="Optional sudo password for this chain"
+              placeholder="Optional sudo password (blank = prompt)"
+              value={preEnteredSudoPassword}
+              disabled={executing}
+              onChange={(e) => setPreEnteredSudoPassword(e.target.value)}
+              style={{ flex: 1, minWidth: 0, height: '26px', fontSize: '0.72rem' }}
+            />
+            <button
+              type="button"
+              className="cyber-btn-icon"
+              onClick={() => setShowPreEnteredPassword((v) => !v)}
+              aria-label={showPreEnteredPassword ? 'Hide pre-entered password' : 'Show pre-entered password'}
+            >
+              <CyberIcon name={showPreEnteredPassword ? 'eye-off' : 'eye'} size={12} />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderVariablesPanel = () => {
+    if (chainVariables.length === 0) return null;
+    return (
+      <div className="chain-vars-panel">
+        <button
+          type="button"
+          className="chain-vars-toggle"
+          onClick={() => setVarsExpanded((v) => !v)}
+        >
+          <span>PARAMETERS ({chainVariables.length})</span>
+          <CyberIcon name={varsExpanded ? 'chevron-up' : 'chevron-down'} size={12} />
+        </button>
+        {varsExpanded && (
+          <div className="chain-vars-grid">
+            {chainVariables.map((v) => {
+              const upper = v.name.toUpperCase();
+              const showTargetPicker = TARGET_IP_VARS.has(upper) && availableTargets.length > 0;
+              const showRangePicker = TARGET_RANGE_VARS.has(upper) && availableRanges.length > 0;
+              return (
+                <div key={v.name} className="chain-var-item">
+                  <label className="cyber-label" style={{ marginBottom: '0.15rem' }}>{v.name}</label>
+                  <input
+                    type="text"
+                    className="cyber-hud-input"
+                    value={userValues[v.name] || ''}
+                    onChange={(e) =>
+                      setUserValues({ ...userValues, [v.name]: e.target.value })
+                    }
+                    style={{ width: '100%', fontSize: '0.74rem', height: '27px' }}
+                    placeholder={v.defaultValue || v.name}
+                  />
+                  {showTargetPicker && (
+                    <select
+                      aria-label={`Pick engagement target for ${v.name}`}
+                      className="cyber-hud-select font-mono"
+                      style={{ width: '100%', marginTop: '0.2rem', fontSize: '0.69rem', height: '24px' }}
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setUserValues({ ...userValues, [v.name]: e.target.value });
+                        }
+                      }}
+                    >
+                      <option value="">Pick target host...</option>
+                      {availableTargets.map((t) => (
+                        <option key={t.id} value={t.address}>
+                          {t.label ? `${t.label} (${t.address})` : t.address}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {showRangePicker && (
+                    <select
+                      aria-label={`Pick engagement scope range for ${v.name}`}
+                      className="cyber-hud-select font-mono"
+                      style={{ width: '100%', marginTop: '0.2rem', fontSize: '0.69rem', height: '24px' }}
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setUserValues({ ...userValues, [v.name]: e.target.value });
+                        }
+                      }}
+                    >
+                      <option value="">Pick IP range / CIDR...</option>
+                      {availableRanges.map((r) => (
+                        <option key={r.id} value={r.cidr} disabled={Boolean(r.excluded)}>
+                          {r.excluded ? `[OUT OF SCOPE] ${r.cidr}` : r.label && r.label !== r.cidr ? `${r.label} (${r.cidr})` : r.cidr}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // --- DOCKED SIDEBAR PLAYBOOK VARIANT (keeps terminal 100% visible & interactive on the right) ---
+  if (isSidebar) {
+    return (
+      <div className="chain-sidebar-runner" role="region" aria-label={`Chain Runner: ${chain.name}`}>
+        {/* Compact Sidebar Header */}
+        <div className="chain-sidebar-header">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm"
+              onClick={handleCloseModal}
+              title="Back to Chains list"
+            >
+              <CyberIcon name="arrow-left" size={11} />
+              <span>CHAINS</span>
+            </button>
+            <span className="chain-sidebar-progress-label">
+              {completedCount}/{chain.steps.length} DONE
+            </span>
+          </div>
+          <div className="chain-sidebar-title" title={chain.name}>
+            <CyberIcon name="chain" size={13} />
+            <span>{chain.name}</span>
+          </div>
+          <div className="chain-sidebar-target">
+            Target: {hostLabel || context.address || 'Active Terminal'}
+          </div>
+          {/* Step Progress Bar */}
+          <div className="chain-sidebar-progress-bar">
+            {chain.steps.map((st, idx) => {
+              const stStatus = stepStatuses[idx];
+              return (
+                <span
+                  key={st.id || idx}
+                  className={`chain-prog-seg is-${stStatus} ${idx === currentStepIndex && !completedAll ? 'is-current' : ''}`}
+                  title={`${idx + 1}. ${st.title} (${stStatus})`}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Sticky Primary Controls (Step-by-step default -> zero terminal spam!) */}
+        <div className="chain-sidebar-controls">
+          {!completedAll ? (
+            <>
+              <button
+                type="button"
+                className="cyber-hud-btn btn-primary btn-sm"
+                style={{ flex: 1, justifyContent: 'center' }}
+                disabled={executing}
+                onClick={() => void runStepsFrom(currentStepIndex, false)}
+                title="Run only the highlighted step so you can read its output in the terminal"
+              >
+                <CyberIcon name="play" size={11} />
+                <span>
+                  {activeSudoPrompt
+                    ? 'AWAITING SUDO'
+                    : executing
+                      ? `RUNNING #${currentStepIndex + 1}...`
+                      : `RUN STEP ${currentStepIndex + 1}`}
+                </span>
+              </button>
+              {runningAll ? (
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-danger btn-sm"
+                  onClick={handleStopRunAll}
+                  title="Stop auto-running remaining steps"
+                >
+                  <CyberIcon name="stop" size={11} />
+                  <span>STOP</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm"
+                  disabled={executing}
+                  onClick={() => void runStepsFrom(currentStepIndex, true)}
+                  title="Run all remaining steps sequentially (pauses on sudo prompts)"
+                >
+                  <CyberIcon name="bolt" size={11} />
+                  <span>RUN ALL</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="cyber-hud-btn btn-sm"
+                disabled={executing}
+                onClick={handleSkipCurrentStep}
+                title="Skip current step"
+                aria-label="Skip Step"
+              >
+                <CyberIcon name="skip" size={11} />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="cyber-hud-btn btn-primary btn-sm"
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={handleResetChain}
+              >
+                <CyberIcon name="refresh" size={11} />
+                <span>RUN AGAIN</span>
+              </button>
+              <button
+                type="button"
+                className="cyber-hud-btn btn-sm"
+                onClick={handleCloseModal}
+              >
+                <span>DONE</span>
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Scrollable Sidebar Body: Sudo Prompt, Error, Options, Variables, Step Playbook */}
+        <div className="chain-sidebar-body">
+          {error && (
+            <div className="cyber-banner cyber-banner-error" role="alert" style={{ padding: '0.45rem 0.6rem', fontSize: '0.73rem' }}>
+              <span className="banner-icon"><CyberIcon name="warning" size={13} /></span>
+              <span className="banner-text">{error}</span>
+            </div>
+          )}
+
+          {renderInlineSudoPromptCard()}
+          {renderSudoHandlingBar()}
+          {renderVariablesPanel()}
+
+          {/* Interactive Step Playbook List */}
+          <div className="chain-sidebar-steps">
+            {chain.steps.map((st, idx) => {
+              const status = stepStatuses[idx];
+              const isCurrent = idx === currentStepIndex && !completedAll;
+              const previewCmd = resolveStepPreview(st.command);
+              const needsSudo = commandMayNeedSudo(st.command);
+              const ledClass =
+                status === 'completed'
+                  ? 'led-active'
+                  : status === 'awaiting_sudo'
+                    ? 'led-warn led-pulse'
+                    : status === 'running'
+                      ? 'led-info led-pulse'
+                      : status === 'failed'
+                        ? 'led-critical'
+                        : status === 'skipped'
+                          ? 'led-warn'
+                          : 'led-offline';
+
+              return (
+                <div
+                  key={st.id || idx}
+                  className={`chain-step-card is-${status} ${isCurrent ? 'is-current' : ''}`}
+                  onClick={() => {
+                    if (!executing) {
+                      setCurrentStepIndex(idx);
+                      setCompletedAll(false);
+                    }
+                  }}
+                >
+                  <div className="chain-step-card-top">
+                    <div className="chain-step-card-title-row">
+                      <span className={`status-led led-sm ${ledClass}`} aria-hidden="true" />
+                      <span className="chain-step-num">#{idx + 1}</span>
+                      <span className="chain-step-title">{st.title}</span>
+                      {needsSudo && <span className="chain-step-sudo-tag">SUDO</span>}
+                    </div>
+                    <div className="chain-step-card-btns">
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        style={{ padding: '0.12rem 0.35rem' }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCopyStepCommand(idx, previewCmd);
+                        }}
+                        title="Copy command"
+                        aria-label={`Copy step ${idx + 1}`}
+                      >
+                        <CyberIcon name={copiedStepIdx === idx ? 'check' : 'copy'} size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`cyber-hud-btn btn-sm ${isCurrent ? 'btn-primary' : ''}`}
+                        style={{ padding: '0.12rem 0.42rem' }}
+                        disabled={executing}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void runStepsFrom(idx, false);
+                        }}
+                        title={`Execute step ${idx + 1} in active terminal`}
+                        aria-label={`Execute step ${idx + 1} directly`}
+                      >
+                        <CyberIcon name="play" size={11} />
+                      </button>
+                    </div>
+                  </div>
+                  {st.description && <div className="chain-step-desc">{st.description}</div>}
+                  <pre className="chain-step-cmd">{previewCmd}</pre>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- MODAL VARIANT (preserved for standalone modal usage / tests) ---
   return (
     <div className="cyber-modal-overlay" onClick={handleCloseModal} role="dialog" aria-modal="true" aria-label="Snippet Chain Execution Runner">
       <div
@@ -610,27 +1085,28 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
               <div style={{ fontSize: '0.92rem', fontWeight: 700, letterSpacing: '0.08em', color: 'var(--accent-bright)' }}>
                 CHAIN RUNNER: {chain.name.toUpperCase()}
               </div>
-              <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                 Target: {hostLabel || context.address || 'Active Session'} [{sessionId}] · Stage {currentStepIndex + 1} of {chain.steps.length}
               </div>
             </div>
           </div>
-          <button type="button" className="cyber-hud-btn btn-sm" onClick={handleCloseModal} aria-label="Close Runner">
+          <button type="button" className="cyber-btn-close" onClick={handleCloseModal} aria-label="Close Runner">
             <CyberIcon name="close" size={14} />
           </button>
         </div>
 
         {/* Runner Body */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '1.15rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           {error && (
-            <div style={{ padding: '0.65rem 0.85rem', backgroundColor: 'rgba(239, 68, 68, 0.15)', border: '1px solid #ef4444', color: '#fca5a5', borderRadius: '4px', fontSize: '0.82rem' }}>
-              {error}
+            <div className="cyber-banner cyber-banner-error" role="alert">
+              <span className="banner-icon"><CyberIcon name="warning" size={14} /></span>
+              <span className="banner-text">{error}</span>
             </div>
           )}
 
           {/* Stepper Progress Bar */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#94a3b8' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
               <span>EXECUTION PROGRESS</span>
               <span>
                 {completedAll
@@ -638,394 +1114,50 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
                   : `STEP ${currentStepIndex + 1} / ${chain.steps.length}`}
               </span>
             </div>
-            <div style={{ display: 'flex', gap: '0.35rem', height: '6px' }}>
-              {chain.steps.map((st, idx) => {
-                const status = stepStatuses[idx];
-                let bg = 'rgba(100, 116, 139, 0.3)';
-                if (status === 'completed') bg = '#10b981';
-                else if (status === 'awaiting_sudo') bg = '#f59e0b';
-                else if (status === 'running') bg = 'var(--accent-bright)';
-                else if (status === 'skipped') bg = '#f59e0b';
-                else if (status === 'failed') bg = '#ef4444';
-                else if (idx === currentStepIndex && !completedAll) bg = 'color-mix(in srgb, var(--accent-bright) 60%, transparent)';
-
-                return (
-                  <div
-                    key={st.id || idx}
-                    style={{
-                      flex: 1,
-                      backgroundColor: bg,
-                      borderRadius: '2px',
-                      transition: 'background-color 0.2s ease',
-                    }}
-                    title={`${idx + 1}. ${st.title} (${status})`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Step Chips Navigation */}
-          <div style={{ display: 'flex', gap: '0.35rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
-            {chain.steps.map((st, idx) => {
-              const isCurrent = idx === currentStepIndex && !completedAll;
-              const status = stepStatuses[idx];
-              let borderColor = 'rgba(100, 116, 139, 0.25)';
-              let color = '#94a3b8';
-              if (status === 'awaiting_sudo') {
-                borderColor = '#f59e0b';
-                color = '#fbbf24';
-              } else if (isCurrent) {
-                borderColor = 'var(--accent-bright)';
-                color = 'var(--accent-bright)';
-              } else if (status === 'completed') {
-                borderColor = '#10b981';
-                color = '#10b981';
-              } else if (status === 'failed') {
-                borderColor = '#ef4444';
-                color = '#ef4444';
-              }
-
-              return (
-                <div
+            <div className="chain-sidebar-progress-bar">
+              {chain.steps.map((st, idx) => (
+                <span
                   key={st.id || idx}
-                  style={{
-                    padding: '0.25rem 0.6rem',
-                    fontSize: '0.72rem',
-                    border: `1px solid ${borderColor}`,
-                    borderRadius: '3px',
-                    backgroundColor: isCurrent ? 'color-mix(in srgb, var(--accent-bright) 10%, transparent)' : 'rgba(0, 0, 0, 0.4)',
-                    color,
-                    whiteSpace: 'nowrap',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                  }}
-                >
-                  <span style={{ fontWeight: 700 }}>#{idx + 1}</span>
-                  <span>{st.title}</span>
-                </div>
-              );
-            })}
+                  className={`chain-prog-seg is-${stepStatuses[idx]} ${idx === currentStepIndex && !completedAll ? 'is-current' : ''}`}
+                  title={`${idx + 1}. ${st.title} (${stepStatuses[idx]})`}
+                />
+              ))}
+            </div>
           </div>
 
-          {/* Live Inline Sudo Password Prompt (pauses chain when sudo asks for a password) */}
-          {activeSudoPrompt && (
-            <form
-              className="dialog-warning-banner"
-              style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', padding: '0.9rem 1rem' }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!inlineSudoPassword) return;
-                activeSudoPrompt.resolve({
-                  action: 'submit',
-                  password: inlineSudoPassword,
-                  remember: rememberInlinePassword,
-                });
-              }}
-              aria-label="Sudo Password Prompt"
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '0.78rem' }}>
-                  <span className="status-led led-sm led-warn led-pulse" aria-hidden="true" />
-                  <CyberIcon name="lock" size={14} />
-                  <span>CHAIN PAUSED // SUDO PASSWORD REQUIRED (STEP {activeSudoPrompt.stepIndex + 1})</span>
-                </div>
-              </div>
-
-              <div className="card-code-terminal" style={{ fontSize: '0.76rem' }}>
-                {activeSudoPrompt.promptLine}
-              </div>
-
-              {activeSudoPrompt.retryNotice && (
-                <div style={{ fontSize: '0.74rem', color: '#fca5a5', fontFamily: 'var(--font-mono)' }}>
-                  {activeSudoPrompt.retryNotice}
-                </div>
-              )}
-
-              <div className="cyber-secret-wrapper">
-                <input
-                  ref={inlinePasswordInputRef}
-                  type={showInlineSudoPassword ? 'text' : 'password'}
-                  className="cyber-hud-input font-mono"
-                  aria-label="Sudo password"
-                  placeholder="Enter sudo password (masked in session logs)..."
-                  value={inlineSudoPassword}
-                  onChange={(e) => setInlineSudoPassword(e.target.value)}
-                  style={{ flex: 1 }}
-                />
-                <button
-                  type="button"
-                  className="cyber-btn-icon"
-                  onClick={() => setShowInlineSudoPassword((v) => !v)}
-                  aria-label={showInlineSudoPassword ? 'Hide sudo password' : 'Show sudo password'}
-                >
-                  <CyberIcon name={showInlineSudoPassword ? 'eye-off' : 'eye'} size={13} />
-                </button>
-              </div>
-
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.74rem', color: 'var(--text-main)', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={rememberInlinePassword}
-                  onChange={(e) => setRememberInlinePassword(e.target.checked)}
-                />
-                <span>Reuse for remaining sudo steps in this chain run (memory only)</span>
-              </label>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="cyber-hud-btn btn-danger btn-sm"
-                  onClick={() => activeSudoPrompt.resolve({ action: 'abort_chain' })}
-                >
-                  <CyberIcon name="stop" size={11} />
-                  <span>ABORT CHAIN</span>
-                </button>
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-sm"
-                    onClick={() => activeSudoPrompt.resolve({ action: 'cancel_sudo' })}
-                    title="Send Ctrl+C to cancel sudo and continue executing the remaining chain steps"
-                  >
-                    <CyberIcon name="skip" size={11} />
-                    <span>CANCEL SUDO (CTRL+C) &amp; CONTINUE</span>
-                  </button>
-                  <button
-                    type="submit"
-                    className="cyber-hud-btn btn-primary btn-sm"
-                    disabled={!inlineSudoPassword}
-                  >
-                    <CyberIcon name="check" size={11} />
-                    <span>SEND PASSWORD &amp; CONTINUE</span>
-                  </button>
-                </div>
-              </div>
-            </form>
-          )}
-
-          {/* Sudo Elevation Handling Options (shown when chain contains sudo steps) */}
-          {chainHasSudoSteps && !completedAll && !activeSudoPrompt && (
-            <div
-              style={{
-                padding: '0.75rem',
-                backgroundColor: 'rgba(0, 0, 0, 0.42)',
-                border: '1px solid rgba(245, 158, 11, 0.35)',
-                borderRadius: '2px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.55rem',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: '#fbbf24', letterSpacing: '0.05em' }}>
-                  <CyberIcon name="shield" size={13} />
-                  <span>SUDO PROMPT HANDLING</span>
-                </div>
-                <select
-                  aria-label="Sudo prompt handling mode"
-                  className="cyber-hud-select font-mono"
-                  value={sudoMode}
-                  disabled={executing}
-                  onChange={(e) => setSudoMode(e.target.value as SudoHandlingMode)}
-                  style={{ fontSize: '0.72rem', height: '28px', maxWidth: '340px' }}
-                >
-                  {hasCachedSudoPassword && (
-                    <option value="cached">Auto-answer with cached session / Vault password (in Go)</option>
-                  )}
-                  <option value="ask">Pause &amp; prompt for sudo password when asked</option>
-                  <option value="skip_ctrl_c">Skip sudo prompts automatically (Ctrl+C &amp; continue)</option>
-                </select>
-              </div>
-              {sudoMode === 'ask' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <div className="cyber-secret-wrapper" style={{ flex: 1, minWidth: '220px' }}>
-                    <input
-                      type={showPreEnteredPassword ? 'text' : 'password'}
-                      className="cyber-hud-input font-mono"
-                      aria-label="Optional sudo password for this chain"
-                      placeholder="Optional: pre-enter sudo password (or leave blank to be prompted)"
-                      value={preEnteredSudoPassword}
-                      disabled={executing}
-                      onChange={(e) => setPreEnteredSudoPassword(e.target.value)}
-                      style={{ flex: 1, height: '28px', fontSize: '0.74rem' }}
-                    />
-                    <button
-                      type="button"
-                      className="cyber-btn-icon"
-                      onClick={() => setShowPreEnteredPassword((v) => !v)}
-                      aria-label={showPreEnteredPassword ? 'Hide pre-entered password' : 'Show pre-entered password'}
-                    >
-                      <CyberIcon name={showPreEnteredPassword ? 'eye-off' : 'eye'} size={12} />
-                    </button>
-                  </div>
-                </div>
-              )}
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                This chain contains <code>sudo</code> commands. If the remote host asks for a password, execution pauses instead of feeding the next step into the prompt.
-              </div>
-            </div>
-          )}
-
-          {/* Variable Parameters Form (if custom variables exist) */}
-          {chainVariables.length > 0 && !completedAll && currentStepIndex === 0 && (
-            <div style={{ padding: '0.75rem', backgroundColor: 'rgba(0, 0, 0, 0.4)', border: '1px solid color-mix(in srgb, var(--accent-bright) 20%, transparent)', borderRadius: '4px' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--accent-bright)', marginBottom: '0.5rem' }}>
-                CHAIN PARAMETERS &amp; VARIABLE RESOLUTION:
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: '0.5rem' }}>
-                {chainVariables.map((v) => {
-                  const upper = v.name.toUpperCase();
-                  const showTargetPicker = TARGET_IP_VARS.has(upper) && availableTargets.length > 0;
-                  const showRangePicker = TARGET_RANGE_VARS.has(upper) && availableRanges.length > 0;
-                  return (
-                    <div key={v.name}>
-                      <label style={{ display: 'block', fontSize: '0.68rem', color: '#94a3b8', marginBottom: '0.2rem' }}>
-                        {v.name}
-                      </label>
-                      <input
-                        type="text"
-                        className="cyber-hud-input"
-                        value={userValues[v.name] || ''}
-                        onChange={(e) =>
-                          setUserValues({ ...userValues, [v.name]: e.target.value })
-                        }
-                        style={{ width: '100%', fontSize: '0.76rem', height: '30px' }}
-                        placeholder={v.defaultValue || v.name}
-                      />
-                      {showTargetPicker && (
-                        <select
-                          aria-label={`Pick engagement target for ${v.name}`}
-                          className="cyber-hud-select font-mono"
-                          style={{ width: '100%', marginTop: '0.25rem', fontSize: '0.7rem', height: '25px' }}
-                          value=""
-                          onChange={(e) => {
-                            if (e.target.value) {
-                              setUserValues({ ...userValues, [v.name]: e.target.value });
-                            }
-                          }}
-                        >
-                          <option value="">Pick target host...</option>
-                          {availableTargets.map((t) => (
-                            <option key={t.id} value={t.address}>
-                              {t.label ? `${t.label} (${t.address})` : t.address}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {showRangePicker && (
-                        <select
-                          aria-label={`Pick engagement scope range for ${v.name}`}
-                          className="cyber-hud-select font-mono"
-                          style={{ width: '100%', marginTop: '0.25rem', fontSize: '0.7rem', height: '25px' }}
-                          value=""
-                          onChange={(e) => {
-                            if (e.target.value) {
-                              setUserValues({ ...userValues, [v.name]: e.target.value });
-                            }
-                          }}
-                        >
-                          <option value="">Pick IP range / CIDR...</option>
-                          {availableRanges.map((r) => (
-                            <option key={r.id} value={r.cidr} disabled={Boolean(r.excluded)}>
-                              {r.excluded ? `[OUT OF SCOPE] ${r.cidr}` : r.label && r.label !== r.cidr ? `${r.label} (${r.cidr})` : r.cidr}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {renderInlineSudoPromptCard()}
+          {renderSudoHandlingBar()}
+          {!completedAll && currentStepIndex === 0 && renderVariablesPanel()}
 
           {/* Current Step Card or Completion Card */}
           {completedAll ? (
-            <div style={{ textAlign: 'center', padding: '2.5rem 1rem', border: '1px solid rgba(16, 185, 129, 0.4)', backgroundColor: 'rgba(16, 185, 129, 0.08)', borderRadius: '4px' }}>
-              <div style={{ color: '#10b981', fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.5rem' }}>
+            <div style={{ textAlign: 'center', padding: '2rem 1rem', border: '1px solid rgba(16, 185, 129, 0.4)', backgroundColor: 'rgba(16, 185, 129, 0.08)', borderRadius: '2px' }}>
+              <div style={{ color: '#10b981', fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.5rem', fontFamily: 'var(--font-mono)' }}>
                 CHAIN EXECUTION COMPLETE
               </div>
-              <div style={{ fontSize: '0.84rem', color: '#cbd5e1' }}>
+              <div style={{ fontSize: '0.84rem', color: 'var(--text-main)' }}>
                 All {chain.steps.length} stages in &ldquo;{chain.name}&rdquo; have been processed for session {sessionId}.
               </div>
               <button
                 type="button"
                 className="cyber-hud-btn btn-primary"
                 onClick={handleCloseModal}
-                style={{ marginTop: '1.25rem', minWidth: '120px' }}
+                style={{ marginTop: '1rem', minWidth: '120px' }}
               >
                 Close Runner
               </button>
             </div>
           ) : (
             currentStep && (
-              <div
-                style={{
-                  backgroundColor: 'rgba(6, 14, 26, 0.95)',
-                  border: '1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent)',
-                  borderRadius: '4px',
-                  padding: '1rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.75rem',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent-bright)' }}>
-                      STEP {currentStepIndex + 1} OF {chain.steps.length}:
-                    </span>
-                    <span style={{ fontSize: '0.92rem', fontWeight: 600, color: '#f8fafc' }}>
-                      {currentStep.title}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.7rem' }}>
-                    {!chain.autoRunWithoutPrompt && currentStep.confirmBeforeRun ? (
-                      <span style={{ padding: '0.1rem 0.4rem', borderRadius: '2px', backgroundColor: 'color-mix(in srgb, var(--accent-bright) 15%, transparent)', color: 'var(--accent-bright)', border: '1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent)' }}>
-                        CONFIRM REQUIRED
-                      </span>
-                    ) : (
-                      <span style={{ padding: '0.1rem 0.4rem', borderRadius: '2px', backgroundColor: 'rgba(239, 68, 68, 0.15)', color: '#f87171', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
-                        AUTO-RUN (NO PROMPT)
-                      </span>
-                    )}
-                    {currentStep.delayMs ? (
-                      <span style={{ color: '#94a3b8' }}>Delay: {currentStep.delayMs}ms</span>
-                    ) : null}
+              <div className="chain-step-card is-current" style={{ padding: '0.9rem' }}>
+                <div className="chain-step-card-top">
+                  <div className="chain-step-card-title-row">
+                    <span className="chain-step-num">STEP {currentStepIndex + 1} OF {chain.steps.length}:</span>
+                    <span className="chain-step-title">{currentStep.title}</span>
                   </div>
                 </div>
-
-                {currentStep.description && (
-                  <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                    {currentStep.description}
-                  </div>
-                )}
-
-                {/* Resolved Command Monospace Box */}
-                <div>
-                  <div style={{ fontSize: '0.7rem', color: '#64748b', marginBottom: '0.25rem', letterSpacing: '0.05em' }}>
-                    COMMAND TO INJECT INTO SESSION:
-                  </div>
-                  <pre
-                    style={{
-                      margin: 0,
-                      padding: '0.65rem 0.85rem',
-                      backgroundColor: 'rgba(0, 0, 0, 0.85)',
-                      border: '1px solid color-mix(in srgb, var(--accent-bright) 20%, transparent)',
-                      borderRadius: '3px',
-                      color: '#6ee7b7',
-                      fontSize: '0.82rem',
-                      fontFamily: 'var(--font-mono)',
-                      overflowX: 'auto',
-                      whiteSpace: 'pre-wrap',
-                      lineHeight: '1.45',
-                    }}
-                  >
-                    {resolvedCommandPreview}
-                  </pre>
-                </div>
+                {currentStep.description && <div className="chain-step-desc">{currentStep.description}</div>}
+                <pre className="chain-step-cmd">{resolvedCommandPreview}</pre>
               </div>
             )
           )}
@@ -1040,7 +1172,7 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              backgroundColor: 'rgba(4, 9, 18, 0.85)',
+              backgroundColor: 'var(--bg-base)',
             }}
           >
             <button
@@ -1048,7 +1180,6 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
               className="cyber-hud-btn btn-danger"
               onClick={handleCloseModal}
               disabled={executing && !activeSudoPrompt}
-              style={{ fontSize: '0.78rem' }}
             >
               Abort Chain
             </button>
@@ -1059,7 +1190,6 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
                 className="cyber-hud-btn"
                 onClick={handleSkipCurrentStep}
                 disabled={executing}
-                style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem' }}
               >
                 <CyberIcon name="skip" size={13} />
                 <span>Skip Step</span>
@@ -1068,9 +1198,8 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
               <button
                 type="button"
                 className="cyber-hud-btn btn-primary"
-                onClick={handleExecuteCurrentStep}
+                onClick={() => void runStepsFrom(currentStepIndex, true)}
                 disabled={executing}
-                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: '150px', justifyContent: 'center' }}
               >
                 <CyberIcon name="play" size={13} />
                 <span>

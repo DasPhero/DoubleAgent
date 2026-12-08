@@ -5440,11 +5440,7 @@ export function App({
   };
 
   const handleTriggerChain = async (chain: SnippetChain, targetSessionId?: string) => {
-    const sessId = targetSessionId || sessionId;
-    if (!sessId) {
-      setStatusMessage('Please select an active terminal session to run the snippet chain.');
-      return;
-    }
+    const sessId = targetSessionId || sessionId || '';
 
     const effectiveTargetId = activePane?.hostId || activeTab?.hostId || activeTargetHost?.id;
     const currentHost = effectiveTargetId ? vaultSummary.hosts.find((h) => h.id === effectiveTargetId) : undefined;
@@ -5457,7 +5453,7 @@ export function App({
       ip: currentHost?.address || undefined,
       port: currentHost?.effectivePort || 22,
       username: currentHost?.effectiveUser || undefined,
-      workingDir: getSessionCwd(sessId) || '~',
+      workingDir: (sessId ? getSessionCwd(sessId) : '') || '~',
       timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
       date: new Date().toISOString().slice(0, 10),
       time: new Date().toTimeString().slice(0, 8),
@@ -5469,7 +5465,7 @@ export function App({
       engagementId: activeEngagement?.id || undefined,
     };
 
-    if (api?.GetSnippetContext) {
+    if (sessId && api?.GetSnippetContext) {
       try {
         const backendCtx = await api.GetSnippetContext(sessId);
         ctx = { ...ctx, ...backendCtx };
@@ -5484,22 +5480,26 @@ export function App({
     setRunnerActiveSessionId(sessId);
     setRunnerModalContext(ctx);
     setRunnerModalChain(chain);
+    setActiveSidebarPanel('chains');
+    setSidebarCollapsed(false);
+    setShowChainsModal(false);
   };
 
   const handleExecuteChainStepFromRunner = async (stepIndex: number, userValues: Record<string, string>): Promise<void> => {
-    if (!runnerModalChain || !runnerActiveSessionId) {
-      throw new Error('No active terminal session for chain execution');
+    const activeSid = sessionId || runnerActiveSessionId;
+    if (!runnerModalChain || !activeSid) {
+      throw new Error('Open or select an active terminal session to execute chain steps');
     }
     const api = getWailsBindings();
     if (api?.ExecuteSnippetChainStep) {
-      await api.ExecuteSnippetChainStep(runnerActiveSessionId, runnerModalChain.id, stepIndex, userValues);
+      await api.ExecuteSnippetChainStep(activeSid, runnerModalChain.id, stepIndex, userValues);
     } else {
       const step = runnerModalChain.steps[stepIndex];
       let cmd = step.command;
       for (const [k, v] of Object.entries(userValues)) {
         cmd = cmd.replace(new RegExp(`\\{\\{${k}[^}]*\\}\\}`, 'g'), v);
       }
-      await api?.WriteTerminal?.(runnerActiveSessionId, cmd + '\n');
+      await api?.WriteTerminal?.(activeSid, cmd + '\n');
     }
     setStatusMessage(`Executed step ${stepIndex + 1} of chain "${runnerModalChain.name}".`);
   };
@@ -11182,72 +11182,117 @@ export function App({
 
               {activeSidebarPanel === 'chains' && (
                 <div className="drawer-panel drawer-chains-panel">
-                  <div className="sidebar-header">
-                    <h2>Chains &amp; Exploits</h2>
-                    <div className="sidebar-actions">
-                      <button
-                        type="button"
-                        className="btn-primary btn-sm"
-                        onClick={() => {
-                          setChainsHostFilter(null);
-                          setShowChainsModal(true);
-                        }}
-                        title="Open Chains Manager"
-                      >
-                        + Chains
-                      </button>
-                    </div>
-                  </div>
-                  <input
-                    className="sidebar-search"
-                    aria-label="Filter Chains"
-                    placeholder="Search chains, tags & steps..."
-                    value={chainDrawerQuery}
-                    onChange={(e) => setChainDrawerQuery(e.target.value)}
-                  />
-                  {renderSidebarTagBar(chainDrawerTags, chainDrawerTag, setChainDrawerTag, 'Filter Chains by Tag')}
-                  <div className="drawer-items-list">
-                    {filteredDrawerChains.length === 0 ? (
-                      <div className="drawer-empty-state">
-                        <span>No snippet chains found.</span>
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-primary btn-sm"
-                          style={{ marginTop: '0.5rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                          onClick={() => setShowChainsModal(true)}
-                        >
-                          <CyberIcon name="plus" size={12} />
-                          <span>Create Chain</span>
-                        </button>
+                  {runnerModalChain && runnerModalContext ? (
+                    <SnippetChainRunnerModal
+                      variant="sidebar"
+                      chain={runnerModalChain}
+                      sessionId={sessionId || runnerActiveSessionId}
+                      hostLabel={runnerModalContext.hostLabel}
+                      context={runnerModalContext}
+                      availableTargets={engagementTargets.map((h) => ({ id: h.id, label: h.label, address: h.address }))}
+                      availableRanges={activeEngagement?.scopeRanges || []}
+                      onExecuteStep={handleExecuteChainStepFromRunner}
+                      onHasCachedSudoPassword={async (sid) => {
+                        const api = getWailsBindings();
+                        return api?.HasSessionSudoPassword ? api.HasSessionSudoPassword(sid) : false;
+                      }}
+                      onAnswerSudoPrompt={async (sid, password, useCached) => {
+                        const api = getWailsBindings();
+                        if (api?.AnswerSessionSudoPrompt) {
+                          await api.AnswerSessionSudoPrompt(sid, password, useCached);
+                        } else if (password && api?.WriteTerminal) {
+                          await api.WriteTerminal(sid, `${password}\n`);
+                        }
+                      }}
+                      onSendTerminalRaw={async (sid, data) => {
+                        const api = getWailsBindings();
+                        if (api?.WriteTerminal) {
+                          await api.WriteTerminal(sid, data);
+                        }
+                      }}
+                      onClose={() => {
+                        setRunnerModalChain(null);
+                        setRunnerModalContext(null);
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <div className="sidebar-header">
+                        <h2>Chains &amp; Exploits</h2>
+                        <div className="sidebar-actions">
+                          <button
+                            type="button"
+                            className="btn-primary btn-sm"
+                            onClick={() => {
+                              setChainsHostFilter(null);
+                              setShowChainsModal(true);
+                            }}
+                            title="Open Chains Manager"
+                          >
+                            + Chains
+                          </button>
+                        </div>
                       </div>
-                    ) : (
-                      filteredDrawerChains.map((c) => (
-                        <div key={c.id} className="drawer-card">
-                          <div className="drawer-card-header">
-                            <span className="drawer-card-title">{c.name}</span>
-                            <span className="drawer-badge">{c.steps?.length || 0} STEPS</span>
-                          </div>
-                          {c.description && <div className="drawer-card-desc">{c.description}</div>}
-                          {renderSidebarCardTags(c.tags, chainDrawerTag, setChainDrawerTag, 'chains')}
-                          <div className="drawer-card-meta">
-                            <span>OS: {c.targetOs?.toUpperCase() || 'ANY'}</span>
-                            <span>MODE: {c.autoRunWithoutPrompt ? 'AUTO' : 'CONFIRM'}</span>
-                          </div>
-                          <div className="drawer-card-actions">
+                      <input
+                        className="sidebar-search"
+                        aria-label="Filter Chains"
+                        placeholder="Search chains, tags & steps..."
+                        value={chainDrawerQuery}
+                        onChange={(e) => setChainDrawerQuery(e.target.value)}
+                      />
+                      {renderSidebarTagBar(chainDrawerTags, chainDrawerTag, setChainDrawerTag, 'Filter Chains by Tag')}
+                      <div className="drawer-items-list">
+                        {filteredDrawerChains.length === 0 ? (
+                          <div className="drawer-empty-state">
+                            <span>No snippet chains found.</span>
                             <button
                               type="button"
-                              className="drawer-action-btn run-btn"
-                              onClick={() => void handleTriggerChain(c)}
-                              title="Launch chain runner on active session"
+                              className="cyber-hud-btn btn-primary btn-sm"
+                              style={{ marginTop: '0.5rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                              onClick={() => setShowChainsModal(true)}
                             >
-                              <CyberIcon name="play" size={12} />
-                              <span>Run Chain</span>
+                              <CyberIcon name="plus" size={12} />
+                              <span>Create Chain</span>
                             </button>
                           </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
+                        ) : (
+                          filteredDrawerChains.map((c) => (
+                            <div
+                              key={c.id}
+                              className="drawer-card"
+                              style={{ cursor: 'pointer' }}
+                              onClick={() => void handleTriggerChain(c)}
+                            >
+                              <div className="drawer-card-header">
+                                <span className="drawer-card-title">{c.name}</span>
+                                <span className="drawer-badge">{c.steps?.length || 0} STEPS</span>
+                              </div>
+                              {c.description && <div className="drawer-card-desc">{c.description}</div>}
+                              {renderSidebarCardTags(c.tags, chainDrawerTag, setChainDrawerTag, 'chains')}
+                              <div className="drawer-card-meta">
+                                <span>OS: {c.targetOs?.toUpperCase() || 'ANY'}</span>
+                                <span>MODE: {c.autoRunWithoutPrompt ? 'AUTO' : 'STEP'}</span>
+                              </div>
+                              <div className="drawer-card-actions">
+                                <button
+                                  type="button"
+                                  className="drawer-action-btn run-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleTriggerChain(c);
+                                  }}
+                                  title="Open interactive step-by-step chain runner in sidebar"
+                                >
+                                  <CyberIcon name="play" size={12} />
+                                  <span>Run Chain</span>
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -17554,40 +17599,6 @@ export function App({
           }}
           onSelectFile={(t, fn, fp) => getWailsBindings()?.SelectFileDialog?.(t, fn, fp) ?? Promise.resolve('')}
           onSelectDirectory={(t) => getWailsBindings()?.SelectDirectoryDialog?.(t) ?? Promise.resolve('')}
-        />
-      )}
-
-      {runnerModalChain && runnerModalContext && (
-        <SnippetChainRunnerModal
-          chain={runnerModalChain}
-          sessionId={runnerActiveSessionId}
-          hostLabel={runnerModalContext.hostLabel}
-          context={runnerModalContext}
-          availableTargets={engagementTargets.map((h) => ({ id: h.id, label: h.label, address: h.address }))}
-          availableRanges={activeEngagement?.scopeRanges || []}
-          onExecuteStep={handleExecuteChainStepFromRunner}
-          onHasCachedSudoPassword={async (sid) => {
-            const api = getWailsBindings();
-            return api?.HasSessionSudoPassword ? api.HasSessionSudoPassword(sid) : false;
-          }}
-          onAnswerSudoPrompt={async (sid, password, useCached) => {
-            const api = getWailsBindings();
-            if (api?.AnswerSessionSudoPrompt) {
-              await api.AnswerSessionSudoPrompt(sid, password, useCached);
-            } else if (password && api?.WriteTerminal) {
-              await api.WriteTerminal(sid, `${password}\n`);
-            }
-          }}
-          onSendTerminalRaw={async (sid, data) => {
-            const api = getWailsBindings();
-            if (api?.WriteTerminal) {
-              await api.WriteTerminal(sid, data);
-            }
-          }}
-          onClose={() => {
-            setRunnerModalChain(null);
-            setRunnerModalContext(null);
-          }}
         />
       )}
 
