@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // ListenUnixSocket creates a mode-0600 Unix domain socket inside a mode-0700 parent directory (F-49).
@@ -42,6 +43,39 @@ func CheckUnixSocketAlive(socketPath string) bool {
 	}
 	_ = conn.Close()
 	return true
+}
+
+// StopUnixSocket connects to a running Unix-socket DoubleAgent daemon, sends a graceful
+// __daemon_shutdown RPC, and waits up to 5 seconds for the socket to stop accepting connections (F-49).
+func StopUnixSocket(ctx context.Context, socketPath string) error {
+	if !CheckUnixSocketAlive(socketPath) {
+		return nil
+	}
+	conn, err := net.DialTimeout("unix", socketPath, 3*time.Second)
+	if err != nil {
+		return nil
+	}
+	client, _, err := ConnectViaConn(ctx, conn, "", nil, nil, nil)
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	shutdownCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	sErr := client.ShutdownRemoteDaemon(shutdownCtx)
+	cancel()
+	_ = client.Close()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if !CheckUnixSocketAlive(socketPath) {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if sErr != nil {
+		return sErr
+	}
+	return fmt.Errorf("daemon on %s did not exit within timeout", socketPath)
 }
 
 // BridgeUnixSocket pipes raw framed bytes between stdin/stdout (typically an SSH ExecStream)

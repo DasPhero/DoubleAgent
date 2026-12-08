@@ -170,6 +170,7 @@ func AttachOverSSH(
 		checkCancel()
 		remoteHash := strings.TrimSpace(string(hashOut))
 
+		binaryUpdated := false
 		if !strings.EqualFold(remoteHash, localHash) {
 			binName := filepath.Base(localBin)
 			var totalSize int64
@@ -214,7 +215,7 @@ func AttachOverSSH(
 			if uploadErr != nil {
 				return nil, core.RemoteDaemonInfo{}, fmt.Errorf("upload remote daemon binary: %w", uploadErr)
 			}
-			report("installing", "Installing daemon binary (chmod 700 & atomic move)...", totalSize, totalSize, 100)
+			report("installing", "Installing updated daemon binary (chmod 700 & atomic move)...", totalSize, totalSize, 100)
 			installCmd := fmt.Sprintf(`chmod 700 %s && mv -f %s %s`,
 				shellSingleQuote(remoteTmp), shellSingleQuote(remoteTmp), shellSingleQuote(remoteBin))
 			installCtx, installCancel := context.WithTimeout(ctx, 20*time.Second)
@@ -223,6 +224,23 @@ func AttachOverSSH(
 			if iErr != nil || iCode != 0 {
 				return nil, core.RemoteDaemonInfo{}, fmt.Errorf("install remote daemon failed (exit %d): %v %s", iCode, iErr, strings.TrimSpace(string(iErrOut)))
 			}
+			binaryUpdated = true
+		}
+
+		// When a newer daemon binary was uploaded (SHA-256 mismatch), gracefully stop any
+		// previously running daemon listening on the socket so the new version takes over.
+		if binaryUpdated {
+			report("restarting", fmt.Sprintf("Stopping previous daemon on %s to activate new version...", sock), 0, 0, -1)
+			stopCmd := fmt.Sprintf(
+				`if %s --check-socket %s >/dev/null 2>&1; then %s --stop-socket %s >/dev/null 2>&1 || true; if %s --check-socket %s >/dev/null 2>&1; then pkill -TERM -f 'doubleagent-daemon.*-d' >/dev/null 2>&1 || true; sleep 0.5; rm -f %s; fi; fi`,
+				shellSingleQuote(remoteBin), shellSingleQuote(sock),
+				shellSingleQuote(remoteBin), shellSingleQuote(sock),
+				shellSingleQuote(remoteBin), shellSingleQuote(sock),
+				shellSingleQuote(sock),
+			)
+			stopCtx, stopCancel := context.WithTimeout(ctx, 15*time.Second)
+			_, _, _, _ = runner.ExecRaw(stopCtx, sshSessionID, stopCmd, nil, 4096)
+			stopCancel()
 		}
 
 		report("starting", fmt.Sprintf("Starting persistent daemon on %s...", sock), 0, 0, -1)

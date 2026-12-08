@@ -61,6 +61,8 @@ func hasDaemonCLIFlag(args []string) bool {
 			return true
 		case a == "--check-socket" || a == "-check-socket" || strings.HasPrefix(a, "--check-socket=") || strings.HasPrefix(a, "-check-socket="):
 			return true
+		case a == "--stop-socket" || a == "-stop-socket" || strings.HasPrefix(a, "--stop-socket=") || strings.HasPrefix(a, "-stop-socket="):
+			return true
 		}
 	}
 	return false
@@ -78,6 +80,7 @@ func runDaemonCLI(args []string, headlessDefault bool) {
 	certDir := fs.String("cert-dir", defaultDaemonDir(), "Directory to persist TLS certificate/key for --listen Mode B")
 	bridgeSock := fs.String("bridge", "", "Bridge stdin/stdout to a running daemon Unix socket (used by SSH attach)")
 	checkSock := fs.String("check-socket", "", "Check whether a daemon is accepting connections on the given Unix socket")
+	stopSock := fs.String("stop-socket", "", "Gracefully stop a running daemon listening on the given Unix socket")
 	_ = fs.Parse(args)
 
 	if strings.TrimSpace(*checkSock) != "" {
@@ -85,6 +88,16 @@ func runDaemonCLI(args []string, headlessDefault bool) {
 			os.Exit(0)
 		}
 		os.Exit(1)
+	}
+
+	if strings.TrimSpace(*stopSock) != "" {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		if err := remotedaemon.StopUnixSocket(ctx, strings.TrimSpace(*stopSock)); err != nil {
+			fmt.Fprintf(os.Stderr, "doubleagent-daemon stop-socket failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	if strings.TrimSpace(*bridgeSock) != "" {

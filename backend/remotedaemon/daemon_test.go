@@ -534,3 +534,34 @@ func TestDaemonStrictEventAndInputOrdering_F49(t *testing.T) {
 		}
 	}
 }
+
+func TestStopUnixSocketDaemon_F49(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "daemon.sock")
+	ln, err := ListenUnixSocket(sock)
+	if err != nil {
+		t.Skipf("unix sockets unavailable in this environment: %v", err)
+	}
+	defer ln.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv := NewDaemonServer(ServerOptions{
+		Target:     &mockBackend{},
+		SocketPath: sock,
+		OnShutdown: func() {
+			cancel()
+			_ = ln.Close()
+		},
+	})
+	go func() { _ = srv.ServeListener(ctx, ln, false) }()
+
+	if !CheckUnixSocketAlive(sock) {
+		t.Fatalf("expected unix socket daemon to be alive")
+	}
+	if err := StopUnixSocket(context.Background(), sock); err != nil {
+		t.Fatalf("StopUnixSocket failed: %v", err)
+	}
+	if CheckUnixSocketAlive(sock) {
+		t.Fatalf("expected unix socket daemon to be stopped after StopUnixSocket")
+	}
+}

@@ -349,16 +349,51 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
 
           <div className="cyber-hud-actions-block">
             {status.attached && (
-              <button
-                type="button"
-                className="cyber-btn cyber-btn-secondary cyber-btn-sm"
-                disabled={busy}
-                onClick={() => void onDetach()}
-                title="Disconnect GUI while keeping the remote daemon and all sessions running"
-              >
-                <CyberIcon name="arrow-left" size={12} />
-                <span>DETACH GUI</span>
-              </button>
+              <>
+                {!confirmStopDaemon ? (
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn-danger cyber-btn-sm"
+                    disabled={busy}
+                    onClick={() => setConfirmStopDaemon(true)}
+                    title="Stop the remote daemon process and all its sessions"
+                  >
+                    <CyberIcon name="stop" size={12} />
+                    <span>STOP DAEMON</span>
+                  </button>
+                ) : (
+                  <div style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-danger cyber-btn-sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setConfirmStopDaemon(false);
+                        void onStopDaemon();
+                      }}
+                    >
+                      CONFIRM STOP
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                      onClick={() => setConfirmStopDaemon(false)}
+                    >
+                      CANCEL
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                  disabled={busy}
+                  onClick={() => void onDetach()}
+                  title="Disconnect GUI while keeping the remote daemon and all sessions running"
+                >
+                  <CyberIcon name="arrow-left" size={12} />
+                  <span>DETACH GUI</span>
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -443,6 +478,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
               role="tab"
               aria-selected={activeTab === 'ssh'}
               className={`cyber-pill-btn ${activeTab === 'ssh' ? 'active' : ''}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
               onClick={() => setActiveTab('ssh')}
             >
               <CyberIcon name="key" size={12} />
@@ -453,6 +489,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
               role="tab"
               aria-selected={activeTab === 'tls'}
               className={`cyber-pill-btn ${activeTab === 'tls' ? 'active' : ''}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
               onClick={() => setActiveTab('tls')}
             >
               <CyberIcon name="shield" size={12} />
@@ -463,6 +500,7 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
               role="tab"
               aria-selected={activeTab === 'tunnels'}
               className={`cyber-pill-btn ${activeTab === 'tunnels' ? 'active' : ''}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
               onClick={() => setActiveTab('tunnels')}
             >
               <CyberIcon name="tunnel" size={12} />
