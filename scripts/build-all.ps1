@@ -64,12 +64,12 @@ $env:GOOS = "linux"
 $env:GOARCH = "amd64"
 go build -o build/bin/doubleagent-agent-linux-amd64 ./cmd/doubleagent-agent
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-go build -tags daemon -o build/bin/doubleagent-daemon-linux-amd64 .
+go build -tags daemon -ldflags="-s -w" -o build/bin/doubleagent-daemon-linux-amd64 .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $env:GOARCH = "arm64"
 go build -o build/bin/doubleagent-agent-linux-arm64 ./cmd/doubleagent-agent
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-go build -tags daemon -o build/bin/doubleagent-daemon-linux-arm64 .
+go build -tags daemon -ldflags="-s -w" -o build/bin/doubleagent-daemon-linux-arm64 .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue
 Remove-Item Env:GOOS -ErrorAction SilentlyContinue

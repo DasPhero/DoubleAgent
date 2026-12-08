@@ -31,10 +31,10 @@ build-agent: up
 > $(RUN)env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/bin/doubleagent-agent-linux-amd64 ./cmd/doubleagent-agent
 > $(RUN)env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/bin/doubleagent-agent-linux-arm64 ./cmd/doubleagent-agent
 
-# Full headless remote daemons (pure Go, no CGO, no GTK/WebKit2GTK)
+# Full headless remote daemons (pure Go, no CGO, no GTK/WebKit2GTK, stripped for fast SFTP deploy)
 build-daemon: up
-> $(RUN)env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags daemon -o build/bin/doubleagent-daemon-linux-amd64 .
-> $(RUN)env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags daemon -o build/bin/doubleagent-daemon-linux-arm64 .
+> $(RUN)env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags daemon -ldflags="-s -w" -o build/bin/doubleagent-daemon-linux-amd64 .
+> $(RUN)env CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags daemon -ldflags="-s -w" -o build/bin/doubleagent-daemon-linux-arm64 .
 
 # Windows desktop app, cross-built (-s: reuse the frontend built by build-linux)
 build-windows: up build-linux

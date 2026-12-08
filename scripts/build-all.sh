@@ -59,8 +59,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/bin/doubleagent-agent-li
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/bin/doubleagent-agent-linux-arm64 ./cmd/doubleagent-agent
 
 echo "==> Building headless Linux Full Remote Daemons (amd64 & arm64)..."
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags daemon -o build/bin/doubleagent-daemon-linux-amd64 .
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags daemon -o build/bin/doubleagent-daemon-linux-arm64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags daemon -ldflags="-s -w" -o build/bin/doubleagent-daemon-linux-amd64 .
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags daemon -ldflags="-s -w" -o build/bin/doubleagent-daemon-linux-arm64 .
 
 if $LINUX_ONLY; then
   echo "==> Build complete (Linux only):"

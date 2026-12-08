@@ -101,10 +101,9 @@ func AttachOverSSH(
 		return nil, core.RemoteDaemonInfo{}, errors.New("ssh transport does not support ExecStream")
 	}
 
-	probeCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-
+	probeCtx, probeCancel := context.WithTimeout(ctx, 20*time.Second)
 	out, errOut, code, err := runner.ExecRaw(probeCtx, sshSessionID, "uname -s; uname -m; printf '%s\\n' \"$HOME\"", nil, 8192)
+	probeCancel()
 	if err != nil || code != 0 {
 		return nil, core.RemoteDaemonInfo{}, fmt.Errorf("probe remote host failed (exit %d): %v %s", code, err, strings.TrimSpace(string(errOut)))
 	}
@@ -151,22 +150,29 @@ func AttachOverSSH(
 
 		checkCmd := fmt.Sprintf(`mkdir -p %s && chmod 700 %s && (sha256sum %s 2>/dev/null | awk '{print $1}' || true)`,
 			shellSingleQuote(remoteDir), shellSingleQuote(remoteDir), shellSingleQuote(remoteBin))
-		hashOut, _, _, _ := runner.ExecRaw(probeCtx, sshSessionID, checkCmd, nil, 4096)
+		checkCtx, checkCancel := context.WithTimeout(ctx, 20*time.Second)
+		hashOut, _, _, _ := runner.ExecRaw(checkCtx, sshSessionID, checkCmd, nil, 4096)
+		checkCancel()
 		remoteHash := strings.TrimSpace(string(hashOut))
 
 		if !strings.EqualFold(remoteHash, localHash) {
-			sftpClient, sErr := transport.OpenSftp(ctx, sshSessionID)
+			uploadCtx, uploadCancel := context.WithTimeout(ctx, 5*time.Minute)
+			sftpClient, sErr := transport.OpenSftp(uploadCtx, sshSessionID)
 			if sErr != nil {
+				uploadCancel()
 				return nil, core.RemoteDaemonInfo{}, fmt.Errorf("open SFTP to deploy daemon: %w", sErr)
 			}
-			uploadErr := sftpClient.Upload(ctx, localBin, remoteTmp, nil)
+			uploadErr := sftpClient.Upload(uploadCtx, localBin, remoteTmp, nil)
 			_ = sftpClient.Close()
+			uploadCancel()
 			if uploadErr != nil {
 				return nil, core.RemoteDaemonInfo{}, fmt.Errorf("upload remote daemon binary: %w", uploadErr)
 			}
 			installCmd := fmt.Sprintf(`chmod 700 %s && mv -f %s %s`,
 				shellSingleQuote(remoteTmp), shellSingleQuote(remoteTmp), shellSingleQuote(remoteBin))
-			_, iErrOut, iCode, iErr := runner.ExecRaw(probeCtx, sshSessionID, installCmd, nil, 4096)
+			installCtx, installCancel := context.WithTimeout(ctx, 20*time.Second)
+			_, iErrOut, iCode, iErr := runner.ExecRaw(installCtx, sshSessionID, installCmd, nil, 4096)
+			installCancel()
 			if iErr != nil || iCode != 0 {
 				return nil, core.RemoteDaemonInfo{}, fmt.Errorf("install remote daemon failed (exit %d): %v %s", iCode, iErr, strings.TrimSpace(string(iErrOut)))
 			}
@@ -174,7 +180,7 @@ func AttachOverSSH(
 
 		// Ensure the persistent daemon is running in the background if socket is not yet alive.
 		ensureCmd := fmt.Sprintf(
-			`if ! %s --check-socket %s >/dev/null 2>&1; then nohup %s -d --socket %s >%s 2>&1 </dev/null & i=0; while [ $i -lt 30 ]; do if %s --check-socket %s >/dev/null 2>&1; then exit 0; fi; sleep 0.1; i=$((i+1)); done; tail -n 20 %s >&2; exit 1; fi`,
+			`if ! %s --check-socket %s >/dev/null 2>&1; then nohup %s -d --socket %s >%s 2>&1 </dev/null & i=0; while [ $i -lt 60 ]; do if %s --check-socket %s >/dev/null 2>&1; then exit 0; fi; sleep 0.1; i=$((i+1)); done; tail -n 20 %s >&2; exit 1; fi`,
 			shellSingleQuote(remoteBin),
 			shellSingleQuote(sock),
 			shellSingleQuote(remoteBin),
@@ -184,7 +190,9 @@ func AttachOverSSH(
 			shellSingleQuote(sock),
 			shellSingleQuote(path.Join(remoteDir, "daemon.log")),
 		)
-		_, eErrOut, eCode, eErr := runner.ExecRaw(probeCtx, sshSessionID, ensureCmd, nil, 8192)
+		ensureCtx, ensureCancel := context.WithTimeout(ctx, 25*time.Second)
+		_, eErrOut, eCode, eErr := runner.ExecRaw(ensureCtx, sshSessionID, ensureCmd, nil, 8192)
+		ensureCancel()
 		if eErr != nil || eCode != 0 {
 			return nil, core.RemoteDaemonInfo{}, fmt.Errorf("start remote daemon failed (exit %d): %v %s", eCode, eErr, strings.TrimSpace(string(eErrOut)))
 		}
@@ -194,7 +202,9 @@ func AttachOverSSH(
 			`if [ -x %s ]; then printf '%%s' %s; elif command -v doubleagent-daemon >/dev/null 2>&1; then command -v doubleagent-daemon; elif command -v doubleagent >/dev/null 2>&1; then command -v doubleagent; else exit 1; fi`,
 			shellSingleQuote(remoteBin), shellSingleQuote(remoteBin),
 		)
-		binOut, _, rCode, rErr := runner.ExecRaw(probeCtx, sshSessionID, resolveCmd, nil, 4096)
+		resolveCtx, resolveCancel := context.WithTimeout(ctx, 15*time.Second)
+		binOut, _, rCode, rErr := runner.ExecRaw(resolveCtx, sshSessionID, resolveCmd, nil, 4096)
+		resolveCancel()
 		if rErr != nil || rCode != 0 || strings.TrimSpace(string(binOut)) == "" {
 			return nil, core.RemoteDaemonInfo{}, errors.New("doubleagent-daemon not found on remote host (enable Auto-Deploy or start doubleagent-daemon -d first)")
 		}
