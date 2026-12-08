@@ -4,13 +4,14 @@
 
 # DoubleAgent
 
-DoubleAgent is a modern, lean, cross-platform (Windows + Linux) native **SSH client** built with **Wails v2** (Go backend) and **React + TypeScript + xterm.js** (frontend in the system WebView).
+DoubleAgent is a modern, lean, cross-platform (Windows + Linux) native **SSH client** built with **Wails v2** (Go backend) and **React + TypeScript + xterm.js** (frontend in the system WebView), featuring an optional **pentesting module** and headless **remote Linux execution modes**.
 
 - **Operating Manual**: [AGENTS.md](./AGENTS.md)
 - **Canonical Specification**: [docs/SPEC.md](./docs/SPEC.md)
 - **Current Project State**: [docs/tech/STATE.md](./docs/tech/STATE.md)
 - **Technical Documentation**: [docs/tech/README.md](./docs/tech/README.md)
 - **User Handbook**: [docs/handbook/README.md](./docs/handbook/README.md)
+- **UI Styleguide**: [docs/styleguide.md](./docs/styleguide.md)
 - **Architecture Decision Records**: [docs/adr/](./docs/adr/)
 
 ## Screenshots
@@ -38,95 +39,144 @@ Feature IDs (F-xx) trace to [docs/SPEC.md](./docs/SPEC.md) and the pentest-modul
 ### SSH client
 
 - **Hosts & groups** (F-01) — host address, port and identity; groups inherit port, user and keepalive, and per-host values override the group.
-- **Command Palette / Quick Connect** (F-02) — Ctrl+K fuzzy search over name, address and tags; connect to `user@host:port` directly.
-- **Encrypted vault** (F-03) — everything secret encrypted on disk; app starts locked; auto-lock after a configurable idle time.
+- **Command Palette / Quick Connect** (F-02) — `Ctrl+K` fuzzy search over name, address, tags and actions; connect to `user@host:port` directly.
+- **Encrypted vault** (F-03) — Argon2id + XChaCha20-Poly1305 encrypted on disk; app starts locked; auto-lock after a configurable idle time; optional Windows Hello / Quick Unlock.
 - **Keychain** (F-04) — generate Ed25519/RSA keys; import OpenSSH and PuTTY `.ppk`; copy the public key with one click.
-- **Agent integration** (F-05) — authenticate via the Windows OpenSSH agent and Pageant without keeping the key in the vault.
-- **Known hosts** (F-06) — first connection shows the SHA256 fingerprint; a changed host key blocks with a clear warning.
-- **Terminal** (F-07) — xterm.js; vim, tmux, htop and mc work cleanly; truecolor; resize and large output never freeze the UI.
-- **Tabs & split panes** (F-08) — split horizontally/vertically, reorder tabs by drag, move focus by keyboard.
+- **Agent integration** (F-05) — authenticate via the Windows OpenSSH agent, Pageant, or Unix `SSH_AUTH_SOCK` without keeping the key in the vault.
+- **Known hosts** (F-06) — first connection shows the SHA-256 fingerprint (TOFU); a changed host key blocks with a clear warning.
+- **Terminal** (F-07) — xterm.js; `vim`, `tmux`, `htop` and `mc` work cleanly; truecolor; 8 color themes with translucent glass HUD backgrounds; auto-detected low-latency RDP mode; resize and large output never freeze the UI.
+- **Tabs & split panes** (F-08) — split horizontally/vertically, reorder tabs by drag, dock Notes / Network Map / tools into split panes, and move focus by keyboard.
 - **Tab groups by host** (F-09) — a host's sessions in one collapsible, color-coded group.
-- **New terminal in a directory** (F-10) — open in the default directory, the current directory, or as root in the current directory.
+- **New terminal in a directory** (F-10) — open in the default/home directory, the current directory, or as root in the current directory.
 - **Scrollback & search** (F-11) — 10,000+ configurable lines; regex search with highlighting.
-- **SFTP browser** (F-12) — dual-pane local/remote, drag-and-drop, transfer queue with progress and cancel.
+- **SFTP browser** (F-12) — dual-pane local/remote (starting in Home on Linux/macOS and Desktop on Windows), drag-and-drop, and a transfer queue with progress and cancel.
 - **Port forwarding** (F-13) — save `-L`, `-R` and `-D` rules; status visible; optionally start with the host.
-- **Proxy profiles** (F-14) — ProxyJump/ProxyCommand per host; export a proxychains config.
-- **Snippets** (F-15) — commands with `{{VAR}}` variables prompted before sending.
-- **Host notes** (F-17) — folders and sub-pages per host, Markdown, searchable.
-- **TOTP generator** (F-20) — a TOTP secret per host/service, code with countdown, insert at a 2FA prompt.
+- **Proxy profiles** (F-14) — `ProxyJump` / `ProxyCommand` per host; export a `proxychains` config.
+- **Snippets** (F-15) — externalized JSON command snippets with `#tag` filtering and `{{VAR}}` variables prompted before sending.
+- **Host & workspace notes** (F-17) — folders and sub-pages per host or engagement, Markdown, searchable, plus a right-side Notes drawer available on both SSH and local shells.
+- **TOTP generator** (F-20) — a TOTP secret per host/service, live code with countdown, insert at a 2FA prompt.
 - **Session logging** (F-21) — per-session transcript with timestamps, toggled per host; password echo is never recorded.
-- **ssh_config import** (F-22) — Host, HostName, User, Port, IdentityFile and ProxyJump imported; unknown directives reported.
-- **Local terminals** (F-23) — PowerShell, cmd and WSL/bash/zsh as tabs over a PTY.
+- **`ssh_config` import** (F-22) — `Host`, `HostName`, `User`, `Port`, `IdentityFile` and `ProxyJump` imported; unknown directives reported.
+- **Local & serial terminals** (F-23) — PowerShell, cmd, WSL/bash/zsh over a PTY, plus hardware serial/UART port detection and consoles.
 - **Jump chains** (F-25) — chains of 3+ hops, each hop with its own identity.
-- **Broadcast input** (F-26) — type into several selected sessions at once, clearly marked.
+- **Broadcast input** (F-26) — type into several selected sessions at once, clearly marked in the status bar.
 - **Auto-reconnect & restore** (F-27) — reconnect with backoff; tabs and split layout restored after restart.
 - **Remote edit** (F-28) — edit a remote file in a local editor; save uploads it; concurrent edits are detected.
-- **Vault file sync** (F-29) — vault over Google Drive/Syncthing with conflict detection and merge.
+- **Vault file sync** (F-29) — sync the encrypted vault over cloud/file sync (e.g., Syncthing / Google Drive) with 3-way conflict detection and merge.
 - **PuTTY / Termius import** (F-30) — import hosts, keys, groups and tunnels from PuTTY and Termius.
-- **Network map** (F-37) — hosts, subnets and configured tunnels/jumps as a react-flow graph.
+- **Network map** (F-37) — interactive react-flow graph of hosts, subnets, configured tunnels/jumps, and live local + remote services.
+- **Centralized template & file management** — all 6 JSON template stores (snippets, chains, payloads, findings, evidence, reports) configurable individually or from one shared templates folder persisted across restarts.
 
 ### Pentesting module
 
 > Built on top of the core client; general-purpose SSH use never requires it.
 
-- **Snippet / exploit chains** (F-16) — multi-stage command chains with per-step confirmation by default, stop-on-error, and host scoping.
-- **Evidence vault** (F-18) — categories with free-text or table entries, pre-filled with common findings.
-- **Save selection** (F-19) — send a terminal selection to the vault as a credential or evidence, auto-assigned to the active session's host.
-- **Credential store & spray lists** (F-36) — an engagement-wide credential pool; export as user list, password list, `user:pass` or cross-product; single-password-many-users mode.
-- **Lockout protection** (F-40) — a lockout policy per engagement and a warning before a spray action would breach it.
-- **Shell stabilization** (F-34) — one-click upgrade of a raw shell: PTY (python/script/socat), `stty raw`/echo, TERM and window size; Windows via ConPtyShell.
-- **File transfer helper** — start a quick HTTP server (python/updog) and generate the per-OS download command (curl, wget, certutil, SMB) with hash check.
+- **Engagements, scope ranges & local-shell target context** (F-36) — single-target and multi-target engagements with structured in-scope / out-of-scope IP ranges, a top-bar target/range switcher, quick-insert `IP`/`DOM` controls, and automatic `{{IP}}` / `{{TARGET_RANGE}}` / `{{DOMAIN}}` resolution from local and remote-agent shells.
+- **Docked snippet / exploit chains** (F-16) — multi-stage command chains running in a docked left-sidebar playbook alongside the live terminal, with single-step or sequential execution, `#tag` filtering, interactive `sudo` prompt detection & Go-side elevation handling, stop-on-error, and host scoping.
+- **Evidence vault & findings** (F-18) — structured findings and evidence categories with free-text or table entries, customizable templates, and SHA-256 provenance digests.
+- **Save selection** (F-19) — send a terminal selection to the vault as a note, credential, evidence, or finding, auto-assigned to the active session's host or engagement target.
+- **Credential store & spray lists** (F-36) — engagement-wide credential pool; export as user list, password list, `user:pass` or cross-product; single-password-many-users mode.
+- **Lockout protection** (F-40) — lockout policy per engagement with warnings before a spray or replay action would breach it.
+- **Shell stabilization** (F-34) — one-click upgrade of a raw shell: PTY (`python`/`script`/`socat`), `stty raw`/echo, `TERM` and window size; Windows via ConPtyShell.
+- **File transfer helper** (F-31) — start a quick staging server (built-in Go HTTP, Python 3, Updog, Impacket SMB, PHP) from the sidebar or modal, browse/hash files, and generate per-OS download commands (`curl`, `wget`, `certutil`, SMB) with hash checks.
 - **Raw TCP client & listener** — line-buffered raw-TCP client with local echo plus an inbound TCP listener to catch reverse shells into a terminal tab.
 - **nmap import** (F-39) — import and parse nmap XML (`-oX`); map hosts, ports, services, versions and NSE results into per-port note pages.
-- **Pivoting** (F-24) — start/stop ligolo-ng / chisel pivots from the UI with routes, listeners and live status.
-- **Route health check** (F-38) — throttled, OPSEC-aware probes to check whether a route/tunnel is live and what is reachable.
-- **Listener manager** (F-32) — start and manage reverse/bind listeners (nc, rlwrap, ncat --ssl, socat PTY) with status, port and incoming sessions.
-- **Payload generator** (F-33) — reverse/bind payloads from templates (bash, python, PowerShell, socat); fill LHOST/LPORT; copy or save as a snippet.
-- **API tester & HTTP repeater** (F-42) — Go-backed structured/raw HTTP client with SOCKS5/pivot routing, vault secret injection, environments, inspector/diff, throttled parameter replay, hex body mode, evidence export and an AI chat mode.
+- **Pivoting** (F-24) — start/stop `ligolo-ng`, `chisel`, `sshuttle`, and native two-step SSH forwards from the sidebar or modal with routes, listeners and live status.
+- **Route health check & global ops overview** (F-38) — throttled, OPSEC-aware probes plus an always-on multi-host overview aggregating active listeners, staging servers, pivots, and tunnels across local and attached remote agents.
+- **Listener manager** (F-32) — start and manage reverse/bind listeners (`nc`, `rlwrap`, `ncat --ssl`, `socat` PTY) with status, port, incoming sessions, and automatic privileged-port (`< 1024`) elevation via `SCM_RIGHTS` on remote agents.
+- **Payload generator** (F-33) — reverse/bind payloads from customizable JSON templates (bash, python, PowerShell, socat); fill `LHOST`/`LPORT`; copy or save as a snippet.
+- **API tester & HTTP repeater** (F-42) — Go-backed structured/raw HTTP client with SOCKS5/pivot routing, vault secret injection, environments, multipart file upload, hex body mode, inspector/diff, throttled parameter replay, evidence export, and an AI chat mode.
 - **Binary / hex payload runner** (F-43) — non-PTY `os/exec` / SSH-exec raw-byte runner for arbitrary hex payloads, with a hex/ASCII/Base64 dump viewer and an API/raw-TCP bridge.
 - **WebSocket client** (F-44) — persistent `ws://`/`wss://` sessions with SOCKS5/pivot routing, vault secrets, text and binary/hex frames, and a live frame log.
-- **Remote socket discovery & 1-click -L tunnel** (F-45) — on-demand non-PTY discovery of listening sockets (Linux + Windows), loopback highlighting and one-click `-L` forwarding into the API tester.
-- **Ephemeral Remote Companion Agent** (F-46) — auto-deployed, zero-port headless Linux Go worker (`doubleagent-agent`) over SSH `stdin`/`stdout` so you can run the native Windows UI (keeping Vault/Notes/Evidence local) while executing Linux PTY shells, directories, `LHOST`, listeners, HTTP staging servers, pivots, context-routed SSH, and context-bound port forwards on Kali.
-- **WinRM / PowerShell remoting** (F-41) — direct WinRM execution (HTTP 5985 / HTTPS 5986; NTLM/Kerberos/Basic; Evil-WinRM parity) with command execution and file transfer.
-- **Reporting export** — export the evidence vault per host as Markdown/HTML.
+- **Remote socket discovery & 1-click `-L` tunnel** (F-45) — on-demand non-PTY discovery of listening sockets (Linux + Windows), loopback highlighting, and one-click `-L` forwarding into the API tester.
+- **Ephemeral Remote Companion Agent** (F-46) — auto-deployed, zero-port headless Linux Go worker (`doubleagent-agent`) over SSH `stdin`/`stdout` so you can run the native desktop UI (keeping Vault, Notes, and Evidence strictly local) while executing Linux PTY shells, directories, `LHOST`, listeners (with `< 1024` privileged-port elevation), HTTP staging servers, pivots, context-routed SSH, and context-bound port forwards on a remote Linux host.
+- **Full Remote Daemon Mode & Session Tunnels** (F-49) — pure-Go static headless daemon (`doubleagent-daemon`, zero GTK/WebKit2GTK dependencies) that runs the entire backend persistently on a trusted remote Linux host while the local desktop app acts as a native thin-client GUI. Supports zero-port SSH Unix-socket attach (with SFTP auto-deploy) or Direct TLS 1.3 (SHA-256 fingerprint pinning + 256-bit token auth), detach/re-attach persistence, and built-in multiplexed Local (`-L`), Reverse (`-R`), and RFC 1928 SOCKS5 (remote DNS) session tunnels.
+- **WinRM / PowerShell remoting** (F-41) — direct pure-Go WinRM execution (HTTP 5985 / HTTPS 5986; NTLMv2, Pass-the-Hash, Basic; dockable interactive tab with Evil-WinRM parity) with command execution and chunked SHA-256 file transfer.
+- **Reporting export** — deterministic per-host or single-file report export from the evidence vault as editable Word (`.docx`), Markdown (`.md`), or XSS-safe HTML5 (`.html`) with customizable report templates and SHA-256 provenance manifests.
+
+### Remote Linux Execution Modes (`F-46` vs. `F-49`)
+
+| Mode | Binary | Where Vault, Notes & Evidence Live | Persistence on GUI Close | Transport & Tunnels |
+| --- | --- | --- | --- | --- |
+| **Remote Companion Agent** (`F-46`) | `doubleagent-agent-linux-{amd64,arm64}` | Strictly on the local workstation | Ephemeral (exits on SSH detach) | Zero-port NDJSON-RPC over SSH stdio; routes PTYs, listeners, staging, pivots, SSH & forwards |
+| **Full Remote Daemon** (`F-49`) | `doubleagent-daemon-linux-{amd64,arm64}` | On the trusted remote Linux host | Persistent (detach & re-attach anytime) | Zero-port SSH Unix socket (`0600`) or Direct TLS 1.3 + built-in multiplexed `-L`, `-R`, & SOCKS5 tunnels |
 
 ## Repository Layout
 
 ```text
 .
-├── main.go                 # Wails application entrypoint & embedded frontend assets
-├── app.go                  # Bound Go application struct (minimal frontend-facing surface)
-├── wails.json              # Wails v2 project configuration
+├── main.go                     # Wails desktop entrypoint & embedded frontend assets
+├── main_daemon.go              # Headless daemon entrypoint (-tags daemon, CGO_ENABLED=0)
+├── daemon_cli.go               # Daemon CLI flags (-d, --listen, --socket, --bridge)
+├── ui_host*.go                 # Minimal UIHost abstraction decoupling Wails runtime from App
+├── app.go                      # Bound Go application struct (minimal frontend-facing surface)
+├── app_ops_overview.go         # Global multi-host ops overview & remote port elevation bindings
+├── app_remote_agent.go         # F-46 Ephemeral Remote Companion Agent bindings
+├── app_remote_daemon.go        # F-49 Remote Daemon attach, RPC proxy & session tunnel bindings
+├── wails.json                  # Wails v2 project configuration
+├── Makefile                    # Devcontainer-aware build, test, dev and publish targets
+├── .devcontainer/              # Pre-configured Go + Node 22 + Wails + WebKit2GTK 4.1 container
+├── cmd/
+│   └── doubleagent-agent/      # Headless F-46 Remote Companion Agent binary entrypoint
 ├── backend/
-│   ├── core/               # Domain models & strict boundary interfaces (SshTransport, TerminalEngine, SecretStore)
-│   ├── ssh/                # SSH transport implementation (golang.org/x/crypto/ssh + pkg/sftp)
-│   ├── pty/                # Local PTY implementation (ConPTY on Windows, creack/pty on Unix)
-│   ├── vault/              # Encrypted vault implementation (Argon2id + XChaCha20-Poly1305)
-│   └── data/               # Non-secret settings, workspace state, optional pure-Go SQLite history
-├── frontend/               # React + TypeScript + Vite + xterm.js UI
-├── build/                  # Packaging configuration and compiled standalone binaries (build/bin/)
+│   ├── core/                   # Domain models & strict boundary interfaces (zero ssh/pty/crypto imports)
+│   ├── ssh/                    # SSH transport, SFTP, port forwarding & remote socket discovery
+│   ├── pty/                    # Local PTY implementation (ConPTY on Windows, creack/pty on Unix)
+│   ├── vault/                  # Encrypted vault (Argon2id + XChaCha20-Poly1305) & 3-way sync merge
+│   ├── data/                   # Non-secret settings, workspace state & pure-Go SQLite history
+│   ├── apiclient/              # HTTP/1.1 repeater, WebSocket client & AI chat streaming
+│   ├── hexrunner/              # Non-PTY raw binary/hex payload compiler & runner
+│   ├── pivot/                  # Supervised pivot manager (ligolo-ng, chisel, sshuttle)
+│   ├── health/                 # OPSEC-throttled route health & live service probe engine
+│   ├── rawtcp/                 # Raw TCP client & reverse-shell listener manager
+│   ├── transfer/               # File staging servers & hash/one-liner generator
+│   ├── serial/                 # Serial/UART port discovery & terminal engine
+│   ├── winrm/                  # Pure-Go NTLMv2/PtH WS-Man WinRM & PowerShell remoting client
+│   ├── report/                 # Deterministic .docx, Markdown & HTML5 report exporter
+│   ├── remoteagent/            # F-46 NDJSON-RPC client/server & SCM_RIGHTS port elevation
+│   └── remotedaemon/           # F-49 multiplexed RPC/event transport, TLS 1.3 & SOCKS5/forward tunnels
+├── frontend/                   # React + TypeScript + Vite + xterm.js UI
+├── scripts/                    # Cross-platform build scripts (build-all.sh/.ps1) & Linux installer
+├── build/                      # Packaging config & compiled standalone binaries (build/bin/)
 └── docs/
-    ├── SPEC.md             # Canonical Core Specification
-    ├── adr/                # Architecture Decision Records
-    ├── handbook/           # User-facing documentation
-    ├── spikes/             # Technical spike reports
-    └── tech/               # Developer & architectural documentation (including STATE.md)
+    ├── SPEC.md                 # Canonical Core Specification
+    ├── styleguide.md           # Cyberpunk Tactical HUD design tokens & icon conventions
+    ├── adr/                    # Architecture Decision Records
+    ├── handbook/               # User-facing documentation
+    ├── spikes/                 # Technical spike reports
+    └── tech/                   # Developer & architectural documentation (including STATE.md)
 ```
 
 Dependencies point **downwards only**:
-- `frontend` → explicitly bound Go methods on `App`
-- `backend/{ssh,pty,vault,data}` → `backend/core` (the interfaces)
+- `frontend` → explicitly bound Go methods on `App` (never opens network sockets or holds secrets)
+- `backend/*` → `backend/core` (the interfaces)
 - `backend/core` imports no external SSH, PTY, or crypto packages and is unit-testable in isolation.
 
 ## Commands
 
+### Recommended: Devcontainer + `Makefile`
+
+The repository ships a complete `.devcontainer/` (Go, Node 22, Wails CLI, GTK3 / WebKit2GTK 4.1). Running `make` from the host automatically forwards commands into the devcontainer via `devcontainer exec`:
+
+```bash
+make build          # Build Linux + Windows desktop apps, F-46 agents & F-49 daemons -> build/bin/
+make test           # Frontend lint, Vitest, Vite build, go vet, and go test -count=1 ./...
+make dev            # Run wails dev (serves frontend on :34115)
+make publish        # Build everything and copy build/bin/* to ~/dist/DoubleAgent/
+```
+
+Individual build targets are also available: `make build-linux`, `make build-windows`, `make build-agent`, `make build-daemon`.
+
+### Direct Local Toolchain Commands
+
 ```bash
 wails dev                         # Renderer + native app window with hot reload
-./scripts/build-all.ps1           # Windows host: verify Windows+Linux Go, test, build Windows + Linux (via Docker/WSL)
-./scripts/build-all.sh            # Linux host: verify, test, build Linux + cross-build Windows binary
-wails build                       # Single-OS standalone binary → build/bin/
-go test ./...                     # Run backend unit tests
+./scripts/build-all.ps1           # Windows host: verify, test, build Windows + agents/daemons + Linux (via Docker/WSL)
+./scripts/build-all.sh            # Linux host: verify, test, build Linux + agents/daemons + cross-build Windows
+wails build                       # Single-OS standalone binary -> build/bin/
+go test -count=1 ./...            # Run backend unit tests
 go vet ./... && golangci-lint run
+cd frontend && npm run lint       # Lint frontend
 cd frontend && npm run test       # Run frontend unit tests (Vitest)
 cd frontend && npm run build      # Typecheck and bundle frontend assets
 ```
@@ -136,26 +186,30 @@ cd frontend && npm run build      # Typecheck and bundle frontend assets
 - **Output binaries** (written to `build/bin/`):
   - Windows (`amd64`): `build/bin/DoubleAgent.exe`
   - Linux (`amd64`): `build/bin/DoubleAgent-linux-amd64` (desktop entry in `build/linux/doubleagent.desktop`)
-  - Headless Remote Companion Agent (`F-46`, keep alongside `DoubleAgent.exe` / `DoubleAgent-linux-amd64`):
+  - Headless Remote Companion Agent (`F-46`, keep alongside desktop binaries for auto-deploy):
     - `build/bin/doubleagent-agent-linux-amd64`
     - `build/bin/doubleagent-agent-linux-arm64`
-  - To build only the headless agents manually from any OS (pure Go, `CGO_ENABLED=0`, no Docker/WSL needed):
+  - Headless Full Remote Daemon (`F-49`, static pure-Go with zero GTK/WebKit2GTK dependencies):
+    - `build/bin/doubleagent-daemon-linux-amd64`
+    - `build/bin/doubleagent-daemon-linux-arm64`
+  - To cross-build only the pure-Go Linux companion agents and remote daemons from any OS (`CGO_ENABLED=0`, no Docker/WSL needed):
     ```bash
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o build/bin/doubleagent-agent-linux-amd64 ./cmd/doubleagent-agent
     CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/bin/doubleagent-agent-linux-arm64 ./cmd/doubleagent-agent
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags daemon -ldflags="-s -w" -o build/bin/doubleagent-daemon-linux-amd64 .
+    CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags daemon -ldflags="-s -w" -o build/bin/doubleagent-daemon-linux-arm64 .
     ```
-    *(Both `./scripts/build-all.ps1`, `./scripts/build-all.sh`, and GitHub Actions CI build these automatically.)*
-- **On Linux (Ubuntu 24.04 / Debian 12+ / Kali / Arch):**
+    *(Built automatically by `make build`, `./scripts/build-all.sh`, and `./scripts/build-all.ps1`.)*
+- **On Linux (Ubuntu 24.04+ / Debian 12+ / Arch / Fedora):**
   ```bash
   sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
   ./scripts/build-all.sh
   ./scripts/install-linux.sh        # Installs global `doubleagent` command + app launcher icon (or `--user` for ~/.local/bin)
   ```
-  `scripts/build-all.sh` auto-detects `webkit2gtk-4.1` (`-tags webkit2_41`) vs `webkit2gtk-4.0`, builds `DoubleAgent-linux-amd64`, and cross-compiles `DoubleAgent.exe` in one step. After installing, launch from any terminal via `doubleagent` (remove anytime with `./scripts/install-linux.sh --uninstall`).
+  `scripts/build-all.sh` auto-detects `webkit2gtk-4.1` (`-tags webkit2_41`) vs `webkit2gtk-4.0`, builds `DoubleAgent-linux-amd64`, builds the headless Linux agents and daemons, and cross-compiles `DoubleAgent.exe` in one step (pass `--linux-only` to skip Windows). After installing, launch from any terminal via `doubleagent` (remove anytime with `./scripts/install-linux.sh --uninstall`).
 - **On Windows:**
   ```powershell
   ./scripts/build-all.ps1
   ```
-  Always cross-checks `GOOS=linux GOARCH=amd64` Go vet/build, builds `DoubleAgent.exe`, and builds `DoubleAgent-linux-amd64` automatically when **Docker Desktop** (`Dockerfile.linux-build`) or **WSL2** (with GTK3 + WebKit2GTK) is installed. *(Wails v2 Linux GUI binaries link against GTK3/WebKit2GTK via CGo, so a Linux userspace via Docker, WSL2, a Linux host, or GitHub Actions CI is required for linking the Linux binary.)*
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** Automatically tests and builds both `DoubleAgent-Windows` and `DoubleAgent-Linux` binaries on every push and pull request.
-
+  Cross-checks `GOOS=linux GOARCH=amd64` Go vet/build, builds `DoubleAgent.exe` plus the headless Linux agents and daemons, and builds `DoubleAgent-linux-amd64` automatically when **Docker Desktop** (`Dockerfile.linux-build`) or **WSL2** (with GTK3 + WebKit2GTK) is installed. *(Wails v2 Linux GUI binaries link against GTK3/WebKit2GTK via CGo, so a Linux userspace via Docker, WSL2, a Linux host, or GitHub Actions CI is required for linking the Linux binary.)*
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Automatically tests and builds `DoubleAgent-Windows` and `DoubleAgent-Linux` (including the headless Linux companion agents) on every push and pull request.
