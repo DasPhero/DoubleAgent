@@ -5,6 +5,8 @@ import {data} from '../models';
 
 export function AddEvidenceCategory(arg1:string,arg2:string):Promise<void>;
 
+export function AnswerSessionSudoPrompt(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
 export function AssignHostToEngagement(arg1:string,arg2:string):Promise<void>;
 
 export function AttachRemoteAgent(arg1:string,arg2:string):Promise<core.RemoteAgentInfo>;
@@ -234,6 +236,8 @@ export function GetTotpCode(arg1:string):Promise<core.TotpCodeResponse>;
 export function GetVaultSummary():Promise<core.VaultSummary>;
 
 export function GetVaultSyncInfo():Promise<core.VaultSyncInfo>;
+
+export function HasSessionSudoPassword(arg1:string):Promise<boolean>;
 
 export function HashHostedTransferFile(arg1:string,arg2:string):Promise<core.HostedFileEntry>;
 

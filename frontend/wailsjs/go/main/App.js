@@ -6,6 +6,10 @@ export function AddEvidenceCategory(arg1, arg2) {
   return window['go']['main']['App']['AddEvidenceCategory'](arg1, arg2);
 }
 
+export function AnswerSessionSudoPrompt(arg1, arg2, arg3) {
+  return window['go']['main']['App']['AnswerSessionSudoPrompt'](arg1, arg2, arg3);
+}
+
 export function AssignHostToEngagement(arg1, arg2) {
   return window['go']['main']['App']['AssignHostToEngagement'](arg1, arg2);
 }
@@ -464,6 +468,10 @@ export function GetVaultSummary() {
 
 export function GetVaultSyncInfo() {
   return window['go']['main']['App']['GetVaultSyncInfo']();
+}
+
+export function HasSessionSudoPassword(arg1) {
+  return window['go']['main']['App']['HasSessionSudoPassword'](arg1);
 }
 
 export function HashHostedTransferFile(arg1, arg2) {

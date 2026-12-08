@@ -3784,6 +3784,72 @@ func (a *App) ExecuteSnippetChainStep(sessionID string, chainID string, stepInde
 	return a.WriteTerminal(sessionID, resolvedCmd+"\n")
 }
 
+// resolveSessionSudoPassword looks up a cached SSH session password or Vault host identity
+// password strictly inside Go memory (never exposed to the WebView, Golden Rule 2) (F-16).
+func (a *App) resolveSessionSudoPassword(sessionID string) string {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return ""
+	}
+
+	a.mu.Lock()
+	lookupID := sessionID
+	if parentSSH, ok := a.remotePtys[sessionID]; ok && parentSSH != "" {
+		lookupID = parentSSH
+	}
+	cachedPW := a.sessionPasswords[lookupID]
+	reqPW := a.sessionRequests[lookupID].Password
+	hostID := a.sessionHostID[lookupID]
+	a.mu.Unlock()
+
+	if cachedPW != "" {
+		return cachedPW
+	}
+	if reqPW != "" {
+		return reqPW
+	}
+	if hostID != "" && a.vaultStore != nil && !a.vaultStore.IsLocked() {
+		if payload, err := a.vaultStore.GetPayload(); err == nil {
+			if resolved, rErr := core.ResolveEffectiveHost(hostID, payload); rErr == nil && resolved.Auth.Password != "" {
+				return resolved.Auth.Password
+			}
+		}
+	}
+	return ""
+}
+
+// HasSessionSudoPassword reports whether Go holds a cached session or Vault password for sessionID
+// that can be used to answer sudo prompts without exposing the secret to the frontend (F-16).
+func (a *App) HasSessionSudoPassword(sessionID string) bool {
+	return a.resolveSessionSudoPassword(sessionID) != ""
+}
+
+// AnswerSessionSudoPrompt writes a sudo password (either explicitly entered by the operator or
+// resolved strictly inside Go memory when useCached is true) into sessionID stdin while masking
+// the secret from session logs (F-16).
+func (a *App) AnswerSessionSudoPrompt(sessionID string, password string, useCached bool) error {
+	a.vaultStore.Touch()
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return core.ErrSessionNotFound
+	}
+
+	secret := password
+	if secret == "" && useCached {
+		secret = a.resolveSessionSudoPassword(sessionID)
+	}
+	if secret == "" {
+		return errors.New("no sudo password available for this session")
+	}
+
+	if a.logMgr != nil {
+		a.logMgr.RegisterSensitiveValue(sessionID, secret)
+		a.logMgr.SuppressNextEcho(sessionID)
+	}
+
+	return a.WriteTerminal(sessionID, secret+"\n")
+}
+
 func (a *App) getChainsFilePath() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -3823,3 +3823,54 @@ func TestApp_TemplatesDirectoryPersistence_F33(t *testing.T) {
 
 
 
+
+func TestApp_ChainSudoPasswordHelper_F16(t *testing.T) {
+	ctx := context.Background()
+	store := vault.NewStore(vault.StoreOptions{FilePath: filepath.Join(t.TempDir(), "chain-sudo.vault")})
+	if err := store.Initialize(ctx, ""); err != nil {
+		t.Fatalf("vault init: %v", err)
+	}
+	app := NewAppWithDependencies(newFakeSshTransport(), nil, store, func(_ context.Context, _ string, _ ...interface{}) {})
+	defer app.shutdown(ctx)
+
+	// Attach a fake SSH stream so WriteTerminal captures stdin bytes cleanly
+	var stdinBuf bytes.Buffer
+	sid := "sess-sudo-test"
+	app.mu.Lock()
+	app.activeStreams[sid] = &core.SshShellStreams{
+		Stdin: nopWriteCloser{&stdinBuf},
+	}
+	app.mu.Unlock()
+
+	if app.HasSessionSudoPassword(sid) {
+		t.Fatalf("expected HasSessionSudoPassword=false before caching password")
+	}
+
+	// Explicit sudo password works even without cached password
+	if err := app.AnswerSessionSudoPrompt(sid, "TempSudo#1", false); err != nil {
+		t.Fatalf("AnswerSessionSudoPrompt explicit failed: %v", err)
+	}
+	if stdinBuf.String() != "TempSudo#1\n" {
+		t.Fatalf("expected explicit password written with newline, got %q", stdinBuf.String())
+	}
+
+	// Caching session password enables useCached=true strictly inside Go memory
+	stdinBuf.Reset()
+	app.mu.Lock()
+	app.sessionPasswords[sid] = "VaultCached#2"
+	app.mu.Unlock()
+
+	if !app.HasSessionSudoPassword(sid) {
+		t.Fatalf("expected HasSessionSudoPassword=true after caching password")
+	}
+	if err := app.AnswerSessionSudoPrompt(sid, "", true); err != nil {
+		t.Fatalf("AnswerSessionSudoPrompt cached failed: %v", err)
+	}
+	if stdinBuf.String() != "VaultCached#2\n" {
+		t.Fatalf("expected cached password written with newline, got %q", stdinBuf.String())
+	}
+}
+
+type nopWriteCloser struct{ *bytes.Buffer }
+
+func (nopWriteCloser) Close() error { return nil }

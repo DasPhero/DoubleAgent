@@ -989,6 +989,8 @@ interface WailsAppBindings {
   GetSnippetChainVariables?: (chainId: string) => Promise<SnippetVariable[]>;
   ResolveSnippetChainStep?: (chainId: string, stepIndex: number, sessionId: string, userValues: Record<string, string>) => Promise<string>;
   ExecuteSnippetChainStep?: (sessionId: string, chainId: string, stepIndex: number, userValues: Record<string, string>) => Promise<void>;
+  HasSessionSudoPassword?: (sessionId: string) => Promise<boolean>;
+  AnswerSessionSudoPrompt?: (sessionId: string, password: string, useCached: boolean) => Promise<void>;
   SaveTotpRecord?: (record: TotpRecord) => Promise<void>;
   DeleteTotpRecord?: (totpId: string) => Promise<void>;
   ListTotpRecords?: () => Promise<TotpSummary[]>;
@@ -17564,6 +17566,24 @@ export function App({
           availableTargets={engagementTargets.map((h) => ({ id: h.id, label: h.label, address: h.address }))}
           availableRanges={activeEngagement?.scopeRanges || []}
           onExecuteStep={handleExecuteChainStepFromRunner}
+          onHasCachedSudoPassword={async (sid) => {
+            const api = getWailsBindings();
+            return api?.HasSessionSudoPassword ? api.HasSessionSudoPassword(sid) : false;
+          }}
+          onAnswerSudoPrompt={async (sid, password, useCached) => {
+            const api = getWailsBindings();
+            if (api?.AnswerSessionSudoPrompt) {
+              await api.AnswerSessionSudoPrompt(sid, password, useCached);
+            } else if (password && api?.WriteTerminal) {
+              await api.WriteTerminal(sid, `${password}\n`);
+            }
+          }}
+          onSendTerminalRaw={async (sid, data) => {
+            const api = getWailsBindings();
+            if (api?.WriteTerminal) {
+              await api.WriteTerminal(sid, data);
+            }
+          }}
           onClose={() => {
             setRunnerModalChain(null);
             setRunnerModalContext(null);
