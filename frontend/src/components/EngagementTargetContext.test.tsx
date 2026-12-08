@@ -287,4 +287,57 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
     expect(onSaveNote.mock.calls[0][0].engagementId).toBe('eng-acme');
     expect(onSaveNote.mock.calls[0][0].hostId).toBe('');
   });
+
+  it('supports defining custom insert fields and deriving AD formats in NewEngagementModal (F-36)', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <NewEngagementModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={onSave}
+        initialMode="single"
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Target \/ Host Name/i), {
+      target: { value: 'DC01' },
+    });
+    fireEvent.change(screen.getByLabelText(/Default Domain/i), {
+      target: { value: 'corp.internal' },
+    });
+    fireEvent.change(screen.getByLabelText(/Primary Target IP/i), {
+      target: { value: '10.0.10.25' },
+    });
+
+    // Click "+ Derive AD Formats" to populate HOSTNAME, NETBIOS, BASE_DN, FQDN
+    fireEvent.click(screen.getByRole('button', { name: /\+ Derive AD Formats/i }));
+    expect(screen.getByDisplayValue('CORP')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('DC=corp,DC=internal')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('dc01.corp.internal')).toBeInTheDocument();
+
+    // Add a manual custom field too
+    fireEvent.change(screen.getByLabelText('New Custom Field Key'), {
+      target: { value: 'UPN_SUFFIX' },
+    });
+    fireEvent.change(screen.getByLabelText('New Custom Field Value'), {
+      target: { value: '@corp.internal' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Add Custom Field/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /CREATE SINGLE TARGET/i }));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+    const saved = onSave.mock.calls[0][0];
+    expect(saved.customFields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'HOSTNAME', value: 'DC01' }),
+        expect.objectContaining({ key: 'NETBIOS', value: 'CORP' }),
+        expect.objectContaining({ key: 'BASE_DN', value: 'DC=corp,DC=internal' }),
+        expect.objectContaining({ key: 'FQDN', value: 'dc01.corp.internal' }),
+        expect.objectContaining({ key: 'UPN_SUFFIX', value: '@corp.internal' }),
+      ])
+    );
+  });
 });

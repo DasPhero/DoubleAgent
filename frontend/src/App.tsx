@@ -86,7 +86,7 @@ import { RawTcpModal } from './components/RawTcpModal';
 import { CredentialStoreModal } from './components/CredentialStoreModal';
 import { EvidenceVaultModal } from './components/EvidenceVaultModal';
 import { EngagementHubModal } from './components/EngagementHubModal';
-import { NewEngagementModal, PrimaryTargetInput } from './components/NewEngagementModal';
+import { NewEngagementModal, PrimaryTargetInput, deriveAdCustomFields } from './components/NewEngagementModal';
 import { Engagement, EngagementMode, TargetRange, CredentialEntry, EvidenceItem, FindingItem } from './types/pentest';
 import { TerminalContextMenu } from './components/TerminalContextMenu';
 import {
@@ -1786,6 +1786,8 @@ export function App({
   const [filterByEngagementScope, setFilterByEngagementScope] = useState<boolean>(true);
   const [quickTargetLabel, setQuickTargetLabel] = useState<string>('');
   const [quickTargetAddress, setQuickTargetAddress] = useState<string>('');
+  const [quickFieldKey, setQuickFieldKey] = useState<string>('');
+  const [quickFieldValue, setQuickFieldValue] = useState<string>('');
 
   useEffect(() => {
     if (activeSidebarPanel === 'credentials' || showWinrmModal) {
@@ -5149,6 +5151,14 @@ export function App({
         targetRange: activeScopeRange?.cidr || undefined,
         domain: activeEngagement?.defaultDomain || undefined,
         engagementId: activeEngagement?.id || undefined,
+        customVars:
+          activeEngagement?.customFields && activeEngagement.customFields.length > 0
+            ? Object.fromEntries(
+                activeEngagement.customFields
+                  .filter((cf) => cf.key.trim() && cf.value.trim())
+                  .map((cf) => [cf.key.trim(), cf.value.trim()])
+              )
+            : undefined,
       };
       if (!activePane?.hostId && !activeTab?.hostId && activeTargetHost?.address) {
         ctx.hostId = activeTargetHost.id;
@@ -5335,26 +5345,10 @@ export function App({
 
   const activeHostId = activePane?.hostId || activeTab?.hostId || activeTargetHost?.id;
 
-  const handleInsertActiveTargetValue = useCallback(
-    async (kind: 'ip' | 'domain' | 'range'): Promise<void> => {
-      const sessionHost = (activePane?.hostId || activeTab?.hostId)
-        ? vaultSummary.hosts.find((h) => h.id === (activePane?.hostId || activeTab?.hostId))
-        : undefined;
-      let value = '';
-      let label = '';
-      if (kind === 'ip') {
-        value = activeTargetHost?.address || sessionHost?.address || '';
-        label = 'Target IP';
-      } else if (kind === 'domain') {
-        value = activeEngagement?.defaultDomain || activeTargetHost?.address || '';
-        label = 'Target Domain';
-      } else {
-        value = activeScopeRange?.cidr || '';
-        label = 'Scope Range';
-      }
-
+  const handleInsertTextIntoTerminal = useCallback(
+    async (label: string, value: string): Promise<void> => {
       if (!value) {
-        setStatusMessage(`No active ${label.toLowerCase()} configured for the current engagement.`);
+        setStatusMessage(`No value configured for ${label}.`);
         return;
       }
 
@@ -5376,8 +5370,110 @@ export function App({
         setStatusMessage(`Copied ${label} (${value}) to clipboard (no active terminal).`);
       }
     },
-    [activeEngagement, activePane?.hostId, activeScopeRange, activeTab?.hostId, activeTargetHost, sessionId, vaultSummary.hosts]
+    [sessionId]
   );
+
+  const handleInsertActiveTargetValue = useCallback(
+    async (kind: 'ip' | 'domain' | 'range' | 'hostname'): Promise<void> => {
+      const sessionHost = (activePane?.hostId || activeTab?.hostId)
+        ? vaultSummary.hosts.find((h) => h.id === (activePane?.hostId || activeTab?.hostId))
+        : undefined;
+      let value = '';
+      let label = '';
+      if (kind === 'ip') {
+        value = activeTargetHost?.address || sessionHost?.address || '';
+        label = 'Target IP';
+      } else if (kind === 'hostname') {
+        value = activeTargetHost?.label || sessionHost?.label || '';
+        label = 'Hostname';
+      } else if (kind === 'domain') {
+        value = activeEngagement?.defaultDomain || activeTargetHost?.address || '';
+        label = 'Target Domain';
+      } else {
+        value = activeScopeRange?.cidr || '';
+        label = 'Scope Range';
+      }
+
+      if (!value) {
+        setStatusMessage(`No active ${label.toLowerCase()} configured for the current engagement.`);
+        return;
+      }
+
+      await handleInsertTextIntoTerminal(label, value);
+    },
+    [activeEngagement, activePane?.hostId, activeScopeRange, activeTab?.hostId, activeTargetHost, handleInsertTextIntoTerminal, vaultSummary.hosts]
+  );
+
+  const handleSaveCustomFieldsOnActiveEngagement = async (
+    updater: (prev: NonNullable<Engagement['customFields']>) => NonNullable<Engagement['customFields']>,
+    statusText?: string
+  ): Promise<void> => {
+    if (!activeEngagement) return;
+    const prevFields = activeEngagement.customFields || [];
+    const nextFields = updater(prevFields);
+    const updated: Engagement = {
+      ...activeEngagement,
+      customFields: nextFields.length > 0 ? nextFields : undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    const api = getWailsBindings();
+    if (api?.SaveEngagement) {
+      await api.SaveEngagement(updated);
+      await refreshVaultState();
+    } else {
+      setActiveEngagement(updated);
+      setEngagementsList((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+    }
+    if (statusText) {
+      setStatusMessage(statusText);
+    }
+  };
+
+  const handleQuickAddCustomField = async (): Promise<void> => {
+    const key = quickFieldKey.trim();
+    const value = quickFieldValue.trim();
+    if (!activeEngagement || (!key && !value)) return;
+    const fieldKey = key || `FIELD_${(activeEngagement.customFields?.length || 0) + 1}`;
+    await handleSaveCustomFieldsOnActiveEngagement(
+      (prev) => [
+        ...prev,
+        {
+          id: `cf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          key: fieldKey,
+          value,
+        },
+      ],
+      `Added custom field ${fieldKey} (${value}).`
+    );
+    setQuickFieldKey('');
+    setQuickFieldValue('');
+  };
+
+  const handleQuickDeriveAdCustomFields = async (): Promise<void> => {
+    if (!activeEngagement) return;
+    const derived = deriveAdCustomFields(
+      activeEngagement.defaultDomain || '',
+      activeTargetHost?.label || activeEngagement.name
+    );
+    if (derived.length === 0) return;
+    let added = 0;
+    await handleSaveCustomFieldsOnActiveEngagement((prev) => {
+      const existingKeys = new Set(prev.map((f) => f.key.trim().toUpperCase()));
+      const next = [...prev];
+      for (const item of derived) {
+        if (!existingKeys.has(item.key.toUpperCase())) {
+          existingKeys.add(item.key.toUpperCase());
+          next.push({
+            id: `cf-${Date.now()}-${next.length + 1}`,
+            key: item.key,
+            value: item.value,
+          });
+          added += 1;
+        }
+      }
+      return next;
+    }, added > 0 ? `Derived ${added} AD/DNS custom field(s).` : 'AD/DNS custom fields already present.');
+  };
 
   // Sync Scratchpad buffer when switching engagement/target or when its scratchpad note updates in vault
   const lastSyncedScratchpadKeyRef = useRef<string>('');
@@ -5586,6 +5682,14 @@ export function App({
       targetRange: activeScopeRange?.cidr || undefined,
       domain: activeEngagement?.defaultDomain || undefined,
       engagementId: activeEngagement?.id || undefined,
+      customVars:
+        activeEngagement?.customFields && activeEngagement.customFields.length > 0
+          ? Object.fromEntries(
+              activeEngagement.customFields
+                .filter((cf) => cf.key.trim() && cf.value.trim())
+                .map((cf) => [cf.key.trim(), cf.value.trim()])
+            )
+          : undefined,
     };
 
     if (sessId && api?.GetSnippetContext) {
@@ -10706,6 +10810,26 @@ export function App({
                   </button>
                 )}
 
+                {activeEngagement.customFields && activeEngagement.customFields.length > 0 && (
+                  <button
+                    type="button"
+                    className="nav-menu-trigger"
+                    aria-label="Open Custom Insert Fields"
+                    onClick={() =>
+                      setActiveDropdownMenu((prev) =>
+                        prev === 'target-selector' ? null : 'target-selector'
+                      )
+                    }
+                    style={{ padding: '0 0.45rem', minWidth: 'unset', color: 'var(--accent-text)' }}
+                    title={`Insert Custom Engagement Fields (${activeEngagement.customFields.length}) into terminal`}
+                  >
+                    <CyberIcon name="clipboard" size={11} />
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700 }}>
+                      VAR ({activeEngagement.customFields.length})
+                    </span>
+                  </button>
+                )}
+
                 {activeDropdownMenu === 'target-selector' && (
                   <div
                     className="nav-dropdown-menu"
@@ -10866,7 +10990,23 @@ export function App({
 
                     {/* Quick Insert Actions */}
                     <div className="nav-dropdown-divider" />
-                    <div className="nav-dropdown-section-title">Quick Insert into Terminal</div>
+                    <div className="nav-dropdown-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>Quick Insert into Terminal</span>
+                      {(activeEngagement.defaultDomain || activeTargetHost?.label) && (
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm"
+                          style={{ fontSize: '0.62rem', padding: '0.08rem 0.35rem' }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleQuickDeriveAdCustomFields();
+                          }}
+                          title="Auto-derive AD/DNS formats (HOSTNAME, NETBIOS, BASE_DN, FQDN)"
+                        >
+                          + AD Formats
+                        </button>
+                      )}
+                    </div>
                     {activeTargetHost && (
                       <button
                         type="button"
@@ -10879,6 +11019,20 @@ export function App({
                       >
                         <span className="nav-item-label">Insert Target IP ({activeTargetHost.address})</span>
                         <span className="nav-item-shortcut">Alt+I</span>
+                      </button>
+                    )}
+                    {activeTargetHost?.label && activeTargetHost.label !== activeTargetHost.address && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="nav-dropdown-item"
+                        onClick={() => {
+                          setActiveDropdownMenu(null);
+                          void handleInsertActiveTargetValue('hostname');
+                        }}
+                      >
+                        <span className="nav-item-label">Insert Hostname ({activeTargetHost.label})</span>
+                        <span className="nav-item-shortcut">HOST</span>
                       </button>
                     )}
                     {activeEngagement.defaultDomain && (
@@ -10909,6 +11063,105 @@ export function App({
                         <span className="nav-item-shortcut">Alt+Shift+R</span>
                       </button>
                     )}
+
+                    {/* Custom Engagement Fields for 1-Click Terminal Insert */}
+                    {(activeEngagement.customFields || []).map((cf) => (
+                      <div
+                        key={cf.id}
+                        style={{ display: 'flex', alignItems: 'center', gap: '2px' }}
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="nav-dropdown-item"
+                          style={{ flex: 1, minWidth: 0 }}
+                          onClick={() => {
+                            setActiveDropdownMenu(null);
+                            void handleInsertTextIntoTerminal(cf.key, cf.value);
+                          }}
+                          title={`Insert ${cf.key}: ${cf.value}`}
+                        >
+                          <span className="nav-item-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
+                            <span style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.68rem', color: 'var(--accent-bright)', fontWeight: 700, flexShrink: 0 }}>
+                              {cf.key}
+                            </span>
+                            <code style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: 0.9 }}>
+                              {cf.value}
+                            </code>
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm btn-danger"
+                          style={{ padding: '0.18rem 0.32rem', flexShrink: 0 }}
+                          aria-label={`Delete custom field ${cf.key}`}
+                          title={`Remove ${cf.key}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleSaveCustomFieldsOnActiveEngagement(
+                              (prev) => prev.filter((item) => item.id !== cf.id),
+                              `Removed custom field ${cf.key}.`
+                            );
+                          }}
+                        >
+                          <CyberIcon name="close" size={10} />
+                        </button>
+                      </div>
+                    ))}
+
+                    {/* Inline Quick-Add Custom Field */}
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '0.85fr 1.3fr auto',
+                        gap: '0.3rem',
+                        padding: '0.35rem 0.45rem 0.2rem',
+                        marginTop: '0.2rem',
+                        borderTop: '1px solid rgba(255,255,255,0.06)',
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="text"
+                        className="cyber-hud-input"
+                        style={{ fontSize: '0.7rem', padding: '0.2rem 0.35rem', fontFamily: 'JetBrains Mono, monospace' }}
+                        placeholder="Key (BASE_DN)"
+                        aria-label="Quick Add Custom Field Key"
+                        value={quickFieldKey}
+                        onChange={(e) => setQuickFieldKey(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleQuickAddCustomField();
+                          }
+                        }}
+                      />
+                      <input
+                        type="text"
+                        className="cyber-hud-input"
+                        style={{ fontSize: '0.7rem', padding: '0.2rem 0.35rem', fontFamily: 'JetBrains Mono, monospace' }}
+                        placeholder="Value"
+                        aria-label="Quick Add Custom Field Value"
+                        value={quickFieldValue}
+                        onChange={(e) => setQuickFieldValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleQuickAddCustomField();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm btn-primary"
+                        style={{ padding: '0.2rem 0.4rem' }}
+                        aria-label="Add Custom Field"
+                        disabled={!quickFieldKey.trim() && !quickFieldValue.trim()}
+                        onClick={() => void handleQuickAddCustomField()}
+                      >
+                        <CyberIcon name="plus" size={11} />
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -15790,6 +16043,41 @@ export function App({
                     </button>
                   );
                 })()}
+                {activeEngagement &&
+                  (activeEngagement.customFields || [])
+                    .filter((cf) => {
+                      const q = paletteQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        cf.key.toLowerCase().includes(q) ||
+                        cf.value.toLowerCase().includes(q) ||
+                        'insert'.includes(q) ||
+                        'field'.includes(q)
+                      );
+                    })
+                    .map((cf) => (
+                      <button
+                        key={`palette-cf-${cf.id}`}
+                        type="button"
+                        className="palette-item"
+                        onClick={() => {
+                          setShowCommandPalette(false);
+                          setPaletteQuery('');
+                          void handleInsertTextIntoTerminal(cf.key, cf.value);
+                        }}
+                      >
+                        <div className="palette-item-main">
+                          <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                            <CyberIcon name="bolt" size={14} />
+                            <span>Insert {cf.key}</span>
+                          </strong>
+                          <code>{cf.value}</code>
+                        </div>
+                        <div className="palette-tags">
+                          <span className="kbd-badge">Insert <CyberIcon name="return" size={14} /></span>
+                        </div>
+                      </button>
+                    ))}
                 {(() => {
                   const q = paletteQuery.toLowerCase();
                   const showDaemon =

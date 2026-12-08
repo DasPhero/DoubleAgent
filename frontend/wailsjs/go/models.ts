@@ -1141,6 +1141,22 @@ export namespace core {
 	        this.warningThresholdPercent = source["warningThresholdPercent"];
 	    }
 	}
+	export class EngagementCustomField {
+	    id: string;
+	    key: string;
+	    value: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new EngagementCustomField(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.key = source["key"];
+	        this.value = source["value"];
+	    }
+	}
 	export class TargetRange {
 	    id: string;
 	    label: string;
@@ -1169,6 +1185,7 @@ export namespace core {
 	    primaryHostId?: string;
 	    defaultDomain?: string;
 	    scopeRanges?: TargetRange[];
+	    customFields?: EngagementCustomField[];
 	    activeTargetHostId?: string;
 	    activeRangeId?: string;
 	    timeframe: string;
@@ -1193,6 +1210,7 @@ export namespace core {
 	        this.primaryHostId = source["primaryHostId"];
 	        this.defaultDomain = source["defaultDomain"];
 	        this.scopeRanges = this.convertValues(source["scopeRanges"], TargetRange);
+	        this.customFields = this.convertValues(source["customFields"], EngagementCustomField);
 	        this.activeTargetHostId = source["activeTargetHostId"];
 	        this.activeRangeId = source["activeRangeId"];
 	        this.timeframe = source["timeframe"];
@@ -1221,6 +1239,7 @@ export namespace core {
 		    return a;
 		}
 	}
+	
 	export class SnippetChainStep {
 	    id: string;
 	    title: string;

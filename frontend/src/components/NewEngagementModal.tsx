@@ -1,6 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import { CyberIcon } from './CyberIcon';
-import { Engagement, EngagementMode, TargetRange } from '../types/pentest';
+import { Engagement, EngagementCustomField, EngagementMode, TargetRange } from '../types/pentest';
+
+export function deriveAdCustomFields(
+  domain: string,
+  hostLabel?: string
+): Array<{ key: string; value: string }> {
+  const out: Array<{ key: string; value: string }> = [];
+  const d = domain.trim().replace(/^\.+|\.+$/g, '');
+  const h = (hostLabel || '').trim();
+  const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(h);
+  const cleanHost = h && !isIp ? h.split(/\s+/)[0] : '';
+
+  if (cleanHost) {
+    out.push({ key: 'HOSTNAME', value: cleanHost });
+  }
+  if (d) {
+    const parts = d.split('.').map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 0) {
+      out.push({ key: 'NETBIOS', value: parts[0].toUpperCase() });
+    }
+    if (parts.length >= 2) {
+      out.push({ key: 'BASE_DN', value: parts.map((p) => `DC=${p}`).join(',') });
+    }
+    if (cleanHost && !cleanHost.includes('.')) {
+      out.push({ key: 'FQDN', value: `${cleanHost.toLowerCase()}.${d}` });
+    }
+  }
+  return out;
+}
 
 export interface PrimaryTargetInput {
   address: string;
@@ -104,6 +132,9 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
   const [newRangeLabel, setNewRangeLabel] = useState('');
   const [newRangeCidr, setNewRangeCidr] = useState('');
   const [newRangeExcluded, setNewRangeExcluded] = useState(false);
+  const [customFields, setCustomFields] = useState<EngagementCustomField[]>([]);
+  const [newFieldKey, setNewFieldKey] = useState('');
+  const [newFieldValue, setNewFieldValue] = useState('');
   const [timeframe, setTimeframe] = useState('');
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [lockoutWindow, setLockoutWindow] = useState(30);
@@ -121,6 +152,7 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
       setPrimaryTargetLabel(existingPrimaryHost?.label || '');
       setScope(existingEngagement.scope || '');
       setScopeRanges(existingEngagement.scopeRanges ? [...existingEngagement.scopeRanges] : []);
+      setCustomFields(existingEngagement.customFields ? [...existingEngagement.customFields] : []);
       setTimeframe(existingEngagement.timeframe || '');
       setMaxAttempts(existingEngagement.lockoutPolicy?.maxAttemptsPerUser ?? 3);
       setLockoutWindow(existingEngagement.lockoutPolicy?.lockoutWindowMinutes ?? 30);
@@ -134,6 +166,7 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
       setPrimaryTargetLabel('');
       setScope('');
       setScopeRanges([]);
+      setCustomFields([]);
       setTimeframe('');
       setMaxAttempts(3);
       setLockoutWindow(30);
@@ -143,6 +176,8 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
     setNewRangeLabel('');
     setNewRangeCidr('');
     setNewRangeExcluded(false);
+    setNewFieldKey('');
+    setNewFieldValue('');
     setErrorMsg(null);
   }, [existingEngagement, existingPrimaryHost, initialMode, isOpen]);
 
@@ -197,6 +232,43 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
     }
   };
 
+  const handleAddCustomField = () => {
+    const k = newFieldKey.trim();
+    const v = newFieldValue.trim();
+    if (!k && !v) return;
+    const keyName = k || `FIELD_${customFields.length + 1}`;
+    setCustomFields((prev) => [
+      ...prev,
+      {
+        id: `cf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        key: keyName,
+        value: v,
+      },
+    ]);
+    setNewFieldKey('');
+    setNewFieldValue('');
+  };
+
+  const handleDeriveAdFields = () => {
+    const derived = deriveAdCustomFields(defaultDomain, primaryTargetLabel || name);
+    if (derived.length === 0) return;
+    setCustomFields((prev) => {
+      const existingKeys = new Set(prev.map((f) => f.key.trim().toUpperCase()));
+      const next = [...prev];
+      for (const item of derived) {
+        if (!existingKeys.has(item.key.toUpperCase())) {
+          existingKeys.add(item.key.toUpperCase());
+          next.push({
+            id: `cf-${Date.now()}-${next.length + 1}`,
+            key: item.key,
+            value: item.value,
+          });
+        }
+      }
+      return next;
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
@@ -229,6 +301,21 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
           cidr: r.cidr.trim(),
         }));
 
+      const cleanedFields = customFields
+        .map((f, i) => ({
+          id: f.id || `cf-${i + 1}`,
+          key: f.key.trim(),
+          value: f.value.trim(),
+        }))
+        .filter((f) => f.key !== '' || f.value !== '');
+      if (newFieldKey.trim() || newFieldValue.trim()) {
+        cleanedFields.push({
+          id: `cf-${Date.now()}-pending`,
+          key: newFieldKey.trim() || `FIELD_${cleanedFields.length + 1}`,
+          value: newFieldValue.trim(),
+        });
+      }
+
       const eng: Engagement = {
         id: engId,
         name: trimmedName,
@@ -237,6 +324,7 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
         primaryHostId: existingEngagement?.primaryHostId,
         defaultDomain: defaultDomain.trim() || undefined,
         scopeRanges: cleanedRanges.length > 0 ? cleanedRanges : undefined,
+        customFields: cleanedFields.length > 0 ? cleanedFields : undefined,
         activeTargetHostId: existingEngagement?.activeTargetHostId,
         activeRangeId: existingEngagement?.activeRangeId,
         timeframe: timeframe.trim(),
@@ -622,6 +710,134 @@ export const NewEngagementModal: React.FC<NewEngagementModalProps> = ({
               </div>
             </>
           )}
+
+          {/* Custom Quick-Insert Fields (Terminal Insert & {{KEY}} Variables) */}
+          <div
+            style={{
+              border: '1px solid color-mix(in srgb, var(--accent-bright) 22%, transparent)',
+              borderRadius: '4px',
+              padding: '0.65rem 0.75rem',
+              background: 'rgba(10, 18, 30, 0.5)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--accent-bright)', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <CyberIcon name="bolt" size={13} />
+                <span>CUSTOM INSERT FIELDS ({customFields.length})</span>
+              </div>
+              <button
+                type="button"
+                className="cyber-hud-btn btn-sm"
+                onClick={handleDeriveAdFields}
+                disabled={!defaultDomain.trim() && !primaryTargetLabel.trim() && !name.trim()}
+                title="Auto-derive common Active Directory / DNS formats (HOSTNAME, NETBIOS, BASE_DN, FQDN) from Domain & Target"
+              >
+                <CyberIcon name="globe" size={11} />
+                <span>+ Derive AD Formats</span>
+              </button>
+            </div>
+            <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
+              Add custom values (e.g. <code>HOSTNAME</code>, <code>NETBIOS</code>, <code>BASE_DN</code>, <code>DC_FQDN</code>) for 1-click terminal insertion, <code>Ctrl+K</code> palette, and <code>{'{{KEY}}'}</code> snippets.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.5fr auto', gap: '0.45rem', alignItems: 'center' }}>
+              <input
+                type="text"
+                className="cyber-hud-input"
+                style={{ fontFamily: 'JetBrains Mono, monospace' }}
+                placeholder="Key (e.g. BASE_DN)"
+                value={newFieldKey}
+                onChange={(e) => setNewFieldKey(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomField();
+                  }
+                }}
+                aria-label="New Custom Field Key"
+              />
+              <input
+                type="text"
+                className="cyber-hud-input"
+                style={{ fontFamily: 'JetBrains Mono, monospace' }}
+                placeholder="Value (e.g. DC=corp,DC=internal)"
+                value={newFieldValue}
+                onChange={(e) => setNewFieldValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomField();
+                  }
+                }}
+                aria-label="New Custom Field Value"
+              />
+              <button
+                type="button"
+                className="cyber-hud-btn btn-sm btn-primary"
+                aria-label="Add Custom Field"
+                onClick={handleAddCustomField}
+                disabled={!newFieldKey.trim() && !newFieldValue.trim()}
+              >
+                <CyberIcon name="plus" size={12} />
+                <span>Add Field</span>
+              </button>
+            </div>
+
+            {customFields.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '150px', overflowY: 'auto' }}>
+                {customFields.map((cf) => (
+                  <div
+                    key={cf.id}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '0.9fr 1.5fr auto',
+                      gap: '0.4rem',
+                      alignItems: 'center',
+                      padding: '0.25rem 0.45rem',
+                      borderRadius: '3px',
+                      border: '1px solid rgba(148, 163, 184, 0.2)',
+                      background: 'rgba(15, 23, 42, 0.55)',
+                    }}
+                  >
+                    <input
+                      type="text"
+                      className="cyber-hud-input"
+                      style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.73rem', padding: '0.25rem 0.4rem' }}
+                      value={cf.key}
+                      aria-label={`Custom Field Key ${cf.key}`}
+                      onChange={(e) =>
+                        setCustomFields((prev) =>
+                          prev.map((item) => (item.id === cf.id ? { ...item, key: e.target.value } : item))
+                        )
+                      }
+                    />
+                    <input
+                      type="text"
+                      className="cyber-hud-input"
+                      style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.73rem', padding: '0.25rem 0.4rem' }}
+                      value={cf.value}
+                      aria-label={`Custom Field Value ${cf.key}`}
+                      onChange={(e) =>
+                        setCustomFields((prev) =>
+                          prev.map((item) => (item.id === cf.id ? { ...item, value: e.target.value } : item))
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm btn-danger"
+                      onClick={() => setCustomFields((prev) => prev.filter((item) => item.id !== cf.id))}
+                      aria-label={`Remove custom field ${cf.key}`}
+                    >
+                      <CyberIcon name="close" size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           <div>
             <label htmlFor="eng-timeframe-input" className="cyber-label">

@@ -3413,6 +3413,16 @@ func (a *App) GetSnippetContext(sessionID string) core.SnippetContext {
 			eng := core.NormalizeEngagement(rawEng)
 			ctx.EngagementID = eng.ID
 			ctx.Domain = eng.DefaultDomain
+			if len(eng.CustomFields) > 0 {
+				if ctx.CustomVars == nil {
+					ctx.CustomVars = make(map[string]string, len(eng.CustomFields))
+				}
+				for _, cf := range eng.CustomFields {
+					if cf.Key != "" && cf.Value != "" {
+						ctx.CustomVars[cf.Key] = cf.Value
+					}
+				}
+			}
 
 			// Resolve active target host: ActiveTargetHostID -> PrimaryHostID -> sole engagement host in single mode
 			targetHostID := eng.ActiveTargetHostID
