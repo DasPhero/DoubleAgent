@@ -23,7 +23,19 @@ import (
 type mockBackend struct {
 	mu      sync.Mutex
 	counter int
+	writes  []string
 	emit    func(context.Context, string, ...interface{})
+}
+
+func (m *mockBackend) WriteTerminal(_ string, data string) error {
+	m.mu.Lock()
+	m.writes = append(m.writes, data)
+	emit := m.emit
+	m.mu.Unlock()
+	if emit != nil {
+		emit(context.Background(), "terminal:data", map[string]string{"sessionId": "s1", "data": data})
+	}
+	return nil
 }
 
 func (m *mockBackend) Increment(delta int) int {
@@ -448,5 +460,77 @@ func TestDaemonFileTransfer_F49(t *testing.T) {
 	got, err := os.ReadFile(localDownload)
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("downloaded content mismatch: %q vs %q (err=%v)", got, want, err)
+	}
+}
+
+func TestDaemonStrictEventAndInputOrdering_F49(t *testing.T) {
+	backend := &mockBackend{}
+	srv := NewDaemonServer(ServerOptions{Target: backend})
+	backend.emit = srv.EmitEvent
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cConn, sConn := net.Pipe()
+	go srv.ServeConn(ctx, sConn, false)
+
+	const count = 200
+	var evMu sync.Mutex
+	received := make([]string, 0, count)
+	doneCh := make(chan struct{})
+
+	client, _, err := ConnectViaConn(ctx, cConn, "", func(name string, data []json.RawMessage) {
+		if name != "terminal:data" || len(data) == 0 {
+			return
+		}
+		var evt struct {
+			Data string `json:"data"`
+		}
+		if err := json.Unmarshal(data[0], &evt); err != nil {
+			return
+		}
+		evMu.Lock()
+		received = append(received, evt.Data)
+		if len(received) == count {
+			close(doneCh)
+		}
+		evMu.Unlock()
+	}, nil, nil)
+	if err != nil {
+		t.Fatalf("ConnectViaConn: %v", err)
+	}
+	defer client.Close()
+
+	sidArg, _ := json.Marshal("s1")
+	for i := 0; i < count; i++ {
+		chunkArg, _ := json.Marshal(strconv.Itoa(i))
+		if _, err := client.CallRaw(ctx, "WriteTerminal", []json.RawMessage{sidArg, chunkArg}); err != nil {
+			t.Fatalf("WriteTerminal(%d) failed: %v", i, err)
+		}
+	}
+
+	select {
+	case <-doneCh:
+	case <-time.After(5 * time.Second):
+		evMu.Lock()
+		gotLen := len(received)
+		evMu.Unlock()
+		t.Fatalf("timed out waiting for %d ordered terminal:data events (got %d)", count, gotLen)
+	}
+
+	backend.mu.Lock()
+	defer backend.mu.Unlock()
+	if len(backend.writes) != count {
+		t.Fatalf("expected %d writes on server, got %d", count, len(backend.writes))
+	}
+	evMu.Lock()
+	defer evMu.Unlock()
+	for i := 0; i < count; i++ {
+		want := strconv.Itoa(i)
+		if backend.writes[i] != want {
+			t.Fatalf("server WriteTerminal out of order at %d: got %q, want %q", i, backend.writes[i], want)
+		}
+		if received[i] != want {
+			t.Fatalf("client terminal:data event out of order at %d: got %q, want %q", i, received[i], want)
+		}
 	}
 }

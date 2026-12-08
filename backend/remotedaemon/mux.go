@@ -279,7 +279,10 @@ func (m *MuxSession) readLoop() {
 			// keepalive ack
 		case frameRPCReq, frameRPCResp, frameEvent, frameAuthReq, frameAuthResp:
 			if m.onControlFrame != nil {
-				go m.onControlFrame(f)
+				// Invoke synchronously on the readLoop so the handler preserves strict wire FIFO
+				// ordering for auth handshakes, terminal:data events, and ordered input RPCs;
+				// the handler itself dispatches slow/blocking work onto goroutines or queues.
+				m.onControlFrame(f)
 			}
 		case frameStreamOpen:
 			go m.handleIncomingStreamOpen(f)

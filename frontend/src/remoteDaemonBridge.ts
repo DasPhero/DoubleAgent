@@ -18,6 +18,17 @@ const LOCAL_ONLY_METHODS = new Set<string>([
   'IsRemoteDisplayEnvironment',
 ]);
 
+// Methods that must be serialized strictly in FIFO order across Wails IPC so rapid
+// keystrokes and terminal resizes never race before reaching the daemon socket (F-49).
+const ORDERED_RPC_METHODS = new Set<string>([
+  'WriteTerminal',
+  'ResizeTerminal',
+  'BroadcastInput',
+  'SendPivotInput',
+  'SendRawTcpData',
+  'SendRawTcpHex',
+]);
+
 type RawAppObject = Record<string, (...args: unknown[]) => Promise<unknown>> & LocalDaemonControlApi;
 
 interface WailsWindow {
@@ -33,6 +44,7 @@ const RAW_APP_SYMBOL = Symbol('doubleagent_raw_app');
 let proxyEnabled = false;
 let rawAppRef: RawAppObject | null = null;
 let installedProxyRef: RawAppObject | null = null;
+let orderedRpcQueue: Promise<unknown> = Promise.resolve();
 
 function getWailsWindow(): WailsWindow {
   return window as unknown as WailsWindow;
@@ -78,16 +90,24 @@ export function ensureRemoteDaemonProxyInstalled(): void {
         return typeof val === 'function' ? val.bind(target) : val;
       }
       // Route all non-local App methods through local Go InvokeRemoteDaemonRPC.
-      return async (...args: unknown[]) => {
-        if (!target.InvokeRemoteDaemonRPC) {
-          throw new Error('InvokeRemoteDaemonRPC binding unavailable');
+      return (...args: unknown[]) => {
+        const invoke = async () => {
+          if (!target.InvokeRemoteDaemonRPC) {
+            throw new Error('InvokeRemoteDaemonRPC binding unavailable');
+          }
+          const argsJSON = JSON.stringify(args.map((a) => (a === undefined ? null : a)));
+          const rawJSON = await target.InvokeRemoteDaemonRPC(prop, argsJSON);
+          if (!rawJSON || rawJSON === 'null') {
+            return undefined;
+          }
+          return JSON.parse(rawJSON);
+        };
+        if (ORDERED_RPC_METHODS.has(prop)) {
+          const next = orderedRpcQueue.then(invoke, invoke);
+          orderedRpcQueue = next.catch(() => undefined);
+          return next;
         }
-        const argsJSON = JSON.stringify(args.map((a) => (a === undefined ? null : a)));
-        const rawJSON = await target.InvokeRemoteDaemonRPC(prop, argsJSON);
-        if (!rawJSON || rawJSON === 'null') {
-          return undefined;
-        }
-        return JSON.parse(rawJSON);
+        return invoke();
       };
     },
   });

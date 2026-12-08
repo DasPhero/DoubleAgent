@@ -46,6 +46,10 @@ type Client struct {
 	onDisconnect func(reason string)
 	onTunnels    func()
 
+	eventCh   chan EventEnvelope
+	stopOnce  sync.Once
+	stopEvCh  chan struct{}
+
 	mu         sync.Mutex
 	pending    map[uint64]chan RPCResponse
 	authCh     chan AuthResponse
@@ -73,10 +77,13 @@ func ConnectViaConn(
 		onEvent:      onEvent,
 		onDisconnect: onDisconnect,
 		onTunnels:    onTunnels,
+		eventCh:      make(chan EventEnvelope, 4096),
+		stopEvCh:     make(chan struct{}),
 		pending:      make(map[uint64]chan RPCResponse),
 		authCh:       make(chan AuthResponse, 1),
 		tunnels:      make(map[string]*activeDaemonTunnel),
 	}
+	go c.eventLoop()
 
 	c.mux = NewMuxSession(
 		rwc,
@@ -133,6 +140,25 @@ func ConnectViaConn(
 	return c, info, nil
 }
 
+func (c *Client) eventLoop() {
+	for {
+		select {
+		case <-c.stopEvCh:
+			return
+		case env := <-c.eventCh:
+			if c.onEvent != nil {
+				c.onEvent(env.Name, env.Data)
+			}
+		}
+	}
+}
+
+func (c *Client) stopEventLoop() {
+	c.stopOnce.Do(func() {
+		close(c.stopEvCh)
+	})
+}
+
 func (c *Client) keepaliveLoop() {
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()
@@ -176,7 +202,11 @@ func (c *Client) handleControlFrame(f muxFrame) {
 		if err := json.Unmarshal(f.Payload, &env); err != nil || env.Name == "" {
 			return
 		}
-		c.onEvent(env.Name, env.Data)
+		// Enqueue onto single FIFO worker so terminal:data chunks never reorder.
+		select {
+		case c.eventCh <- env:
+		case <-c.stopEvCh:
+		}
 	}
 }
 
@@ -208,6 +238,7 @@ func (c *Client) handleIncomingStreamOpen(stream *MuxStream, meta StreamOpenMeta
 }
 
 func (c *Client) handleMuxClose(reason string) {
+	c.stopEventLoop()
 	c.mu.Lock()
 	wasClosed := c.closed
 	c.closed = true
@@ -595,6 +626,7 @@ func (c *Client) ListTunnels() []core.DaemonTunnelInfo {
 // Close detaches cleanly from the remote daemon and closes client-side tunnels.
 // The remote daemon process and all its sessions remain running persistently.
 func (c *Client) Close() error {
+	c.stopEventLoop()
 	c.mu.Lock()
 	c.closed = true
 	tunnels := make([]*activeDaemonTunnel, 0, len(c.tunnels))

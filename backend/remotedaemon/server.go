@@ -78,12 +78,27 @@ type DaemonServer struct {
 	nextID  atomic.Uint64
 }
 
+// orderedServerRPCMethods must execute in strict FIFO wire order per attached client
+// so rapid terminal keystrokes and resizes are never reordered across goroutines.
+var orderedServerRPCMethods = map[string]bool{
+	"WriteTerminal":  true,
+	"ResizeTerminal": true,
+	"BroadcastInput": true,
+	"SendPivotInput": true,
+	"SendRawTcpData": true,
+	"SendRawTcpHex":  true,
+}
+
 type daemonClientConn struct {
-	id           uint64
-	server       *DaemonServer
-	mux          *MuxSession
-	requireToken bool
+	id            uint64
+	server        *DaemonServer
+	mux           *MuxSession
+	requireToken  bool
 	authenticated atomic.Bool
+
+	orderedRPCCh chan RPCRequest
+	stopOnce     sync.Once
+	stopCh       chan struct{}
 
 	revMu            sync.Mutex
 	reverseListeners map[string]net.Listener
@@ -193,8 +208,11 @@ func (s *DaemonServer) ServeConn(ctx context.Context, rwc io.ReadWriteCloser, re
 		id:               id,
 		server:           s,
 		requireToken:     requireToken,
+		orderedRPCCh:     make(chan RPCRequest, 1024),
+		stopCh:           make(chan struct{}),
 		reverseListeners: make(map[string]net.Listener),
 	}
+	go cc.orderedRPCLoop()
 
 	mux := NewMuxSession(
 		rwc,
@@ -221,7 +239,21 @@ func (s *DaemonServer) ServeConn(ctx context.Context, rwc io.ReadWriteCloser, re
 	cc.cleanup()
 }
 
+func (cc *daemonClientConn) orderedRPCLoop() {
+	for {
+		select {
+		case <-cc.stopCh:
+			return
+		case req := <-cc.orderedRPCCh:
+			cc.executeRPC(req)
+		}
+	}
+}
+
 func (cc *daemonClientConn) cleanup() {
+	cc.stopOnce.Do(func() {
+		close(cc.stopCh)
+	})
 	cc.server.mu.Lock()
 	delete(cc.server.clients, cc.id)
 	cc.server.mu.Unlock()
@@ -261,25 +293,36 @@ func (cc *daemonClientConn) handleControlFrame(f muxFrame) {
 		if !cc.authenticated.Load() {
 			var req RPCRequest
 			_ = json.Unmarshal(f.Payload, &req)
-			cc.sendRPCError(req.ID, "unauthenticated daemon connection")
+			go cc.sendRPCError(req.ID, "unauthenticated daemon connection")
 			return
 		}
 		var req RPCRequest
 		if err := json.Unmarshal(f.Payload, &req); err != nil {
-			cc.sendRPCError(0, "invalid RPC request JSON")
+			go cc.sendRPCError(0, "invalid RPC request JSON")
 			return
 		}
-		res, err := cc.dispatchRPC(req.Method, req.Args)
-		if err != nil {
-			cc.sendRPCError(req.ID, err.Error())
+		if orderedServerRPCMethods[req.Method] {
+			select {
+			case cc.orderedRPCCh <- req:
+			case <-cc.stopCh:
+			}
 			return
 		}
-		respBytes, _ := json.Marshal(RPCResponse{
-			ID:     req.ID,
-			Result: res,
-		})
-		_ = cc.mux.SendControl(frameRPCResp, respBytes)
+		go cc.executeRPC(req)
 	}
+}
+
+func (cc *daemonClientConn) executeRPC(req RPCRequest) {
+	res, err := cc.dispatchRPC(req.Method, req.Args)
+	if err != nil {
+		cc.sendRPCError(req.ID, err.Error())
+		return
+	}
+	respBytes, _ := json.Marshal(RPCResponse{
+		ID:     req.ID,
+		Result: res,
+	})
+	_ = cc.mux.SendControl(frameRPCResp, respBytes)
 }
 
 func (cc *daemonClientConn) sendRPCError(id uint64, msg string) {
