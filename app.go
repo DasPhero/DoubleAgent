@@ -54,9 +54,11 @@ type App struct {
 	serialSessions   map[string]serial.Port
 	rawTcpSessions   map[string]core.RawTcpSession
 	rawTcpListeners  map[string]core.RawTcpListener
-	sessionHostID    map[string]string
-	sessionPasswords map[string]string
-	sessionRequests  map[string]core.ConnectRequest
+	sessionHostID     map[string]string
+	sessionPasswords  map[string]string
+	sessionRequests   map[string]core.ConnectRequest
+	sessionMeta       map[string]terminalSessionMeta
+	sessionScrollback map[string][]byte
 	pendingKeys      map[string]chan bool
 	sftpClients      map[string]core.SftpClient
 	transferTasks    map[string]*activeTransferTask
@@ -328,6 +330,8 @@ func NewAppWithDependencies(
 		sessionHostID:     make(map[string]string),
 		sessionPasswords:  make(map[string]string),
 		sessionRequests:   make(map[string]core.ConnectRequest),
+		sessionMeta:       make(map[string]terminalSessionMeta),
+		sessionScrollback: make(map[string][]byte),
 		pendingKeys:       make(map[string]chan bool),
 		sftpClients:       make(map[string]core.SftpClient),
 		transferTasks:     make(map[string]*activeTransferTask),
@@ -416,6 +420,8 @@ func (a *App) shutdown(ctx context.Context) {
 		}
 	}
 	a.rawTcpSessions = make(map[string]core.RawTcpSession)
+	a.sessionMeta = make(map[string]terminalSessionMeta)
+	a.sessionScrollback = make(map[string][]byte)
 	a.mu.Unlock()
 
 	for _, srv := range servers {
@@ -1180,6 +1186,7 @@ func (a *App) ConnectSavedHost(hostID string, size core.TerminalSize) (string, e
 	a.mu.Lock()
 	a.activeStreams[sessionID] = streams
 	a.sessionHostID[sessionID] = hostID
+	a.registerTerminalSessionMetaLocked(sessionID, "ssh", resolved.Label, hostID)
 	if resolved.Auth.Password != "" {
 		a.sessionPasswords[sessionID] = resolved.Auth.Password
 	}
@@ -1330,6 +1337,7 @@ func (a *App) ConnectSSH(req core.ConnectRequest) (string, error) {
 	a.mu.Lock()
 	a.activeStreams[sessionID] = streams
 	a.sessionRequests[sessionID] = req
+	a.registerTerminalSessionMetaLocked(sessionID, "ssh", fmt.Sprintf("%s@%s:%d", req.Username, req.Address, req.Port), "")
 	if req.Password != "" {
 		a.sessionPasswords[sessionID] = req.Password
 	}
@@ -1413,6 +1421,7 @@ func (a *App) OpenTerminalWithOptions(targetSessionID string, opts core.Terminal
 		newID := sess.ID()
 		a.mu.Lock()
 		a.localSessions[newID] = sess
+		a.registerTerminalSessionMetaLocked(newID, "local", formatLocalShellTitle(sess.ShellType()), "")
 		a.mu.Unlock()
 		go a.streamReaderLoop(newID, sess.Stdout(), true)
 		return newID, nil
@@ -1440,6 +1449,7 @@ func (a *App) OpenTerminalWithOptions(targetSessionID string, opts core.Terminal
 		newID := sess.ID()
 		a.mu.Lock()
 		a.localSessions[newID] = sess
+		a.registerTerminalSessionMetaLocked(newID, "local", formatLocalShellTitle(sess.ShellType()), "")
 		a.mu.Unlock()
 		go a.streamReaderLoop(newID, sess.Stdout(), true)
 		return newID, nil
@@ -1482,6 +1492,7 @@ func (a *App) OpenTerminalWithOptions(targetSessionID string, opts core.Terminal
 		a.mu.Lock()
 		a.activeStreams[sessionID] = streams
 		a.sessionHostID[sessionID] = hostID
+		a.registerTerminalSessionMetaLocked(sessionID, "ssh", resolved.Label, hostID)
 		if resolved.Auth.Password != "" {
 			a.sessionPasswords[sessionID] = resolved.Auth.Password
 		}
@@ -1520,6 +1531,7 @@ func (a *App) OpenTerminalWithOptions(targetSessionID string, opts core.Terminal
 		a.mu.Lock()
 		a.activeStreams[sessionID] = streams
 		a.sessionRequests[sessionID] = req
+		a.registerTerminalSessionMetaLocked(sessionID, "ssh", fmt.Sprintf("%s@%s:%d", req.Username, req.Address, req.Port), "")
 		if req.Password != "" {
 			a.sessionPasswords[sessionID] = req.Password
 		}
@@ -1589,6 +1601,7 @@ func (a *App) OpenLocalTerminal(shellType string, size core.TerminalSize) (strin
 	sessionID := sess.ID()
 	a.mu.Lock()
 	a.localSessions[sessionID] = sess
+	a.registerTerminalSessionMetaLocked(sessionID, "local", formatLocalShellTitle(sess.ShellType()), "")
 	a.mu.Unlock()
 
 	go a.streamReaderLoop(sessionID, sess.Stdout(), true)
@@ -1619,6 +1632,7 @@ func (a *App) ConnectSerial(cfg core.SerialConfig) (string, error) {
 	sessionID := port.ID()
 	a.mu.Lock()
 	a.serialSessions[sessionID] = port
+	a.registerTerminalSessionMetaLocked(sessionID, "serial", fmt.Sprintf("Serial %s", cfg.Port), "")
 	a.mu.Unlock()
 
 	go a.streamReaderLoop(sessionID, port, true)
@@ -1687,6 +1701,7 @@ func (a *App) ConnectRawTcp(cfg core.RawTcpConfig) (string, error) {
 	sessionID := sess.ID()
 	a.mu.Lock()
 	a.rawTcpSessions[sessionID] = sess
+	a.registerTerminalSessionMetaLocked(sessionID, "rawtcp", fmt.Sprintf("TCP %s:%d", cfg.Host, cfg.Port), "")
 	a.mu.Unlock()
 
 	go a.streamReaderLoop(sessionID, sess, true)
@@ -1702,13 +1717,14 @@ func (a *App) StartRawTcpListener(cfg core.RawTcpListenerConfig) (core.RawTcpLis
 
 	listener, err := rawtcp.Listen(ctx, cfg, func(sess core.RawTcpSession) {
 		sessionID := sess.ID()
+		stats := sess.Stats()
 		a.mu.Lock()
 		a.rawTcpSessions[sessionID] = sess
+		a.registerTerminalSessionMetaLocked(sessionID, "rawtcp", fmt.Sprintf("Catch :%d <- %s", stats.ListenerPort, stats.RemoteAddr), "")
 		a.mu.Unlock()
 
 		go a.streamReaderLoop(sessionID, sess, true)
 
-		stats := sess.Stats()
 		a.emit(a.ctx, "raw-tcp:incoming", core.RawTcpIncomingEvent{
 			SessionID:    sessionID,
 			ListenerPort: stats.ListenerPort,
@@ -2045,6 +2061,8 @@ func (a *App) DisconnectSession(sessionID string) error {
 	delete(a.sessionHostID, sessionID)
 	delete(a.sessionPasswords, sessionID)
 	delete(a.sessionRequests, sessionID)
+	delete(a.sessionMeta, sessionID)
+	delete(a.sessionScrollback, sessionID)
 
 	var tunnelsToClose []core.ForwardTunnel
 	for tid, tun := range a.activeTunnels {
@@ -2148,6 +2166,7 @@ func (a *App) streamReaderLoop(sessionID string, r io.Reader, emitExitOnEOF bool
 		if n > 0 {
 			sanitized := StripOSC52Sequences(buf[:n])
 			if len(sanitized) > 0 {
+				a.appendTerminalScrollback(sessionID, sanitized)
 				if a.logMgr != nil {
 					a.logMgr.WriteOutput(sessionID, string(sanitized))
 				}
@@ -2171,6 +2190,8 @@ func (a *App) streamReaderLoop(sessionID string, r io.Reader, emitExitOnEOF bool
 				delete(a.sessionHostID, sessionID)
 				delete(a.sessionPasswords, sessionID)
 				delete(a.sessionRequests, sessionID)
+				delete(a.sessionMeta, sessionID)
+				delete(a.sessionScrollback, sessionID)
 				a.mu.Unlock()
 				a.emit(a.ctx, "terminal:exit", core.TerminalExitEvent{
 					SessionID: sessionID,
@@ -4353,15 +4374,16 @@ func (a *App) StartManagedListener(profile core.ListenerProfile) (*core.ManagedL
 		var err error
 		rawListener, err = rawtcp.Listen(ctx, cfg, func(sess core.RawTcpSession) {
 			sessionID := sess.ID()
+			stats := sess.Stats()
 			a.mu.Lock()
 			a.rawTcpSessions[sessionID] = sess
+			a.registerTerminalSessionMetaLocked(sessionID, "rawtcp", fmt.Sprintf("%s <- %s", profile.Name, stats.RemoteAddr), "")
 			inst.catchCount++
 			inst.sessions[sessionID] = sess
 			a.mu.Unlock()
 
 			go a.streamReaderLoop(sessionID, sess, true)
 
-			stats := sess.Stats()
 			a.emit(a.ctx, "listener:incoming", core.RawTcpIncomingEvent{
 				SessionID:    sessionID,
 				ListenerID:   instID,
@@ -7504,6 +7526,7 @@ func (a *App) connectWinrmWithConfig(req core.WinrmConnectRequest, clientCfg win
 	info := sess.Info()
 	a.mu.Lock()
 	a.winrmSessions[sess.ID()] = sess
+	a.registerTerminalSessionMetaLocked(sess.ID(), "winrm", fmt.Sprintf("WinRM %s", prof.Name), prof.HostID)
 	if prof.HostID != "" {
 		a.sessionHostID[sess.ID()] = prof.HostID
 	}

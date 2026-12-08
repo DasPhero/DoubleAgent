@@ -82,6 +82,16 @@ export interface DaemonSshTargetSummary {
   username: string;
 }
 
+export interface ActiveTerminalSessionSummary {
+  sessionId: string;
+  kind: 'local' | 'ssh' | 'rawtcp' | 'serial' | 'winrm' | string;
+  title: string;
+  hostId?: string;
+  startedAt: string;
+  bufferedBytes: number;
+  lastLine?: string;
+}
+
 export interface RemoteDaemonProgressEvent {
   stage: string;
   message: string;

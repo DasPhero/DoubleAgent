@@ -34,6 +34,7 @@ import {
   setRemoteDaemonProxyEnabled,
 } from './remoteDaemonBridge';
 import type {
+  ActiveTerminalSessionSummary,
   DaemonSshTargetSummary,
   DaemonTunnelInfo,
   DaemonTunnelSpec,
@@ -1138,6 +1139,8 @@ interface WailsAppBindings {
   ExecuteWinrmCommand?: (sessionId: string, script: string) => Promise<WinrmExecResult>;
   UploadWinrmFile?: (sessionId: string, localPath: string, remotePath: string) => Promise<WinrmTransferResult>;
   DownloadWinrmFile?: (sessionId: string, remotePath: string, localPath: string) => Promise<WinrmTransferResult>;
+  ListActiveTerminalSessions?: () => Promise<ActiveTerminalSessionSummary[]>;
+  GetTerminalScrollback?: (sessionId: string) => Promise<string>;
 }
 
 export interface SerialAutoDetectResult {
@@ -1687,6 +1690,7 @@ export function App({
   const [remoteDaemonModalTab, setRemoteDaemonModalTab] = useState<RemoteDaemonModalTab | undefined>(undefined);
   const [remoteDaemonSshTargets, setRemoteDaemonSshTargets] = useState<DaemonSshTargetSummary[]>([]);
   const [remoteDaemonAttachProgress, setRemoteDaemonAttachProgress] = useState<RemoteDaemonProgressEvent | null>(null);
+  const [daemonTerminalSessions, setDaemonTerminalSessions] = useState<ActiveTerminalSessionSummary[]>([]);
   const prevDaemonAttachedRef = useRef<boolean>(false);
 
   const openRemoteDaemonModal = useCallback((tab?: RemoteDaemonModalTab) => {
@@ -1702,6 +1706,19 @@ export function App({
       .then((list) => setRemoteDaemonSshTargets(list || []))
       .catch(() => {});
   }, []);
+
+  const refreshDaemonTerminalSessions = useCallback(() => {
+    if (!remoteDaemonStatus.attached) {
+      setDaemonTerminalSessions([]);
+      return;
+    }
+    const api = getWailsBindings();
+    if (!api?.ListActiveTerminalSessions) return;
+    void api
+      .ListActiveTerminalSessions()
+      .then((list) => setDaemonTerminalSessions(list || []))
+      .catch(() => {});
+  }, [remoteDaemonStatus.attached]);
 
   // Route Health Check Dashboard state (opened as workspace view tab)
   const [dashboardFileServers, setDashboardFileServers] = useState<FileTransferServerInfo[]>([]);
@@ -3430,6 +3447,9 @@ export function App({
         next.delete(exitedId);
         return next;
       });
+      setDaemonTerminalSessions((prev) =>
+        prev.some((s) => s.sessionId === exitedId) ? prev.filter((s) => s.sessionId !== exitedId) : prev
+      );
       writersRef.current.delete(exitedId);
       pendingDataBuffers.current.delete(exitedId);
       focusersRef.current.delete(exitedId);
@@ -6025,11 +6045,16 @@ export function App({
         return [];
       });
       setActiveTabId(null);
+      if (attached) {
+        void refreshDaemonTerminalSessions();
+      } else {
+        setDaemonTerminalSessions([]);
+      }
       void refreshVaultState();
       void syncContextDependentState();
       void refreshGlobalOpsOverview();
     }
-  }, [remoteDaemonStatus.attached, refreshVaultState, syncContextDependentState, refreshGlobalOpsOverview]);
+  }, [remoteDaemonStatus.attached, refreshDaemonTerminalSessions, refreshVaultState, syncContextDependentState, refreshGlobalOpsOverview]);
 
   const handleAttachRemoteDaemonSSH = async (req: RemoteDaemonSSHRequest): Promise<void> => {
     const localApi = getLocalDaemonControlApi();
@@ -6110,6 +6135,118 @@ export function App({
       const updated = await localApi.GetRemoteDaemonStatus();
       setRemoteDaemonStatus(updated);
     }
+  };
+
+  const openTerminalSessionIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const t of tabs) {
+      for (const p of collectPanes(t.rootNode)) {
+        if (p.sessionId && (!p.paneType || p.paneType === 'terminal')) {
+          ids.push(p.sessionId);
+        }
+      }
+    }
+    return ids;
+  }, [tabs]);
+
+  const detachedDaemonSessionsCount = useMemo(() => {
+    if (!remoteDaemonStatus.attached || daemonTerminalSessions.length === 0) return 0;
+    const openSet = new Set(openTerminalSessionIds);
+    return daemonTerminalSessions.filter((s) => !openSet.has(s.sessionId)).length;
+  }, [remoteDaemonStatus.attached, daemonTerminalSessions, openTerminalSessionIds]);
+
+  const handleReattachDaemonSession = async (
+    sess: ActiveTerminalSessionSummary,
+    opts?: { keepModalOpen?: boolean }
+  ): Promise<void> => {
+    // If already open in a tab, focus that tab cleanly.
+    for (const t of tabs) {
+      const pane = collectPanes(t.rootNode).find((p) => p.sessionId === sess.sessionId);
+      if (pane) {
+        setActiveTabId(t.id);
+        setTabs((prev) => prev.map((tab) => (tab.id === t.id ? { ...tab, activePaneId: pane.id } : tab)));
+        if (!opts?.keepModalOpen) {
+          setShowRemoteDaemonModal(false);
+        }
+        return;
+      }
+    }
+
+    const api = getWailsBindings();
+    let scrollback = '';
+    if (api?.GetTerminalScrollback) {
+      try {
+        scrollback = (await api.GetTerminalScrollback(sess.sessionId)) || '';
+      } catch {
+        scrollback = '';
+      }
+    }
+    if (scrollback) {
+      pendingDataBuffers.current.set(sess.sessionId, [scrollback]);
+    } else {
+      pendingDataBuffers.current.delete(sess.sessionId);
+    }
+
+    const matchedHost = sess.hostId ? vaultSummary.hosts.find((h) => h.id === sess.hostId) : undefined;
+    const color =
+      matchedHost?.color ||
+      (sess.kind === 'local' ? '#10b981' : sess.kind === 'rawtcp' || sess.kind === 'serial' ? '#f59e0b' : undefined);
+    setLiveSessions((prev) => (prev.has(sess.sessionId) ? prev : new Set(prev).add(sess.sessionId)));
+    openSessionTab(sess.sessionId, sess.title || 'Remote Session', matchedHost?.id || sess.hostId || undefined, color);
+    setStatusMessage(`Re-attached to remote daemon session "${sess.title}".`);
+    refreshDaemonTerminalSessions();
+    if (!opts?.keepModalOpen) {
+      setShowRemoteDaemonModal(false);
+    }
+  };
+
+  const handleReattachAllDaemonSessions = async (): Promise<void> => {
+    const openSet = new Set(openTerminalSessionIds);
+    const detached = daemonTerminalSessions.filter((s) => !openSet.has(s.sessionId));
+    for (const sess of detached) {
+      await handleReattachDaemonSession(sess, { keepModalOpen: true });
+    }
+    setShowRemoteDaemonModal(false);
+    if (detached.length > 0) {
+      setStatusMessage(`Re-attached ${detached.length} remote daemon terminal session(s).`);
+    }
+  };
+
+  const handleKillDaemonSession = async (sessionId: string): Promise<void> => {
+    const api = getWailsBindings();
+    if (!api?.DisconnectSession) return;
+    intentionalDisconnectsRef.current.add(sessionId);
+    await api.DisconnectSession(sessionId);
+    setDaemonTerminalSessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
+    setLiveSessions((prev) => {
+      if (!prev.has(sessionId)) return prev;
+      const next = new Set(prev);
+      next.delete(sessionId);
+      return next;
+    });
+    disposeTerminal(sessionId);
+    setTabs((prev) => {
+      const nextTabs: TabItem[] = [];
+      for (const t of prev) {
+        const panes = collectPanes(t.rootNode);
+        const matchingPane = panes.find((p) => p.sessionId === sessionId);
+        if (!matchingPane) {
+          nextTabs.push(t);
+          continue;
+        }
+        const newRoot = removePaneFromTree(t.rootNode, matchingPane.id);
+        if (newRoot) {
+          const remaining = collectPanes(newRoot);
+          nextTabs.push({
+            ...t,
+            rootNode: newRoot,
+            activePaneId: remaining.some((p) => p.id === t.activePaneId) ? t.activePaneId : remaining[0]?.id || '',
+          });
+        }
+      }
+      return nextTabs;
+    });
+    refreshDaemonTerminalSessions();
   };
 
   const handleAttachRemoteAgent = async (sshSessionId: string, label: string): Promise<void> => {
@@ -10717,6 +10854,19 @@ export function App({
             )}
           </div>
           <div className="exec-context-strip-right">
+            {detachedDaemonSessionsCount > 0 && (
+              <button
+                type="button"
+                className="cyber-hud-btn btn-sm remote-daemon-detached-alert-btn"
+                onClick={() => openRemoteDaemonModal('tunnels')}
+                title="View, re-attach, or terminate background terminal sessions running on the remote daemon"
+              >
+                <CyberIcon name="terminal" size={11} />
+                <span>
+                  {detachedDaemonSessionsCount} DETACHED {detachedDaemonSessionsCount === 1 ? 'SHELL' : 'SHELLS'}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               className="cyber-hud-btn btn-sm"
@@ -17929,14 +18079,20 @@ export function App({
         status={remoteDaemonStatus}
         attachProgress={remoteDaemonAttachProgress}
         sshTargets={remoteDaemonSshTargets}
+        daemonSessions={daemonTerminalSessions}
+        openSessionIds={openTerminalSessionIds}
         onClose={() => setShowRemoteDaemonModal(false)}
         onRefreshTargets={refreshRemoteDaemonSshTargets}
+        onRefreshDaemonSessions={refreshDaemonTerminalSessions}
         onAttachSSH={handleAttachRemoteDaemonSSH}
         onAttachTLS={handleAttachRemoteDaemonTLS}
         onDetach={handleDetachRemoteDaemon}
         onStopDaemon={handleStopRemoteDaemon}
         onStartTunnel={handleStartRemoteDaemonTunnel}
         onStopTunnel={handleStopRemoteDaemonTunnel}
+        onReattachDaemonSession={(sess) => handleReattachDaemonSession(sess)}
+        onReattachAllDaemonSessions={handleReattachAllDaemonSessions}
+        onKillDaemonSession={handleKillDaemonSession}
       />
       <SudoPromptModal
         isOpen={Boolean(sudoPromptState)}

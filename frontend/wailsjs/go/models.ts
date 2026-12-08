@@ -1,5 +1,29 @@
 export namespace core {
 	
+	export class ActiveTerminalSessionSummary {
+	    sessionId: string;
+	    kind: string;
+	    title: string;
+	    hostId?: string;
+	    startedAt: string;
+	    bufferedBytes: number;
+	    lastLine?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ActiveTerminalSessionSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sessionId = source["sessionId"];
+	        this.kind = source["kind"];
+	        this.title = source["title"];
+	        this.hostId = source["hostId"];
+	        this.startedAt = source["startedAt"];
+	        this.bufferedBytes = source["bufferedBytes"];
+	        this.lastLine = source["lastLine"];
+	    }
+	}
 	export class ApiAiChatMessage {
 	    role: string;
 	    content: string;

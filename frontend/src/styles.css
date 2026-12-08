@@ -11176,6 +11176,45 @@ body.perf-low-latency .terminal-bg-layer {
   font-weight: 600;
 }
 
+.remote-daemon-session-state {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.08rem 0.4rem;
+  border-radius: 2px;
+  border: 1px solid var(--border-subtle);
+}
+
+.remote-daemon-session-state.is-detached {
+  color: var(--accent-text);
+  border-color: var(--border-accent);
+  background: var(--accent-glow);
+}
+
+.remote-daemon-session-state.is-open {
+  color: var(--text-muted);
+  background: var(--bg-base);
+}
+
+.remote-daemon-last-line {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  background: var(--bg-base);
+  border-left: 2px solid var(--border-accent);
+  padding: 0.16rem 0.45rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.remote-daemon-detached-alert-btn {
+  border-color: var(--border-accent) !important;
+  color: var(--accent-text) !important;
+  background: var(--accent-glow) !important;
+}
+
 @media (max-width: 760px) {
   .remote-daemon-tunnel-top-row,
   .remote-daemon-grid-4 {

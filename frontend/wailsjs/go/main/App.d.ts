@@ -239,6 +239,8 @@ export function GetSnippetsConfig():Promise<core.SnippetsFileConfig>;
 
 export function GetTemplatesDirectory():Promise<string>;
 
+export function GetTerminalScrollback(arg1:string):Promise<string>;
+
 export function GetTotpCode(arg1:string):Promise<core.TotpCodeResponse>;
 
 export function GetVaultSummary():Promise<core.VaultSummary>;
@@ -286,6 +288,8 @@ export function ListActiveManagedListeners():Promise<Array<core.ManagedListenerI
 export function ListActivePivotInstances():Promise<Array<core.PivotInstanceInfo>>;
 
 export function ListActiveRemoteEdits():Promise<Array<core.RemoteEditSession>>;
+
+export function ListActiveTerminalSessions():Promise<Array<core.ActiveTerminalSessionSummary>>;
 
 export function ListActiveWinrmSessions():Promise<Array<core.WinrmSessionInfo>>;
 

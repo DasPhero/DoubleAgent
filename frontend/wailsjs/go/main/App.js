@@ -474,6 +474,10 @@ export function GetTemplatesDirectory() {
   return window['go']['main']['App']['GetTemplatesDirectory']();
 }
 
+export function GetTerminalScrollback(arg1) {
+  return window['go']['main']['App']['GetTerminalScrollback'](arg1);
+}
+
 export function GetTotpCode(arg1) {
   return window['go']['main']['App']['GetTotpCode'](arg1);
 }
@@ -568,6 +572,10 @@ export function ListActivePivotInstances() {
 
 export function ListActiveRemoteEdits() {
   return window['go']['main']['App']['ListActiveRemoteEdits']();
+}
+
+export function ListActiveTerminalSessions() {
+  return window['go']['main']['App']['ListActiveTerminalSessions']();
 }
 
 export function ListActiveWinrmSessions() {

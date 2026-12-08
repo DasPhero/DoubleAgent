@@ -527,3 +527,234 @@ func (a *App) ListRemoteDaemonTunnels() []core.DaemonTunnelInfo {
 	})
 	return list
 }
+
+const maxTerminalScrollbackBytes = 256 * 1024
+
+type terminalSessionMeta struct {
+	Kind      string
+	Title     string
+	HostID    string
+	StartedAt time.Time
+}
+
+func formatLocalShellTitle(shellType string) string {
+	st := strings.TrimSpace(shellType)
+	if st == "" || strings.EqualFold(st, "default") {
+		return "Local Shell"
+	}
+	return fmt.Sprintf("Local (%s)", st)
+}
+
+func (a *App) registerTerminalSessionMetaLocked(sessionID, kind, title, hostID string) {
+	if sessionID == "" {
+		return
+	}
+	if a.sessionMeta == nil {
+		a.sessionMeta = make(map[string]terminalSessionMeta)
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		switch kind {
+		case "local":
+			title = "Local Shell"
+		case "ssh":
+			title = "SSH Session"
+		case "rawtcp":
+			title = "Raw TCP Session"
+		case "serial":
+			title = "Serial Console"
+		case "winrm":
+			title = "WinRM Session"
+		default:
+			title = "Terminal Session"
+		}
+	}
+	a.sessionMeta[sessionID] = terminalSessionMeta{
+		Kind:      kind,
+		Title:     title,
+		HostID:    hostID,
+		StartedAt: time.Now().UTC(),
+	}
+}
+
+func (a *App) appendTerminalScrollback(sessionID string, chunk []byte) {
+	if sessionID == "" || len(chunk) == 0 {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.sessionScrollback == nil {
+		a.sessionScrollback = make(map[string][]byte)
+	}
+	buf := a.sessionScrollback[sessionID]
+	if len(chunk) >= maxTerminalScrollbackBytes {
+		tail := make([]byte, maxTerminalScrollbackBytes)
+		copy(tail, chunk[len(chunk)-maxTerminalScrollbackBytes:])
+		a.sessionScrollback[sessionID] = tail
+		return
+	}
+	buf = append(buf, chunk...)
+	if len(buf) > maxTerminalScrollbackBytes {
+		excess := len(buf) - maxTerminalScrollbackBytes
+		copy(buf, buf[excess:])
+		buf = buf[:maxTerminalScrollbackBytes]
+	}
+	a.sessionScrollback[sessionID] = buf
+}
+
+// extractLastOutputLine strips ANSI escape sequences and returns a compact single-line
+// preview of the most recent non-empty output line so operators can tell background tasks apart.
+func extractLastOutputLine(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	// Only inspect the tail window for speed.
+	if len(raw) > 4096 {
+		raw = raw[len(raw)-4096:]
+	}
+	var clean strings.Builder
+	clean.Grow(len(raw))
+	for i := 0; i < len(raw); i++ {
+		b := raw[i]
+		if b == 0x1b && i+1 < len(raw) {
+			next := raw[i+1]
+			switch next {
+			case '[': // CSI sequence: ESC [ ... final byte 0x40..0x7E
+				i += 2
+				for i < len(raw) && (raw[i] < 0x40 || raw[i] > 0x7e) {
+					i++
+				}
+				continue
+			case ']': // OSC sequence: ESC ] ... BEL or ST (ESC \)
+				i += 2
+				for i < len(raw) {
+					if raw[i] == 0x07 {
+						break
+					}
+					if raw[i] == 0x1b && i+1 < len(raw) && raw[i+1] == '\\' {
+						i++
+						break
+					}
+					i++
+				}
+				continue
+			default:
+				i++
+				continue
+			}
+		}
+		if b == '\r' || b == '\n' {
+			clean.WriteByte('\n')
+			continue
+		}
+		if b < 0x20 || b == 0x7f {
+			continue
+		}
+		clean.WriteByte(b)
+	}
+	lines := strings.Split(clean.String(), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		if len(line) > 100 {
+			return line[:100] + "..."
+		}
+		return line
+	}
+	return ""
+}
+
+// ListActiveTerminalSessions returns live metadata and latest output preview for all currently
+// running backend terminal sessions so thin clients can inspect, re-attach, or kill persistent
+// background sessions running on a Remote Daemon (F-49).
+func (a *App) ListActiveTerminalSessions() []core.ActiveTerminalSessionSummary {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	liveKinds := make(map[string]string, len(a.localSessions)+len(a.activeStreams)+len(a.rawTcpSessions)+len(a.serialSessions)+len(a.winrmSessions))
+	for id := range a.localSessions {
+		liveKinds[id] = "local"
+	}
+	for id := range a.activeStreams {
+		liveKinds[id] = "ssh"
+	}
+	for id := range a.rawTcpSessions {
+		liveKinds[id] = "rawtcp"
+	}
+	for id := range a.serialSessions {
+		liveKinds[id] = "serial"
+	}
+	for id := range a.winrmSessions {
+		liveKinds[id] = "winrm"
+	}
+
+	out := make([]core.ActiveTerminalSessionSummary, 0, len(liveKinds))
+	for id, kind := range liveKinds {
+		meta, hasMeta := a.sessionMeta[id]
+		title := meta.Title
+		hostID := meta.HostID
+		if hostID == "" {
+			hostID = a.sessionHostID[id]
+		}
+		startedAt := ""
+		if hasMeta && !meta.StartedAt.IsZero() {
+			startedAt = meta.StartedAt.Format(time.RFC3339)
+		}
+		if title == "" {
+			switch kind {
+			case "local":
+				if loc, ok := a.localSessions[id]; ok && loc != nil {
+					title = formatLocalShellTitle(loc.ShellType())
+				} else {
+					title = "Local Shell"
+				}
+			case "ssh":
+				if req, ok := a.sessionRequests[id]; ok && req.Address != "" {
+					title = fmt.Sprintf("%s@%s:%d", req.Username, req.Address, req.Port)
+				} else {
+					title = "SSH Session"
+				}
+			case "rawtcp":
+				title = "Raw TCP Session"
+			case "serial":
+				title = "Serial Console"
+			case "winrm":
+				title = "WinRM Session"
+			default:
+				title = "Terminal Session"
+			}
+		}
+		buf := a.sessionScrollback[id]
+		out = append(out, core.ActiveTerminalSessionSummary{
+			SessionID:     id,
+			Kind:          kind,
+			Title:         title,
+			HostID:        hostID,
+			StartedAt:     startedAt,
+			BufferedBytes: len(buf),
+			LastLine:      extractLastOutputLine(buf),
+		})
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].StartedAt != out[j].StartedAt {
+			return out[i].StartedAt < out[j].StartedAt
+		}
+		return out[i].SessionID < out[j].SessionID
+	})
+	return out
+}
+
+// GetTerminalScrollback returns the bounded recent output buffer (up to 256 KiB) for a live
+// terminal session so a re-attaching thin client can replay output into xterm.js (F-49).
+func (a *App) GetTerminalScrollback(sessionID string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	buf := a.sessionScrollback[strings.TrimSpace(sessionID)]
+	if len(buf) == 0 {
+		return ""
+	}
+	return string(buf)
+}

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import {
   DAEMON_TLS_FINGERPRINT_REQUIRED_PREFIX,
+  type ActiveTerminalSessionSummary,
   type DaemonSshTargetSummary,
   type DaemonTunnelInfo,
   type DaemonTunnelKind,
@@ -20,14 +21,20 @@ interface RemoteDaemonModalProps {
   status: RemoteDaemonStatus;
   attachProgress?: RemoteDaemonProgressEvent | null;
   sshTargets: DaemonSshTargetSummary[];
+  daemonSessions?: ActiveTerminalSessionSummary[];
+  openSessionIds?: string[];
   onClose: () => void;
   onRefreshTargets: () => void;
+  onRefreshDaemonSessions?: () => void;
   onAttachSSH: (req: RemoteDaemonSSHRequest) => Promise<void>;
   onAttachTLS: (req: RemoteDaemonTLSRequest) => Promise<void>;
   onDetach: () => Promise<void>;
   onStopDaemon: () => Promise<void>;
   onStartTunnel: (spec: DaemonTunnelSpec) => Promise<DaemonTunnelInfo>;
   onStopTunnel: (tunnelId: string) => Promise<void>;
+  onReattachDaemonSession?: (sess: ActiveTerminalSessionSummary) => Promise<void>;
+  onReattachAllDaemonSessions?: () => Promise<void>;
+  onKillDaemonSession?: (sessionId: string) => Promise<void>;
 }
 
 function formatBytes(bytes: number): string {
@@ -43,14 +50,20 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   status,
   attachProgress,
   sshTargets,
+  daemonSessions = [],
+  openSessionIds = [],
   onClose,
   onRefreshTargets,
+  onRefreshDaemonSessions,
   onAttachSSH,
   onAttachTLS,
   onDetach,
   onStopDaemon,
   onStartTunnel,
   onStopTunnel,
+  onReattachDaemonSession,
+  onReattachAllDaemonSessions,
+  onKillDaemonSession,
 }) => {
   const [activeTab, setActiveTab] = useState<RemoteDaemonModalTab>(
     initialTab || (status.attached ? 'tunnels' : 'ssh')
@@ -106,7 +119,10 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
       setActiveTab('ssh');
     }
     onRefreshTargets();
-  }, [open, initialTab, status.attached, onRefreshTargets]);
+    if (status.attached) {
+      onRefreshDaemonSessions?.();
+    }
+  }, [open, initialTab, status.attached, onRefreshTargets, onRefreshDaemonSessions]);
 
   useEffect(() => {
     if (sshTargets.length > 0 && sshTargetChoice === 'manual' && !sshAddress) {
@@ -247,6 +263,51 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
   };
 
   const tunnelCount = status.tunnels?.length || 0;
+  const openSessionIdSet = new Set(openSessionIds);
+  const detachedDaemonSessions = daemonSessions.filter((s) => !openSessionIdSet.has(s.sessionId));
+
+  const handleReattachSession = async (sess: ActiveTerminalSessionSummary) => {
+    if (!onReattachDaemonSession) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setBusy(true);
+    try {
+      await onReattachDaemonSession(sess);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReattachAllSessions = async () => {
+    if (!onReattachAllDaemonSessions) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setBusy(true);
+    try {
+      await onReattachAllDaemonSessions();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleKillSession = async (sess: ActiveTerminalSessionSummary) => {
+    if (!onKillDaemonSession) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setBusy(true);
+    try {
+      await onKillDaemonSession(sess.sessionId);
+      setInfoMsg(`Terminated remote session "${sess.title}".`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div
@@ -460,9 +521,9 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
               onClick={() => setActiveTab('tunnels')}
             >
               <CyberIcon name="tunnel" size={12} />
-              <span>SESSION TUNNELS</span>
-              <span className={`remote-daemon-count-badge ${tunnelCount > 0 ? 'has-items' : ''}`}>
-                {tunnelCount}
+              <span>SESSIONS &amp; TUNNELS</span>
+              <span className={`remote-daemon-count-badge ${tunnelCount > 0 || daemonSessions.length > 0 ? 'has-items' : ''}`}>
+                {daemonSessions.length > 0 ? `${daemonSessions.length}S · ${tunnelCount}T` : tunnelCount}
               </span>
             </button>
           </div>
@@ -825,6 +886,123 @@ export const RemoteDaemonModal: React.FC<RemoteDaemonModalProps> = ({
                 </div>
               ) : (
                 <>
+                  {/* Running Daemon Terminal Sessions (Re-attach or Terminate background tasks) */}
+                  <div className="cyber-hud-card remote-daemon-card">
+                    <div className="remote-daemon-card-header" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <span className="cyber-hazard-stripes">///</span>
+                        <CyberIcon name="terminal" size={13} />
+                        <span>
+                          RUNNING DAEMON TERMINALS ({daemonSessions.length})
+                          {detachedDaemonSessions.length > 0 ? ` · ${detachedDaemonSessions.length} DETACHED` : ''}
+                        </span>
+                      </div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                        {detachedDaemonSessions.length > 0 && onReattachAllDaemonSessions && (
+                          <button
+                            type="button"
+                            className="cyber-btn cyber-btn-primary cyber-btn-sm"
+                            disabled={busy}
+                            onClick={() => void handleReattachAllSessions()}
+                          >
+                            <CyberIcon name="play" size={11} />
+                            <span>RE-ATTACH ALL ({detachedDaemonSessions.length})</span>
+                          </button>
+                        )}
+                        {onRefreshDaemonSessions && (
+                          <button
+                            type="button"
+                            className="cyber-hud-btn btn-sm"
+                            disabled={busy}
+                            onClick={onRefreshDaemonSessions}
+                            title="Refresh running remote daemon terminal sessions"
+                          >
+                            <CyberIcon name="refresh" size={11} />
+                            <span>REFRESH</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {daemonSessions.length === 0 ? (
+                      <div className="cyber-form-hint">
+                        No live terminal sessions are currently running on the remote daemon. Any shells or background tasks (e.g. VPN clients, package upgrades, SSH sessions) left open when detaching appear here so you can re-attach with buffered output or terminate them.
+                      </div>
+                    ) : (
+                      <div className="remote-daemon-tunnel-list">
+                        {daemonSessions.map((sess) => {
+                          const isOpenInTab = openSessionIdSet.has(sess.sessionId);
+                          const kindLabel =
+                            sess.kind === 'local'
+                              ? 'SHELL'
+                              : sess.kind === 'ssh'
+                                ? 'SSH'
+                                : sess.kind === 'rawtcp'
+                                  ? 'TCP'
+                                  : sess.kind === 'serial'
+                                    ? 'SERIAL'
+                                    : sess.kind === 'winrm'
+                                      ? 'WINRM'
+                                      : sess.kind.toUpperCase();
+                          return (
+                            <div key={sess.sessionId} className="remote-daemon-tunnel-row">
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', minWidth: 0, flex: 1 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                  <span className="status-led led-sm led-active" aria-hidden="true" />
+                                  <span className="remote-daemon-kind-badge is-forward">{kindLabel}</span>
+                                  <strong className="remote-daemon-tunnel-title">{sess.title}</strong>
+                                  <span className={`remote-daemon-session-state ${isOpenInTab ? 'is-open' : 'is-detached'}`}>
+                                    {isOpenInTab ? 'OPEN IN TAB' : 'DETACHED'}
+                                  </span>
+                                </div>
+                                <div className="remote-daemon-tunnel-meta">
+                                  <span>{formatBytes(sess.bufferedBytes)} buffered</span>
+                                  {sess.startedAt && (
+                                    <span style={{ color: 'var(--text-muted)' }}>
+                                      · started {new Date(sess.startedAt).toLocaleTimeString()}
+                                    </span>
+                                  )}
+                                </div>
+                                {sess.lastLine && (
+                                  <div className="remote-daemon-last-line" title={sess.lastLine}>
+                                    {sess.lastLine}
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}>
+                                {onReattachDaemonSession && (
+                                  <button
+                                    type="button"
+                                    className={isOpenInTab ? 'cyber-hud-btn btn-sm' : 'cyber-btn cyber-btn-primary cyber-btn-sm'}
+                                    disabled={busy}
+                                    onClick={() => void handleReattachSession(sess)}
+                                    aria-label={isOpenInTab ? `Focus session ${sess.title}` : `Re-attach session ${sess.title}`}
+                                  >
+                                    <CyberIcon name={isOpenInTab ? 'terminal' : 'play'} size={11} />
+                                    <span>{isOpenInTab ? 'FOCUS' : 'RE-ATTACH'}</span>
+                                  </button>
+                                )}
+                                {onKillDaemonSession && (
+                                  <button
+                                    type="button"
+                                    className="cyber-hud-btn btn-danger btn-sm"
+                                    disabled={busy}
+                                    onClick={() => void handleKillSession(sess)}
+                                    aria-label={`Kill session ${sess.title}`}
+                                    title="Terminate this background terminal session and its process group"
+                                  >
+                                    <CyberIcon name="stop" size={11} />
+                                    <span>KILL</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
                   {/* 1-Click SOCKS5 Proxy */}
                   <div className="cyber-hud-card remote-daemon-card">
                     <div className="remote-daemon-card-header">

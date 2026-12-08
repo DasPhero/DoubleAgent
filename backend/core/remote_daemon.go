@@ -197,3 +197,16 @@ func ValidateDaemonTunnelSpec(spec DaemonTunnelSpec) (DaemonTunnelSpec, error) {
 	}
 	return spec, nil
 }
+
+// ActiveTerminalSessionSummary describes a live terminal session running in the backend
+// (Local PTY, SSH, Raw TCP, Serial, WinRM) so thin clients can inspect, re-attach with
+// scrollback replay, or cleanly terminate persistent background tasks on a Remote Daemon (F-49).
+type ActiveTerminalSessionSummary struct {
+	SessionID     string `json:"sessionId"`
+	Kind          string `json:"kind"` // "local" | "ssh" | "rawtcp" | "serial" | "winrm"
+	Title         string `json:"title"`
+	HostID        string `json:"hostId,omitempty"`
+	StartedAt     string `json:"startedAt"`
+	BufferedBytes int    `json:"bufferedBytes"`
+	LastLine      string `json:"lastLine,omitempty"`
+}

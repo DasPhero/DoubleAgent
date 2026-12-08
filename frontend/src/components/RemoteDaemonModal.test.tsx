@@ -210,4 +210,69 @@ describe('RemoteDaemonModal (F-49)', () => {
     expect(screen.getByText(/Uploading doubleagent-daemon-linux-amd64/i)).toBeTruthy();
     expect(screen.getByText(/7\.00 MiB \/ 14\.00 MiB · 50%/i)).toBeTruthy();
   });
+
+  it('lists running daemon terminal sessions with re-attach and kill controls', async () => {
+    const onReattach = vi.fn().mockResolvedValue(undefined);
+    const onReattachAll = vi.fn().mockResolvedValue(undefined);
+    const onKill = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <RemoteDaemonModal
+        open={true}
+        status={ATTACHED_STATUS}
+        sshTargets={[]}
+        daemonSessions={[
+          {
+            sessionId: 'pty-vpn',
+            kind: 'local',
+            title: 'Local (zsh)',
+            startedAt: '2026-12-08T10:00:00Z',
+            bufferedBytes: 4096,
+            lastLine: 'Initialization Sequence Completed',
+          },
+          {
+            sessionId: 'ssh-web',
+            kind: 'ssh',
+            title: 'root@10.0.0.10:22',
+            startedAt: '2026-12-08T10:05:00Z',
+            bufferedBytes: 1024,
+            lastLine: 'Setting up openssl...',
+          },
+        ]}
+        openSessionIds={['ssh-web']}
+        onClose={vi.fn()}
+        onRefreshTargets={vi.fn()}
+        onRefreshDaemonSessions={vi.fn()}
+        onAttachSSH={vi.fn()}
+        onAttachTLS={vi.fn()}
+        onDetach={vi.fn()}
+        onStopDaemon={vi.fn()}
+        onStartTunnel={vi.fn()}
+        onStopTunnel={vi.fn()}
+        onReattachDaemonSession={onReattach}
+        onReattachAllDaemonSessions={onReattachAll}
+        onKillDaemonSession={onKill}
+      />
+    );
+
+    expect(screen.getByText(/RUNNING DAEMON TERMINALS \(2\) · 1 DETACHED/i)).toBeTruthy();
+    expect(screen.getByText('Initialization Sequence Completed')).toBeTruthy();
+    expect(screen.getByText('DETACHED')).toBeTruthy();
+    expect(screen.getByText('OPEN IN TAB')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Re-attach session Local \(zsh\)/i }));
+    await waitFor(() => {
+      expect(onReattach).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'pty-vpn' }));
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /RE-ATTACH ALL \(1\)/i }));
+    await waitFor(() => {
+      expect(onReattachAll).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Kill session Local \(zsh\)/i }));
+    await waitFor(() => {
+      expect(onKill).toHaveBeenCalledWith('pty-vpn');
+    });
+  });
 });
