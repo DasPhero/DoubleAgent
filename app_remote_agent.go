@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"doubleagent/backend/core"
 	"doubleagent/backend/remoteagent"
 )
@@ -416,9 +414,7 @@ func (a *App) PushLocalFileToRemoteStaging(remoteDestDir string) (string, error)
 	if a.ctx == nil {
 		return "", errors.New("application context not initialized")
 	}
-	localPath, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Push Local File to Remote Staging Directory",
-	})
+	localPath, err := a.getUIHost().OpenFileDialog(a.ctx, "Push Local File to Remote Staging Directory", nil)
 	if err != nil {
 		return "", err
 	}

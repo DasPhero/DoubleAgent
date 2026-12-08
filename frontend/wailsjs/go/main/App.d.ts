@@ -9,6 +9,10 @@ export function AssignHostToEngagement(arg1:string,arg2:string):Promise<void>;
 
 export function AttachRemoteAgent(arg1:string,arg2:string):Promise<core.RemoteAgentInfo>;
 
+export function AttachRemoteDaemonSSH(arg1:core.RemoteDaemonSSHRequest):Promise<core.RemoteDaemonStatus>;
+
+export function AttachRemoteDaemonTLS(arg1:core.RemoteDaemonTLSRequest):Promise<core.RemoteDaemonStatus>;
+
 export function AutoDetectSerial(arg1:string):Promise<core.SerialAutoDetectResult>;
 
 export function BroadcastInput(arg1:Array<string>,arg2:string):Promise<void>;
@@ -101,6 +105,8 @@ export function DeleteWinrmProfile(arg1:string):Promise<void>;
 
 export function DetachRemoteAgent(arg1:string):Promise<core.RemoteExecutionContext>;
 
+export function DetachRemoteDaemon():Promise<core.RemoteDaemonStatus>;
+
 export function DetectPivotBinaries():Promise<Array<core.PivotBinaryStatus>>;
 
 export function DetectWinrmTools():Promise<Array<core.WinrmToolStatus>>;
@@ -112,6 +118,8 @@ export function DisconnectApiWebSocket(arg1:string):Promise<boolean>;
 export function DisconnectSession(arg1:string):Promise<void>;
 
 export function DiscoverRemoteSockets(arg1:string):Promise<core.RemoteSocketScanResult>;
+
+export function DownloadRemoteDaemonFile(arg1:string):Promise<string>;
 
 export function DownloadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
 
@@ -211,6 +219,8 @@ export function GetPayloadTemplatesConfig():Promise<core.PayloadFileConfig>;
 
 export function GetRawTcpSessionStats(arg1:string):Promise<core.RawTcpSessionStats>;
 
+export function GetRemoteDaemonStatus():Promise<core.RemoteDaemonStatus>;
+
 export function GetRemoteEditContent(arg1:string):Promise<string>;
 
 export function GetRemoteExecutionContext():Promise<core.RemoteExecutionContext>;
@@ -263,6 +273,8 @@ export function InjectTotpCode(arg1:string,arg2:string):Promise<void>;
 
 export function InspectApiPayload(arg1:string,arg2:string):Promise<core.ApiDecodedPayload>;
 
+export function InvokeRemoteDaemonRPC(arg1:string,arg2:string):Promise<string>;
+
 export function IsRemoteDisplayEnvironment():Promise<boolean>;
 
 export function LaunchTwoStepSshPivot(arg1:core.TwoStepSshPivotRequest):Promise<core.ForwardTunnelStatus>;
@@ -297,6 +309,8 @@ export function ListHostedTransferFiles(arg1:string):Promise<Array<core.HostedFi
 
 export function ListListenerProfiles():Promise<Array<core.ListenerProfile>>;
 
+export function ListLocalDaemonSshTargets():Promise<Array<core.DaemonSshTargetSummary>>;
+
 export function ListLocalDir(arg1:string):Promise<Array<core.FileItem>>;
 
 export function ListManagedFiles():Promise<Array<core.ExternalManagedFileInfo>>;
@@ -312,6 +326,8 @@ export function ListProxyProfiles():Promise<Array<core.ProxyProfileSummary>>;
 export function ListRawTcpListeners():Promise<Array<core.RawTcpListenerInfo>>;
 
 export function ListRemoteAgentDir(arg1:string):Promise<core.RemoteDirListing>;
+
+export function ListRemoteDaemonTunnels():Promise<Array<core.DaemonTunnelInfo>>;
 
 export function ListRemoteDir(arg1:string,arg2:string):Promise<Array<core.FileItem>>;
 
@@ -521,6 +537,8 @@ export function StartPivotInstance(arg1:core.NetworkRoute):Promise<core.PivotIns
 
 export function StartRawTcpListener(arg1:core.RawTcpListenerConfig):Promise<core.RawTcpListenerInfo>;
 
+export function StartRemoteDaemonTunnel(arg1:core.DaemonTunnelSpec):Promise<core.DaemonTunnelInfo>;
+
 export function StartRemoteEdit(arg1:string,arg2:string):Promise<core.RemoteEditSession>;
 
 export function StartRemoteEditWithSudo(arg1:string,arg2:string,arg3:string):Promise<core.RemoteEditSession>;
@@ -543,6 +561,10 @@ export function StopPivotInstance(arg1:string):Promise<void>;
 
 export function StopRawTcpListener(arg1:string):Promise<void>;
 
+export function StopRemoteDaemon():Promise<core.RemoteDaemonStatus>;
+
+export function StopRemoteDaemonTunnel(arg1:string):Promise<void>;
+
 export function StopSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
 
 export function SuggestFreeLocalPort(arg1:number):Promise<number>;
@@ -550,6 +572,8 @@ export function SuggestFreeLocalPort(arg1:number):Promise<number>;
 export function UnlockVault(arg1:string):Promise<void>;
 
 export function UnlockVaultWithHello():Promise<void>;
+
+export function UploadLocalFileToRemoteDaemon(arg1:string):Promise<string>;
 
 export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
 

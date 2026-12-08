@@ -11063,3 +11063,247 @@ body.perf-low-latency .terminal-bg-layer {
   color: var(--text-muted);
   font-weight: 600;
 }
+
+/* --- Remote Daemon Mode (F-49: Thin-Client GUI + Full Remote Backend + Session Tunnels) --- */
+.remote-daemon-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.32rem 0.85rem;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent-bright) 18%, rgba(8, 13, 24, 0.96)) 0%,
+    rgba(10, 16, 28, 0.96) 55%,
+    color-mix(in srgb, var(--accent-bright) 14%, rgba(8, 13, 24, 0.96)) 100%
+  );
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-bright) 55%, transparent);
+  font-size: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.remote-daemon-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.remote-daemon-status-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  background: color-mix(in srgb, var(--accent-bright) 8%, rgba(10, 15, 28, 0.9));
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 32%, transparent);
+  border-radius: 4px;
+}
+
+.remote-daemon-tabs {
+  display: flex;
+  gap: 0.35rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-bright) 24%, transparent);
+  padding-bottom: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.remote-daemon-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.75rem;
+  background: transparent;
+  color: var(--text-secondary, #cbd5e1);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 22%, transparent);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 600;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.remote-daemon-tab:hover {
+  border-color: var(--accent-bright);
+  color: var(--accent-text);
+}
+
+.remote-daemon-tab.active {
+  background: color-mix(in srgb, var(--accent-bright) 18%, transparent);
+  border-color: var(--accent-bright);
+  color: var(--accent-text);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-bright) 24%, transparent);
+}
+
+.remote-daemon-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.remote-daemon-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.remote-daemon-field label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent-text);
+  opacity: 0.88;
+}
+
+.remote-daemon-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.remote-daemon-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+@media (max-width: 720px) {
+  .remote-daemon-grid-2,
+  .remote-daemon-grid-4 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.remote-daemon-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.remote-daemon-hint {
+  padding: 0.6rem 0.75rem;
+  background: rgba(8, 12, 22, 0.85);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 22%, transparent);
+  border-radius: 4px;
+  font-size: 0.76rem;
+}
+
+.remote-daemon-hint code,
+.remote-daemon-fp-code {
+  display: block;
+  padding: 0.35rem 0.5rem;
+  background: rgba(4, 7, 15, 0.95);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 28%, transparent);
+  border-radius: 3px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.74rem;
+  color: var(--accent-text);
+  word-break: break-all;
+}
+
+.remote-daemon-tofu {
+  padding: 0.75rem;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  border-radius: 4px;
+  font-size: 0.78rem;
+}
+
+.remote-daemon-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 4px;
+  font-size: 0.76rem;
+}
+
+.remote-daemon-alert.is-error {
+  background: rgba(255, 43, 78, 0.14);
+  border: 1px solid rgba(255, 43, 78, 0.55);
+  color: #fda4af;
+}
+
+.remote-daemon-alert.is-info {
+  background: color-mix(in srgb, var(--accent-bright) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 48%, transparent);
+  color: var(--accent-text);
+}
+
+.remote-daemon-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  background: rgba(9, 14, 26, 0.78);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 24%, transparent);
+  border-radius: 4px;
+}
+
+.remote-daemon-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent-text);
+}
+
+.remote-daemon-tunnel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.remote-daemon-tunnel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.5rem 0.65rem;
+  background: rgba(6, 10, 20, 0.9);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 28%, transparent);
+  border-radius: 4px;
+}
+
+.remote-daemon-kind-badge {
+  display: inline-block;
+  padding: 0.1rem 0.38rem;
+  border-radius: 3px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  background: color-mix(in srgb, var(--accent-bright) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 50%, transparent);
+  color: var(--accent-text);
+}
+
+.remote-daemon-kind-badge.is-reverse {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+}
+
+.remote-daemon-kind-badge.is-socks5 {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+}
+
+.remote-daemon-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}

@@ -27,6 +27,20 @@ import {
   type RemoteExecutionContext,
 } from './types/remoteAgent';
 import { SudoPromptModal } from './components/SudoPromptModal';
+import { RemoteDaemonModal, type RemoteDaemonModalTab } from './components/RemoteDaemonModal';
+import {
+  ensureRemoteDaemonProxyInstalled,
+  getLocalDaemonControlApi,
+  setRemoteDaemonProxyEnabled,
+} from './remoteDaemonBridge';
+import type {
+  DaemonSshTargetSummary,
+  DaemonTunnelInfo,
+  DaemonTunnelSpec,
+  RemoteDaemonSSHRequest,
+  RemoteDaemonStatus,
+  RemoteDaemonTLSRequest,
+} from './types/remoteDaemon';
 import { SignalAnalyzerView } from './components/SignalAnalyzerView';
 import { SftpBrowserView } from './components/SftpBrowserView';
 import { PortForwardingView } from './components/PortForwardingView';
@@ -1660,6 +1674,31 @@ export function App({
   const [showPivotManagerModal, setShowPivotManagerModal] = useState<boolean>(false);
   // Remote Listening Sockets HUD state (F-45)
   const [showRemoteSocketsModal, setShowRemoteSocketsModal] = useState<boolean>(false);
+  // Remote Daemon Mode state (F-49: Thin-Client GUI + Full Remote Backend + Built-in Tunnels)
+  const [remoteDaemonStatus, setRemoteDaemonStatus] = useState<RemoteDaemonStatus>({
+    attached: false,
+    mode: 'local',
+    tunnels: [],
+  });
+  const [showRemoteDaemonModal, setShowRemoteDaemonModal] = useState<boolean>(false);
+  const [remoteDaemonModalTab, setRemoteDaemonModalTab] = useState<RemoteDaemonModalTab | undefined>(undefined);
+  const [remoteDaemonSshTargets, setRemoteDaemonSshTargets] = useState<DaemonSshTargetSummary[]>([]);
+  const prevDaemonAttachedRef = useRef<boolean>(false);
+
+  const openRemoteDaemonModal = useCallback((tab?: RemoteDaemonModalTab) => {
+    setRemoteDaemonModalTab(tab);
+    setShowRemoteDaemonModal(true);
+  }, []);
+
+  const refreshRemoteDaemonSshTargets = useCallback(() => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.ListLocalDaemonSshTargets) return;
+    void localApi
+      .ListLocalDaemonSshTargets()
+      .then((list) => setRemoteDaemonSshTargets(list || []))
+      .catch(() => {});
+  }, []);
+
   // Route Health Check Dashboard state (opened as workspace view tab)
   const [dashboardFileServers, setDashboardFileServers] = useState<FileTransferServerInfo[]>([]);
 
@@ -2316,6 +2355,18 @@ export function App({
     });
     const offListeners = rt.EventsOn('listeners:updated', refreshListenersNow);
     const offListenerIncoming = rt.EventsOn('listener:incoming', refreshListenersNow);
+    const offDaemonUpdated = rt.EventsOn('remote-daemon:updated', (raw: unknown) => {
+      if (raw && typeof raw === 'object') {
+        setRemoteDaemonStatus(raw as RemoteDaemonStatus);
+      }
+    });
+    const offDaemonDisconnected = rt.EventsOn('remote-daemon:disconnected', (raw: unknown) => {
+      const evt = raw as { hostname?: string; reason?: string } | null;
+      const host = evt?.hostname || 'remote daemon';
+      setStatusMessage(
+        `Disconnected from remote daemon on ${host} (${evt?.reason || 'link closed'}) — reverted to Local Workstation.`
+      );
+    });
     return () => {
       if (typeof offAgent === 'function') offAgent();
       if (typeof offOpsOverview === 'function') offOpsOverview();
@@ -2324,6 +2375,8 @@ export function App({
       if (typeof offAgentDisconnect === 'function') offAgentDisconnect();
       if (typeof offListeners === 'function') offListeners();
       if (typeof offListenerIncoming === 'function') offListenerIncoming();
+      if (typeof offDaemonUpdated === 'function') offDaemonUpdated();
+      if (typeof offDaemonDisconnected === 'function') offDaemonDisconnected();
     };
   }, [syncContextDependentState, refreshGlobalOpsOverview]);
 
@@ -5921,6 +5974,124 @@ export function App({
             : 'Local (PowerShell)';
     openSessionTab(sid, title, undefined, '#10b981');
     setStatusMessage(`Started ${title} session.`);
+  };
+
+  // Install transparent window.go.main.App proxy & sync Remote Daemon attachment state (F-49).
+  useEffect(() => {
+    ensureRemoteDaemonProxyInstalled();
+    const localApi = getLocalDaemonControlApi();
+    if (localApi?.GetRemoteDaemonStatus) {
+      void localApi
+        .GetRemoteDaemonStatus()
+        .then((st) => {
+          if (st) {
+            setRemoteDaemonStatus(st);
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    const attached = Boolean(remoteDaemonStatus.attached);
+    setRemoteDaemonProxyEnabled(attached);
+    if (prevDaemonAttachedRef.current !== attached) {
+      prevDaemonAttachedRef.current = attached;
+      // Clear local DOM terminal tabs cleanly without killing persistent remote daemon sessions.
+      setTabs((prevTabs) => {
+        for (const t of prevTabs) {
+          for (const p of collectPanes(t.rootNode)) {
+            if (p.sessionId) {
+              disposeTerminal(p.sessionId);
+            }
+          }
+        }
+        return [];
+      });
+      setActiveTabId(null);
+      void refreshVaultState();
+      void syncContextDependentState();
+      void refreshGlobalOpsOverview();
+    }
+  }, [remoteDaemonStatus.attached, refreshVaultState, syncContextDependentState, refreshGlobalOpsOverview]);
+
+  const handleAttachRemoteDaemonSSH = async (req: RemoteDaemonSSHRequest): Promise<void> => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.AttachRemoteDaemonSSH) {
+      throw new Error('Remote Daemon SSH attach binding unavailable');
+    }
+    const status = await localApi.AttachRemoteDaemonSSH(req);
+    setRemoteDaemonStatus(status);
+    setStatusMessage(
+      `Attached to Remote Daemon on ${status.info?.hostname || 'remote host'} via SSH (full remote backend active).`
+    );
+  };
+
+  const handleAttachRemoteDaemonTLS = async (req: RemoteDaemonTLSRequest): Promise<void> => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.AttachRemoteDaemonTLS) {
+      throw new Error('Remote Daemon TLS attach binding unavailable');
+    }
+    const status = await localApi.AttachRemoteDaemonTLS(req);
+    setRemoteDaemonStatus(status);
+    setStatusMessage(
+      `Attached to Remote Daemon on ${status.info?.hostname || req.address} via TLS 1.3 (full remote backend active).`
+    );
+  };
+
+  const handleDetachRemoteDaemon = async (): Promise<void> => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.DetachRemoteDaemon) return;
+    const status = await localApi.DetachRemoteDaemon();
+    setRemoteDaemonStatus(status);
+    setStatusMessage('Detached from Remote Daemon (remote daemon & sessions remain running).');
+  };
+
+  const handleStopRemoteDaemon = async (): Promise<void> => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.StopRemoteDaemon) return;
+    const status = await localApi.StopRemoteDaemon();
+    setRemoteDaemonStatus(status);
+    setStatusMessage('Remote Daemon stopped cleanly; returned to Local Workstation.');
+  };
+
+  const handleStartRemoteDaemonTunnel = async (spec: DaemonTunnelSpec): Promise<DaemonTunnelInfo> => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.StartRemoteDaemonTunnel) {
+      throw new Error('StartRemoteDaemonTunnel binding unavailable');
+    }
+    const created = await localApi.StartRemoteDaemonTunnel(spec);
+    if (localApi.GetRemoteDaemonStatus) {
+      const updated = await localApi.GetRemoteDaemonStatus();
+      setRemoteDaemonStatus(updated);
+    }
+    return created;
+  };
+
+  const handleStopRemoteDaemonTunnel = async (tunnelId: string): Promise<void> => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.StopRemoteDaemonTunnel) return;
+    await localApi.StopRemoteDaemonTunnel(tunnelId);
+    if (localApi.GetRemoteDaemonStatus) {
+      const updated = await localApi.GetRemoteDaemonStatus();
+      setRemoteDaemonStatus(updated);
+    }
+  };
+
+  const handleUploadLocalFileToDaemon = async (remoteDestDir: string): Promise<string> => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.UploadLocalFileToRemoteDaemon) {
+      throw new Error('UploadLocalFileToRemoteDaemon binding unavailable');
+    }
+    return localApi.UploadLocalFileToRemoteDaemon(remoteDestDir);
+  };
+
+  const handleDownloadRemoteDaemonFile = async (remotePath: string): Promise<string> => {
+    const localApi = getLocalDaemonControlApi();
+    if (!localApi?.DownloadRemoteDaemonFile) {
+      throw new Error('DownloadRemoteDaemonFile binding unavailable');
+    }
+    return localApi.DownloadRemoteDaemonFile(remotePath);
   };
 
   const handleAttachRemoteAgent = async (sshSessionId: string, label: string): Promise<void> => {
@@ -9679,6 +9850,17 @@ export function App({
               >
                 {renderDropdownRow('sidebar-toggle', sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar', 'Ctrl+B', () => setSidebarCollapsed((prev) => !prev))}
                 <div className="nav-dropdown-divider" />
+                {renderDropdownRow(
+                  'remote-daemon',
+                  remoteDaemonStatus.attached && remoteDaemonStatus.info
+                    ? `Remote Daemon (${remoteDaemonStatus.info.hostname})`
+                    : 'Attach Remote Daemon...',
+                  remoteDaemonStatus.attached ? 'Active' : undefined,
+                  () => openRemoteDaemonModal(remoteDaemonStatus.attached ? 'tunnels' : 'ssh'),
+                  false,
+                  remoteDaemonStatus.attached
+                )}
+                <div className="nav-dropdown-divider" />
                 {renderDropdownRow('new-tab', 'New Connection Tab', 'Ctrl+T', handleOpenNewConnectionTab)}
                 {renderDropdownRow('new-split', 'New Connection Split', undefined, () => handleOpenNewConnectionSplit('right'))}
                 {renderDropdownRow('view-map', 'Interactive Network Topology Map', undefined, openNetworkMapTab)}
@@ -10495,6 +10677,47 @@ export function App({
           </div>
         </nav>
       </header>
+
+      {/* Full Remote Daemon Mode Banner (F-49: Thin-Client GUI attached to remote headless backend) */}
+      {remoteDaemonStatus.attached && remoteDaemonStatus.info && (
+        <div className="remote-daemon-strip" role="status" aria-label="Active Remote Daemon Connection">
+          <div className="exec-context-strip-left">
+            <span className="exec-context-strip-host">
+              <span className="status-led led-sm led-active led-pulse" aria-hidden="true" />
+              <span>
+                REMOTE DAEMON: {remoteDaemonStatus.info.label || remoteDaemonStatus.info.hostname}
+                {' '}({remoteDaemonStatus.info.mode.toUpperCase()} · {remoteDaemonStatus.info.target})
+              </span>
+            </span>
+            <span className="exec-context-strip-pill">
+              FULL REMOTE BACKEND · VAULT &amp; EXEC ON {remoteDaemonStatus.info.hostname.toUpperCase()}
+            </span>
+            {remoteDaemonStatus.tunnels && remoteDaemonStatus.tunnels.length > 0 && (
+              <span className="exec-context-strip-pill">
+                Tunnels: {remoteDaemonStatus.tunnels.length}
+              </span>
+            )}
+          </div>
+          <div className="exec-context-strip-right">
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm"
+              onClick={() => openRemoteDaemonModal('tunnels')}
+            >
+              <CyberIcon name="tunnel" size={11} />
+              <span>TUNNELS ({remoteDaemonStatus.tunnels?.length || 0})</span>
+            </button>
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm"
+              onClick={() => void handleDetachRemoteDaemon()}
+            >
+              <CyberIcon name="arrow-left" size={11} />
+              <span>DETACH</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Active Remote Execution Context Banner (shown only while an F-46 agent is active) */}
       {remoteExecContext.mode === 'agent' && remoteExecContext.activeAgent && (
@@ -14953,6 +15176,43 @@ export function App({
                 })()}
                 {(() => {
                   const q = paletteQuery.toLowerCase();
+                  const showDaemon =
+                    !q ||
+                    'remote daemon'.includes(q) ||
+                    'attach remote'.includes(q) ||
+                    'kali'.includes(q) ||
+                    'socks5'.includes(q) ||
+                    'tunnel'.includes(q);
+                  if (!showDaemon) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="palette-item"
+                      onClick={() => {
+                        setShowCommandPalette(false);
+                        setPaletteQuery('');
+                        openRemoteDaemonModal(remoteDaemonStatus.attached ? 'tunnels' : 'ssh');
+                      }}
+                    >
+                      <div className="palette-item-main">
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <CyberIcon name="desktop" size={14} />
+                          <span>
+                            {remoteDaemonStatus.attached && remoteDaemonStatus.info
+                              ? `Remote Daemon (${remoteDaemonStatus.info.hostname}) & Tunnels`
+                              : 'Attach Remote Daemon (Thin-Client GUI Mode)'}
+                          </span>
+                        </strong>
+                        <span>Attach to a headless doubleagent-daemon over SSH or Direct TLS 1.3 + Forward/Reverse/SOCKS5 tunnels</span>
+                      </div>
+                      <div className="palette-tags">
+                        <span className="kbd-badge">Remote Daemon <CyberIcon name="return" size={14} /></span>
+                      </div>
+                    </button>
+                  );
+                })()}
+                {(() => {
+                  const q = paletteQuery.toLowerCase();
                   const showRemoteSockets =
                     !q ||
                     'remote sockets'.includes(q) ||
@@ -17616,6 +17876,22 @@ export function App({
           }}
         />
       )}
+      <RemoteDaemonModal
+        open={showRemoteDaemonModal}
+        initialTab={remoteDaemonModalTab}
+        status={remoteDaemonStatus}
+        sshTargets={remoteDaemonSshTargets}
+        onClose={() => setShowRemoteDaemonModal(false)}
+        onRefreshTargets={refreshRemoteDaemonSshTargets}
+        onAttachSSH={handleAttachRemoteDaemonSSH}
+        onAttachTLS={handleAttachRemoteDaemonTLS}
+        onDetach={handleDetachRemoteDaemon}
+        onStopDaemon={handleStopRemoteDaemon}
+        onStartTunnel={handleStartRemoteDaemonTunnel}
+        onStopTunnel={handleStopRemoteDaemonTunnel}
+        onUploadFile={handleUploadLocalFileToDaemon}
+        onDownloadFile={handleDownloadRemoteDaemonFile}
+      />
       <SudoPromptModal
         isOpen={Boolean(sudoPromptState)}
         description={sudoPromptState?.description || ''}

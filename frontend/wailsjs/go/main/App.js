@@ -14,6 +14,14 @@ export function AttachRemoteAgent(arg1, arg2) {
   return window['go']['main']['App']['AttachRemoteAgent'](arg1, arg2);
 }
 
+export function AttachRemoteDaemonSSH(arg1) {
+  return window['go']['main']['App']['AttachRemoteDaemonSSH'](arg1);
+}
+
+export function AttachRemoteDaemonTLS(arg1) {
+  return window['go']['main']['App']['AttachRemoteDaemonTLS'](arg1);
+}
+
 export function AutoDetectSerial(arg1) {
   return window['go']['main']['App']['AutoDetectSerial'](arg1);
 }
@@ -198,6 +206,10 @@ export function DetachRemoteAgent(arg1) {
   return window['go']['main']['App']['DetachRemoteAgent'](arg1);
 }
 
+export function DetachRemoteDaemon() {
+  return window['go']['main']['App']['DetachRemoteDaemon']();
+}
+
 export function DetectPivotBinaries() {
   return window['go']['main']['App']['DetectPivotBinaries']();
 }
@@ -220,6 +232,10 @@ export function DisconnectSession(arg1) {
 
 export function DiscoverRemoteSockets(arg1) {
   return window['go']['main']['App']['DiscoverRemoteSockets'](arg1);
+}
+
+export function DownloadRemoteDaemonFile(arg1) {
+  return window['go']['main']['App']['DownloadRemoteDaemonFile'](arg1);
 }
 
 export function DownloadWinrmFile(arg1, arg2, arg3) {
@@ -418,6 +434,10 @@ export function GetRawTcpSessionStats(arg1) {
   return window['go']['main']['App']['GetRawTcpSessionStats'](arg1);
 }
 
+export function GetRemoteDaemonStatus() {
+  return window['go']['main']['App']['GetRemoteDaemonStatus']();
+}
+
 export function GetRemoteEditContent(arg1) {
   return window['go']['main']['App']['GetRemoteEditContent'](arg1);
 }
@@ -522,6 +542,10 @@ export function InspectApiPayload(arg1, arg2) {
   return window['go']['main']['App']['InspectApiPayload'](arg1, arg2);
 }
 
+export function InvokeRemoteDaemonRPC(arg1, arg2) {
+  return window['go']['main']['App']['InvokeRemoteDaemonRPC'](arg1, arg2);
+}
+
 export function IsRemoteDisplayEnvironment() {
   return window['go']['main']['App']['IsRemoteDisplayEnvironment']();
 }
@@ -590,6 +614,10 @@ export function ListListenerProfiles() {
   return window['go']['main']['App']['ListListenerProfiles']();
 }
 
+export function ListLocalDaemonSshTargets() {
+  return window['go']['main']['App']['ListLocalDaemonSshTargets']();
+}
+
 export function ListLocalDir(arg1) {
   return window['go']['main']['App']['ListLocalDir'](arg1);
 }
@@ -620,6 +648,10 @@ export function ListRawTcpListeners() {
 
 export function ListRemoteAgentDir(arg1) {
   return window['go']['main']['App']['ListRemoteAgentDir'](arg1);
+}
+
+export function ListRemoteDaemonTunnels() {
+  return window['go']['main']['App']['ListRemoteDaemonTunnels']();
 }
 
 export function ListRemoteDir(arg1, arg2) {
@@ -1038,6 +1070,10 @@ export function StartRawTcpListener(arg1) {
   return window['go']['main']['App']['StartRawTcpListener'](arg1);
 }
 
+export function StartRemoteDaemonTunnel(arg1) {
+  return window['go']['main']['App']['StartRemoteDaemonTunnel'](arg1);
+}
+
 export function StartRemoteEdit(arg1, arg2) {
   return window['go']['main']['App']['StartRemoteEdit'](arg1, arg2);
 }
@@ -1082,6 +1118,14 @@ export function StopRawTcpListener(arg1) {
   return window['go']['main']['App']['StopRawTcpListener'](arg1);
 }
 
+export function StopRemoteDaemon() {
+  return window['go']['main']['App']['StopRemoteDaemon']();
+}
+
+export function StopRemoteDaemonTunnel(arg1) {
+  return window['go']['main']['App']['StopRemoteDaemonTunnel'](arg1);
+}
+
 export function StopSessionLogging(arg1) {
   return window['go']['main']['App']['StopSessionLogging'](arg1);
 }
@@ -1096,6 +1140,10 @@ export function UnlockVault(arg1) {
 
 export function UnlockVaultWithHello() {
   return window['go']['main']['App']['UnlockVaultWithHello']();
+}
+
+export function UploadLocalFileToRemoteDaemon(arg1) {
+  return window['go']['main']['App']['UploadLocalFileToRemoteDaemon'](arg1);
 }
 
 export function UploadWinrmFile(arg1, arg2, arg3) {

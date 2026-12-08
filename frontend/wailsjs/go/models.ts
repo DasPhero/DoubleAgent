@@ -1017,6 +1017,88 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class DaemonSshTargetSummary {
+	    kind: string;
+	    id: string;
+	    label: string;
+	    address: string;
+	    port: number;
+	    username: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DaemonSshTargetSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.address = source["address"];
+	        this.port = source["port"];
+	        this.username = source["username"];
+	    }
+	}
+	export class DaemonTunnelInfo {
+	    id: string;
+	    label: string;
+	    kind: string;
+	    localAddr: string;
+	    localPort: number;
+	    remoteAddr?: string;
+	    remotePort?: number;
+	    status: string;
+	    activeConns: number;
+	    bytesIn: number;
+	    bytesOut: number;
+	    startedAt: string;
+	    errorMsg?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DaemonTunnelInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.kind = source["kind"];
+	        this.localAddr = source["localAddr"];
+	        this.localPort = source["localPort"];
+	        this.remoteAddr = source["remoteAddr"];
+	        this.remotePort = source["remotePort"];
+	        this.status = source["status"];
+	        this.activeConns = source["activeConns"];
+	        this.bytesIn = source["bytesIn"];
+	        this.bytesOut = source["bytesOut"];
+	        this.startedAt = source["startedAt"];
+	        this.errorMsg = source["errorMsg"];
+	    }
+	}
+	export class DaemonTunnelSpec {
+	    id?: string;
+	    label?: string;
+	    kind: string;
+	    localAddr?: string;
+	    localPort: number;
+	    remoteAddr?: string;
+	    remotePort?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DaemonTunnelSpec(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.kind = source["kind"];
+	        this.localAddr = source["localAddr"];
+	        this.localPort = source["localPort"];
+	        this.remoteAddr = source["remoteAddr"];
+	        this.remotePort = source["remotePort"];
+	    }
+	}
 	export class LockoutPolicy {
 	    maxAttemptsPerUser: number;
 	    lockoutWindowMinutes: number;
@@ -3516,6 +3598,130 @@ export namespace core {
 	        this.initialSize = source["initialSize"];
 	        this.remoteSize = source["remoteSize"];
 	        this.message = source["message"];
+	    }
+	}
+	export class RemoteDaemonInfo {
+	    hostname: string;
+	    os: string;
+	    arch: string;
+	    pid: number;
+	    homeDir: string;
+	    startedAt: string;
+	    connectedAt: string;
+	    mode: string;
+	    target: string;
+	    label: string;
+	    socketPath?: string;
+	    listenAddr?: string;
+	    fingerprint?: string;
+	    version: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RemoteDaemonInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.hostname = source["hostname"];
+	        this.os = source["os"];
+	        this.arch = source["arch"];
+	        this.pid = source["pid"];
+	        this.homeDir = source["homeDir"];
+	        this.startedAt = source["startedAt"];
+	        this.connectedAt = source["connectedAt"];
+	        this.mode = source["mode"];
+	        this.target = source["target"];
+	        this.label = source["label"];
+	        this.socketPath = source["socketPath"];
+	        this.listenAddr = source["listenAddr"];
+	        this.fingerprint = source["fingerprint"];
+	        this.version = source["version"];
+	    }
+	}
+	export class RemoteDaemonSSHRequest {
+	    sessionId?: string;
+	    hostId?: string;
+	    address?: string;
+	    port?: number;
+	    username?: string;
+	    password?: string;
+	    privateKey?: string;
+	    passphrase?: string;
+	    socketPath?: string;
+	    autoDeploy: boolean;
+	    label?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RemoteDaemonSSHRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sessionId = source["sessionId"];
+	        this.hostId = source["hostId"];
+	        this.address = source["address"];
+	        this.port = source["port"];
+	        this.username = source["username"];
+	        this.password = source["password"];
+	        this.privateKey = source["privateKey"];
+	        this.passphrase = source["passphrase"];
+	        this.socketPath = source["socketPath"];
+	        this.autoDeploy = source["autoDeploy"];
+	        this.label = source["label"];
+	    }
+	}
+	export class RemoteDaemonStatus {
+	    attached: boolean;
+	    mode: string;
+	    info?: RemoteDaemonInfo;
+	    tunnels: DaemonTunnelInfo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RemoteDaemonStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.attached = source["attached"];
+	        this.mode = source["mode"];
+	        this.info = this.convertValues(source["info"], RemoteDaemonInfo);
+	        this.tunnels = this.convertValues(source["tunnels"], DaemonTunnelInfo);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class RemoteDaemonTLSRequest {
+	    address: string;
+	    token: string;
+	    fingerprint: string;
+	    label?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RemoteDaemonTLSRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.token = source["token"];
+	        this.fingerprint = source["fingerprint"];
+	        this.label = source["label"];
 	    }
 	}
 	export class RemoteDirListing {

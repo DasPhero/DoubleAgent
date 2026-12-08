@@ -1,3 +1,5 @@
+//go:build !daemon
+
 package main
 
 import (
@@ -17,28 +19,6 @@ var assets embed.FS
 
 //go:embed build/appicon.png
 var appIcon []byte
-
-// isRemoteDisplayEnvironment detects remote desktop sessions (such as xrdp on Linux)
-// or missing/unreadable DRI GPU render nodes where WebKit2GTK hardware compositing
-// degrades to slow CPU software OpenGL.
-// Set DOUBLEAGENT_RDP_MODE=1 to force-enable or DOUBLEAGENT_RDP_MODE=0 to force-disable.
-func isRemoteDisplayEnvironment() bool {
-	if v := os.Getenv("DOUBLEAGENT_RDP_MODE"); v != "" {
-		return v == "1" || v == "true" || v == "TRUE"
-	}
-	if goruntime.GOOS != "linux" {
-		return false
-	}
-	if os.Getenv("XRDP_SESSION") != "" || os.Getenv("XRDP_SOCKET_PATH") != "" {
-		return true
-	}
-	f, err := os.OpenFile("/dev/dri/renderD128", os.O_RDWR, 0)
-	if err != nil {
-		return true
-	}
-	_ = f.Close()
-	return false
-}
 
 func setEnvDefault(key, value string) {
 	if os.Getenv(key) == "" {
@@ -60,6 +40,10 @@ func configureLinuxWebViewPolicy() linux.WebviewGpuPolicy {
 }
 
 func main() {
+	if hasDaemonCLIFlag(os.Args[1:]) {
+		runDaemonCLI(os.Args[1:], false)
+		return
+	}
 	gpuPolicy := configureLinuxWebViewPolicy()
 	app := NewApp()
 

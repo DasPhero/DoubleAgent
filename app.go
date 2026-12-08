@@ -17,8 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"doubleagent/backend/apiclient"
 	"doubleagent/backend/core"
 	"doubleagent/backend/data"
@@ -28,6 +26,7 @@ import (
 	"doubleagent/backend/pty"
 	"doubleagent/backend/rawtcp"
 	"doubleagent/backend/remoteagent"
+	"doubleagent/backend/remotedaemon"
 	"doubleagent/backend/report"
 	"doubleagent/backend/serial"
 	"doubleagent/backend/ssh"
@@ -47,6 +46,7 @@ type App struct {
 	knownHosts *ssh.KnownHostsStore
 	vaultStore core.SecretStore
 	emit       EventEmitter
+	uiHost     UIHost
 
 	mu               sync.Mutex
 	activeStreams    map[string]*core.SshShellStreams
@@ -87,8 +87,13 @@ type App struct {
 	remoteAgents                map[string]*remoteagent.Client
 	remoteAgentInfos            map[string]core.RemoteAgentInfo
 	activeExecAgentID           string
-	remotePtys                  map[string]string
-	remoteRawSessions           map[string]string
+	remotePtys        map[string]string
+	remoteRawSessions map[string]string
+
+	remoteDaemonMu       sync.Mutex
+	remoteDaemonClient   *remotedaemon.Client
+	remoteDaemonInfo     *core.RemoteDaemonInfo
+	remoteDaemonOwnedSSH string
 }
 
 type managedListenerInstance struct {
@@ -267,7 +272,25 @@ func (a *App) persistManagedPaths() {
 // NewApp creates a new App application struct with the default SSH transport and encrypted Vault store.
 func NewApp() *App {
 	kh := ssh.NewKnownHostsStoreWithPath(defaultKnownHostsPath())
-	return NewAppWithDependencies(ssh.NewTransport(kh), kh, nil, runtime.EventsEmit)
+	host := defaultUIHost()
+	app := NewAppWithDependencies(ssh.NewTransport(kh), kh, nil, host.EmitEvent)
+	app.uiHost = host
+	return app
+}
+
+// NewHeadlessApp creates an App configured for headless daemon mode with a custom EventEmitter (F-49).
+func NewHeadlessApp(emit EventEmitter) *App {
+	kh := ssh.NewKnownHostsStoreWithPath(defaultKnownHostsPath())
+	app := NewAppWithDependencies(ssh.NewTransport(kh), kh, nil, emit)
+	app.uiHost = &headlessUIHost{emit: emit}
+	return app
+}
+
+func (a *App) getUIHost() UIHost {
+	if a.uiHost != nil {
+		return a.uiHost
+	}
+	return defaultUIHost()
 }
 
 // NewAppWithTransport creates an App with an injected SshTransport and EventEmitter for testing.
@@ -429,6 +452,7 @@ func (a *App) shutdown(ctx context.Context) {
 		a.remoteEditMgr.CloseAll()
 	}
 	a.detachAllRemoteAgents()
+	a.detachRemoteDaemonOnShutdown()
 }
 
 // ReadClipboard returns the OS clipboard text via the Wails runtime. It is a
@@ -439,7 +463,7 @@ func (a *App) ReadClipboard() string {
 	if a.ctx == nil {
 		return ""
 	}
-	text, err := runtime.ClipboardGetText(a.ctx)
+	text, err := a.getUIHost().ClipboardGetText(a.ctx)
 	if err != nil {
 		return ""
 	}
@@ -3888,12 +3912,9 @@ func (a *App) SelectFileDialog(title string, filterName string, filterPattern st
 	if name == "" {
 		name = "JSON Files"
 	}
-	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: title,
-		Filters: []runtime.FileFilter{
-			{DisplayName: fmt.Sprintf("%s (%s)", name, pattern), Pattern: pattern},
-			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
-		},
+	return a.getUIHost().OpenFileDialog(a.ctx, title, []UIFileFilter{
+		{DisplayName: fmt.Sprintf("%s (%s)", name, pattern), Pattern: pattern},
+		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 	})
 }
 
@@ -3902,9 +3923,7 @@ func (a *App) SelectDirectoryDialog(title string) (string, error) {
 	if a.ctx == nil {
 		return "", errors.New("application context not initialized")
 	}
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: title,
-	})
+	return a.getUIHost().OpenDirectoryDialog(a.ctx, title)
 }
 
 func (a *App) getPayloadFilePath() string {
@@ -7545,26 +7564,22 @@ func (a *App) SaveReportFileDialog(defaultFilename string, format string) (strin
 		return "", errors.New("application context not initialized")
 	}
 	normalized := core.NormalizeReportFormat(format)
-	filters := []runtime.FileFilter{
+	filters := []UIFileFilter{
 		{DisplayName: "Markdown Report (*.md)", Pattern: "*.md"},
 		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 	}
 	if normalized == core.ReportFormatHTML {
-		filters = []runtime.FileFilter{
+		filters = []UIFileFilter{
 			{DisplayName: "HTML Report (*.html;*.htm)", Pattern: "*.html;*.htm"},
 			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 		}
 	} else if normalized == core.ReportFormatDOCX {
-		filters = []runtime.FileFilter{
+		filters = []UIFileFilter{
 			{DisplayName: "Word Pentest Report (*.docx)", Pattern: "*.docx"},
 			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 		}
 	}
-	return runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Export Assessment Report",
-		DefaultFilename: strings.TrimSpace(defaultFilename),
-		Filters:         filters,
-	})
+	return a.getUIHost().SaveFileDialog(a.ctx, "Export Assessment Report", strings.TrimSpace(defaultFilename), filters)
 }
 
 // --- API Tester & HTTP Repeater View + AI Chat Mode (F-42) ---
