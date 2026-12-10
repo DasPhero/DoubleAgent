@@ -69,7 +69,8 @@ export type CyberIconName =
   | 'arrow-left'
   | 'arrow-left-right'
   | 'return'
-  | 'pivot-hop';
+  | 'pivot-hop'
+  | 'user';
 
 export interface CyberIconProps {
   name: CyberIconName;
@@ -640,6 +641,13 @@ export const CyberIcon: React.FC<CyberIconProps> = ({
           <line x1="5.7" y1="8.3" x2="10.8" y2="16.2" />
           <line x1="13.2" y1="16.2" x2="18.3" y2="8.3" />
           <path d="M7 5.2 Q12 2.2 17 5.2" strokeDasharray="2 2" />
+        </svg>
+      );
+    case 'user':
+      return (
+        <svg {...commonProps}>
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
         </svg>
       );
   }

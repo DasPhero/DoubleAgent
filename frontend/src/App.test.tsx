@@ -3731,4 +3731,62 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       delete (window as unknown as { go?: unknown }).go;
     }
   });
+
+  it('injects both username and masked secret from the Credentials sidebar into active terminal (F-36)', async () => {
+    const writeTerminalMock = vi.fn().mockResolvedValue(undefined);
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          GetVaultSummary: async () => ({
+            locked: false,
+            hosts: [{ id: 'host-dc01', label: 'DC01', address: '10.0.10.25', port: 22, username: 'ops' }],
+            groups: [],
+            identities: [],
+            forwards: [],
+            snippets: [],
+            snippetChains: [],
+          }),
+          ListCredentials: async () => [
+            {
+              id: 'cred-1',
+              label: 'Corp Admin',
+              username: 'svc_admin',
+              secret: 'SuperSecret!2026',
+              realm: 'CORP',
+              category: 'password',
+            },
+          ],
+          OpenLocalTerminal: async () => 'local-cred-1',
+          WriteTerminal: writeTerminalMock,
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      // Open a local terminal tab
+      fireEvent.click(await screen.findByRole('button', { name: /PowerShell/i }));
+      await screen.findByLabelText(/Pane Local/i);
+
+      // Open Credentials sidebar panel
+      fireEvent.click(screen.getByRole('button', { name: 'Credentials Panel' }));
+      expect(await screen.findByText('Corp Admin')).toBeInTheDocument();
+
+      // Inject Username into active terminal
+      fireEvent.click(screen.getByRole('button', { name: 'Insert username for Corp Admin' }));
+      await waitFor(() => {
+        expect(writeTerminalMock).toHaveBeenCalledWith('local-cred-1', 'svc_admin');
+      });
+
+      // Inject Secret into active terminal and ensure plaintext secret is NOT shown in status bar
+      fireEvent.click(screen.getByRole('button', { name: 'Insert secret for Corp Admin' }));
+      await waitFor(() => {
+        expect(writeTerminalMock).toHaveBeenCalledWith('local-cred-1', 'SuperSecret!2026');
+      });
+      expect(screen.queryByText(/SuperSecret!2026/)).not.toBeInTheDocument();
+    } finally {
+      delete (window as unknown as { go?: unknown }).go;
+    }
+  });
 });

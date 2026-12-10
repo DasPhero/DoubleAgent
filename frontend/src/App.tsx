@@ -5413,7 +5413,7 @@ export function App({
   const activeHostId = activePane?.hostId || activeTab?.hostId || activeTargetHost?.id;
 
   const handleInsertTextIntoTerminal = useCallback(
-    async (label: string, value: string): Promise<void> => {
+    async (label: string, value: string, maskInStatus = false): Promise<void> => {
       if (!value) {
         setStatusMessage(`No value configured for ${label}.`);
         return;
@@ -5432,7 +5432,7 @@ export function App({
         try {
           await api.WriteTerminal(sessionId, value);
           focusersRef.current.get(sessionId)?.({ scroll: false });
-          setStatusMessage(`Inserted ${label}: ${value}`);
+          setStatusMessage(maskInStatus ? `Inserted ${label} into active terminal.` : `Inserted ${label}: ${value}`);
           return;
         } catch (err: unknown) {
           setStatusMessage(err instanceof Error ? err.message : `Failed to insert ${label}.`);
@@ -5478,13 +5478,17 @@ export function App({
         }
         candidateInput.dispatchEvent(new Event('input', { bubbles: true }));
         candidateInput.focus();
-        setStatusMessage(`Inserted ${label} (${value}) into input field.`);
+        setStatusMessage(maskInStatus ? `Inserted ${label} into input field.` : `Inserted ${label} (${value}) into input field.`);
         return;
       }
 
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(value);
-        setStatusMessage(`Copied ${label} (${value}) to clipboard (no active terminal).`);
+        setStatusMessage(
+          maskInStatus
+            ? `Copied ${label} to clipboard (no active terminal).`
+            : `Copied ${label} (${value}) to clipboard (no active terminal).`
+        );
       }
     },
     [sessionId]
@@ -14577,7 +14581,8 @@ export function App({
                       </div>
                     ) : (
                       filteredDrawerCreds.map((cred: CredentialEntry) => {
-                        const secret = cred.secret || cred.username || '';
+                        const secret = cred.secret || '';
+                        const copyVal = secret || cred.username || '';
                         const isHostBound = Boolean(activeHostId && cred.hostId === activeHostId);
                         return (
                           <div key={cred.id} className="drawer-card">
@@ -14589,37 +14594,71 @@ export function App({
                             </div>
                             {cred.username && (
                               <div className="drawer-card-meta">
-                                <span>User: <strong>{cred.username}</strong></span>
+                                <span>
+                                  User: <strong>{cred.username}</strong>
+                                  {cred.realm ? ` (${cred.realm})` : ''}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="drawer-action-btn"
+                                  style={{ flex: 'none', padding: '0.12rem 0.32rem' }}
+                                  onClick={() => {
+                                    void navigator.clipboard.writeText(cred.username);
+                                    setStatusMessage(`Copied username (${cred.username}) to clipboard.`);
+                                  }}
+                                  title={`Copy username (${cred.username}) to clipboard`}
+                                  aria-label={`Copy username for ${cred.label || cred.username}`}
+                                >
+                                  <CyberIcon name="copy" size={11} />
+                                </button>
                               </div>
                             )}
-                            <div className="drawer-card-actions">
+                            <div className="drawer-card-actions" style={{ flexWrap: 'wrap' }}>
+                              {cred.username && (
+                                <button
+                                  type="button"
+                                  className="drawer-action-btn"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => {
+                                    void handleInsertTextIntoTerminal('Username', cred.username);
+                                  }}
+                                  title={`Insert username (${cred.username}) into active terminal or focused input`}
+                                  aria-label={`Insert username for ${cred.label || cred.username}`}
+                                >
+                                  <CyberIcon name="user" size={12} />
+                                  <span>User</span>
+                                </button>
+                              )}
+                              {secret && (
+                                <button
+                                  type="button"
+                                  className="drawer-action-btn"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => {
+                                    void handleInsertTextIntoTerminal('Secret', secret, true);
+                                  }}
+                                  title="Insert secret into active terminal or focused input"
+                                  aria-label={`Insert secret for ${cred.label || cred.username}`}
+                                >
+                                  <CyberIcon name="key" size={12} />
+                                  <span>Secret</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="drawer-action-btn"
                                 onClick={() => {
-                                  void navigator.clipboard.writeText(secret);
-                                  setStatusMessage(`Copied secret for ${cred.label || cred.username}.`);
+                                  void navigator.clipboard.writeText(copyVal);
+                                  setStatusMessage(
+                                    secret
+                                      ? `Copied secret for ${cred.label || cred.username}.`
+                                      : `Copied username (${cred.username}) to clipboard.`
+                                  );
                                 }}
-                                title="Copy secret to clipboard"
+                                title={secret ? 'Copy secret to clipboard' : 'Copy username to clipboard'}
                               >
                                 <CyberIcon name="copy" size={12} />
                                 <span>Copy</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="drawer-action-btn"
-                                onClick={() => {
-                                  if (sessionId) {
-                                    void getWailsBindings()?.WriteTerminal?.(sessionId, secret);
-                                    setStatusMessage(`Inserted secret into terminal.`);
-                                  } else {
-                                    setStatusMessage('No active terminal session.');
-                                  }
-                                }}
-                                title="Insert secret into active terminal"
-                              >
-                                <CyberIcon name="key" size={12} />
-                                <span>Insert</span>
                               </button>
                             </div>
                           </div>
