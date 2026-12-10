@@ -1704,6 +1704,8 @@ export function App({
   const [remoteDaemonAttachProgress, setRemoteDaemonAttachProgress] = useState<RemoteDaemonProgressEvent | null>(null);
   const [daemonTerminalSessions, setDaemonTerminalSessions] = useState<ActiveTerminalSessionSummary[]>([]);
   const prevDaemonAttachedRef = useRef<boolean>(false);
+  const daemonSessionsReqIdRef = useRef<number>(0);
+  const lastFocusedEditableRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
   // Terminal pane OS file drag-and-drop -> upload into live shell pwd
   const [terminalFileDropHover, setTerminalFileDropHover] = useState<{
@@ -1743,18 +1745,52 @@ export function App({
       .catch(() => {});
   }, []);
 
-  const refreshDaemonTerminalSessions = useCallback(() => {
-    if (!remoteDaemonStatus.attached) {
-      setDaemonTerminalSessions([]);
-      return;
-    }
-    const api = getWailsBindings();
-    if (!api?.ListActiveTerminalSessions) return;
-    void api
-      .ListActiveTerminalSessions()
-      .then((list) => setDaemonTerminalSessions(list || []))
-      .catch(() => {});
-  }, [remoteDaemonStatus.attached]);
+  // Track last focused non-terminal editable input so top-bar IP/DOM/VAR buttons can inject into it
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target;
+      if (
+        (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
+        !target.classList.contains('xterm-helper-textarea')
+      ) {
+        lastFocusedEditableRef.current = target;
+      }
+    };
+    window.addEventListener('focusin', onFocusIn, true);
+    return () => window.removeEventListener('focusin', onFocusIn, true);
+  }, []);
+
+  const applyRemoteDaemonStatus = useCallback((nextStatus: RemoteDaemonStatus) => {
+    // Enable/disable transparent RPC proxy SYNCHRONOUSLY before updating React state so
+    // child effects (like RemoteDaemonModal) never fire ListActiveTerminalSessions locally by mistake.
+    setRemoteDaemonProxyEnabled(Boolean(nextStatus.attached));
+    setRemoteDaemonStatus(nextStatus);
+  }, []);
+
+  const refreshDaemonTerminalSessions = useCallback(
+    (forceAttached?: boolean): Promise<ActiveTerminalSessionSummary[]> => {
+      const isAttached = forceAttached ?? Boolean(remoteDaemonStatus.attached);
+      if (!isAttached) {
+        daemonSessionsReqIdRef.current += 1;
+        setDaemonTerminalSessions([]);
+        return Promise.resolve([]);
+      }
+      const api = getWailsBindings();
+      if (!api?.ListActiveTerminalSessions) return Promise.resolve([]);
+      const reqId = ++daemonSessionsReqIdRef.current;
+      return api
+        .ListActiveTerminalSessions()
+        .then((list) => {
+          const items = list || [];
+          if (reqId === daemonSessionsReqIdRef.current) {
+            setDaemonTerminalSessions(items);
+          }
+          return items;
+        })
+        .catch(() => []);
+    },
+    [remoteDaemonStatus.attached]
+  );
 
   // Route Health Check Dashboard state (opened as workspace view tab)
   const [dashboardFileServers, setDashboardFileServers] = useState<FileTransferServerInfo[]>([]);
@@ -1789,16 +1825,19 @@ export function App({
   const [quickFieldKey, setQuickFieldKey] = useState<string>('');
   const [quickFieldValue, setQuickFieldValue] = useState<string>('');
 
-  useEffect(() => {
-    if (activeSidebarPanel === 'credentials' || showWinrmModal) {
+  const refreshDrawerCredentials = useCallback(
+    (engId?: string) => {
       const api = getWailsBindings();
-      if (api?.ListCredentials) {
-        void api.ListCredentials(activeEngagement?.id || '', '').then((list) => {
+      if (!api?.ListCredentials) return;
+      void api
+        .ListCredentials(engId ?? (activeEngagement?.id || ''), '')
+        .then((list) => {
           if (list) setDrawerCreds(list);
-        }).catch(() => { });
-      }
-    }
-  }, [activeSidebarPanel, activeEngagement, showWinrmModal]);
+        })
+        .catch(() => { });
+    },
+    [activeEngagement?.id]
+  );
 
   useEffect(() => {
     if (activeSidebarPanel !== 'pivot') return;
@@ -1966,6 +2005,13 @@ export function App({
   useEffect(() => {
     tabsRef.current = tabs;
   }, [tabs]);
+
+  useEffect(() => {
+    const hasWinrmTab = tabs.some((t) => t.tabType === 'winrm');
+    if (activeSidebarPanel === 'credentials' || showWinrmModal || hasWinrmTab) {
+      refreshDrawerCredentials();
+    }
+  }, [activeSidebarPanel, activeEngagement, showWinrmModal, showCredStoreModal, tabs, activeTabId, refreshDrawerCredentials]);
 
   const [reconnectStates, setReconnectStates] = useState<Map<string, ReconnectState>>(new Map());
   const reconnectStatesRef = useRef<Map<string, ReconnectState>>(new Map());
@@ -2416,7 +2462,7 @@ export function App({
     const offListenerIncoming = rt.EventsOn('listener:incoming', refreshListenersNow);
     const offDaemonUpdated = rt.EventsOn('remote-daemon:updated', (raw: unknown) => {
       if (raw && typeof raw === 'object') {
-        setRemoteDaemonStatus(raw as RemoteDaemonStatus);
+        applyRemoteDaemonStatus(raw as RemoteDaemonStatus);
       }
     });
     const offDaemonProgress = rt.EventsOn('remote-daemon:progress', (raw: unknown) => {
@@ -2449,7 +2495,7 @@ export function App({
       if (typeof offDaemonProgress === 'function') offDaemonProgress();
       if (typeof offDaemonDisconnected === 'function') offDaemonDisconnected();
     };
-  }, [syncContextDependentState, refreshGlobalOpsOverview]);
+  }, [applyRemoteDaemonStatus, syncContextDependentState, refreshGlobalOpsOverview]);
 
   // Vault File Sync & Conflict State (F-29)
   const [syncInfo, setSyncInfo] = useState<VaultSyncInfo | null>(null);
@@ -3368,7 +3414,27 @@ export function App({
           api.ListEngagements().then(setEngagementsList).catch(() => { });
         }
         if (api.GetActiveEngagement) {
-          api.GetActiveEngagement().then(setActiveEngagement).catch(() => { });
+          api
+            .GetActiveEngagement()
+            .then((eng) => {
+              setActiveEngagement(eng);
+              if (api.ListCredentials) {
+                api
+                  .ListCredentials(eng?.id || '', '')
+                  .then((creds) => {
+                    if (creds) setDrawerCreds(creds);
+                  })
+                  .catch(() => { });
+              }
+            })
+            .catch(() => { });
+        } else if (api.ListCredentials) {
+          api
+            .ListCredentials('', '')
+            .then((creds) => {
+              if (creds) setDrawerCreds(creds);
+            })
+            .catch(() => { });
         }
         if (api.ListSnippetChains) {
           api.ListSnippetChains('').then(setChains).catch(() => { });
@@ -4830,6 +4896,7 @@ export function App({
     const api = getWailsBindings();
     if (api?.SaveCredential) {
       await api.SaveCredential(cred);
+      refreshDrawerCredentials();
     }
     const matchedHost = vaultSummary.hosts.find((h) => h.id === cred.hostId);
     const hostNote = matchedHost ? ` for ${matchedHost.label || matchedHost.address}` : '';
@@ -5353,7 +5420,15 @@ export function App({
       }
 
       const api = getWailsBindings();
-      if (sessionId && api?.WriteTerminal) {
+      // 1. If a terminal tab/pane is active (and focus is NOT inside a form input), write straight into the terminal.
+      const activeEl = document.activeElement;
+      const isFocusedFormInput =
+        (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement) &&
+        !activeEl.classList.contains('xterm-helper-textarea') &&
+        !activeEl.readOnly &&
+        !activeEl.disabled;
+
+      if (sessionId && api?.WriteTerminal && !isFocusedFormInput) {
         try {
           await api.WriteTerminal(sessionId, value);
           focusersRef.current.get(sessionId)?.({ scroll: false });
@@ -5363,6 +5438,48 @@ export function App({
           setStatusMessage(err instanceof Error ? err.message : `Failed to insert ${label}.`);
           return;
         }
+      }
+
+      // 2. Otherwise (e.g. WinRM tab, API Tester, modals, or focused form field), inject directly into the focused input!
+      const candidateInput = isFocusedFormInput
+        ? (activeEl as HTMLInputElement | HTMLTextAreaElement)
+        : lastFocusedEditableRef.current &&
+            document.contains(lastFocusedEditableRef.current) &&
+            !lastFocusedEditableRef.current.readOnly &&
+            !lastFocusedEditableRef.current.disabled
+          ? lastFocusedEditableRef.current
+          : null;
+
+      if (
+        candidateInput &&
+        !(
+          candidateInput instanceof HTMLInputElement &&
+          ['checkbox', 'radio', 'button', 'submit', 'file', 'color', 'range'].includes(candidateInput.type)
+        )
+      ) {
+        const start = candidateInput.selectionStart ?? candidateInput.value.length;
+        const end = candidateInput.selectionEnd ?? candidateInput.value.length;
+        const nextVal = candidateInput.value.slice(0, start) + value + candidateInput.value.slice(end);
+        const proto =
+          candidateInput instanceof HTMLTextAreaElement
+            ? HTMLTextAreaElement.prototype
+            : HTMLInputElement.prototype;
+        const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (nativeSetter) {
+          nativeSetter.call(candidateInput, nextVal);
+        } else {
+          candidateInput.value = nextVal;
+        }
+        const cursor = start + value.length;
+        try {
+          candidateInput.setSelectionRange(cursor, cursor);
+        } catch {
+          // number inputs do not support setSelectionRange
+        }
+        candidateInput.dispatchEvent(new Event('input', { bubbles: true }));
+        candidateInput.focus();
+        setStatusMessage(`Inserted ${label} (${value}) into input field.`);
+        return;
       }
 
       if (navigator.clipboard?.writeText) {
@@ -6161,12 +6278,12 @@ export function App({
         .GetRemoteDaemonStatus()
         .then((st) => {
           if (st) {
-            setRemoteDaemonStatus(st);
+            applyRemoteDaemonStatus(st);
           }
         })
         .catch(() => {});
     }
-  }, []);
+  }, [applyRemoteDaemonStatus]);
 
   useEffect(() => {
     const attached = Boolean(remoteDaemonStatus.attached);
@@ -6186,7 +6303,38 @@ export function App({
       });
       setActiveTabId(null);
       if (attached) {
-        void refreshDaemonTerminalSessions();
+        // Automatically load & restore live background terminal sessions from the remote daemon
+        // with their buffered scrollback intact (tmux-style re-attach).
+        void refreshDaemonTerminalSessions(true).then(async (liveList) => {
+          if (!liveList || liveList.length === 0) return;
+          const api = getWailsBindings();
+          for (const sess of liveList) {
+            let scrollback = '';
+            if (api?.GetTerminalScrollback) {
+              try {
+                scrollback = (await api.GetTerminalScrollback(sess.sessionId)) || '';
+              } catch {
+                scrollback = '';
+              }
+            }
+            if (scrollback) {
+              pendingDataBuffers.current.set(sess.sessionId, [scrollback]);
+            } else {
+              pendingDataBuffers.current.delete(sess.sessionId);
+            }
+            const color =
+              sess.kind === 'local'
+                ? '#10b981'
+                : sess.kind === 'rawtcp' || sess.kind === 'serial'
+                  ? '#f59e0b'
+                  : undefined;
+            setLiveSessions((prev) => (prev.has(sess.sessionId) ? prev : new Set(prev).add(sess.sessionId)));
+            openSessionTab(sess.sessionId, sess.title || 'Remote Session', sess.hostId || undefined, color);
+          }
+          setStatusMessage(
+            `Restored ${liveList.length} live remote daemon terminal session${liveList.length === 1 ? '' : 's'}.`
+          );
+        });
       } else {
         setDaemonTerminalSessions([]);
       }
@@ -6194,7 +6342,7 @@ export function App({
       void syncContextDependentState();
       void refreshGlobalOpsOverview();
     }
-  }, [remoteDaemonStatus.attached, refreshDaemonTerminalSessions, refreshVaultState, syncContextDependentState, refreshGlobalOpsOverview]);
+  }, [remoteDaemonStatus.attached, openSessionTab, refreshDaemonTerminalSessions, refreshVaultState, syncContextDependentState, refreshGlobalOpsOverview]);
 
   const handleAttachRemoteDaemonSSH = async (req: RemoteDaemonSSHRequest): Promise<void> => {
     const localApi = getLocalDaemonControlApi();
@@ -6208,7 +6356,7 @@ export function App({
     });
     try {
       const status = await localApi.AttachRemoteDaemonSSH(req);
-      setRemoteDaemonStatus(status);
+      applyRemoteDaemonStatus(status);
       setStatusMessage(
         `Attached to Remote Daemon on ${status.info?.hostname || 'remote host'} via SSH (full remote backend active).`
       );
@@ -6229,7 +6377,7 @@ export function App({
     });
     try {
       const status = await localApi.AttachRemoteDaemonTLS(req);
-      setRemoteDaemonStatus(status);
+      applyRemoteDaemonStatus(status);
       setStatusMessage(
         `Attached to Remote Daemon on ${status.info?.hostname || req.address} via TLS 1.3 (full remote backend active).`
       );
@@ -6242,7 +6390,7 @@ export function App({
     const localApi = getLocalDaemonControlApi();
     if (!localApi?.DetachRemoteDaemon) return;
     const status = await localApi.DetachRemoteDaemon();
-    setRemoteDaemonStatus(status);
+    applyRemoteDaemonStatus(status);
     setStatusMessage('Detached from Remote Daemon (remote daemon & sessions remain running).');
   };
 
@@ -6250,7 +6398,7 @@ export function App({
     const localApi = getLocalDaemonControlApi();
     if (!localApi?.StopRemoteDaemon) return;
     const status = await localApi.StopRemoteDaemon();
-    setRemoteDaemonStatus(status);
+    applyRemoteDaemonStatus(status);
     setStatusMessage('Remote Daemon stopped cleanly; returned to Local Workstation.');
   };
 
@@ -10341,6 +10489,9 @@ export function App({
       }}
       activeEngagementId={activeEngagement?.id || null}
       activeEngagementName={activeEngagement?.name || null}
+      activeTargetAddress={activeTargetHost?.address || null}
+      activeTargetLabel={activeTargetHost?.label || null}
+      activeEngagementDomain={activeEngagement?.defaultDomain || null}
       hosts={vaultSummary.hosts.map((h) => ({
         id: h.id,
         label: h.label,
@@ -10787,9 +10938,10 @@ export function App({
                     type="button"
                     className="nav-menu-trigger"
                     aria-label="Insert Active Target IP"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => void handleInsertActiveTargetValue('ip')}
                     style={{ padding: '0 0.45rem', minWidth: 'unset', color: 'var(--accent-bright)' }}
-                    title={`Insert Target IP (${activeTargetHost.address}) into active terminal (Alt+I)`}
+                    title={`Insert Target IP (${activeTargetHost.address}) into active terminal or focused input (Alt+I)`}
                   >
                     <CyberIcon name="bolt" size={12} />
                     <span style={{ fontSize: '0.68rem', fontWeight: 700 }}>IP</span>
@@ -10801,9 +10953,10 @@ export function App({
                     type="button"
                     className="nav-menu-trigger"
                     aria-label="Insert Active Target Domain"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => void handleInsertActiveTargetValue('domain')}
                     style={{ padding: '0 0.45rem', minWidth: 'unset', color: '#38bdf8' }}
-                    title={`Insert Domain (${activeEngagement.defaultDomain}) into active terminal (Alt+G)`}
+                    title={`Insert Domain (${activeEngagement.defaultDomain}) into active terminal or focused input (Alt+G)`}
                   >
                     <CyberIcon name="globe" size={12} />
                     <span style={{ fontSize: '0.68rem', fontWeight: 700 }}>DOM</span>
@@ -18094,7 +18247,10 @@ export function App({
       {showCredStoreModal && (
         <CredentialStoreModal
           isOpen={showCredStoreModal}
-          onClose={() => setShowCredStoreModal(false)}
+          onClose={() => {
+            setShowCredStoreModal(false);
+            refreshDrawerCredentials();
+          }}
           hosts={vaultSummary.hosts.map((h) => ({
             id: h.id,
             label: h.label,

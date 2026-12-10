@@ -28,6 +28,9 @@ export interface WinrmManagerModalProps {
   onPopOutModal?: () => void;
   activeEngagementId?: string | null;
   activeEngagementName?: string | null;
+  activeTargetAddress?: string | null;
+  activeTargetLabel?: string | null;
+  activeEngagementDomain?: string | null;
   hosts?: WinrmHostCandidate[];
   identities?: WinrmIdentityCandidate[];
   credentials?: WinrmCredentialCandidate[];
@@ -69,6 +72,9 @@ export const WinrmManagerModal: React.FC<WinrmManagerModalProps> = ({
   onPopOutModal,
   activeEngagementId = null,
   activeEngagementName = null,
+  activeTargetAddress = null,
+  activeTargetLabel = null,
+  activeEngagementDomain = null,
   hosts = [],
   identities = [],
   credentials = [],
@@ -112,6 +118,21 @@ export const WinrmManagerModal: React.FC<WinrmManagerModalProps> = ({
   const [socksProxyAddr, setSocksProxyAddr] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [editingHasStoredSecret, setEditingHasStoredSecret] = useState<boolean>(false);
+
+  // Auto-prefill empty Target Host / Domain from active engagement target when opening WinRM
+  useEffect(() => {
+    if (!isOpen && !isEmbedded) return;
+    if (activeTargetAddress && !host.trim()) {
+      setHost(activeTargetAddress);
+      if (activeTargetLabel && !name.trim()) {
+        setName(`WinRM ${activeTargetLabel}`);
+      }
+    }
+    if (activeEngagementDomain && !domain.trim()) {
+      setDomain(activeEngagementDomain);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isEmbedded, activeTargetAddress, activeEngagementDomain]);
 
   // Command & transfer runner state
   const [psCommand, setPsCommand] = useState<string>('whoami /all');
@@ -653,7 +674,7 @@ export const WinrmManagerModal: React.FC<WinrmManagerModalProps> = ({
               </select>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px', gap: '0.45rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: activeTargetAddress ? '1fr 90px auto' : '1fr 90px', gap: '0.45rem' }}>
               <input
                 aria-label="Target Host or FQDN"
                 className="cyber-input"
@@ -670,6 +691,25 @@ export const WinrmManagerModal: React.FC<WinrmManagerModalProps> = ({
                 value={port}
                 onChange={(e) => setPort(Number(e.target.value) || 5985)}
               />
+              {activeTargetAddress && (
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm"
+                  title={`Fill from active target (${activeTargetAddress}${activeEngagementDomain ? ` · ${activeEngagementDomain}` : ''})`}
+                  onClick={() => {
+                    setHost(activeTargetAddress);
+                    if (activeEngagementDomain && !domain.trim()) {
+                      setDomain(activeEngagementDomain);
+                    }
+                    if (activeTargetLabel && !name.trim()) {
+                      setName(`WinRM ${activeTargetLabel}`);
+                    }
+                  }}
+                >
+                  <CyberIcon name="target" size={12} />
+                  <span>Target</span>
+                </button>
+              )}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>

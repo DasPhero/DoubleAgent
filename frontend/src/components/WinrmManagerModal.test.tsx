@@ -182,4 +182,42 @@ describe('WinrmManagerModal (F-41)', () => {
     fireEvent.click(sysinfoBtn);
     expect((screen.getByLabelText('PowerShell Command Input') as HTMLInputElement).value).toBe('systeminfo');
   });
+
+  it('auto-prefills target host and domain from active engagement target and supports 1-click Target fill', async () => {
+    render(
+      <WinrmManagerModal
+        isOpen
+        isEmbedded
+        onClose={vi.fn()}
+        activeEngagementId="eng-1"
+        activeEngagementName="Corp Assessment"
+        activeTargetAddress="10.10.20.50"
+        activeTargetLabel="DC01"
+        activeEngagementDomain="corp.internal"
+        listProfiles={vi.fn().mockResolvedValue([])}
+        saveProfile={vi.fn().mockResolvedValue(undefined)}
+        deleteProfile={vi.fn().mockResolvedValue(undefined)}
+        detectTools={vi.fn().mockResolvedValue([])}
+        buildCliCommand={vi.fn().mockResolvedValue('evil-winrm')}
+        connectSession={vi.fn()}
+        listActiveSessions={vi.fn().mockResolvedValue([])}
+        executeCommand={vi.fn()}
+        uploadFile={vi.fn()}
+        downloadFile={vi.fn()}
+        disconnectSession={vi.fn()}
+        onSessionConnected={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect((screen.getByLabelText('Target Host or FQDN') as HTMLInputElement).value).toBe('10.10.20.50');
+      expect((screen.getByLabelText('Domain') as HTMLInputElement).value).toBe('corp.internal');
+    });
+
+    // Overwrite host manually, then click the Target button to refill from active target
+    fireEvent.change(screen.getByLabelText('Target Host or FQDN'), { target: { value: '192.168.1.50' } });
+    expect((screen.getByLabelText('Target Host or FQDN') as HTMLInputElement).value).toBe('192.168.1.50');
+    fireEvent.click(screen.getByRole('button', { name: /Target/i }));
+    expect((screen.getByLabelText('Target Host or FQDN') as HTMLInputElement).value).toBe('10.10.20.50');
+  });
 });

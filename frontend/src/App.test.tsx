@@ -3711,6 +3711,22 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       helperTextarea.dispatchEvent(ctrl2Event);
       expect(ctrl2Event.defaultPrevented).toBe(true);
       expect(await screen.findByLabelText('Filter Snippets')).toBeInTheDocument();
+
+      // Verify Alt+I injects active target IP directly into a focused form <input> (e.g. WinRM/search fields)
+      const filterInput = screen.getByLabelText('Filter Snippets') as HTMLInputElement;
+      filterInput.focus();
+      const altIInputEvent = new KeyboardEvent('keydown', {
+        key: 'i',
+        code: 'KeyI',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      filterInput.dispatchEvent(altIInputEvent);
+      expect(altIInputEvent.defaultPrevented).toBe(true);
+      await waitFor(() => {
+        expect(filterInput.value).toBe('10.0.10.25');
+      });
     } finally {
       delete (window as unknown as { go?: unknown }).go;
     }

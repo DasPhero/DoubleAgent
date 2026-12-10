@@ -21,10 +21,19 @@ import (
 )
 
 type mockBackend struct {
-	mu      sync.Mutex
-	counter int
-	writes  []string
-	emit    func(context.Context, string, ...interface{})
+	mu             sync.Mutex
+	counter        int
+	writes         []string
+	liveSessionIDs []string
+	emit           func(context.Context, string, ...interface{})
+}
+
+func (m *mockBackend) GetLiveSessionIDs() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]string, len(m.liveSessionIDs))
+	copy(out, m.liveSessionIDs)
+	return out
 }
 
 func (m *mockBackend) WriteTerminal(_ string, data string) error {
@@ -563,5 +572,55 @@ func TestStopUnixSocketDaemon_F49(t *testing.T) {
 	}
 	if CheckUnixSocketAlive(sock) {
 		t.Fatalf("expected unix socket daemon to be stopped after StopUnixSocket")
+	}
+}
+
+func TestStopUnixSocketIfIdlePreservesActiveSessions_F49(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "daemon-idle.sock")
+	ln, err := ListenUnixSocket(sock)
+	if err != nil {
+		t.Skipf("unix sockets unavailable in this environment: %v", err)
+	}
+	defer ln.Close()
+
+	backend := &mockBackend{liveSessionIDs: []string{"local-1", "ssh-2"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv := NewDaemonServer(ServerOptions{
+		Target:     backend,
+		SocketPath: sock,
+		OnShutdown: func() {
+			cancel()
+			_ = ln.Close()
+		},
+	})
+	go func() { _ = srv.ServeListener(ctx, ln, false) }()
+
+	// 1. When live terminal sessions exist, StopUnixSocketIfIdle MUST preserve the daemon
+	activeCount, err := StopUnixSocketIfIdle(context.Background(), sock)
+	if err != nil {
+		t.Fatalf("StopUnixSocketIfIdle (busy) returned error: %v", err)
+	}
+	if activeCount != 2 {
+		t.Fatalf("expected activeCount=2, got %d", activeCount)
+	}
+	if !CheckUnixSocketAlive(sock) {
+		t.Fatalf("daemon socket should remain alive while sessions are active")
+	}
+
+	// 2. Once sessions end, StopUnixSocketIfIdle cleanly stops the old daemon for upgrade
+	backend.mu.Lock()
+	backend.liveSessionIDs = nil
+	backend.mu.Unlock()
+
+	activeCount, err = StopUnixSocketIfIdle(context.Background(), sock)
+	if err != nil {
+		t.Fatalf("StopUnixSocketIfIdle (idle) failed: %v", err)
+	}
+	if activeCount != 0 {
+		t.Fatalf("expected activeCount=0 when idle, got %d", activeCount)
+	}
+	if CheckUnixSocketAlive(sock) {
+		t.Fatalf("expected idle daemon socket to be stopped")
 	}
 }

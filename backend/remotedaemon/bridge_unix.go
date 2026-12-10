@@ -4,6 +4,7 @@ package remotedaemon
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -76,6 +77,53 @@ func StopUnixSocket(ctx context.Context, socketPath string) error {
 		return sErr
 	}
 	return fmt.Errorf("daemon on %s did not exit within timeout", socketPath)
+}
+
+// StopUnixSocketIfIdle checks whether a running Unix-socket DoubleAgent daemon has any active
+// terminal/shell sessions (via GetLiveSessionIDs). If live sessions exist, it leaves the daemon
+// running so active tasks (e.g. OpenVPN, upgrades, SSH shells) are NOT killed and returns
+// activeCount > 0. Otherwise it gracefully shuts down the daemon so an updated binary can start.
+func StopUnixSocketIfIdle(ctx context.Context, socketPath string) (int, error) {
+	if !CheckUnixSocketAlive(socketPath) {
+		return 0, nil
+	}
+	conn, err := net.DialTimeout("unix", socketPath, 3*time.Second)
+	if err != nil {
+		return 0, nil
+	}
+	client, _, err := ConnectViaConn(ctx, conn, "", nil, nil, nil)
+	if err != nil {
+		_ = conn.Close()
+		return 0, err
+	}
+
+	probeCtx, probeCancel := context.WithTimeout(ctx, 3*time.Second)
+	raw, rpcErr := client.CallRaw(probeCtx, "GetLiveSessionIDs", nil)
+	probeCancel()
+	if rpcErr == nil && len(raw) > 0 && string(raw) != "null" {
+		var ids []string
+		if json.Unmarshal(raw, &ids) == nil && len(ids) > 0 {
+			_ = client.Close()
+			return len(ids), nil
+		}
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	sErr := client.ShutdownRemoteDaemon(shutdownCtx)
+	cancel()
+	_ = client.Close()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if !CheckUnixSocketAlive(socketPath) {
+			return 0, nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if sErr != nil {
+		return 0, sErr
+	}
+	return 0, fmt.Errorf("daemon on %s did not exit within timeout", socketPath)
 }
 
 // BridgeUnixSocket pipes raw framed bytes between stdin/stdout (typically an SSH ExecStream)

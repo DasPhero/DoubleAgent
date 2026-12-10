@@ -132,6 +132,7 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 			username: cfg.Username,
 			password: cfg.Password,
 			ntHash:   cfg.NtHash,
+			useTLS:   cfg.UseTLS,
 		}
 	case core.WinrmAuthBasic:
 		user := cfg.Username

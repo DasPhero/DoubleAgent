@@ -227,28 +227,37 @@ func AttachOverSSH(
 			binaryUpdated = true
 		}
 
-		// When a newer daemon binary was uploaded (SHA-256 mismatch), gracefully stop any
-		// previously running daemon listening on the socket so the new version takes over.
+		// When a newer daemon binary was uploaded (SHA-256 mismatch), gracefully stop the
+		// previously running daemon ONLY when it has zero active terminal sessions so live
+		// background tasks (e.g. OpenVPN, upgrades, SSH shells) are never silently killed.
 		if binaryUpdated {
-			report("restarting", fmt.Sprintf("Stopping previous daemon on %s to activate new version...", sock), 0, 0, -1)
+			report("restarting", fmt.Sprintf("Checking active sessions on %s before activating update...", sock), 0, 0, -1)
 			stopCmd := fmt.Sprintf(
-				`if %s --check-socket %s >/dev/null 2>&1; then %s --stop-socket %s >/dev/null 2>&1 || true; if %s --check-socket %s >/dev/null 2>&1; then pkill -TERM -f 'doubleagent-daemon.*-d' >/dev/null 2>&1 || true; sleep 0.5; rm -f %s; fi; fi`,
+				`if %s --check-socket %s >/dev/null 2>&1; then %s --stop-socket-if-idle %s; fi`,
 				shellSingleQuote(remoteBin), shellSingleQuote(sock),
 				shellSingleQuote(remoteBin), shellSingleQuote(sock),
-				shellSingleQuote(remoteBin), shellSingleQuote(sock),
-				shellSingleQuote(sock),
 			)
 			stopCtx, stopCancel := context.WithTimeout(ctx, 15*time.Second)
-			_, _, _, _ = runner.ExecRaw(stopCtx, sshSessionID, stopCmd, nil, 4096)
+			stopOut, _, _, _ := runner.ExecRaw(stopCtx, sshSessionID, stopCmd, nil, 4096)
 			stopCancel()
+			if strings.Contains(string(stopOut), "ACTIVE_SESSIONS=") {
+				report(
+					"restarting",
+					fmt.Sprintf("Updated binary staged on host — keeping running daemon alive to preserve active sessions (%s).", strings.TrimSpace(string(stopOut))),
+					0, 0, -1,
+				)
+			}
 		}
 
 		report("starting", fmt.Sprintf("Starting persistent daemon on %s...", sock), 0, 0, -1)
-		// Ensure the persistent daemon is running in the background if socket is not yet alive.
+		// Ensure the persistent daemon is running in the background detached from the SSH session.
 		ensureCmd := fmt.Sprintf(
-			`if ! %s --check-socket %s >/dev/null 2>&1; then nohup %s -d --socket %s >%s 2>&1 </dev/null & i=0; while [ $i -lt 60 ]; do if %s --check-socket %s >/dev/null 2>&1; then exit 0; fi; sleep 0.1; i=$((i+1)); done; tail -n 20 %s >&2; exit 1; fi`,
+			`if ! %s --check-socket %s >/dev/null 2>&1; then if command -v setsid >/dev/null 2>&1; then setsid %s -d --socket %s >%s 2>&1 </dev/null & else nohup %s -d --socket %s >%s 2>&1 </dev/null & fi; i=0; while [ $i -lt 60 ]; do if %s --check-socket %s >/dev/null 2>&1; then exit 0; fi; sleep 0.1; i=$((i+1)); done; tail -n 20 %s >&2; exit 1; fi`,
 			shellSingleQuote(remoteBin),
 			shellSingleQuote(sock),
+			shellSingleQuote(remoteBin),
+			shellSingleQuote(sock),
+			shellSingleQuote(path.Join(remoteDir, "daemon.log")),
 			shellSingleQuote(remoteBin),
 			shellSingleQuote(sock),
 			shellSingleQuote(path.Join(remoteDir, "daemon.log")),

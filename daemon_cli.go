@@ -61,6 +61,8 @@ func hasDaemonCLIFlag(args []string) bool {
 			return true
 		case a == "--stop-socket" || a == "-stop-socket" || strings.HasPrefix(a, "--stop-socket=") || strings.HasPrefix(a, "-stop-socket="):
 			return true
+		case a == "--stop-socket-if-idle" || a == "-stop-socket-if-idle" || strings.HasPrefix(a, "--stop-socket-if-idle=") || strings.HasPrefix(a, "-stop-socket-if-idle="):
+			return true
 		}
 	}
 	return false
@@ -79,6 +81,7 @@ func runDaemonCLI(args []string, headlessDefault bool) {
 	bridgeSock := fs.String("bridge", "", "Bridge stdin/stdout to a running daemon Unix socket (used by SSH attach)")
 	checkSock := fs.String("check-socket", "", "Check whether a daemon is accepting connections on the given Unix socket")
 	stopSock := fs.String("stop-socket", "", "Gracefully stop a running daemon listening on the given Unix socket")
+	stopSockIfIdle := fs.String("stop-socket-if-idle", "", "Gracefully stop a running daemon on the Unix socket only when zero live terminal sessions exist")
 	_ = fs.Parse(args)
 
 	if strings.TrimSpace(*checkSock) != "" {
@@ -94,6 +97,20 @@ func runDaemonCLI(args []string, headlessDefault bool) {
 		if err := remotedaemon.StopUnixSocket(ctx, strings.TrimSpace(*stopSock)); err != nil {
 			fmt.Fprintf(os.Stderr, "doubleagent-daemon stop-socket failed: %v\n", err)
 			os.Exit(1)
+		}
+		return
+	}
+
+	if strings.TrimSpace(*stopSockIfIdle) != "" {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		activeCount, err := remotedaemon.StopUnixSocketIfIdle(ctx, strings.TrimSpace(*stopSockIfIdle))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "doubleagent-daemon stop-socket-if-idle failed: %v\n", err)
+			os.Exit(1)
+		}
+		if activeCount > 0 {
+			fmt.Printf("ACTIVE_SESSIONS=%d\n", activeCount)
 		}
 		return
 	}
