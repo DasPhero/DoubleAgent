@@ -238,6 +238,9 @@ func TestRunCheck_IncludesActiveShellListenersAndFileServers_F38(t *testing.T) {
 	var sawListener, sawServer bool
 	for _, e := range report.Entries {
 		if e.SourceType == "shell-listener" && strings.Contains(e.MetaSummary, "Catches: 2") {
+			if e.BindEndpoint != "0.0.0.0:4444" {
+				t.Fatalf("expected shell-listener BindEndpoint 0.0.0.0:4444, got %q", e.BindEndpoint)
+			}
 			sawListener = true
 		}
 		if e.SourceType == "transfer-server" && strings.Contains(e.MetaSummary, "Served: 5") {

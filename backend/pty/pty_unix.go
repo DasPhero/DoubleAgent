@@ -171,30 +171,42 @@ func startPlatformShellWithOptions(ctx context.Context, opts ShellOptions) (Sess
 	var binary string
 	var args []string
 	var title string
-	switch normType {
-	case "bash", "bash.exe":
-		binary = "bash"
-		title = "Local (Bash)"
-	case "sh", "sh.exe":
-		binary = "sh"
-		title = "Local (sh)"
-	default:
-		if envShell := os.Getenv("SHELL"); envShell != "" {
-			binary = envShell
+	if strings.TrimSpace(opts.Command) != "" {
+		binary = strings.TrimSpace(opts.Command)
+		args = append([]string(nil), opts.CommandArgs...)
+		title = strings.TrimSpace(opts.Title)
+		if title == "" {
 			title = fmt.Sprintf("Local (%s)", binary)
-		} else {
-			binary = "/bin/bash"
-			if _, err := os.Stat(binary); err != nil {
-				binary = "/bin/sh"
-			}
-			title = "Local Shell"
 		}
-	}
+		if normType == "" {
+			normType = "command"
+		}
+	} else {
+		switch normType {
+		case "bash", "bash.exe":
+			binary = "bash"
+			title = "Local (Bash)"
+		case "sh", "sh.exe":
+			binary = "sh"
+			title = "Local (sh)"
+		default:
+			if envShell := os.Getenv("SHELL"); envShell != "" {
+				binary = envShell
+				title = fmt.Sprintf("Local (%s)", binary)
+			} else {
+				binary = "/bin/bash"
+				if _, err := os.Stat(binary); err != nil {
+					binary = "/bin/sh"
+				}
+				title = "Local Shell"
+			}
+		}
 
-	if opts.AsRoot {
-		title += " (Root)"
-		args = []string{"-i"}
-		binary = "sudo"
+		if opts.AsRoot {
+			title += " (Root)"
+			args = []string{"-i"}
+			binary = "sudo"
+		}
 	}
 
 	ptmx, pts, err := openLinuxPTY()

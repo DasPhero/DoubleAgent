@@ -29,6 +29,7 @@ export interface ManagedListenerInfo {
   startedAt?: string;
   catchCount: number;
   activeSessions?: RawTcpSessionStats[];
+  sessionId?: string;
   commandPreview?: string;
   opsecWarnings?: string[];
 }

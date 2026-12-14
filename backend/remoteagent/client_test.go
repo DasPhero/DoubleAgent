@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -131,19 +132,38 @@ func TestPhase2ListenersFileServerAndPivotRPC_F46(t *testing.T) {
 		nil,
 	)
 
-	// 1. Remote Listener start/list/stop (external-tool mode requires no port bind in sandbox)
-	lst, err := client.StartListener(ctx, core.ListenerProfile{
-		ID:          "lp-1",
-		Name:        "Remote Test Listener",
+	// 1a. External CLI tools must return an explicit error on remoteagent (never fake "listening")
+	if _, err := client.StartListener(ctx, core.ListenerProfile{
+		ID:          "lp-nc",
+		Name:        "Unsupported CLI Listener",
 		Kind:        "reverse",
 		Tool:        "nc",
 		BindAddress: "127.0.0.1",
 		BindPort:    4449,
+	}); err == nil {
+		t.Fatalf("expected explicit error for unsupported external tool on remoteagent")
+	}
+
+	// 1b. Remote built-in Listener start/list/stop binds a real loopback port
+	probeLn, pErr := net.Listen("tcp", "127.0.0.1:0")
+	if pErr != nil {
+		t.Fatalf("allocate ephemeral port: %v", pErr)
+	}
+	freePort := uint16(probeLn.Addr().(*net.TCPAddr).Port)
+	_ = probeLn.Close()
+
+	lst, err := client.StartListener(ctx, core.ListenerProfile{
+		ID:          "lp-1",
+		Name:        "Remote Test Listener",
+		Kind:        "reverse",
+		Tool:        "builtin",
+		BindAddress: "127.0.0.1",
+		BindPort:    freePort,
 	})
 	if err != nil {
 		t.Fatalf("StartListener failed: %v", err)
 	}
-	if lst.ID == "" || lst.BindPort != 4449 {
+	if lst.ID == "" || lst.BindPort != freePort {
 		t.Fatalf("unexpected listener info: %+v", lst)
 	}
 	listeners, err := client.ListListeners(ctx)

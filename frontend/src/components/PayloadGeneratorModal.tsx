@@ -7,12 +7,15 @@ import {
   PayloadOS,
   PayloadEncoding,
 } from '../types/payload';
+import { NetworkInterfaceIP } from '../types/fileTransfer';
 import { CyberIcon } from './CyberIcon';
 
 export interface PayloadGeneratorModalProps {
   onClose: () => void;
   activeSessionId?: string | null;
   activeHostAddress?: string | null;
+  initialPort?: number | null;
+  getLocalIPs?: () => Promise<NetworkInterfaceIP[]>;
   onSendToTerminal?: (sessionId: string, text: string) => void;
   // Wails Bindings
   listTemplates: () => Promise<PayloadTemplate[]>;
@@ -30,6 +33,8 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
   onClose,
   activeSessionId,
   activeHostAddress,
+  initialPort,
+  getLocalIPs,
   onSendToTerminal,
   listTemplates,
   saveTemplate,
@@ -47,10 +52,15 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
   const [error, setError] = useState<string>('');
   const [infoMessage, setInfoMessage] = useState<string>('');
 
+  // Detected local / remote-daemon network interfaces for LHOST picker
+  const [localIPs, setLocalIPs] = useState<NetworkInterfaceIP[]>([]);
+  const [loadingIPs, setLoadingIPs] = useState<boolean>(false);
+  const userEditedLhostRef = useRef<boolean>(false);
+
   // Selected template & parameters
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [lhost, setLhost] = useState<string>(activeHostAddress || '10.0.0.1');
-  const [lport, setLport] = useState<number>(443);
+  const [lport, setLport] = useState<number>(initialPort && initialPort > 0 ? initialPort : 443);
   const [encoding, setEncoding] = useState<PayloadEncoding>('none');
   const [customVars, setCustomVars] = useState<Record<string, string>>({});
 
@@ -101,6 +111,38 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
   const [showPathInput, setShowPathInput] = useState<boolean>(false);
   const [customPathValue, setCustomPathValue] = useState<string>('');
 
+  const refreshLocalIPs = useCallback(
+    async (autoPick: boolean) => {
+      if (!getLocalIPs) return;
+      setLoadingIPs(true);
+      try {
+        const list = (await getLocalIPs()) || [];
+        const sorted = [...list].sort((a, b) => {
+          if (Boolean(a.isVpn) !== Boolean(b.isVpn)) return a.isVpn ? -1 : 1;
+          const aLoop = a.ip === '127.0.0.1' || a.interface === 'lo';
+          const bLoop = b.ip === '127.0.0.1' || b.interface === 'lo';
+          if (aLoop !== bLoop) return aLoop ? 1 : -1;
+          return (a.interface || '').localeCompare(b.interface || '');
+        });
+        setLocalIPs(sorted);
+        if (autoPick && !userEditedLhostRef.current && sorted.length > 0) {
+          const preferred =
+            sorted.find((x) => x.isVpn) ||
+            sorted.find((x) => x.ip && x.ip !== '127.0.0.1') ||
+            sorted[0];
+          if (preferred?.ip) {
+            setLhost(preferred.ip);
+          }
+        }
+      } catch {
+        // non-fatal: user can still type LHOST manually
+      } finally {
+        setLoadingIPs(false);
+      }
+    },
+    [getLocalIPs]
+  );
+
   // Load initial templates and file config
   const refreshAll = useCallback(async () => {
     setLoading(true);
@@ -111,7 +153,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
       setTemplates(list || []);
       if (list && list.length > 0 && !selectedTemplateId) {
         setSelectedTemplateId(list[0].id);
-        if (list[0].defaultPort) {
+        if (!(initialPort && initialPort > 0) && list[0].defaultPort) {
           setLport(list[0].defaultPort);
         }
       }
@@ -120,23 +162,24 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [getFileConfig, listTemplates, selectedTemplateId]);
+  }, [getFileConfig, listTemplates, selectedTemplateId, initialPort]);
 
   useEffect(() => {
     void refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    void refreshLocalIPs(true);
+  }, [refreshLocalIPs]);
 
   // Selected template object
   const currentTemplate = useMemo(() => {
     return templates.find((t) => t.id === selectedTemplateId) || null;
   }, [templates, selectedTemplateId]);
 
-  // When selected template changes, update default port if applicable
+  // Keep user's configured LPORT intact when switching templates in the sidebar
   const handleSelectTemplate = (tmpl: PayloadTemplate) => {
     setSelectedTemplateId(tmpl.id);
-    if (tmpl.defaultPort && tmpl.defaultPort > 0) {
-      setLport(tmpl.defaultPort);
-    }
   };
 
   // Dynamically detect any variable placeholders from the command: {{VAR}}
@@ -571,32 +614,99 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
             alignItems: 'end',
           }}
         >
-          {/* LHOST Field */}
+          {/* LHOST Field + Network Interface Picker */}
           <div className="cyber-field-group">
-            <div className="cyber-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <div className="cyber-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>LHOST / LISTENER IP</span>
               <span style={{ color: 'var(--accent-bright)' }}>&#123;&#123;LHOST&#125;&#125;</span>
             </div>
-            <div style={{ display: 'flex', gap: '0.4rem' }}>
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+              {localIPs.length > 0 && (
+                <select
+                  className="cyber-select"
+                  aria-label="Select Network Interface"
+                  value={localIPs.some((iface) => iface.ip === lhost) ? lhost : ''}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      userEditedLhostRef.current = true;
+                      setLhost(e.target.value);
+                    }
+                  }}
+                  title="Select network interface IP for LHOST"
+                  style={{ height: '34px', maxWidth: '215px', fontSize: '0.75rem' }}
+                >
+                  <option value="">-- Interface --</option>
+                  {localIPs.map((iface) => (
+                    <option key={`${iface.interface}-${iface.ip}`} value={iface.ip}>
+                      {iface.interface} — {iface.ip}
+                      {iface.isVpn ? ' [VPN]' : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
               <input
                 type="text"
                 className="cyber-input"
+                aria-label="LHOST Listener IP"
                 value={lhost}
-                onChange={(e) => setLhost(e.target.value)}
+                onChange={(e) => {
+                  userEditedLhostRef.current = true;
+                  setLhost(e.target.value);
+                }}
                 placeholder="e.g. 10.0.0.1"
-                style={{ flex: 1, height: '34px' }}
+                style={{ flex: 1, height: '34px', minWidth: '120px' }}
               />
+              {getLocalIPs && (
+                <button
+                  type="button"
+                  className="cyber-pill-btn"
+                  onClick={() => void refreshLocalIPs(false)}
+                  disabled={loadingIPs}
+                  title="Refresh detected network interfaces"
+                  aria-label="Refresh Network Interfaces"
+                  style={{ height: '34px', padding: '0 0.5rem' }}
+                >
+                  <CyberIcon name="refresh" size={12} />
+                </button>
+              )}
               {activeHostAddress && (
                 <button
                   type="button"
                   className="cyber-pill-btn"
-                  onClick={() => setLhost(activeHostAddress)}
+                  onClick={() => {
+                    userEditedLhostRef.current = true;
+                    setLhost(activeHostAddress);
+                  }}
                   title={`Use active host IP (${activeHostAddress})`}
                 >
                   Active Host
                 </button>
               )}
             </div>
+            {localIPs.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.35rem' }}>
+                {localIPs.slice(0, 6).map((iface) => (
+                  <button
+                    key={`pill-${iface.interface}-${iface.ip}`}
+                    type="button"
+                    className={`cyber-pill-btn ${lhost === iface.ip ? 'active' : ''}`}
+                    onClick={() => {
+                      userEditedLhostRef.current = true;
+                      setLhost(iface.ip);
+                    }}
+                    title={`Use ${iface.interface} (${iface.ip}) as LHOST`}
+                    style={{
+                      fontSize: '0.66rem',
+                      padding: '0.12rem 0.45rem',
+                      borderColor: iface.isVpn ? 'rgba(16, 185, 129, 0.65)' : undefined,
+                    }}
+                  >
+                    {iface.interface}: {iface.ip}
+                    {iface.isVpn ? ' (VPN)' : ''}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* LPORT Field & Stealth Presets */}

@@ -130,11 +130,15 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
         await saveProfile(prof);
       }
 
-      await startListener(prof);
+      const started = await startListener(prof);
       setInfoMessage(`Listener started on port ${formPort} (${formTool.toUpperCase()}).`);
       setTimeout(() => setInfoMessage(''), 3000);
       await refreshData();
       setActiveTab('active');
+      if (started?.sessionId && formAutoSpawn && onOpenSessionTab) {
+        onOpenSessionTab(started.sessionId);
+        onClose();
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -146,11 +150,15 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
   const handleQuickStartProfile = async (prof: ListenerProfile) => {
     setError('');
     try {
-      await startListener(prof);
+      const started = await startListener(prof);
       setInfoMessage(`Started listener "${prof.name}" on port ${prof.bindPort}.`);
       setTimeout(() => setInfoMessage(''), 3000);
       await refreshData();
       setActiveTab('active');
+      if (started?.sessionId && prof.autoSpawnTab && onOpenSessionTab) {
+        onOpenSessionTab(started.sessionId);
+        onClose();
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -636,6 +644,23 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
 
                         {/* Card Actions Bottom Row */}
                         <div className="card-action-row">
+                          {l.sessionId && onOpenSessionTab && (
+                            <button
+                              type="button"
+                              className="cyber-btn-inject"
+                              onClick={() => {
+                                if (l.sessionId) {
+                                  onOpenSessionTab(l.sessionId);
+                                  onClose();
+                                }
+                              }}
+                              title="Open this listener's live interactive terminal tab"
+                            >
+                              <CyberIcon name="terminal" size={12} />
+                              <span style={{ marginLeft: '0.3rem' }}>Open Terminal</span>
+                            </button>
+                          )}
+
                           {l.commandPreview && (
                             <button
                               type="button"

@@ -272,4 +272,47 @@ describe('PayloadGeneratorModal (F-33)', () => {
       );
     });
   });
+
+  it('auto-selects VPN network interface for LHOST, lets user switch devices, and preserves custom LPORT when switching templates', async () => {
+    const getLocalIPsMock = vi.fn().mockResolvedValue([
+      { interface: 'eth0', ip: '192.168.10.5', isVpn: false },
+      { interface: 'tun0', ip: '10.10.14.23', isVpn: true },
+    ]);
+
+    render(
+      <PayloadGeneratorModal
+        onClose={onCloseMock}
+        initialPort={4444}
+        getLocalIPs={getLocalIPsMock}
+        listTemplates={listTemplatesMock}
+        saveTemplate={saveTemplateMock}
+        deleteTemplate={deleteTemplateMock}
+        renderPayload={renderPayloadMock}
+        saveAsSnippet={saveAsSnippetMock}
+        getFileConfig={getFileConfigMock}
+        setFilePath={setFilePathMock}
+      />
+    );
+
+    // VPN interface (tun0) is auto-selected for LHOST and initialPort 4444 is preserved
+    await waitFor(() => {
+      expect((screen.getByLabelText('LHOST Listener IP') as HTMLInputElement).value).toBe('10.10.14.23');
+      expect(renderPayloadMock).toHaveBeenCalledWith(
+        expect.objectContaining({ lhost: '10.10.14.23', lport: 4444 })
+      );
+    });
+
+    // Switching network device via dropdown updates LHOST
+    const ifaceSelect = screen.getByLabelText('Select Network Interface') as HTMLSelectElement;
+    fireEvent.change(ifaceSelect, { target: { value: '192.168.10.5' } });
+    expect((screen.getByLabelText('LHOST Listener IP') as HTMLInputElement).value).toBe('192.168.10.5');
+
+    // Switching payload template in sidebar MUST keep LPORT at 4444 (never reset to defaultPort 443)
+    fireEvent.click(screen.getByText('PowerShell Reverse Template'));
+    await waitFor(() => {
+      expect(screen.getByText(/Template Command Ready for Population/i)).toBeDefined();
+    });
+    const portInput = screen.getByDisplayValue('4444') as HTMLInputElement;
+    expect(portInput.value).toBe('4444');
+  });
 });

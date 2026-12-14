@@ -2767,17 +2767,37 @@ func TestApp_ListenerManager_F32(t *testing.T) {
 		t.Errorf("expected 'nc -lvnp 443', got: %s", cmd)
 	}
 
-	// 4. Start managed listener (nc tool tracks as configured/active preview)
-	info, err := app.StartManagedListener(customProf)
+	// 4. Start a real built-in managed listener on a free loopback/wildcard port and verify real socket bind
+	probeLn, pErr := net.Listen("tcp", "127.0.0.1:0")
+	if pErr != nil {
+		t.Fatalf("allocate ephemeral port failed: %v", pErr)
+	}
+	freePort := uint16(probeLn.Addr().(*net.TCPAddr).Port)
+	_ = probeLn.Close()
+
+	liveProf := core.ListenerProfile{
+		ID:           "prof-live-builtin",
+		Name:         "Live Native Catcher",
+		Kind:         "reverse",
+		Tool:         "builtin",
+		BindAddress:  "0.0.0.0",
+		BindPort:     freePort,
+		AutoSpawnTab: true,
+	}
+	info, err := app.StartManagedListener(liveProf)
 	if err != nil {
 		t.Fatalf("StartManagedListener failed: %v", err)
 	}
-	if info == nil || info.Status != "listening" {
+	if info == nil || info.Status != "listening" || info.BindAddress != "0.0.0.0" || info.BindPort != freePort {
 		t.Fatalf("unexpected listener info: %+v", info)
 	}
-	if info.CommandPreview != "nc -lvnp 443" {
-		t.Errorf("unexpected command preview: %s", info.CommandPreview)
+
+	// Verify real TCP socket is actually listening on the port
+	conn, dialErr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", freePort), time.Second)
+	if dialErr != nil {
+		t.Fatalf("expected live TCP listener on port %d, dial failed: %v", freePort, dialErr)
 	}
+	_ = conn.Close()
 
 	// 5. List active listeners
 	activeList := app.ListActiveManagedListeners()

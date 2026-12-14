@@ -189,6 +189,8 @@ func (s *Server) handleStartListenerWithConn(ctx context.Context, profile core.L
 			return nil, fmt.Errorf("start remote listener on %s:%d: %w", bindAddr, port, err)
 		}
 		inst.rawListener = rawListener
+	} else {
+		return nil, fmt.Errorf("remote companion agent only runs built-in Go listeners directly (got tool %q); switch Tool / Handler to \"Built-in (Native Go)\" or run %q in a remote terminal", tool, cmdPreview)
 	}
 
 	s.mu.Lock()

@@ -110,10 +110,82 @@ type managedListenerInstance struct {
 	port           uint16
 	autoSpawnTab   bool
 	rawListener    core.RawTcpListener
+	ptySessionID   string
+	ptySession     pty.Session
 	startedAt      time.Time
 	catchCount     int
 	sessions       map[string]core.RawTcpSession
 	commandPreview string
+}
+
+// listenerStartupPump buffers initial PTY output during the startup health window so immediate
+// bind/permission errors surface to the caller while preserving banners for streamReaderLoop.
+type listenerStartupPump struct {
+	mu       sync.Mutex
+	cond     *sync.Cond
+	buf      bytes.Buffer
+	eof      bool
+	eofErr   error
+	exitedCh chan string
+}
+
+func newListenerStartupPump(r io.Reader) *listenerStartupPump {
+	p := &listenerStartupPump{
+		exitedCh: make(chan string, 1),
+	}
+	p.cond = sync.NewCond(&p.mu)
+	go func() {
+		tmp := make([]byte, 8*1024)
+		for {
+			n, err := r.Read(tmp)
+			if n > 0 {
+				p.mu.Lock()
+				_, _ = p.buf.Write(tmp[:n])
+				p.cond.Broadcast()
+				p.mu.Unlock()
+			}
+			if err != nil {
+				p.mu.Lock()
+				p.eof = true
+				p.eofErr = err
+				captured := strings.TrimSpace(p.buf.String())
+				p.cond.Broadcast()
+				p.mu.Unlock()
+				p.exitedCh <- captured
+				return
+			}
+		}
+	}()
+	return p
+}
+
+func (p *listenerStartupPump) Read(dst []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for p.buf.Len() == 0 && !p.eof {
+		p.cond.Wait()
+	}
+	if p.buf.Len() > 0 {
+		return p.buf.Read(dst)
+	}
+	if p.eofErr != nil {
+		return 0, p.eofErr
+	}
+	return 0, io.EOF
+}
+
+func resolveExternalListenerBinary(bin string) (string, error) {
+	if resolved, err := exec.LookPath(bin); err == nil && resolved != "" {
+		return resolved, nil
+	}
+	if bin == "nc" {
+		for _, alt := range []string{"netcat", "ncat"} {
+			if resolved, err := exec.LookPath(alt); err == nil && resolved != "" {
+				return resolved, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("%q not found in PATH — install %s on this host or switch Tool / Handler to \"Built-in (Native Go)\"", bin, bin)
 }
 
 type activeTransferTask struct {
@@ -4355,7 +4427,7 @@ func (a *App) StartManagedListener(profile core.ListenerProfile) (*core.ManagedL
 	a.mu.Lock()
 	// Check if this port is already in use by a managed listener
 	for _, inst := range a.managedListeners {
-		if inst.port == port && inst.rawListener != nil {
+		if inst.port == port && (inst.rawListener != nil || inst.ptySession != nil) {
 			a.mu.Unlock()
 			return nil, fmt.Errorf("a listener is already running on port %d", port)
 		}
@@ -4379,6 +4451,8 @@ func (a *App) StartManagedListener(profile core.ListenerProfile) (*core.ManagedL
 		sessions:       make(map[string]core.RawTcpSession),
 		commandPreview: cmdPreview,
 	}
+
+	var ptyPump *listenerStartupPump
 
 	if tool == "builtin" || tool == "raw-tcp" {
 		ctx := a.ctx
@@ -4431,13 +4505,87 @@ func (a *App) StartManagedListener(profile core.ListenerProfile) (*core.ManagedL
 		a.mu.Lock()
 		a.rawTcpListeners[rawListener.ID()] = rawListener
 		a.mu.Unlock()
+	} else {
+		bin, requiredBins, args, ok := core.BuildListenerExecSpec(profile)
+		if !ok {
+			return nil, fmt.Errorf("unsupported listener tool %q", tool)
+		}
+		resolvedBin := ""
+		for _, reqBin := range requiredBins {
+			res, lookErr := resolveExternalListenerBinary(reqBin)
+			if lookErr != nil {
+				return nil, lookErr
+			}
+			if reqBin == bin {
+				resolvedBin = res
+			}
+		}
+		if resolvedBin == "" {
+			resolvedBin = bin
+		}
+
+		ctx := a.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		ptyTitle := fmt.Sprintf("Listener: %s (%s:%d)", profile.Name, bindAddr, port)
+		sess, err := pty.StartShellWithOptions(ctx, pty.ShellOptions{
+			ShellType:   tool,
+			Command:     resolvedBin,
+			CommandArgs: args,
+			Title:       ptyTitle,
+			Size:        core.TerminalSize{Cols: 120, Rows: 34},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("failed to start %s listener on %s:%d: %w", tool, bindAddr, port, err)
+		}
+
+		ptyPump = newListenerStartupPump(sess.Stdout())
+		select {
+		case earlyOut := <-ptyPump.exitedCh:
+			_ = sess.Close()
+			summary := strings.ReplaceAll(strings.TrimSpace(earlyOut), "\r\n", " ")
+			summary = strings.ReplaceAll(summary, "\n", " ")
+			if len(summary) > 220 {
+				summary = summary[:220] + "..."
+			}
+			if summary == "" {
+				return nil, fmt.Errorf("%s listener exited immediately on %s:%d (check port permissions or switch to Built-in Native Go)", tool, bindAddr, port)
+			}
+			return nil, fmt.Errorf("%s listener failed on %s:%d: %s", tool, bindAddr, port, summary)
+		case <-time.After(250 * time.Millisecond):
+			// Process remained alive and listening
+		}
+
+		ptySessionID := sess.ID()
+		inst.ptySessionID = ptySessionID
+		inst.ptySession = sess
+		a.mu.Lock()
+		a.localSessions[ptySessionID] = sess
+		a.registerTerminalSessionMetaLocked(ptySessionID, "local", ptyTitle, "")
+		a.mu.Unlock()
 	}
 
 	a.mu.Lock()
 	a.managedListeners[instID] = inst
 	a.mu.Unlock()
 
+	if ptyPump != nil && inst.ptySessionID != "" {
+		sid := inst.ptySessionID
+		go func() {
+			a.streamReaderLoop(sid, ptyPump, true)
+			a.mu.Lock()
+			if cur, exists := a.managedListeners[instID]; exists && cur == inst {
+				delete(a.managedListeners, instID)
+			}
+			a.mu.Unlock()
+			a.emit(a.ctx, "listeners:updated", true)
+			a.emit(a.ctx, "ops:overview-updated", true)
+		}()
+	}
+
 	a.emit(a.ctx, "listeners:updated", true)
+	a.emit(a.ctx, "ops:overview-updated", true)
 
 	info := core.ManagedListenerInfo{
 		ID:             inst.id,
@@ -4451,6 +4599,7 @@ func (a *App) StartManagedListener(profile core.ListenerProfile) (*core.ManagedL
 		StartedAt:      inst.startedAt.UTC().Format(time.RFC3339),
 		CatchCount:     0,
 		ActiveSessions: []core.RawTcpSessionStats{},
+		SessionID:      inst.ptySessionID,
 		CommandPreview: cmdPreview,
 		OpsecWarnings:  opsecWarns,
 	}
@@ -4479,6 +4628,10 @@ func (a *App) StopManagedListener(listenerID string) error {
 			delete(a.rawTcpListeners, inst.rawListener.ID())
 			_ = inst.rawListener.Close()
 		}
+		if inst.ptySession != nil {
+			delete(a.localSessions, inst.ptySessionID)
+			_ = inst.ptySession.Close()
+		}
 	}
 	a.mu.Unlock()
 
@@ -4487,6 +4640,7 @@ func (a *App) StopManagedListener(listenerID string) error {
 	}
 
 	a.emit(a.ctx, "listeners:updated", true)
+	a.emit(a.ctx, "ops:overview-updated", true)
 	return nil
 }
 
@@ -4538,6 +4692,7 @@ func (a *App) ListActiveManagedListeners() []core.ManagedListenerInfo {
 			StartedAt:      inst.startedAt.UTC().Format(time.RFC3339),
 			CatchCount:     inst.catchCount,
 			ActiveSessions: activeSessions,
+			SessionID:      inst.ptySessionID,
 			CommandPreview: inst.commandPreview,
 			OpsecWarnings:  opsecWarns,
 		})

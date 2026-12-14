@@ -36,6 +36,7 @@ type ManagedListenerInfo struct {
 	StartedAt      string               `json:"startedAt,omitempty"`
 	CatchCount     int                  `json:"catchCount"`
 	ActiveSessions []RawTcpSessionStats `json:"activeSessions,omitempty"`
+	SessionID      string               `json:"sessionId,omitempty"`
 	CommandPreview string               `json:"commandPreview,omitempty"`
 	OpsecWarnings  []string             `json:"opsecWarnings,omitempty"`
 }
@@ -143,7 +144,72 @@ func BuildListenerCommand(profile ListenerProfile) string {
 	case "builtin", "raw-tcp":
 		fallthrough
 	default:
-		return fmt.Sprintf("DoubleAgent Native Go Listener [0.0.0.0:%d]", port)
+		bind := strings.TrimSpace(profile.BindAddress)
+		if bind == "" {
+			bind = "0.0.0.0"
+		}
+		return fmt.Sprintf("DoubleAgent Native Go Listener [%s:%d]", bind, port)
+	}
+}
+
+// BuildListenerExecSpec returns the direct binary name, required binaries in PATH, and argument slice
+// to execute an external CLI listener tool inside a managed PTY without shell interpolation (F-32).
+func BuildListenerExecSpec(profile ListenerProfile) (bin string, requiredBins []string, args []string, ok bool) {
+	tool := strings.ToLower(strings.TrimSpace(profile.Tool))
+	port := profile.BindPort
+	if port == 0 {
+		port = 443
+	}
+	portStr := fmt.Sprintf("%d", port)
+	bind := strings.TrimSpace(profile.BindAddress)
+	specificBind := bind != "" && bind != "0.0.0.0" && bind != "::"
+
+	switch tool {
+	case "nc", "netcat":
+		if profile.Options != nil && profile.Options["style"] == "bsd" {
+			args = []string{"-lv", portStr}
+		} else {
+			args = []string{"-lvnp", portStr}
+		}
+		if specificBind {
+			args = append(args, "-s", bind)
+		}
+		return "nc", []string{"nc"}, args, true
+
+	case "rlwrap":
+		args = []string{"-cAr", "nc", "-lvnp", portStr}
+		if specificBind {
+			args = append(args, "-s", bind)
+		}
+		return "rlwrap", []string{"rlwrap", "nc"}, args, true
+
+	case "ncat-ssl", "ncat":
+		args = []string{"--ssl", "-lvnp", portStr}
+		if specificBind {
+			args = append(args, bind)
+		}
+		if profile.Options != nil {
+			if cert := strings.TrimSpace(profile.Options["sslCert"]); cert != "" {
+				args = append(args, "--ssl-cert", cert)
+			}
+			if key := strings.TrimSpace(profile.Options["sslKey"]); key != "" {
+				args = append(args, "--ssl-key", key)
+			}
+		}
+		return "ncat", []string{"ncat"}, args, true
+
+	case "socat":
+		listenSpec := fmt.Sprintf("tcp-listen:%d,reuseaddr", port)
+		if specificBind {
+			listenSpec += ",bind=" + bind
+		}
+		if profile.Options != nil && profile.Options["mode"] == "stdout" {
+			return "socat", []string{"socat"}, []string{"-d", "-d", listenSpec, "STDOUT"}, true
+		}
+		return "socat", []string{"socat"}, []string{"file:/dev/tty,raw,echo=0", listenSpec}, true
+
+	default:
+		return "", nil, nil, false
 	}
 }
 

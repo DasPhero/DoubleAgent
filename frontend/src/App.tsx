@@ -1674,6 +1674,7 @@ export function App({
   const [showNmapImportModal, setShowNmapImportModal] = useState<boolean>(false);
   // Payload Generator state (F-33)
   const [showPayloadGeneratorModal, setShowPayloadGeneratorModal] = useState<boolean>(false);
+  const [payloadInitialPort, setPayloadInitialPort] = useState<number | null>(null);
   const [sidebarPayloads, setSidebarPayloads] = useState<PayloadTemplate[]>([]);
   const [sidebarPayloadQuery, setSidebarPayloadQuery] = useState<string>('');
   const [sidebarPayloadOs, setSidebarPayloadOs] = useState<'all' | 'linux' | 'windows'>('all');
@@ -11831,25 +11832,6 @@ export function App({
               <span className="activity-bar-label">Chains</span>
             </button>
 
-            {/* 3b. Payload Generator & Reverse/Bind Shells */}
-            <button
-              type="button"
-              className={`activity-bar-btn ${activeSidebarPanel === 'payloads' && !sidebarCollapsed ? 'active' : ''}`}
-              onClick={() => {
-                if (activeSidebarPanel === 'payloads' && !sidebarCollapsed) {
-                  setSidebarCollapsed(true);
-                } else {
-                  setActiveSidebarPanel('payloads');
-                  setSidebarCollapsed(false);
-                }
-              }}
-              title="Payload Generator & Shells"
-              aria-label="Payload Generator Panel"
-            >
-              <CyberIcon name="target" size={17} />
-              <span className="activity-bar-label">Payloads</span>
-            </button>
-
             {/* 4. Network Pivoting & Relay Launcher */}
             <button
               type="button"
@@ -11924,6 +11906,25 @@ export function App({
             >
               <CyberIcon name="radar" size={17} />
               <span className="activity-bar-label">Listen</span>
+            </button>
+
+            {/* 6b. Payload Generator & Reverse/Bind Shells */}
+            <button
+              type="button"
+              className={`activity-bar-btn ${activeSidebarPanel === 'payloads' && !sidebarCollapsed ? 'active' : ''}`}
+              onClick={() => {
+                if (activeSidebarPanel === 'payloads' && !sidebarCollapsed) {
+                  setSidebarCollapsed(true);
+                } else {
+                  setActiveSidebarPanel('payloads');
+                  setSidebarCollapsed(false);
+                }
+              }}
+              title="Payload Generator & Shells"
+              aria-label="Payload Generator Panel"
+            >
+              <CyberIcon name="target" size={17} />
+              <span className="activity-bar-label">Payloads</span>
             </button>
 
             {/* Cyberpunk Section Divider between Global Ops and Host-Specific Context */}
@@ -12643,7 +12644,6 @@ export function App({
                             }}
                             onClick={() => {
                               setSidebarSelectedPayloadId(tmpl.id);
-                              if (tmpl.defaultPort) setSidebarPayloadLport(tmpl.defaultPort);
                             }}
                           >
                             <div className="drawer-card-header">
@@ -14153,7 +14153,13 @@ export function App({
                                 ) : (
                                   <CyberIcon name="desktop" size={11} />
                                 )}
-                                <span>{grp.origin === 'agent' ? grp.label : 'LOCAL'}</span>
+                                <span>
+                                  {grp.origin === 'agent'
+                                    ? grp.label
+                                    : remoteDaemonStatus.attached
+                                      ? remoteDaemonStatus.info?.hostname || 'REMOTE DAEMON'
+                                      : 'LOCAL'}
+                                </span>
                                 <span className="ops-host-divider-count">({grp.items.length})</span>
                               </span>
                               <span className="ops-host-divider-line" />
@@ -14204,11 +14210,20 @@ export function App({
                                         onClick={() => {
                                           if (item.sourceType === 'transfer-server') setShowFileTransferModal(true);
                                           else if (item.sourceType === 'pivot') setShowPivotManagerModal(true);
-                                          else setShowListenerManagerModal(true);
+                                          else if (matchedListener?.sessionId) {
+                                            const sid = matchedListener.sessionId;
+                                            setLiveSessions((prev) => (prev.has(sid) ? prev : new Set(prev).add(sid)));
+                                            openSessionTab(
+                                              sid,
+                                              `Listener: ${matchedListener.name} (${matchedListener.bindAddress}:${matchedListener.bindPort})`,
+                                              undefined,
+                                              '#00f0ff'
+                                            );
+                                          } else setShowListenerManagerModal(true);
                                         }}
                                       >
-                                        <CyberIcon name="radar" size={12} />
-                                        <span>Open</span>
+                                        <CyberIcon name={matchedListener?.sessionId ? 'terminal' : 'radar'} size={12} />
+                                        <span>{matchedListener?.sessionId ? 'Terminal' : 'Open'}</span>
                                       </button>
                                     )}
                                     <button
@@ -18532,9 +18547,18 @@ export function App({
 
       {showPayloadGeneratorModal && (
         <PayloadGeneratorModal
-          onClose={() => setShowPayloadGeneratorModal(false)}
+          onClose={() => {
+            setShowPayloadGeneratorModal(false);
+            setPayloadInitialPort(null);
+          }}
           activeSessionId={sessionId}
           activeHostAddress={activeTab?.hostId ? vaultSummary.hosts.find((h) => h.id === activeTab.hostId)?.address : null}
+          initialPort={payloadInitialPort}
+          getLocalIPs={async () => {
+            const api = getWailsBindings();
+            if (api?.GetLocalNetworkIPs) return api.GetLocalNetworkIPs();
+            return [];
+          }}
           onSendToTerminal={(sId, text) => {
             void getWailsBindings()?.WriteTerminal?.(sId, text);
           }}
@@ -18631,28 +18655,25 @@ export function App({
             if (api?.GenerateListenerCommand) return api.GenerateListenerCommand(prof);
             return '';
           }}
-          onSpawnTerminal={() => {
-            void handleOpenLocalTerminal('powershell');
+          onSpawnTerminal={(initialCmd) => {
+            const api = getWailsBindings();
+            if (api?.OpenLocalTerminal) {
+              void api.OpenLocalTerminal('powershell', { cols: 120, rows: 34 }).then((sid) => {
+                setLiveSessions((prev) => (prev.has(sid) ? prev : new Set(prev).add(sid)));
+                openSessionTab(sid, 'Listener Terminal', undefined, '#00f0ff');
+                if (initialCmd && api.WriteTerminal) {
+                  setTimeout(() => {
+                    void api.WriteTerminal?.(sid, initialCmd + '\r');
+                  }, 350);
+                }
+              });
+            } else {
+              void handleOpenLocalTerminal('powershell');
+            }
           }}
           onOpenSessionTab={(sId) => {
-            const tabId = `tab-rawtcp-${sId}`;
-            const paneId = `pane-rawtcp-${sId}`;
-            const tabTitle = `Raw TCP: ${sId}`;
-            const newTab: TabItem = {
-              id: tabId,
-              title: tabTitle,
-              color: '#00f0ff',
-              tabType: 'terminal',
-              rootNode: {
-                id: paneId,
-                type: 'pane',
-                sessionId: sId,
-                title: tabTitle,
-              },
-              activePaneId: paneId,
-            };
-            setTabs((prev) => [...prev, newTab]);
-            setActiveTabId(tabId);
+            setLiveSessions((prev) => (prev.has(sId) ? prev : new Set(prev).add(sId)));
+            openSessionTab(sId, sId.startsWith('local-') ? 'Listener Terminal' : `Raw TCP: ${sId}`, undefined, '#00f0ff');
           }}
           onStabilizeSession={(sId) => {
             setShellStabilizeModal({
@@ -18664,7 +18685,9 @@ export function App({
               rows: 24,
             });
           }}
-          onOpenPayloadGenerator={() => {
+          onOpenPayloadGenerator={(port) => {
+            setShowListenerManagerModal(false);
+            setPayloadInitialPort(port && port > 0 ? port : null);
             setShowPayloadGeneratorModal(true);
           }}
         />

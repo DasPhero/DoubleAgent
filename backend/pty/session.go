@@ -25,12 +25,15 @@ type Session interface {
 	Close() error
 }
 
-// ShellOptions configures launch parameters for a local PTY shell (F-10, F-23).
+// ShellOptions configures launch parameters for a local PTY shell or direct CLI command (F-10, F-23, F-32).
 type ShellOptions struct {
-	ShellType  string
-	WorkingDir string
-	AsRoot     bool
-	Size       core.TerminalSize
+	ShellType   string
+	WorkingDir  string
+	AsRoot      bool
+	Size        core.TerminalSize
+	Command     string
+	CommandArgs []string
+	Title       string
 }
 
 // Engine manages local interactive PTY sessions.

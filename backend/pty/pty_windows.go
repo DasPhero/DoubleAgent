@@ -101,56 +101,73 @@ func startPlatformShellWithOptions(ctx context.Context, opts ShellOptions) (Sess
 	var args []string
 	var title string
 
-	switch normType {
-	case "cmd", "cmd.exe", "command prompt":
-		if p, err := exec.LookPath("cmd.exe"); err == nil && p != "" {
+	if strings.TrimSpace(opts.Command) != "" {
+		cmdName := strings.TrimSpace(opts.Command)
+		if p, err := exec.LookPath(cmdName); err == nil && p != "" {
 			binary = p
 		} else {
-			binary = "cmd.exe"
+			binary = cmdName
 		}
-		args = []string{"/k"}
-		title = "Local (CMD)"
-		if opts.AsRoot {
-			title = "Local (CMD Admin)"
+		args = append([]string(nil), opts.CommandArgs...)
+		title = strings.TrimSpace(opts.Title)
+		if title == "" {
+			title = fmt.Sprintf("Local (%s)", cmdName)
 		}
-		normType = "cmd"
-	case "wsl", "wsl.exe", "linux":
-		if p, err := exec.LookPath("wsl.exe"); err == nil && p != "" {
-			binary = p
-		} else {
-			binary = "wsl.exe"
+		if normType == "" {
+			normType = "command"
 		}
-		title = "Local (WSL)"
-		normType = "wsl"
-		if opts.AsRoot {
-			title = "Local (WSL Root)"
-			args = append(args, "-u", "root")
+	} else {
+		switch normType {
+		case "cmd", "cmd.exe", "command prompt":
+			if p, err := exec.LookPath("cmd.exe"); err == nil && p != "" {
+				binary = p
+			} else {
+				binary = "cmd.exe"
+			}
+			args = []string{"/k"}
+			title = "Local (CMD)"
+			if opts.AsRoot {
+				title = "Local (CMD Admin)"
+			}
+			normType = "cmd"
+		case "wsl", "wsl.exe", "linux":
+			if p, err := exec.LookPath("wsl.exe"); err == nil && p != "" {
+				binary = p
+			} else {
+				binary = "wsl.exe"
+			}
+			title = "Local (WSL)"
+			normType = "wsl"
+			if opts.AsRoot {
+				title = "Local (WSL Root)"
+				args = append(args, "-u", "root")
+			}
+			if opts.WorkingDir != "" {
+				args = append(args, "--cd", opts.WorkingDir)
+			}
+		case "powershell", "pwsh", "powershell.exe", "":
+			if p, err := exec.LookPath("pwsh.exe"); err == nil && p != "" {
+				binary = p
+			} else if p, err := exec.LookPath("powershell.exe"); err == nil && p != "" {
+				binary = p
+			} else {
+				binary = "powershell.exe"
+			}
+			args = []string{"-NoExit", "-NoLogo"}
+			title = "Local (PowerShell)"
+			if opts.AsRoot {
+				title = "Local (PowerShell Admin)"
+			}
+			normType = "powershell"
+		default:
+			if p, err := exec.LookPath(normType); err == nil && p != "" {
+				binary = p
+			} else {
+				binary = normType
+			}
+			args = nil
+			title = fmt.Sprintf("Local (%s)", normType)
 		}
-		if opts.WorkingDir != "" {
-			args = append(args, "--cd", opts.WorkingDir)
-		}
-	case "powershell", "pwsh", "powershell.exe", "":
-		if p, err := exec.LookPath("pwsh.exe"); err == nil && p != "" {
-			binary = p
-		} else if p, err := exec.LookPath("powershell.exe"); err == nil && p != "" {
-			binary = p
-		} else {
-			binary = "powershell.exe"
-		}
-		args = []string{"-NoExit", "-NoLogo"}
-		title = "Local (PowerShell)"
-		if opts.AsRoot {
-			title = "Local (PowerShell Admin)"
-		}
-		normType = "powershell"
-	default:
-		if p, err := exec.LookPath(normType); err == nil && p != "" {
-			binary = p
-		} else {
-			binary = normType
-		}
-		args = nil
-		title = fmt.Sprintf("Local (%s)", normType)
 	}
 
 	cols := opts.Size.Cols

@@ -69,6 +69,14 @@ func localBindHost(bindAddr string) string {
 	return addr
 }
 
+func displayBindHost(bindAddr string, defaultHost string) string {
+	addr := strings.TrimSpace(bindAddr)
+	if addr == "" {
+		return defaultHost
+	}
+	return addr
+}
+
 // RunCheck performs a strictly user-triggered, throttled, OPSEC-aware route and tunnel health check (F-38).
 // Zero background polling occurs; remote probes only fire when CheckMode == "throttled_tcp" and ConfirmActiveTraffic == true.
 func RunCheck(ctx context.Context, rawReq core.RouteCheckRequest, snap Snapshot) (*core.RouteHealthReport, error) {
@@ -330,7 +338,7 @@ func RunCheck(ctx context.Context, rawReq core.RouteCheckRequest, snap Snapshot)
 
 func inspectManagedListener(lst core.ManagedListenerInfo) core.RouteHealthEntry {
 	nowStr := time.Now().UTC().Format(time.RFC3339)
-	bindEP := net.JoinHostPort(localBindHost(lst.BindAddress), strconv.Itoa(int(lst.BindPort)))
+	bindEP := net.JoinHostPort(displayBindHost(lst.BindAddress, "0.0.0.0"), strconv.Itoa(int(lst.BindPort)))
 	status := "down"
 	switch strings.ToLower(strings.TrimSpace(lst.Status)) {
 	case "listening", "active", "running":
@@ -359,7 +367,8 @@ func inspectFileTransferServer(
 	dialFn func(ctx context.Context, network, addr string) (net.Conn, error),
 ) core.RouteHealthEntry {
 	nowStr := time.Now().UTC().Format(time.RFC3339)
-	bindEP := net.JoinHostPort(localBindHost(srv.BindAddress), strconv.Itoa(int(srv.Port)))
+	bindEP := net.JoinHostPort(displayBindHost(srv.BindAddress, "0.0.0.0"), strconv.Itoa(int(srv.Port)))
+	probeEP := net.JoinHostPort(localBindHost(srv.BindAddress), strconv.Itoa(int(srv.Port)))
 	entry := core.RouteHealthEntry{
 		ID:             srv.ID,
 		SourceType:     "transfer-server",
@@ -375,7 +384,7 @@ func inspectFileTransferServer(
 		entry.Status = "down"
 		return entry
 	}
-	probe := probeDirectTCP(ctx, bindEP, timeout, dialFn)
+	probe := probeDirectTCP(ctx, probeEP, timeout, dialFn)
 	probe.RouteID = entry.ID
 	probe.RouteName = entry.Name
 	probe.RouteKind = "http-staging"
@@ -402,7 +411,7 @@ func inspectNetworkRoute(
 		SourceType:   "pivot",
 		Name:         route.Name,
 		Kind:         core.NormalizePivotTool(route.Tool),
-		BindEndpoint: net.JoinHostPort(localBindHost(route.BindAddress), strconv.Itoa(int(route.ListenPort))),
+		BindEndpoint: net.JoinHostPort(displayBindHost(route.BindAddress, "0.0.0.0"), strconv.Itoa(int(route.ListenPort))),
 		Subnets:      append([]string(nil), route.Subnets...),
 		Hops:         append([]string(nil), route.Hops...),
 		LastCheck:    nowStr,
@@ -502,7 +511,7 @@ func inspectForwardRule(
 		SourceType:     "forward-rule",
 		Name:           name,
 		Kind:           "-" + string(rule.Type),
-		BindEndpoint:   net.JoinHostPort(localBindHost(rule.BindAddress), strconv.Itoa(int(rule.BindPort))),
+		BindEndpoint:   net.JoinHostPort(displayBindHost(rule.BindAddress, "127.0.0.1"), strconv.Itoa(int(rule.BindPort))),
 		TargetEndpoint: targetEp,
 		LastCheck:      nowStr,
 	}

@@ -2260,6 +2260,7 @@ export namespace core {
 	    startedAt?: string;
 	    catchCount: number;
 	    activeSessions?: RawTcpSessionStats[];
+	    sessionId?: string;
 	    commandPreview?: string;
 	    opsecWarnings?: string[];
 	
@@ -2281,6 +2282,7 @@ export namespace core {
 	        this.startedAt = source["startedAt"];
 	        this.catchCount = source["catchCount"];
 	        this.activeSessions = this.convertValues(source["activeSessions"], RawTcpSessionStats);
+	        this.sessionId = source["sessionId"];
 	        this.commandPreview = source["commandPreview"];
 	        this.opsecWarnings = source["opsecWarnings"];
 	    }
