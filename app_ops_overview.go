@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -157,14 +158,35 @@ func (a *App) GetGlobalOpsOverview() core.GlobalOpsOverview {
 	}
 	wg.Wait()
 
+	localHostname := "Local Workstation"
+	if hn, err := os.Hostname(); err == nil && strings.TrimSpace(hn) != "" {
+		localHostname = strings.TrimSpace(hn)
+	}
+	localPrimaryIP := "127.0.0.1"
+	if ifaces := core.ListLocalIPv4Interfaces(); len(ifaces) > 0 {
+		chosen := ifaces[0].IP
+		for _, iface := range ifaces {
+			if iface.IsVPN && iface.IP != "" {
+				chosen = iface.IP
+				break
+			}
+			if chosen == "127.0.0.1" && iface.IP != "" && iface.IP != "127.0.0.1" {
+				chosen = iface.IP
+			}
+		}
+		if chosen != "" {
+			localPrimaryIP = chosen
+		}
+	}
+
 	return core.GlobalOpsOverview{
 		ActiveMode:      activeMode,
 		ActiveSessionID: activeSID,
 		Local: core.OpsHostSnapshot{
 			Origin:      "local",
 			Label:       "Local Workstation",
-			Hostname:    "Local Workstation",
-			IP:          "127.0.0.1",
+			Hostname:    localHostname,
+			IP:          localPrimaryIP,
 			Active:      activeMode == "local",
 			Listeners:   localListeners,
 			FileServers: localServers,

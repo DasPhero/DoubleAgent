@@ -1393,8 +1393,11 @@ export function App({
         void api.GetLocalNetworkIPs().then((ips) => {
           if (ips && ips.length > 0) {
             setSidebarPayloadLocalIPs(ips);
-            const vpn = ips.find((i) => i.isVpn) || ips[0];
-            setSidebarPayloadLhost((curr) => (curr === '10.0.0.1' ? vpn.ip : curr));
+            const preferred =
+              ips.find((i) => i.isVpn) || ips.find((i) => i.ip && i.ip !== '127.0.0.1') || ips[0];
+            if (preferred?.ip) {
+              setSidebarPayloadLhost((curr) => (curr === '10.0.0.1' ? preferred.ip : curr));
+            }
           }
         }).catch(() => { });
       }
@@ -1431,8 +1434,11 @@ export function App({
         void api.GetLocalNetworkIPs().then((ips) => {
           if (ips && ips.length > 0) {
             setSidebarPivotLocalIPs(ips);
-            const vpn = ips.find((i) => i.isVpn) || ips[0];
-            setSidebarPivotLhost((curr) => (curr === '10.0.0.1' ? vpn.ip : curr));
+            const preferred =
+              ips.find((i) => i.isVpn) || ips.find((i) => i.ip && i.ip !== '127.0.0.1') || ips[0];
+            if (preferred?.ip) {
+              setSidebarPivotLhost((curr) => (curr === '10.0.0.1' ? preferred.ip : curr));
+            }
           }
         }).catch(() => { });
       }
@@ -1448,8 +1454,11 @@ export function App({
         void api.GetLocalNetworkIPs().then((ips) => {
           if (ips && ips.length > 0) {
             setSidebarTransferLocalIPs(ips);
-            const vpn = ips.find((i) => i.isVpn) || ips[0];
-            setSidebarTransferLhost((curr) => (curr === '10.0.0.1' ? vpn.ip : curr));
+            const preferred =
+              ips.find((i) => i.isVpn) || ips.find((i) => i.ip && i.ip !== '127.0.0.1') || ips[0];
+            if (preferred?.ip) {
+              setSidebarTransferLhost((curr) => (curr === '10.0.0.1' ? preferred.ip : curr));
+            }
           }
         }).catch(() => { });
       }
@@ -6346,6 +6355,27 @@ export function App({
       void refreshVaultState();
       void syncContextDependentState();
       void refreshGlobalOpsOverview();
+      // Refresh detected network interfaces & LHOST defaults for the newly active backend
+      // (Local Workstation vs attached Remote Daemon) so drawers never keep stale IPs.
+      const netApi = getWailsBindings();
+      if (netApi?.GetLocalNetworkIPs) {
+        void netApi
+          .GetLocalNetworkIPs()
+          .then((ips) => {
+            const list = ips || [];
+            setSidebarPayloadLocalIPs(list);
+            setSidebarPivotLocalIPs(list);
+            setSidebarTransferLocalIPs(list);
+            const preferred =
+              list.find((i) => i.isVpn) || list.find((i) => i.ip && i.ip !== '127.0.0.1') || list[0];
+            if (preferred?.ip) {
+              setSidebarPayloadLhost(preferred.ip);
+              setSidebarPivotLhost(preferred.ip);
+              setSidebarTransferLhost(preferred.ip);
+            }
+          })
+          .catch(() => {});
+      }
     }
   }, [remoteDaemonStatus.attached, openSessionTab, refreshDaemonTerminalSessions, refreshVaultState, syncContextDependentState, refreshGlobalOpsOverview]);
 
@@ -17563,6 +17593,7 @@ export function App({
               setShowImportModal(true);
             }}
             onOpenConflictResolver={(rep, file) => {
+              setShowGlobalSettingsModal(false);
               setActiveConflictReport(rep);
               setActiveConflictFilePath(file);
               setShowConflictModal(true);
@@ -18355,6 +18386,7 @@ export function App({
             setShowEvidenceModal(true);
           }}
           onEditEngagement={(eng) => {
+            setShowEngagementHubModal(false);
             setEditingEngagement(eng);
             setShowNewEngagementModal(true);
           }}
@@ -18528,6 +18560,11 @@ export function App({
           isRawTcp={shellStabilizeModal.isRawTcp}
           initialCols={shellStabilizeModal.cols}
           initialRows={shellStabilizeModal.rows}
+          getLocalIPs={async () => {
+            const api = getWailsBindings();
+            if (api?.GetLocalNetworkIPs) return api.GetLocalNetworkIPs();
+            return [];
+          }}
           onStabilize={handleRunShellStabilize}
           onClose={() => setShellStabilizeModal(null)}
         />
@@ -18655,6 +18692,11 @@ export function App({
             if (api?.GenerateListenerCommand) return api.GenerateListenerCommand(prof);
             return '';
           }}
+          getLocalIPs={async () => {
+            const api = getWailsBindings();
+            if (api?.GetLocalNetworkIPs) return api.GetLocalNetworkIPs();
+            return [];
+          }}
           onSpawnTerminal={(initialCmd) => {
             const api = getWailsBindings();
             if (api?.OpenLocalTerminal) {
@@ -18705,6 +18747,7 @@ export function App({
             const api = getWailsBindings();
             if (api?.OpenLocalTerminal) {
               void api.OpenLocalTerminal('powershell', { cols: 120, rows: 34 }).then((sid) => {
+                setLiveSessions((prev) => (prev.has(sid) ? prev : new Set(prev).add(sid)));
                 openSessionTab(sid, 'File Staging Server', undefined, '#10b981');
                 setTimeout(() => {
                   void api.WriteTerminal?.(sid, `${initialCmd}\n`);
@@ -18817,6 +18860,7 @@ export function App({
             const api = getWailsBindings();
             if (api?.OpenLocalTerminal) {
               void api.OpenLocalTerminal('powershell', { cols: 120, rows: 34 }).then((sid) => {
+                setLiveSessions((prev) => (prev.has(sid) ? prev : new Set(prev).add(sid)));
                 openSessionTab(sid, tabTitle || 'Pivot Console', undefined, '#10b981');
                 setTimeout(() => {
                   void api.WriteTerminal?.(sid, `${initialCmd}\n`);

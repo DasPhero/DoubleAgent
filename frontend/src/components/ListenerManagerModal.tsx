@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ListenerProfile, ManagedListenerInfo, ListenerTool, ListenerKind } from '../types/listener';
+import { NetworkInterfaceIP } from '../types/fileTransfer';
 import { CyberIcon } from './CyberIcon';
 
 export interface ListenerManagerModalProps {
@@ -13,6 +14,7 @@ export interface ListenerManagerModalProps {
   stopListener: (id: string) => Promise<void>;
   listActiveListeners: () => Promise<ManagedListenerInfo[]>;
   generateCommand: (prof: ListenerProfile) => Promise<string>;
+  getLocalIPs?: () => Promise<NetworkInterfaceIP[]>;
   onSpawnTerminal?: (command: string) => void;
   onOpenSessionTab?: (sessionId: string) => void;
   onStabilizeSession?: (sessionId: string) => void;
@@ -29,6 +31,7 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
   stopListener,
   listActiveListeners,
   generateCommand,
+  getLocalIPs,
   onSpawnTerminal,
   onOpenSessionTab,
   onStabilizeSession,
@@ -37,6 +40,7 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
   const [activeTab, setActiveTab] = useState<'active' | 'profiles' | 'launch'>('active');
   const [profiles, setProfiles] = useState<ListenerProfile[]>([]);
   const [activeListeners, setActiveListeners] = useState<ManagedListenerInfo[]>([]);
+  const [localIPs, setLocalIPs] = useState<NetworkInterfaceIP[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
   const [infoMessage, setInfoMessage] = useState<string>('');
@@ -70,6 +74,11 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       void refreshData();
+      if (getLocalIPs) {
+        void getLocalIPs()
+          .then((list) => setLocalIPs(list || []))
+          .catch(() => {});
+      }
       // Set interval to poll active listener metrics while modal is open
       const interval = setInterval(() => {
         void listActiveListeners()
@@ -78,7 +87,7 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
       }, 2500);
       return () => clearInterval(interval);
     }
-  }, [isOpen, refreshData, listActiveListeners]);
+  }, [isOpen, refreshData, listActiveListeners, getLocalIPs]);
 
   // Live OPSEC analysis for form parameters
   const formOpsecWarnings = useMemo(() => {
@@ -996,16 +1005,43 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
                 {/* Bind Address & Kind */}
                 <div className="cyber-form-grid-2">
                   <div className="cyber-field-group">
-                    <label className="cyber-label">
+                    <label className="cyber-label" htmlFor="listener-bind-addr">
                       Bind Interface Address
+                    </label>
+                    <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                      {localIPs.length > 0 && (
+                        <select
+                          className="cyber-select"
+                          aria-label="Select Listener Bind Interface"
+                          value={
+                            formBindAddr === '0.0.0.0' || localIPs.some((iface) => iface.ip === formBindAddr)
+                              ? formBindAddr
+                              : ''
+                          }
+                          onChange={(e) => {
+                            if (e.target.value) setFormBindAddr(e.target.value);
+                          }}
+                          style={{ maxWidth: '185px', fontSize: '0.75rem' }}
+                        >
+                          <option value="0.0.0.0">0.0.0.0 (All)</option>
+                          {localIPs.map((iface) => (
+                            <option key={`${iface.interface}-${iface.ip}`} value={iface.ip}>
+                              {iface.interface} — {iface.ip}
+                              {iface.isVpn ? ' [VPN]' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <input
+                        id="listener-bind-addr"
                         type="text"
                         className="cyber-input"
                         value={formBindAddr}
                         onChange={(e) => setFormBindAddr(e.target.value)}
                         placeholder="0.0.0.0 (all interfaces)"
+                        style={{ flex: 1 }}
                       />
-                    </label>
+                    </div>
                   </div>
                   <div className="cyber-field-group">
                     <label className="cyber-label">

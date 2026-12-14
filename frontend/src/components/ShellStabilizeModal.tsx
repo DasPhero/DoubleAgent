@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { NetworkInterfaceIP } from '../types/fileTransfer';
 
 export type ShellStabilizeMethod = 'python3' | 'python' | 'script' | 'perl' | 'conptyshell';
 export type ShellStabilizeMode = 'direct' | 'nested_nc' | 'windows_conpty';
@@ -24,6 +25,7 @@ export interface ShellStabilizeModalProps {
   isRawTcp: boolean;
   initialCols: number;
   initialRows: number;
+  getLocalIPs?: () => Promise<NetworkInterfaceIP[]>;
   onStabilize: (req: ShellStabilizeRequest) => Promise<void>;
   onClose: () => void;
 }
@@ -35,6 +37,7 @@ export function ShellStabilizeModal({
   isRawTcp,
   initialCols,
   initialRows,
+  getLocalIPs,
   onStabilize,
   onClose,
 }: ShellStabilizeModalProps): React.JSX.Element | null {
@@ -47,6 +50,8 @@ export function ShellStabilizeModal({
   const [rows, setRows] = useState<number>(initialRows || 32);
   const [resetTerminal, setResetTerminal] = useState<boolean>(true);
   const [lhost, setLhost] = useState<string>('10.0.0.1');
+  const [localIPs, setLocalIPs] = useState<NetworkInterfaceIP[]>([]);
+  const userEditedLhostRef = useRef<boolean>(false);
   const [lport, setLport] = useState<number>(4444);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
@@ -62,8 +67,30 @@ export function ShellStabilizeModal({
       setRows(initialRows || 32);
       setErrorMsg('');
       setCopied(false);
+      userEditedLhostRef.current = false;
+      if (getLocalIPs) {
+        void getLocalIPs()
+          .then((list) => {
+            const sorted = [...(list || [])].sort((a, b) => {
+              if (Boolean(a.isVpn) !== Boolean(b.isVpn)) return a.isVpn ? -1 : 1;
+              const aLoop = a.ip === '127.0.0.1' || a.interface === 'lo';
+              const bLoop = b.ip === '127.0.0.1' || b.interface === 'lo';
+              if (aLoop !== bLoop) return aLoop ? 1 : -1;
+              return (a.interface || '').localeCompare(b.interface || '');
+            });
+            setLocalIPs(sorted);
+            if (!userEditedLhostRef.current && sorted.length > 0) {
+              const preferred =
+                sorted.find((x) => x.isVpn) ||
+                sorted.find((x) => x.ip && x.ip !== '127.0.0.1') ||
+                sorted[0];
+              if (preferred?.ip) setLhost(preferred.ip);
+            }
+          })
+          .catch(() => {});
+      }
     }
-  }, [isOpen, isRawTcp, initialCols, initialRows]);
+  }, [isOpen, isRawTcp, initialCols, initialRows, getLocalIPs]);
 
   const previewSteps = useMemo(() => {
     if (targetOs === 'windows' || mode === 'windows_conpty' || method === 'conptyshell') {
@@ -336,13 +363,41 @@ export function ShellStabilizeModal({
                   <label className="cyber-label" htmlFor="stab-lhost">
                     Callback LHOST
                   </label>
-                  <input
-                    id="stab-lhost"
-                    className="cyber-hud-input font-mono"
-                    value={lhost}
-                    onChange={(e) => setLhost(e.target.value)}
-                    placeholder="10.0.0.1"
-                  />
+                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                    {localIPs.length > 0 && (
+                      <select
+                        className="cyber-hud-select font-mono"
+                        aria-label="Select Stabilize Network Interface"
+                        value={localIPs.some((iface) => iface.ip === lhost) ? lhost : ''}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            userEditedLhostRef.current = true;
+                            setLhost(e.target.value);
+                          }
+                        }}
+                        style={{ maxWidth: '175px', fontSize: '0.75rem' }}
+                      >
+                        <option value="">-- Interface --</option>
+                        {localIPs.map((iface) => (
+                          <option key={`${iface.interface}-${iface.ip}`} value={iface.ip}>
+                            {iface.interface} — {iface.ip}
+                            {iface.isVpn ? ' [VPN]' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <input
+                      id="stab-lhost"
+                      className="cyber-hud-input font-mono"
+                      value={lhost}
+                      onChange={(e) => {
+                        userEditedLhostRef.current = true;
+                        setLhost(e.target.value);
+                      }}
+                      placeholder="10.0.0.1"
+                      style={{ flex: 1 }}
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="cyber-label" htmlFor="stab-lport">
