@@ -2834,6 +2834,24 @@ export namespace core {
 	        this.createdAt = source["createdAt"];
 	    }
 	}
+	export class LocalSshKeyFile {
+	    name: string;
+	    path: string;
+	    format: string;
+	    encrypted: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LocalSshKeyFile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.format = source["format"];
+	        this.encrypted = source["encrypted"];
+	    }
+	}
 	
 	
 	export class NetworkInterfaceIP {

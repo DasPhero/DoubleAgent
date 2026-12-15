@@ -267,6 +267,8 @@ export function ImportSSHConfig(arg1:string):Promise<core.SSHConfigParseResult>;
 
 export function ImportSSHKey(arg1:string,arg2:string,arg3:string):Promise<core.SshKeySummary>;
 
+export function ImportSSHKeyFromFile(arg1:string,arg2:string,arg3:string):Promise<core.SshKeySummary>;
+
 export function ImportTotpTokens(arg1:string):Promise<number>;
 
 export function InitializeVault(arg1:string):Promise<void>;
@@ -320,6 +322,8 @@ export function ListListenerProfiles():Promise<Array<core.ListenerProfile>>;
 export function ListLocalDaemonSshTargets():Promise<Array<core.DaemonSshTargetSummary>>;
 
 export function ListLocalDir(arg1:string):Promise<Array<core.FileItem>>;
+
+export function ListLocalSSHKeyFiles():Promise<Array<core.LocalSshKeyFile>>;
 
 export function ListManagedFiles():Promise<Array<core.ExternalManagedFileInfo>>;
 

@@ -622,10 +622,10 @@ Highlighting text in any terminal session displays four quick-save targets:
   - Collapse the left Hosts & Groups sidebar with **`Ctrl+B`** or the header toggle button (`◀`/`▶`) for maximum terminal workspace.
   - Hover over header menus (**Vault ▾**, **Tools ▾**, **View ▾**) with seamless hit-testing bridges and stable debounced navigation.
 - **SSH Keychain (`M1-3` — `F-04`)**:
-  - Click **Keychain (`F-04`)** in the top bar when the Vault is unlocked:
-    - Generate new **Ed25519** or **RSA-3072** SSH keypairs directly inside the encrypted Vault (with an optional passphrase).
-    - Import existing **OpenSSH PEM** or **PuTTY `.ppk`** (`v2` and `v3`) private keys.
-    - Click **Copy Public Key** on any saved key to copy its `authorized_keys` line to the clipboard.
+  - Click **Keychain (`F-04`)** in the top bar (or use the inline key actions inside **Add / Edit Host** when `SSH Key from Keychain` is selected):
+    - **Load from Disk (`~/.ssh/` or File Browser)**: Automatically detects private key files in `~/.ssh/` (1-click import) or click **Browse...** to load any OpenSSH PEM or PuTTY `.ppk` private key directly inside the Go backend (if a `.pub` file is selected by mistake, DoubleAgent automatically resolves its matching private key sibling; pasting a `.pub` public key returns a clear actionable error).
+    - Generate new **Ed25519** or **RSA-3072** SSH keypairs directly inside the encrypted Vault (with an optional passphrase) — including 1-click **+ Generate Ed25519** inline inside the Add/Edit Host dialog with immediate public-key copy preview.
+    - Import existing **OpenSSH PEM** or **PuTTY `.ppk`** (`v2` and `v3`) private keys, copy their public key (`authorized_keys` line), or delete unused keys from the Vault.
 - **SSH Agent & Pageant Integration (`M1-3` — `F-05`)**:
   - When adding a Host, choose **Windows OpenSSH Agent / Pageant (`F-05`)** as the authentication method to authenticate via your OS SSH agent (`\\.\pipe\openssh-ssh-agent`, Pageant shared memory, or Unix `SSH_AUTH_SOCK`) without storing the private key inside the Vault.
 - **OpenSSH `ssh_config` Import (`M1-3` — `F-22`)**:
@@ -640,7 +640,7 @@ Highlighting text in any terminal session displays four quick-save targets:
 - **Hosts & Groups Management with Inheritance (`M1-1` — `F-01`)**:
   - Once unlocked, use the left **Hosts & Groups** sidebar:
     - Click **+ Group** to create hierarchical folders with default **Port**, **Username**, and **Keepalive** settings.
-    - Click **+ Host** to save an SSH host inside the encrypted Vault. Leave Port (`0`) or Username empty to inherit them automatically from the assigned Group, or specify values on the Host to override the Group defaults (`F-01`).
+    - Click **+ Host** to save an SSH host inside the encrypted Vault (automatically pre-scoped to the active Engagement when one is selected). Click the **Add Another User** clone icon on any host card to duplicate its IP, port, tags, and engagement scope for a second user account without overwriting the first. Leave Port (`0`) or Username empty to inherit them automatically from the assigned Group, or specify values on the Host to override the Group defaults (`F-01`).
     - Filter saved hosts by name, IP, or tags in the sidebar search box and click **Connect** to open a session immediately.
 - **Encrypted Vault, Passwordless Option, Reset & Windows Hello (`S3` — `F-03`)**:
   - DoubleAgent always starts with the **Vault Locked**.

@@ -405,6 +405,52 @@ func TestApp_ConnectSSH_KeyID_F04(t *testing.T) {
 	_ = app.DisconnectSession(sessID)
 }
 
+func TestApp_ImportSSHKeyFromFile_AndPubSibling_F04(t *testing.T) {
+	tmpDir := t.TempDir()
+	store := vault.NewStore(vault.StoreOptions{FilePath: filepath.Join(tmpDir, "vault.da")})
+	if err := store.Initialize(context.Background(), "MasterPass123!"); err != nil {
+		t.Fatalf("store.Initialize failed: %v", err)
+	}
+	app := NewAppWithDependencies(newFakeSshTransport(), nil, store, nil)
+
+	// Generate a keypair via App and write its private + .pub files on disk
+	genSum, err := app.GenerateSSHKey("disk-key", "ed25519", "")
+	if err != nil {
+		t.Fatalf("GenerateSSHKey: %v", err)
+	}
+	payload, err := store.GetPayload()
+	if err != nil || len(payload.Keys) == 0 {
+		t.Fatalf("GetPayload: %v (keys=%d)", err, len(payload.Keys))
+	}
+	gen := payload.Keys[0]
+	privPath := filepath.Join(tmpDir, "id_ed25519")
+	pubPath := privPath + ".pub"
+	if err := os.WriteFile(privPath, []byte(gen.PrivateKey), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pubPath, []byte(genSum.PublicKey), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Direct import from private key path
+	imported, err := app.ImportSSHKeyFromFile("", privPath, "")
+	if err != nil {
+		t.Fatalf("ImportSSHKeyFromFile(privPath) failed: %v", err)
+	}
+	if imported.Fingerprint != gen.Fingerprint || imported.Label != "id_ed25519" {
+		t.Fatalf("unexpected imported key summary: %+v", imported)
+	}
+
+	// Selecting the .pub sibling automatically resolves and imports the matching private key
+	importedFromPub, err := app.ImportSSHKeyFromFile("AutoResolvedKey", pubPath, "")
+	if err != nil {
+		t.Fatalf("ImportSSHKeyFromFile(pubPath) failed: %v", err)
+	}
+	if importedFromPub.Fingerprint != gen.Fingerprint || importedFromPub.Label != "AutoResolvedKey" {
+		t.Fatalf("unexpected auto-resolved key summary: %+v", importedFromPub)
+	}
+}
+
 func TestApp_SftpOperations_F12(t *testing.T) {
 	fake := newFakeSshTransport()
 	var app *App

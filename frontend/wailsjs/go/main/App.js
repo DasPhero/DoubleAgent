@@ -530,6 +530,10 @@ export function ImportSSHKey(arg1, arg2, arg3) {
   return window['go']['main']['App']['ImportSSHKey'](arg1, arg2, arg3);
 }
 
+export function ImportSSHKeyFromFile(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ImportSSHKeyFromFile'](arg1, arg2, arg3);
+}
+
 export function ImportTotpTokens(arg1) {
   return window['go']['main']['App']['ImportTotpTokens'](arg1);
 }
@@ -636,6 +640,10 @@ export function ListLocalDaemonSshTargets() {
 
 export function ListLocalDir(arg1) {
   return window['go']['main']['App']['ListLocalDir'](arg1);
+}
+
+export function ListLocalSSHKeyFiles() {
+  return window['go']['main']['App']['ListLocalSSHKeyFiles']();
 }
 
 export function ListManagedFiles() {

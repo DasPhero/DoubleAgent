@@ -67,6 +67,15 @@ type SshKeySummary struct {
 	Fingerprint string `json:"fingerprint"`
 }
 
+// LocalSshKeyFile describes a private key file discovered on disk (e.g. ~/.ssh/id_ed25519).
+// Only non-secret metadata is exposed to the frontend (F-04, Golden Rule 2).
+type LocalSshKeyFile struct {
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	Format    string `json:"format"`    // "openssh", "pem", "ppk"
+	Encrypted bool   `json:"encrypted"` // true if passphrase is likely required
+}
+
 // VaultSummary aggregates non-secret groups, hosts (with inherited values resolved), identities, public keys, proxy profiles, snippets, and totp authenticators for the UI.
 type VaultSummary struct {
 	Groups        []GroupRecord         `json:"groups"`

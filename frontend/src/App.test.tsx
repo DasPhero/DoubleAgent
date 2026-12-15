@@ -3546,6 +3546,12 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     (window as unknown as { go?: unknown }).go = {
       main: {
         App: {
+          HealthCheck: async () => ({
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: false,
+            quickUnlockReady: false,
+          }),
           GetVaultSummary: async () => ({
             locked: false,
             groups: [],
@@ -3737,6 +3743,12 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     (window as unknown as { go?: unknown }).go = {
       main: {
         App: {
+          HealthCheck: async () => ({
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: false,
+            quickUnlockReady: false,
+          }),
           GetVaultSummary: async () => ({
             locked: false,
             hosts: [{ id: 'host-dc01', label: 'DC01', address: '10.0.10.25', port: 22, username: 'ops' }],
@@ -3795,6 +3807,12 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     (window as unknown as { go?: unknown }).go = {
       main: {
         App: {
+          HealthCheck: async () => ({
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: false,
+            quickUnlockReady: false,
+          }),
           GetVaultSummary: async () => ({
             locked: false,
             hosts: [],
@@ -3860,6 +3878,12 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     (window as unknown as { go?: unknown }).go = {
       main: {
         App: {
+          HealthCheck: async () => ({
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: false,
+            quickUnlockReady: false,
+          }),
           GetVaultSummary: async () => ({
             locked: false,
             hosts: [],
@@ -3896,6 +3920,209 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       fireEvent.click(tunBtn);
       await waitFor(() => {
         expect(writeTerminalMock).toHaveBeenCalledWith('local-footer-1', '10.10.14.23');
+      });
+    } finally {
+      delete (window as unknown as { go?: unknown }).go;
+    }
+  });
+
+  it('supports inline SSH key generation and ~/.ssh/ import directly inside Add Host modal (F-04)', async () => {
+    let storedKeys: Array<{ id: string; label: string; type: string; publicKey: string; fingerprint: string }> = [];
+    const importFromFileMock = vi.fn().mockImplementation(async (label: string) => {
+      const created = {
+        id: 'key-from-disk-1',
+        label: label || 'id_ed25519',
+        type: 'ed25519',
+        publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDiskKey disk',
+        fingerprint: 'SHA256:DiskKeyFP',
+      };
+      storedKeys = [...storedKeys, created];
+      return created;
+    });
+    const generateKeyMock = vi.fn().mockImplementation(async (label: string) => {
+      const created = {
+        id: 'key-generated-1',
+        label,
+        type: 'ed25519',
+        publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGeneratedKey gen',
+        fingerprint: 'SHA256:GeneratedKeyFP',
+      };
+      storedKeys = [...storedKeys, created];
+      return created;
+    });
+
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          HealthCheck: async () => ({
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: false,
+            quickUnlockReady: false,
+          }),
+          GetVaultSummary: async () => ({
+            locked: false,
+            hosts: [],
+            groups: [],
+            identities: [],
+            keys: storedKeys,
+            forwards: [],
+            snippets: [],
+            snippetChains: [],
+          }),
+          ListLocalSSHKeyFiles: async () => [
+            { name: 'id_ed25519', path: '/home/operator/.ssh/id_ed25519', format: 'openssh', encrypted: false },
+          ],
+          ImportSSHKeyFromFile: importFromFileMock,
+          GenerateSSHKey: generateKeyMock,
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /\+ Host/i }));
+      const authSelect = await screen.findByLabelText(/Host Auth Method/i);
+      fireEvent.change(authSelect, { target: { value: 'key' } });
+
+      // 1-click ~/.ssh/ chip imports and auto-selects key on host
+      const diskChip = await screen.findByRole('button', { name: /id_ed25519/i });
+      fireEvent.click(diskChip);
+
+      await waitFor(() => {
+        expect(importFromFileMock).toHaveBeenCalledWith('id_ed25519', '/home/operator/.ssh/id_ed25519', '');
+        expect((screen.getByLabelText(/Host SSH Key/i) as HTMLSelectElement).value).toBe('key-from-disk-1');
+      });
+
+      // Inline + Generate Ed25519 creates key, auto-selects it, and shows public key preview
+      fireEvent.change(screen.getByLabelText(/Host Label/i), { target: { value: 'TargetBox' } });
+      fireEvent.click(screen.getByRole('button', { name: /Generate Ed25519/i }));
+
+      await waitFor(() => {
+        expect(generateKeyMock).toHaveBeenCalledWith('TargetBox (Ed25519)', 'ed25519', '');
+        expect((screen.getByLabelText(/Host SSH Key/i) as HTMLSelectElement).value).toBe('key-generated-1');
+        expect(screen.getByText(/AAAAC3NzaC1lZDI1NTE5AAAAIGeneratedKey/i)).toBeInTheDocument();
+      });
+    } finally {
+      delete (window as unknown as { go?: unknown }).go;
+    }
+  });
+
+  it('defaults + Host and Clone User to active engagement and scopes sidebar tag counts to In-Scope Only', async () => {
+    const savedHosts: Array<Record<string, unknown>> = [];
+    const savedIdentities: Array<Record<string, unknown>> = [];
+    const eng = {
+      id: 'eng-surv',
+      name: 'AlphaTarget',
+      mode: 'multi',
+      createdAt: '2026-01-01T00:00:00Z',
+    };
+    const hostsList = [
+      {
+        id: 'host-u1',
+        label: 'AlphaTarget',
+        address: '10.10.2.178',
+        effectivePort: 22,
+        effectiveUser: 'alice',
+        groupId: '',
+        identityId: 'id-u1',
+        tags: ['target'],
+        color: '',
+        favorite: false,
+        engagementId: 'eng-surv',
+      },
+      {
+        id: 'host-other',
+        label: 'OtherEngagementBox',
+        address: '10.10.9.99',
+        effectivePort: 22,
+        effectiveUser: 'bob',
+        groupId: '',
+        identityId: 'id-other',
+        tags: ['target'],
+        color: '',
+        favorite: false,
+        engagementId: 'eng-other',
+      },
+    ];
+
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          HealthCheck: async () => ({
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: false,
+            quickUnlockReady: false,
+          }),
+          GetVaultSummary: async () => ({
+            locked: false,
+            hosts: [...hostsList],
+            groups: [],
+            identities: [
+              { id: 'id-u1', label: 'AlphaTarget Identity', username: 'alice', authMethod: 'key', keyId: 'key-1' },
+            ],
+            keys: [
+              { id: 'key-1', label: 'AlphaKey', type: 'ed25519', publicKey: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:Alpha' },
+            ],
+            forwards: [],
+            snippets: [],
+            snippetChains: [],
+          }),
+          ListEngagements: async () => [eng],
+          GetActiveEngagement: async () => eng,
+          SaveIdentity: async (ident: Record<string, unknown>) => {
+            savedIdentities.push(ident);
+          },
+          SaveHost: async (host: Record<string, unknown>) => {
+            savedHosts.push(host);
+            hostsList.push({
+              id: String(host.id),
+              label: String(host.label),
+              address: String(host.address),
+              effectivePort: Number(host.port) || 22,
+              effectiveUser: String(savedIdentities[savedIdentities.length - 1]?.username || 'root'),
+              groupId: '',
+              identityId: String(host.identityId || ''),
+              tags: (host.tags as string[]) || [],
+              color: '',
+              favorite: false,
+              engagementId: String(host.engagementId || ''),
+            });
+          },
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      // Sidebar tag bar counts only in-scope hosts (1, not 2!)
+      expect(await screen.findByRole('button', { name: /^All \(1\)$/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^#target \(1\)$/i })).toBeInTheDocument();
+
+      // Clicking + Host pre-selects active engagement automatically
+      fireEvent.click(screen.getByRole('button', { name: /\+ Host/i }));
+      expect((await screen.findByLabelText(/Host Engagement/i) as HTMLSelectElement).value).toBe('eng-surv');
+      fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+
+      // Clicking "Add another user" clones IP, port, tags & engagement with fresh user/identity
+      fireEvent.click(screen.getByRole('button', { name: /Add another user for AlphaTarget/i }));
+      expect((await screen.findByLabelText(/Host IP or Hostname/i) as HTMLInputElement).value).toBe('10.10.2.178');
+      expect((screen.getByLabelText(/Host Engagement/i) as HTMLSelectElement).value).toBe('eng-surv');
+      expect((screen.getByLabelText(/Host Username/i) as HTMLInputElement).value).toBe('');
+
+      fireEvent.change(screen.getByLabelText(/Host Label/i), { target: { value: 'AlphaTarget (root)' } });
+      fireEvent.change(screen.getByLabelText(/Host Username/i), { target: { value: 'root' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Save Host$/i }));
+
+      await waitFor(() => {
+        expect(savedHosts).toHaveLength(1);
+        expect(savedHosts[0].engagementId).toBe('eng-surv');
+        expect(screen.getByText('root@10.10.2.178:22')).toBeInTheDocument();
+        expect(screen.getByText('alice@10.10.2.178:22')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^All \(2\)$/i })).toBeInTheDocument();
       });
     } finally {
       delete (window as unknown as { go?: unknown }).go;

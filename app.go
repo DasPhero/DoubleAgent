@@ -854,6 +854,58 @@ func (a *App) ImportSSHKey(label, rawPrivateKey, passphrase string) (core.SshKey
 	}, nil
 }
 
+// ListLocalSSHKeyFiles discovers private SSH key files in ~/.ssh on the active host/daemon
+// and returns only non-secret file metadata (F-04, Golden Rule 2).
+func (a *App) ListLocalSSHKeyFiles() []core.LocalSshKeyFile {
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return []core.LocalSshKeyFile{}
+	}
+	return ssh.DiscoverLocalKeyFiles(filepath.Join(home, ".ssh"))
+}
+
+// ImportSSHKeyFromFile reads an OpenSSH, PEM, or PuTTY .ppk private key directly inside the Go process
+// (so raw private key bytes never pass through the WebView), saves it encrypted in the Vault,
+// and returns the non-secret SshKeySummary (F-04, Golden Rule 2).
+func (a *App) ImportSSHKeyFromFile(label, filePath, passphrase string) (core.SshKeySummary, error) {
+	cleanPath := strings.TrimSpace(filePath)
+	if cleanPath == "" {
+		return core.SshKeySummary{}, errors.New("key file path is empty")
+	}
+	if strings.HasPrefix(cleanPath, "~/") || strings.HasPrefix(cleanPath, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			cleanPath = filepath.Join(home, cleanPath[2:])
+		}
+	}
+	// If the user accidentally selected a .pub file, automatically resolve the sibling private key if present.
+	if strings.HasSuffix(strings.ToLower(cleanPath), ".pub") {
+		sibling := cleanPath[:len(cleanPath)-4]
+		if st, err := os.Stat(sibling); err == nil && !st.IsDir() {
+			cleanPath = sibling
+		}
+	}
+
+	st, err := os.Stat(cleanPath)
+	if err != nil {
+		return core.SshKeySummary{}, fmt.Errorf("read key file: %w", err)
+	}
+	if st.IsDir() {
+		return core.SshKeySummary{}, errors.New("selected path is a directory, not a private key file")
+	}
+	if st.Size() > 128*1024 {
+		return core.SshKeySummary{}, errors.New("selected file is too large to be an SSH private key (>128 KiB)")
+	}
+	rawBytes, err := os.ReadFile(cleanPath)
+	if err != nil {
+		return core.SshKeySummary{}, fmt.Errorf("read key file: %w", err)
+	}
+	useLabel := strings.TrimSpace(label)
+	if useLabel == "" {
+		useLabel = filepath.Base(cleanPath)
+	}
+	return a.ImportSSHKey(useLabel, string(rawBytes), passphrase)
+}
+
 // DeleteSSHKey removes a key from the encrypted Vault (F-04).
 func (a *App) DeleteSSHKey(keyID string) error {
 	payload, err := a.vaultStore.GetPayload()

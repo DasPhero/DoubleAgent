@@ -260,6 +260,13 @@ interface SshKeySummary {
   fingerprint: string;
 }
 
+interface LocalSshKeyFile {
+  name: string;
+  path: string;
+  format: string;
+  encrypted: boolean;
+}
+
 interface SSHConfigHostEntry {
   hostAlias: string;
   hostName: string;
@@ -937,6 +944,8 @@ interface WailsAppBindings {
   GetIdentityPassword?: (identityId: string) => Promise<string>;
   GenerateSSHKey?: (label: string, keyType: string, passphrase: string) => Promise<SshKeySummary>;
   ImportSSHKey?: (label: string, rawPrivateKey: string, passphrase: string) => Promise<SshKeySummary>;
+  ListLocalSSHKeyFiles?: () => Promise<LocalSshKeyFile[]>;
+  ImportSSHKeyFromFile?: (label: string, filePath: string, passphrase: string) => Promise<SshKeySummary>;
   DeleteSSHKey?: (keyId: string) => Promise<void>;
   ImportSSHConfig?: (configContent: string) => Promise<SSHConfigParseResult>;
   InjectSessionPassword?: (sessionId: string) => Promise<void>;
@@ -2030,6 +2039,15 @@ export function App({
   const [hostProxyJump, setHostProxyJump] = useState<string>('');
   const [hostSessionLogging, setHostSessionLogging] = useState<boolean>(false);
   const [hostEngagementId, setHostEngagementId] = useState<string>('');
+  const [localSshKeyFiles, setLocalSshKeyFiles] = useState<LocalSshKeyFile[]>([]);
+  const [keyFilePath, setKeyFilePath] = useState<string>('');
+  const [hostInlineKeyMode, setHostInlineKeyMode] = useState<'none' | 'paste' | 'passphrase'>('none');
+  const [hostInlineKeyPendingPath, setHostInlineKeyPendingPath] = useState<string>('');
+  const [hostInlineKeyLabel, setHostInlineKeyLabel] = useState<string>('');
+  const [hostInlineKeyRaw, setHostInlineKeyRaw] = useState<string>('');
+  const [hostInlineKeyPassphrase, setHostInlineKeyPassphrase] = useState<string>('');
+  const [hostInlineKeyError, setHostInlineKeyError] = useState<string>('');
+  const [hostGeneratedKeyPreview, setHostGeneratedKeyPreview] = useState<SshKeySummary | null>(null);
 
   const [address, setAddress] = useState<string>('');
   const [port, setPort] = useState<string>('22');
@@ -4269,6 +4287,16 @@ export function App({
       });
     }
 
+    const savedEngagementId = hostEngagementId || undefined;
+    if (selectedHostTag !== 'all' && !selectedHostTag.startsWith('grp:')) {
+      if (!tagList.some((t) => t.toLowerCase() === selectedHostTag.toLowerCase())) {
+        setSelectedHostTag('all');
+      }
+    }
+    if (filterByEngagementScope && activeEngagement && savedEngagementId !== activeEngagement.id) {
+      setStatusMessage(`Saved host "${hostLabel.trim()}" outside active engagement "${activeEngagement.name}". Switch to All Vault Hosts to view it.`);
+    }
+
     setEditingHostId(null);
     setEditingIdentityId('');
     setShowHostPass(false);
@@ -4278,6 +4306,8 @@ export function App({
     setHostGroupId('');
     setHostUser('');
     setHostPass('');
+    setHostAuthMethod('password');
+    setHostKeyId('');
     setHostTags('');
     setHostColor('');
     setHostInitialDir('');
@@ -4286,10 +4316,70 @@ export function App({
     setHostProxyJump('');
     setHostSessionLogging(false);
     setHostEngagementId('');
+    resetHostInlineKeyState();
     setShowAddHostModal(false);
   };
 
+  const resetHostInlineKeyState = () => {
+    setHostInlineKeyMode('none');
+    setHostInlineKeyPendingPath('');
+    setHostInlineKeyLabel('');
+    setHostInlineKeyRaw('');
+    setHostInlineKeyPassphrase('');
+    setHostInlineKeyError('');
+    setHostGeneratedKeyPreview(null);
+  };
+
+  const openAddHostModal = () => {
+    setEditingHostId(null);
+    setEditingIdentityId('');
+    setShowHostPass(false);
+    setHostLabel('');
+    setHostAddr('');
+    setHostPort('22');
+    setHostGroupId('');
+    setHostUser('');
+    setHostPass('');
+    setHostAuthMethod('password');
+    setHostKeyId('');
+    setHostTags('');
+    setHostColor('');
+    setHostInitialDir('');
+    setHostProxyProfileId('');
+    setHostProxyCommand('');
+    setHostProxyJump('');
+    setHostSessionLogging(false);
+    setHostEngagementId(activeEngagement?.id || '');
+    resetHostInlineKeyState();
+    setShowAddHostModal(true);
+  };
+
+  const handleCloneHostForNewUser = (h: HostSummary) => {
+    setEditingHostId(null);
+    setEditingIdentityId('');
+    setShowHostPass(false);
+    setHostLabel(h.label);
+    setHostAddr(h.address);
+    setHostPort(String(h.effectivePort || 22));
+    setHostGroupId(h.groupId || '');
+    setHostUser('');
+    setHostPass('');
+    setHostAuthMethod('password');
+    setHostKeyId('');
+    setHostTags((h.tags || []).join(', '));
+    setHostColor(h.color || '');
+    setHostInitialDir(h.initialDir || '');
+    setHostProxyProfileId(h.proxyProfileId || '');
+    setHostProxyCommand(h.proxyCommand || '');
+    setHostProxyJump((h.jumpChain || []).join(', '));
+    setHostSessionLogging(Boolean(h.sessionLogging));
+    setHostEngagementId(h.engagementId || activeEngagement?.id || '');
+    resetHostInlineKeyState();
+    setShowAddHostModal(true);
+  };
+
   const handleOpenEditHost = (h: HostSummary) => {
+    const existingIdentity = (vaultSummary.identities || []).find((id) => id.id === h.identityId);
     setEditingHostId(h.id);
     setEditingIdentityId(h.identityId || '');
     setShowHostPass(false);
@@ -4307,7 +4397,9 @@ export function App({
     setHostProxyJump((h.jumpChain || []).join(', '));
     setHostSessionLogging(Boolean(h.sessionLogging));
     setHostEngagementId(h.engagementId || '');
-    setHostAuthMethod('password');
+    setHostAuthMethod(existingIdentity?.authMethod || 'password');
+    setHostKeyId(existingIdentity?.keyId || '');
+    resetHostInlineKeyState();
     setShowAddHostModal(true);
 
     const api = getWailsBindings();
@@ -6231,6 +6323,226 @@ export function App({
     setKeyLabel('');
     setImportKeyRaw('');
     setKeyPassphrase('');
+  };
+
+  const refreshLocalSshKeyFiles = useCallback(async (): Promise<void> => {
+    const api = getWailsBindings();
+    if (!api?.ListLocalSSHKeyFiles) {
+      return;
+    }
+    try {
+      const files = await api.ListLocalSSHKeyFiles();
+      setLocalSshKeyFiles(Array.isArray(files) ? files : []);
+    } catch {
+      setLocalSshKeyFiles([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (showKeychainModal || showAddHostModal) {
+      void refreshLocalSshKeyFiles();
+    }
+  }, [showKeychainModal, showAddHostModal, refreshLocalSshKeyFiles]);
+
+  const handleImportKeyFromFilePath = async (
+    filePath: string,
+    preferredLabel?: string,
+    passphraseOverride?: string
+  ): Promise<SshKeySummary | null> => {
+    const cleanPath = filePath.trim();
+    if (!cleanPath) return null;
+    const api = getWailsBindings();
+    const baseName = cleanPath.split(/[\\/]/).pop() || 'imported-key';
+    const label = (preferredLabel ?? '').trim() || baseName;
+    const pass = passphraseOverride ?? '';
+    if (api?.ImportSSHKeyFromFile) {
+      const imported = await api.ImportSSHKeyFromFile(label, cleanPath, pass);
+      await refreshVaultState();
+      return imported;
+    }
+    const mockKey: SshKeySummary = {
+      id: `key-${Date.now()}`,
+      label,
+      type: cleanPath.toLowerCase().endsWith('.ppk') ? 'ppk' : 'ed25519',
+      publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFileImportedKey ${label}`,
+      fingerprint: 'SHA256:FileImportedKeyFingerprintF04',
+    };
+    setVaultSummary((prev) => ({
+      ...prev,
+      keys: [...(prev.keys || []), mockKey],
+    }));
+    return mockKey;
+  };
+
+  const handleKeychainImportFile = async (filePath: string, fallbackLabel?: string): Promise<void> => {
+    setModalError('');
+    try {
+      const imported = await handleImportKeyFromFilePath(filePath, keyLabel.trim() || fallbackLabel, keyPassphrase);
+      if (imported) {
+        setKeyLabel('');
+        setKeyFilePath('');
+        setKeyPassphrase('');
+        setStatusMessage(`Imported SSH key "${imported.label}" into Vault.`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setKeyFilePath(filePath);
+      setModalError(`Key import failed: ${msg}`);
+    }
+  };
+
+  const handleKeychainBrowseFile = async (): Promise<void> => {
+    setModalError('');
+    const api = getWailsBindings();
+    if (!api?.SelectFileDialog) {
+      setModalError('File browser dialog is unavailable in preview mode — enter a path or paste key content below.');
+      return;
+    }
+    try {
+      const picked = await api.SelectFileDialog('Select SSH Private Key File', 'SSH Private Keys (*; *.pem; *.ppk; *.key)', '*');
+      if (!picked) return;
+      setKeyFilePath(picked);
+      await handleKeychainImportFile(picked);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setModalError(`File selection failed: ${msg}`);
+    }
+  };
+
+  const handleDeleteKey = async (keyId: string, label: string): Promise<void> => {
+    setModalError('');
+    const api = getWailsBindings();
+    if (api?.DeleteSSHKey) {
+      try {
+        await api.DeleteSSHKey(keyId);
+        await refreshVaultState();
+        if (hostKeyId === keyId) {
+          setHostKeyId('');
+        }
+        setStatusMessage(`Deleted SSH key "${label}" from Vault.`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setModalError(`Failed to delete key: ${msg}`);
+      }
+      return;
+    }
+    setVaultSummary((prev) => ({
+      ...prev,
+      keys: (prev.keys || []).filter((k) => k.id !== keyId),
+    }));
+    if (hostKeyId === keyId) {
+      setHostKeyId('');
+    }
+  };
+
+  const handleHostInlineImportFile = async (filePath: string, fallbackLabel?: string, passphraseOverride?: string): Promise<void> => {
+    setHostInlineKeyError('');
+    setHostGeneratedKeyPreview(null);
+    const derivedLabel = fallbackLabel || (hostLabel.trim() ? `${hostLabel.trim()} (${filePath.split(/[\\/]/).pop() || 'key'})` : '');
+    try {
+      const imported = await handleImportKeyFromFilePath(filePath, derivedLabel, passphraseOverride ?? hostInlineKeyPassphrase);
+      if (imported) {
+        setHostKeyId(imported.id);
+        setHostInlineKeyMode('none');
+        setHostInlineKeyPendingPath('');
+        setHostInlineKeyPassphrase('');
+        setStatusMessage(`Loaded SSH key "${imported.label}" and selected it for this host.`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.toLowerCase().includes('passphrase')) {
+        setHostInlineKeyPendingPath(filePath);
+        setHostInlineKeyMode('passphrase');
+      }
+      setHostInlineKeyError(msg);
+    }
+  };
+
+  const handleHostInlineBrowseKey = async (): Promise<void> => {
+    setHostInlineKeyError('');
+    const api = getWailsBindings();
+    if (!api?.SelectFileDialog) {
+      setHostInlineKeyError('File dialog unavailable in preview mode — use Paste Key below.');
+      return;
+    }
+    try {
+      const picked = await api.SelectFileDialog('Select SSH Private Key File', 'SSH Private Keys (*; *.pem; *.ppk; *.key)', '*');
+      if (!picked) return;
+      await handleHostInlineImportFile(picked);
+    } catch (err: unknown) {
+      setHostInlineKeyError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleHostInlineGenerateKey = async (): Promise<void> => {
+    setHostInlineKeyError('');
+    const baseName = hostLabel.trim() || hostAddr.trim() || 'host';
+    const label = `${baseName} (Ed25519)`;
+    const api = getWailsBindings();
+    try {
+      let created: SshKeySummary;
+      if (api?.GenerateSSHKey) {
+        created = await api.GenerateSSHKey(label, 'ed25519', '');
+        await refreshVaultState();
+      } else {
+        created = {
+          id: `key-${Date.now()}`,
+          label,
+          type: 'ed25519',
+          publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockInlineHostKey ${label}`,
+          fingerprint: 'SHA256:InlineHostKeyFingerprintF04',
+        };
+        setVaultSummary((prev) => ({
+          ...prev,
+          keys: [...(prev.keys || []), created],
+        }));
+      }
+      setHostKeyId(created.id);
+      setHostInlineKeyMode('none');
+      setHostGeneratedKeyPreview(created);
+      setStatusMessage(`Generated Ed25519 key "${created.label}" and attached it to this host.`);
+    } catch (err: unknown) {
+      setHostInlineKeyError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleHostInlinePasteImport = async (): Promise<void> => {
+    setHostInlineKeyError('');
+    setHostGeneratedKeyPreview(null);
+    const raw = hostInlineKeyRaw.trim();
+    if (!raw) {
+      setHostInlineKeyError('Paste an OpenSSH PEM or PuTTY .ppk private key first.');
+      return;
+    }
+    const label = hostInlineKeyLabel.trim() || (hostLabel.trim() ? `${hostLabel.trim()} Key` : 'imported-key');
+    const api = getWailsBindings();
+    try {
+      let imported: SshKeySummary;
+      if (api?.ImportSSHKey) {
+        imported = await api.ImportSSHKey(label, raw, hostInlineKeyPassphrase);
+        await refreshVaultState();
+      } else {
+        imported = {
+          id: `key-${Date.now()}`,
+          label,
+          type: raw.includes('PuTTY-User-Key-File-') ? 'ppk' : 'ed25519',
+          publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPastedHostKey ${label}`,
+          fingerprint: 'SHA256:PastedHostKeyFingerprintF04',
+        };
+        setVaultSummary((prev) => ({
+          ...prev,
+          keys: [...(prev.keys || []), imported],
+        }));
+      }
+      setHostKeyId(imported.id);
+      setHostInlineKeyMode('none');
+      setHostInlineKeyLabel('');
+      setHostInlineKeyRaw('');
+      setHostInlineKeyPassphrase('');
+      setStatusMessage(`Imported SSH key "${imported.label}" and attached it to this host.`);
+    } catch (err: unknown) {
+      setHostInlineKeyError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleCopyPublicKey = async (pubKey: string, label: string): Promise<void> => {
@@ -8664,7 +8976,7 @@ export function App({
                 className="btn-secondary"
                 onClick={() => {
                   armLauncherTarget();
-                  setShowAddHostModal(true);
+                  openAddHostModal();
                 }}
               >
                 <CyberIcon name="plus" size={13} />
@@ -10535,10 +10847,26 @@ export function App({
     handleToggleBroadcast,
   ]);
 
-  // Distinct labels/tags across all saved hosts
+  // Hosts matching the active engagement scope toggle (used consistently by tag bar & list)
+  const scopedHosts = useMemo(() => {
+    return vaultSummary.hosts.filter((h) => {
+      if (filterByEngagementScope) {
+        if (activeEngagement) {
+          if (h.engagementId !== activeEngagement.id && h.id !== activeEngagement.primaryHostId) {
+            return false;
+          }
+        } else {
+          if (h.engagementId) return false;
+        }
+      }
+      return true;
+    });
+  }, [vaultSummary.hosts, activeEngagement, filterByEngagementScope]);
+
+  // Distinct labels/tags across hosts currently in scope
   const allHostTags = useMemo(() => {
     const set = new Set<string>();
-    for (const h of vaultSummary.hosts) {
+    for (const h of scopedHosts) {
       if (h.tags) {
         for (const t of h.tags) {
           const trimmed = t.trim();
@@ -10547,17 +10875,18 @@ export function App({
       }
     }
     return Array.from(set).sort();
-  }, [vaultSummary.hosts]);
+  }, [scopedHosts]);
+
+  useEffect(() => {
+    if (selectedHostTag !== 'all' && !selectedHostTag.startsWith('grp:')) {
+      if (!allHostTags.some((t) => t.toLowerCase() === selectedHostTag.toLowerCase())) {
+        setSelectedHostTag('all');
+      }
+    }
+  }, [allHostTags, selectedHostTag]);
 
   const filteredHosts = useMemo(() => {
-    return vaultSummary.hosts.filter((h) => {
-      if (filterByEngagementScope) {
-        if (activeEngagement) {
-          if (h.engagementId !== activeEngagement.id) return false;
-        } else {
-          if (h.engagementId) return false;
-        }
-      }
+    return scopedHosts.filter((h) => {
       if (selectedHostTag !== 'all') {
         if (selectedHostTag.startsWith('grp:')) {
           const targetGrpId = selectedHostTag.slice(4);
@@ -10575,7 +10904,7 @@ export function App({
         (h.tags && h.tags.some((t) => t.toLowerCase().includes(q)))
       );
     });
-  }, [vaultSummary.hosts, activeEngagement, filterByEngagementScope, selectedHostTag, searchQuery]);
+  }, [scopedHosts, selectedHostTag, searchQuery]);
 
   const renderDropdownRow = (
     toolId: string,
@@ -12192,19 +12521,7 @@ export function App({
                         <button
                           type="button"
                           className="btn-primary btn-sm"
-                          onClick={() => {
-                            setEditingHostId(null);
-                            setHostLabel('');
-                            setHostAddr('');
-                            setHostPort('22');
-                            setHostGroupId('');
-                            setHostUser('');
-                            setHostPass('');
-                            setHostTags('');
-                            setHostColor('');
-                            setHostInitialDir('');
-                            setShowAddHostModal(true);
-                          }}
+                          onClick={openAddHostModal}
                         >
                           + Host
                         </button>
@@ -12237,9 +12554,18 @@ export function App({
                             className="cyber-btn cyber-btn-secondary cyber-btn-sm"
                             style={{ fontSize: '0.66rem', padding: '1px 6px' }}
                             onClick={() => setFilterByEngagementScope((prev) => !prev)}
-                            title={filterByEngagementScope ? 'Showing only in-scope hosts for this engagement' : 'Showing all hosts in vault'}
+                            title={filterByEngagementScope ? `Showing ${scopedHosts.length} of ${vaultSummary.hosts.length} vault hosts (in-scope only)` : 'Showing all hosts in vault'}
                           >
-                            {filterByEngagementScope ? <><CyberIcon name="target" size={14} /> In-Scope Only</> : <><CyberIcon name="globe" size={14} /> All Vault Hosts</>}
+                            {filterByEngagementScope ? (
+                              <>
+                                <CyberIcon name="target" size={14} /> In-Scope Only
+                                {vaultSummary.hosts.length > scopedHosts.length ? ` (${scopedHosts.length}/${vaultSummary.hosts.length})` : ''}
+                              </>
+                            ) : (
+                              <>
+                                <CyberIcon name="globe" size={14} /> All Vault Hosts
+                              </>
+                            )}
                           </button>
                         </div>
                       ) : (
@@ -12252,7 +12578,7 @@ export function App({
                               style={{ fontSize: '0.66rem', padding: '1px 6px' }}
                               onClick={() => setFilterByEngagementScope((prev) => !prev)}
                             >
-                              {filterByEngagementScope ? 'Casual Only' : 'All Hosts'}
+                              {filterByEngagementScope ? `Casual Only${vaultSummary.hosts.length > scopedHosts.length ? ` (${scopedHosts.length}/${vaultSummary.hosts.length})` : ''}` : 'All Hosts'}
                             </button>
                           </div>
                         )
@@ -12266,10 +12592,10 @@ export function App({
                             className={`sidebar-tag-pill ${selectedHostTag === 'all' ? 'active' : ''}`}
                             onClick={() => setSelectedHostTag('all')}
                           >
-                            All ({vaultSummary.hosts.length})
+                            All ({scopedHosts.length})
                           </button>
                           {allHostTags.map((tag) => {
-                            const count = vaultSummary.hosts.filter(
+                            const count = scopedHosts.filter(
                               (h) => h.tags && h.tags.some((t) => t.toLowerCase() === tag.toLowerCase())
                             ).length;
                             return (
@@ -12278,7 +12604,7 @@ export function App({
                                 type="button"
                                 className={`sidebar-tag-pill ${selectedHostTag.toLowerCase() === tag.toLowerCase() ? 'active' : ''}`}
                                 onClick={() => setSelectedHostTag((prev) => (prev.toLowerCase() === tag.toLowerCase() ? 'all' : tag))}
-                                title={`Filter by label #${tag} (${count} hosts)`}
+                                title={`Filter by label #${tag} (${count} hosts in current view)`}
                               >
                                 #{tag} ({count})
                               </button>
@@ -12417,6 +12743,15 @@ export function App({
                                   onClick={() => openNotesTab(h.id)}
                                 >
                                   <CyberIcon name="note" size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rack-action-btn"
+                                  title={`Add another user for ${h.label} (${h.address})`}
+                                  aria-label={`Add another user for ${h.label}`}
+                                  onClick={() => handleCloneHostForNewUser(h)}
+                                >
+                                  <CyberIcon name="copy" size={12} />
                                 </button>
                                 <button
                                   type="button"
@@ -16802,6 +17137,7 @@ export function App({
               setEditingHostId(null);
               setEditingIdentityId('');
               setShowHostPass(false);
+              resetHostInlineKeyState();
             }
           }}
         >
@@ -16836,6 +17172,7 @@ export function App({
                   setEditingHostId(null);
                   setEditingIdentityId('');
                   setShowHostPass(false);
+                  resetHostInlineKeyState();
                 }}
                 aria-label="Close dialog"
               >
@@ -16883,10 +17220,10 @@ export function App({
                   className="cyber-hud-select"
                   style={{ width: '100%' }}
                 >
-                  <option value=""><CyberIcon name="globe" size={14} /> No Engagement (Casual / Global Host)</option>
+                  <option value="">No Engagement (Casual / Global Host)</option>
                   {engagementsList.map((eng) => (
                     <option key={eng.id} value={eng.id}>
-                      <CyberIcon name="target" size={14} /> {eng.name}
+                      {eng.name}
                     </option>
                   ))}
                 </select>
@@ -16957,7 +17294,7 @@ export function App({
               )}
 
               {hostAuthMethod === 'key' && (
-                <div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   <label className="cyber-label">SSH Key</label>
                   <select
                     aria-label="Host SSH Key"
@@ -16972,6 +17309,239 @@ export function App({
                       </option>
                     ))}
                   </select>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                      onClick={() => void handleHostInlineBrowseKey()}
+                      title="Load an OpenSSH PEM or PuTTY .ppk private key file from disk into the Vault"
+                    >
+                      <CyberIcon name="folder" size={12} /> Browse Key File
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                      onClick={() => void handleHostInlineGenerateKey()}
+                      title="Generate a new Ed25519 keypair in the Vault and attach it to this host"
+                    >
+                      <CyberIcon name="plus" size={12} /> Generate Ed25519
+                    </button>
+                    <button
+                      type="button"
+                      className={`cyber-btn cyber-btn-sm ${hostInlineKeyMode === 'paste' ? 'cyber-btn-primary' : 'cyber-btn-secondary'}`}
+                      onClick={() => {
+                        setHostInlineKeyError('');
+                        setHostInlineKeyMode((prev) => (prev === 'paste' ? 'none' : 'paste'));
+                      }}
+                      title="Paste an OpenSSH PEM or PuTTY .ppk private key inline"
+                    >
+                      <CyberIcon name="clipboard" size={12} /> Paste Key
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                      onClick={() => {
+                        setModalError('');
+                        setShowKeychainModal(true);
+                      }}
+                      title="Open full SSH Keychain Manager"
+                    >
+                      <CyberIcon name="key" size={12} /> Keychain
+                    </button>
+                  </div>
+
+                  {localSshKeyFiles.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.45rem 0.6rem',
+                        background: 'color-mix(in srgb, var(--accent-bright) 5%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--accent-bright) 20%, transparent)',
+                        borderRadius: '2px',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, letterSpacing: '0.03em' }}>
+                        From ~/.ssh/:
+                      </span>
+                      {localSshKeyFiles.map((kf) => (
+                        <button
+                          key={kf.path}
+                          type="button"
+                          className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                          style={{ fontSize: '0.7rem', padding: '2px 7px' }}
+                          title={`Import ${kf.path} (${kf.format.toUpperCase()}${kf.encrypted ? ', passphrase-protected' : ''}) into Vault and select`}
+                          onClick={() => {
+                            if (kf.encrypted) {
+                              setHostInlineKeyError('');
+                              setHostInlineKeyPendingPath(kf.path);
+                              setHostInlineKeyPassphrase('');
+                              setHostInlineKeyMode('passphrase');
+                            } else {
+                              void handleHostInlineImportFile(kf.path, kf.name, '');
+                            }
+                          }}
+                        >
+                          {kf.encrypted && <CyberIcon name="lock" size={11} />}
+                          {kf.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {hostInlineKeyMode === 'passphrase' && hostInlineKeyPendingPath && (
+                    <div
+                      style={{
+                        padding: '0.6rem 0.7rem',
+                        background: 'color-mix(in srgb, var(--accent-bright) 6%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent)',
+                        borderRadius: '2px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.45rem',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.72rem', color: '#cbd5e1' }}>
+                        <CyberIcon name="lock" size={12} /> Enter passphrase for <code className="font-mono">{hostInlineKeyPendingPath}</code>
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <input
+                          aria-label="Inline Key File Passphrase"
+                          type="password"
+                          className="cyber-hud-input"
+                          style={{ flex: 1 }}
+                          placeholder="Key passphrase..."
+                          value={hostInlineKeyPassphrase}
+                          onChange={(e) => setHostInlineKeyPassphrase(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="cyber-btn cyber-btn-primary cyber-btn-sm"
+                          onClick={() => void handleHostInlineImportFile(hostInlineKeyPendingPath, undefined, hostInlineKeyPassphrase)}
+                        >
+                          Unlock &amp; Select
+                        </button>
+                        <button
+                          type="button"
+                          className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                          onClick={() => {
+                            setHostInlineKeyMode('none');
+                            setHostInlineKeyPendingPath('');
+                            setHostInlineKeyPassphrase('');
+                            setHostInlineKeyError('');
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {hostInlineKeyMode === 'paste' && (
+                    <div
+                      style={{
+                        padding: '0.65rem 0.75rem',
+                        background: 'color-mix(in srgb, var(--accent-bright) 6%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent)',
+                        borderRadius: '2px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.45rem',
+                      }}
+                    >
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                        <input
+                          aria-label="Inline Key Label"
+                          className="cyber-hud-input"
+                          placeholder="Key label (optional)"
+                          value={hostInlineKeyLabel}
+                          onChange={(e) => setHostInlineKeyLabel(e.target.value)}
+                        />
+                        <input
+                          aria-label="Inline Key Passphrase"
+                          type="password"
+                          className="cyber-hud-input"
+                          placeholder="Passphrase (optional)"
+                          value={hostInlineKeyPassphrase}
+                          onChange={(e) => setHostInlineKeyPassphrase(e.target.value)}
+                        />
+                      </div>
+                      <textarea
+                        aria-label="Inline Private Key Content"
+                        className="cyber-hud-input font-mono"
+                        style={{ minHeight: '72px', resize: 'vertical', fontSize: '0.75rem' }}
+                        placeholder="Paste PRIVATE key (-----BEGIN OPENSSH PRIVATE KEY----- or PuTTY-User-Key-File-, NOT .pub)"
+                        value={hostInlineKeyRaw}
+                        onChange={(e) => setHostInlineKeyRaw(e.target.value)}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
+                        <button
+                          type="button"
+                          className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                          onClick={() => {
+                            setHostInlineKeyMode('none');
+                            setHostInlineKeyError('');
+                          }}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="cyber-btn cyber-btn-primary cyber-btn-sm"
+                          onClick={() => void handleHostInlinePasteImport()}
+                        >
+                          Import &amp; Select
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {hostGeneratedKeyPreview && (
+                    <div
+                      style={{
+                        padding: '0.55rem 0.7rem',
+                        background: 'color-mix(in srgb, #22c55e 10%, transparent)',
+                        border: '1px solid color-mix(in srgb, #22c55e 40%, transparent)',
+                        borderRadius: '2px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.35rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{ fontSize: '0.72rem', color: '#86efac', fontWeight: 600 }}>
+                          <CyberIcon name="check" size={12} /> Key created &amp; selected — add this public key to target ~/.ssh/authorized_keys:
+                        </span>
+                        <button
+                          type="button"
+                          className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                          onClick={() => void handleCopyPublicKey(hostGeneratedKeyPreview.publicKey, hostGeneratedKeyPreview.label)}
+                        >
+                          <CyberIcon name="copy" size={11} /> Copy Public Key
+                        </button>
+                      </div>
+                      <code
+                        className="font-mono"
+                        style={{
+                          fontSize: '0.68rem',
+                          color: '#cbd5e1',
+                          wordBreak: 'break-all',
+                          userSelect: 'all',
+                        }}
+                      >
+                        {hostGeneratedKeyPreview.publicKey}
+                      </code>
+                    </div>
+                  )}
+
+                  {hostInlineKeyError && (
+                    <div className="status-banner error" style={{ margin: 0, fontSize: '0.76rem' }}>
+                      {hostInlineKeyError}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -17108,6 +17678,7 @@ export function App({
                   setEditingHostId(null);
                   setEditingIdentityId('');
                   setShowHostPass(false);
+                  resetHostInlineKeyState();
                 }}
               >
                 Cancel
@@ -17162,6 +17733,78 @@ export function App({
             </div>
 
             <div className="dialog-body" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div
+                style={{
+                  padding: '0.65rem 0.8rem',
+                  background: 'color-mix(in srgb, var(--accent-bright) 5%, transparent)',
+                  border: '1px solid color-mix(in srgb, var(--accent-bright) 22%, transparent)',
+                  borderRadius: '2px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.5rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label className="cyber-label" style={{ margin: 0 }}>
+                    Load Private Key from Disk (~/.ssh/ or File)
+                  </label>
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                    onClick={() => void refreshLocalSshKeyFiles()}
+                    title="Rescan ~/.ssh/ for private keys"
+                  >
+                    <CyberIcon name="refresh" size={12} /> Rescan ~/.ssh/
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+                  <input
+                    aria-label="Private Key File Path"
+                    className="cyber-hud-input font-mono"
+                    style={{ flex: 1, fontSize: '0.78rem' }}
+                    placeholder="~/.ssh/id_ed25519 or /path/to/private_key"
+                    value={keyFilePath}
+                    onChange={(e) => setKeyFilePath(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                    onClick={() => void handleKeychainBrowseFile()}
+                  >
+                    <CyberIcon name="folder" size={12} /> Browse...
+                  </button>
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn-primary cyber-btn-sm"
+                    disabled={!keyFilePath.trim()}
+                    onClick={() => void handleKeychainImportFile(keyFilePath)}
+                  >
+                    Load File
+                  </button>
+                </div>
+                {localSshKeyFiles.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.68rem', color: '#94a3b8' }}>Detected in ~/.ssh/:</span>
+                    {localSshKeyFiles.map((kf) => (
+                      <button
+                        key={kf.path}
+                        type="button"
+                        className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                        style={{ fontSize: '0.72rem', padding: '2px 8px' }}
+                        title={`Import ${kf.path} (${kf.format.toUpperCase()}${kf.encrypted ? ' · encrypted — enter Passphrase below first if needed' : ''})`}
+                        onClick={() => void handleKeychainImportFile(kf.path, kf.name)}
+                      >
+                        {kf.encrypted && <CyberIcon name="lock" size={11} />}
+                        {kf.name}
+                        <span style={{ opacity: 0.7, fontSize: '0.64rem', marginLeft: '3px' }}>
+                          {kf.format.toUpperCase()}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <form onSubmit={(e) => void handleGenerateKey(e)} style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                 <div>
                   <label className="cyber-label">Key Label</label>
@@ -17200,12 +17843,12 @@ export function App({
                   </div>
                 </div>
                 <div>
-                  <label className="cyber-label">Import Existing Private Key (.ppk / OpenSSH PEM)</label>
+                  <label className="cyber-label">Paste Private Key (OpenSSH PEM / PuTTY .ppk — NOT .pub)</label>
                   <textarea
                     aria-label="Import Private Key Content"
                     className="cyber-hud-input font-mono"
                     style={{ minHeight: '80px', resize: 'vertical' }}
-                    placeholder="Or paste OpenSSH PEM / PuTTY .ppk private key here to import..."
+                    placeholder="-----BEGIN OPENSSH PRIVATE KEY----- ... (private key, not .pub)"
                     value={importKeyRaw}
                     onChange={(e) => setImportKeyRaw(e.target.value)}
                   />
@@ -17237,20 +17880,31 @@ export function App({
                   ) : (
                     (vaultSummary.keys || []).map((k) => (
                       <div key={k.id} className="cyber-rule-card" style={{ padding: '0.6rem 0.85rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                          <div style={{ minWidth: 0 }}>
                             <strong style={{ color: 'var(--accent-bright)', fontSize: '0.85rem' }}>
                               {k.label} ({k.type})
                             </strong>
-                            <div style={{ color: '#94a3b8', fontSize: '0.72rem', fontFamily: 'JetBrains Mono, Consolas, monospace' }}>{k.fingerprint}</div>
+                            <div style={{ color: '#94a3b8', fontSize: '0.72rem', fontFamily: 'JetBrains Mono, Consolas, monospace', overflow: 'hidden', textOverflow: 'ellipsis' }}>{k.fingerprint}</div>
                           </div>
-                          <button
-                            type="button"
-                            className="cyber-btn cyber-btn-secondary cyber-btn-sm"
-                            onClick={() => void handleCopyPublicKey(k.publicKey, k.label)}
-                          >
-                            Copy Public Key
-                          </button>
+                          <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                              onClick={() => void handleCopyPublicKey(k.publicKey, k.label)}
+                            >
+                              Copy Public Key
+                            </button>
+                            <button
+                              type="button"
+                              className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                              title={`Delete ${k.label} from Vault`}
+                              aria-label={`Delete SSH key ${k.label}`}
+                              onClick={() => void handleDeleteKey(k.id, k.label)}
+                            >
+                              <CyberIcon name="trash" size={12} />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))

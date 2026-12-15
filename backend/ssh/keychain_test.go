@@ -9,6 +9,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -80,5 +82,73 @@ Private-MAC: %s
 	wantFP := gossh.FingerprintSHA256(sshPub)
 	if importedPPK.Fingerprint != wantFP || importedPPK.Label != "putty-ed25519-test" {
 		t.Fatalf("imported .ppk record mismatch: got %+v, want fingerprint %s", importedPPK, wantFP)
+	}
+}
+
+func TestImportPrivateKey_RejectsPublicKeyAndPassphrase_F04(t *testing.T) {
+	edKey, err := GenerateKeyPair("sample-ed25519", "ed25519", "")
+	if err != nil {
+		t.Fatalf("GenerateKeyPair: %v", err)
+	}
+
+	// Pasting a .pub public key should return an explicit, actionable error instead of generic "ssh: no key found"
+	_, err = ImportPrivateKey("wrong-pub", edKey.PublicKey, "")
+	if err == nil {
+		t.Fatal("expected error when importing public key")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "public key") {
+		t.Fatalf("expected public key hint in error, got: %v", err)
+	}
+
+	// Passphrase-protected key without passphrase should return clear passphrase guidance
+	encKey, err := GenerateKeyPair("enc-ed25519", "ed25519", "SuperSecret!99")
+	if err != nil {
+		t.Fatalf("GenerateKeyPair encrypted: %v", err)
+	}
+	_, err = ImportPrivateKey("enc-no-pass", encKey.PrivateKey, "")
+	if err == nil {
+		t.Fatal("expected passphrase error")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "passphrase") {
+		t.Fatalf("expected passphrase hint in error, got: %v", err)
+	}
+}
+
+func TestDiscoverLocalKeyFiles_F04(t *testing.T) {
+	tmpDir := t.TempDir()
+	plainKey, err := GenerateKeyPair("plain", "ed25519", "")
+	if err != nil {
+		t.Fatalf("GenerateKeyPair plain: %v", err)
+	}
+	encKey, err := GenerateKeyPair("enc", "ed25519", "Pass123!")
+	if err != nil {
+		t.Fatalf("GenerateKeyPair enc: %v", err)
+	}
+
+	if err := os.WriteFile(filepath.Join(tmpDir, "id_ed25519"), []byte(plainKey.PrivateKey), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpDir, "id_ed25519.pub"), []byte(plainKey.PublicKey), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpDir, "id_enc"), []byte(encKey.PrivateKey), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpDir, "config"), []byte("Host foo\n  User bar\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpDir, "known_hosts"), []byte("10.0.0.1 ssh-ed25519 AAAA\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	files := DiscoverLocalKeyFiles(tmpDir)
+	if len(files) != 2 {
+		t.Fatalf("expected 2 discovered private keys, got %d: %+v", len(files), files)
+	}
+	if files[0].Name != "id_ed25519" || files[0].Format != "openssh" || files[0].Encrypted {
+		t.Fatalf("unexpected first discovered key: %+v", files[0])
+	}
+	if files[1].Name != "id_enc" || files[1].Format != "openssh" || !files[1].Encrypted {
+		t.Fatalf("unexpected second discovered key: %+v", files[1])
 	}
 }

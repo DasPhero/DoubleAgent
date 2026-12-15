@@ -17,6 +17,9 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -65,6 +68,10 @@ func ImportPrivateKey(label, rawKey, passphrase string) (core.SshKeyRecord, erro
 		return core.SshKeyRecord{}, errors.New("private key content is empty")
 	}
 
+	if looksLikePublicKey(trimmed) {
+		return core.SshKeyRecord{}, errors.New("you provided a PUBLIC key (.pub) — please select or paste the matching PRIVATE key (starting with -----BEGIN OPENSSH PRIVATE KEY----- or PuTTY-User-Key-File-)")
+	}
+
 	if strings.HasPrefix(trimmed, "PuTTY-User-Key-File-") {
 		privKey, keyType, comment, err := parsePuTTYPPK(trimmed, passphrase)
 		if err != nil {
@@ -88,6 +95,10 @@ func ImportPrivateKey(label, rawKey, passphrase string) (core.SshKeyRecord, erro
 		parsed, err = gossh.ParseRawPrivateKey([]byte(trimmed))
 	}
 	if err != nil {
+		var passErr *gossh.PassphraseMissingError
+		if errors.As(err, &passErr) {
+			return core.SshKeyRecord{}, errors.New("this private key is passphrase-protected — enter its passphrase and try again")
+		}
 		return core.SshKeyRecord{}, fmt.Errorf("parse private key: %w", err)
 	}
 
@@ -434,5 +445,107 @@ func trimMPInt(b []byte) []byte {
 		b = b[1:]
 	}
 	return b
+}
+
+func looksLikePublicKey(trimmed string) bool {
+	if strings.Contains(trimmed, "PRIVATE KEY-----") || strings.HasPrefix(trimmed, "PuTTY-User-Key-File-") {
+		return false
+	}
+	for _, prefix := range []string{"ssh-ed25519 ", "ssh-rsa ", "ecdsa-sha2-", "sk-ssh-", "sk-ecdsa-", "ssh-dss "} {
+		if strings.HasPrefix(trimmed, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// DiscoverLocalKeyFiles scans a directory (typically ~/.ssh) for private SSH key files
+// and returns non-secret metadata only (F-04, Golden Rule 2).
+func DiscoverLocalKeyFiles(sshDir string) []core.LocalSshKeyFile {
+	entries, err := os.ReadDir(sshDir)
+	if err != nil {
+		return []core.LocalSshKeyFile{}
+	}
+	found := make([]core.LocalSshKeyFile, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		lower := strings.ToLower(name)
+		if strings.HasSuffix(lower, ".pub") ||
+			lower == "config" ||
+			lower == "environment" ||
+			strings.HasPrefix(lower, "known_hosts") ||
+			strings.HasPrefix(lower, "authorized_keys") ||
+			strings.HasPrefix(lower, "agent.") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.IsDir() || info.Size() == 0 || info.Size() > 128*1024 {
+			continue
+		}
+		fullPath := filepath.Join(sshDir, name)
+		raw, err := os.ReadFile(fullPath)
+		if err != nil {
+			continue
+		}
+		format, encrypted, ok := detectPrivateKeyMetadata(raw)
+		if !ok {
+			continue
+		}
+		found = append(found, core.LocalSshKeyFile{
+			Name:      name,
+			Path:      fullPath,
+			Format:    format,
+			Encrypted: encrypted,
+		})
+	}
+	sort.Slice(found, func(i, j int) bool {
+		return found[i].Name < found[j].Name
+	})
+	return found
+}
+
+func detectPrivateKeyMetadata(raw []byte) (format string, encrypted bool, ok bool) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || looksLikePublicKey(trimmed) {
+		return "", false, false
+	}
+	if strings.HasPrefix(trimmed, "PuTTY-User-Key-File-2:") || strings.HasPrefix(trimmed, "PuTTY-User-Key-File-3:") {
+		enc := false
+		for _, line := range strings.Split(strings.ReplaceAll(trimmed, "\r\n", "\n"), "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "Encryption:") {
+				val := strings.TrimSpace(strings.TrimPrefix(line, "Encryption:"))
+				enc = val != "" && !strings.EqualFold(val, "none")
+				break
+			}
+		}
+		return "ppk", enc, true
+	}
+	if strings.Contains(trimmed, "-----BEGIN OPENSSH PRIVATE KEY-----") {
+		_, err := gossh.ParseRawPrivateKey([]byte(trimmed))
+		if err == nil {
+			return "openssh", false, true
+		}
+		var passErr *gossh.PassphraseMissingError
+		if errors.As(err, &passErr) {
+			return "openssh", true, true
+		}
+		return "openssh", false, true
+	}
+	if strings.Contains(trimmed, "PRIVATE KEY-----") {
+		_, err := gossh.ParseRawPrivateKey([]byte(trimmed))
+		if err == nil {
+			return "pem", false, true
+		}
+		var passErr *gossh.PassphraseMissingError
+		if errors.As(err, &passErr) {
+			return "pem", true, true
+		}
+		return "pem", strings.Contains(trimmed, "ENCRYPTED"), true
+	}
+	return "", false, false
 }
 
