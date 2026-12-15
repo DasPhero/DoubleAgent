@@ -354,10 +354,35 @@ body,
 .app-shell.theme-light .hosts-sidebar,
 .app-shell.theme-light .tabs-bar,
 .app-shell.theme-light .status-bar,
+.app-shell.theme-light .cyber-hud-statusbar,
 .app-shell.theme-light .host-notes-drawer {
   background: var(--bg-panel) !important;
   color: #0f172a;
   border-color: var(--border-subtle) !important;
+}
+
+.app-shell.theme-light .hud-iface-chip {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.2);
+}
+
+.app-shell.theme-light .hud-iface-chip.is-vpn {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(5, 150, 105, 0.55);
+  color: #047857;
+}
+
+.app-shell.theme-light .hud-iface-name {
+  color: #475569;
+}
+
+.app-shell.theme-light .hud-iface-ip {
+  color: #0f172a;
+}
+
+.app-shell.theme-light .hud-iface-chip.is-vpn .hud-iface-ip {
+  color: #047857;
 }
 
 .app-shell.theme-light .terminal-workspace,
@@ -7264,6 +7289,92 @@ button:hover .cyber-svg-icon {
   gap: 0.55rem;
   min-width: 0;
   overflow: hidden;
+}
+
+.hud-status-interfaces {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 1;
+}
+
+.hud-status-interfaces::-webkit-scrollbar {
+  display: none;
+}
+
+.hud-iface-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.05rem 0.42rem;
+  height: 18px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 32%, transparent);
+  color: var(--text-main);
+  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-size: 0.63rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.hud-iface-chip:hover {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 16%, transparent);
+}
+
+.hud-iface-chip.is-vpn {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+}
+
+.hud-iface-chip.is-vpn:hover {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.24);
+}
+
+.hud-iface-name {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.hud-iface-chip.is-vpn .hud-iface-name {
+  color: #6ee7b7;
+}
+
+.hud-iface-ip {
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+.hud-iface-chip.is-vpn .hud-iface-ip {
+  color: #34d399;
+}
+
+.hud-iface-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hud-iface-refresh-btn:hover {
+  color: var(--accent-bright);
+  border-color: color-mix(in srgb, var(--accent-bright) 35%, transparent);
 }
 
 .hud-status-pill {

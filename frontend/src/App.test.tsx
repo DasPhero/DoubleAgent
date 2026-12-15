@@ -3854,4 +3854,51 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       delete (window as unknown as { go?: unknown }).go;
     }
   });
+
+  it('always displays detected network interface IPs on the footer bar and inserts on click', async () => {
+    const writeTerminalMock = vi.fn().mockResolvedValue(undefined);
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          GetVaultSummary: async () => ({
+            locked: false,
+            hosts: [],
+            groups: [],
+            identities: [],
+            forwards: [],
+            snippets: [],
+            snippetChains: [],
+          }),
+          GetLocalNetworkIPs: async () => [
+            { interface: 'eth0', ip: '192.168.1.50', cidr: '192.168.1.50/24', isVpn: false },
+            { interface: 'tun0', ip: '10.10.14.23', cidr: '10.10.14.23/23', isVpn: true },
+            { interface: 'lo', ip: '127.0.0.1', cidr: '127.0.0.1/8', isVpn: false },
+          ],
+          OpenLocalTerminal: async () => 'local-footer-1',
+          WriteTerminal: writeTerminalMock,
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      // Open a local terminal so clicking a footer IP chip inserts into it
+      fireEvent.click(await screen.findByRole('button', { name: /PowerShell/i }));
+      await screen.findByLabelText(/Pane Local/i);
+
+      const tunBtn = await screen.findByTitle(/tun0: 10\.10\.14\.23\/23 \[VPN\]/i);
+      const ethBtn = screen.getByTitle(/eth0: 192\.168\.1\.50\/24/i);
+      expect(tunBtn).toBeInTheDocument();
+      expect(ethBtn).toBeInTheDocument();
+      expect(screen.queryByTitle(/lo: 127\.0\.0\.1/i)).not.toBeInTheDocument();
+
+      fireEvent.click(tunBtn);
+      await waitFor(() => {
+        expect(writeTerminalMock).toHaveBeenCalledWith('local-footer-1', '10.10.14.23');
+      });
+    } finally {
+      delete (window as unknown as { go?: unknown }).go;
+    }
+  });
 });

@@ -1724,6 +1724,7 @@ export function App({
   const [remoteDaemonSshTargets, setRemoteDaemonSshTargets] = useState<DaemonSshTargetSummary[]>([]);
   const [remoteDaemonAttachProgress, setRemoteDaemonAttachProgress] = useState<RemoteDaemonProgressEvent | null>(null);
   const [daemonTerminalSessions, setDaemonTerminalSessions] = useState<ActiveTerminalSessionSummary[]>([]);
+  const [footerNetworkIPs, setFooterNetworkIPs] = useState<NetworkInterfaceIP[]>([]);
   const prevDaemonAttachedRef = useRef<boolean>(false);
   const daemonSessionsReqIdRef = useRef<number>(0);
   const lastFocusedEditableRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
@@ -1763,6 +1764,24 @@ export function App({
     void localApi
       .ListLocalDaemonSshTargets()
       .then((list) => setRemoteDaemonSshTargets(list || []))
+      .catch(() => {});
+  }, []);
+
+  const refreshFooterNetworkIPs = useCallback(() => {
+    const api = getWailsBindings();
+    if (!api?.GetLocalNetworkIPs) return;
+    void api
+      .GetLocalNetworkIPs()
+      .then((ips) => {
+        const list = ips || [];
+        const nonLoop = list.filter((i) => i.ip && i.ip !== '127.0.0.1' && i.interface !== 'lo');
+        const visible = nonLoop.length > 0 ? nonLoop : list.filter((i) => Boolean(i.ip));
+        visible.sort((a, b) => {
+          if (Boolean(a.isVpn) !== Boolean(b.isVpn)) return a.isVpn ? -1 : 1;
+          return (a.interface || '').localeCompare(b.interface || '');
+        });
+        setFooterNetworkIPs(visible);
+      })
       .catch(() => {});
   }, []);
 
@@ -2148,6 +2167,17 @@ export function App({
     mode: 'local',
     attachedAgents: [],
   });
+
+  useEffect(() => {
+    refreshFooterNetworkIPs();
+    const timer = setInterval(refreshFooterNetworkIPs, 15000);
+    return () => clearInterval(timer);
+  }, [
+    refreshFooterNetworkIPs,
+    remoteDaemonStatus.attached,
+    remoteExecContext.mode,
+    remoteExecContext.activeAgent?.sessionId,
+  ]);
   const [attachingAgentSessionId, setAttachingAgentSessionId] = useState<string | null>(null);
   const [showRemoteDirPicker, setShowRemoteDirPicker] = useState<boolean>(false);
   const [globalOpsOverview, setGlobalOpsOverview] = useState<GlobalOpsOverview | null>(null);
@@ -16057,6 +16087,38 @@ export function App({
             </span>
           )}
         </div>
+        {footerNetworkIPs.length > 0 && (
+          <div className="hud-status-interfaces" aria-label="Network Interface IPs">
+            {footerNetworkIPs.map((iface) => (
+              <button
+                key={`footer-ip-${iface.interface}-${iface.ip}`}
+                type="button"
+                className={`hud-iface-chip ${iface.isVpn ? 'is-vpn' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void handleInsertTextIntoTerminal(`${iface.interface} IP`, iface.ip)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  void navigator.clipboard?.writeText?.(iface.ip);
+                  setStatusMessage(`Copied ${iface.interface} IP (${iface.ip}) to clipboard.`);
+                }}
+                title={`${iface.interface}: ${iface.cidr || iface.ip}${iface.isVpn ? ' [VPN]' : ''} — Click to insert into terminal/input · Right-click to copy`}
+              >
+                <CyberIcon name={iface.isVpn ? 'shield' : 'network'} size={10} />
+                <span className="hud-iface-name">{iface.interface}</span>
+                <strong className="hud-iface-ip">{iface.ip}</strong>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="hud-iface-refresh-btn"
+              onClick={() => refreshFooterNetworkIPs()}
+              title="Refresh network interface IPs"
+              aria-label="Refresh footer network interfaces"
+            >
+              <CyberIcon name="refresh" size={10} />
+            </button>
+          </div>
+        )}
         <div className="hud-status-right">
           <span className="hud-status-msg-inline">{statusMessage}</span>
           <span className="hud-status-shortcut">Ctrl+K Palette</span>
