@@ -198,4 +198,61 @@ describe('FileTransferModal (F-31 File Transfer Helper)', () => {
       expect(stopServerMock).toHaveBeenCalledWith('ftsrv-8000-abc');
     });
   });
+
+  it('reflects Staging Directory changes in Section 2 and does not reload Section 2 when parent re-renders with new inline props (F-31)', async () => {
+    const listFilesMock = vi.fn().mockImplementation(async (dir: string) => {
+      if (dir === '/opt/custom') {
+        return [
+          {
+            name: 'custom-agent.bin',
+            relPath: 'custom-agent.bin',
+            fullPath: '/opt/custom/custom-agent.bin',
+            size: 12345,
+            isDir: false,
+            modTime: '2026-12-15T18:00:00Z',
+          },
+        ];
+      }
+      return mockFiles;
+    });
+
+    const renderWithInlineProps = () => (
+      <FileTransferModal
+        onClose={vi.fn()}
+        activeSessionId="ssh-1"
+        onSendToTerminal={vi.fn()}
+        getDefaultDir={async () => '/opt/tools'}
+        getLocalIPs={async () => mockIPs}
+        listServers={async () => []}
+        startServer={vi.fn()}
+        stopServer={vi.fn()}
+        generateServerCommand={async (cfg) => `python3 -m http.server ${cfg.port}`}
+        listFiles={async (d) => listFilesMock(d)}
+        hashFile={vi.fn()}
+        generateCommands={async (opts) => mockCommandSet(opts.filename, opts.sha256)}
+      />
+    );
+
+    const { rerender } = render(renderWithInlineProps());
+    expect(await screen.findByText('linpeas.sh')).toBeInTheDocument();
+    expect(listFilesMock).toHaveBeenCalledTimes(1);
+    expect(listFilesMock).toHaveBeenCalledWith('/opt/tools');
+
+    // Change Section 1 Staging Root Folder -> Section 2 must automatically reflect /opt/custom
+    const dirInput = screen.getByLabelText('Staging Directory') as HTMLInputElement;
+    fireEvent.change(dirInput, { target: { value: '/opt/custom' } });
+    expect(await screen.findByText('custom-agent.bin')).toBeInTheDocument();
+    expect(listFilesMock).toHaveBeenCalledWith('/opt/custom');
+    const callsAfterChange = listFilesMock.mock.calls.length;
+
+    // Simulate frequent parent re-renders with brand-new inline function props:
+    // Section 2 MUST NOT reload or reset back to /opt/tools!
+    rerender(renderWithInlineProps());
+    rerender(renderWithInlineProps());
+    await new Promise((r) => setTimeout(r, 350));
+
+    expect(listFilesMock).toHaveBeenCalledTimes(callsAfterChange);
+    expect(screen.getByText('custom-agent.bin')).toBeInTheDocument();
+    expect((screen.getByLabelText('Staging Directory') as HTMLInputElement).value).toBe('/opt/custom');
+  });
 });

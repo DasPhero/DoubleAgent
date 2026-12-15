@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   NetworkRoute,
   PivotBinaryStatus,
@@ -127,14 +127,29 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
     }, 3200);
   };
 
+  const callbacksRef = useRef({
+    getDefaultRoutes,
+    listRoutes,
+    listActivePivots,
+    detectBinaries,
+    getLocalIPs,
+  });
+  callbacksRef.current = {
+    getDefaultRoutes,
+    listRoutes,
+    listActivePivots,
+    detectBinaries,
+    getLocalIPs,
+  };
+
   const refreshAll = useCallback(async () => {
     try {
       const [defs, saved, actives, bins, ips] = await Promise.all([
-        getDefaultRoutes().catch(() => []),
-        listRoutes().catch(() => []),
-        listActivePivots().catch(() => []),
-        detectBinaries().catch(() => []),
-        getLocalIPs().catch(() => []),
+        callbacksRef.current.getDefaultRoutes().catch(() => []),
+        callbacksRef.current.listRoutes().catch(() => []),
+        callbacksRef.current.listActivePivots().catch(() => []),
+        callbacksRef.current.detectBinaries().catch(() => []),
+        callbacksRef.current.getLocalIPs().catch(() => []),
       ]);
       setPresetRoutes(defs || []);
       setSavedRoutes(saved || []);
@@ -142,8 +157,13 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
       setBinaries(bins || []);
       setLocalIPs(ips || []);
       if (ips && ips.length > 0) {
-        const vpn = ips.find((i) => i.isVpn) || ips[0];
-        setLhost((curr) => (curr === '10.0.0.1' ? vpn.ip : curr));
+        const preferred =
+          ips.find((i) => i.isVpn) ||
+          ips.find((i) => i.ip && i.ip !== '127.0.0.1') ||
+          ips[0];
+        if (preferred?.ip) {
+          setLhost((curr) => (curr === '10.0.0.1' ? preferred.ip : curr));
+        }
       }
       if ((actives || []).some((p) => p.status === 'running' || p.status === 'error')) {
         setActiveTab((prev) => (prev === 'launch' ? 'active' : prev));
@@ -151,18 +171,19 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
     } catch {
       // Ignore transient load error
     }
-  }, [getDefaultRoutes, listRoutes, listActivePivots, detectBinaries, getLocalIPs]);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     void refreshAll();
     const timer = setInterval(() => {
-      void listActivePivots()
+      void callbacksRef.current
+        .listActivePivots()
         .then((list) => setActivePivots(list || []))
         .catch(() => { });
     }, 2000);
     return () => clearInterval(timer);
-  }, [isOpen, refreshAll, listActivePivots]);
+  }, [isOpen, refreshAll]);
 
   const currentDraftRoute: NetworkRoute = useMemo(
     () => ({

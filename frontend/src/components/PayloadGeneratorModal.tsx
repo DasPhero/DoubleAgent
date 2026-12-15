@@ -111,58 +111,74 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
   const [showPathInput, setShowPathInput] = useState<boolean>(false);
   const [customPathValue, setCustomPathValue] = useState<string>('');
 
-  const refreshLocalIPs = useCallback(
-    async (autoPick: boolean) => {
-      if (!getLocalIPs) return;
-      setLoadingIPs(true);
-      try {
-        const list = (await getLocalIPs()) || [];
-        const sorted = [...list].sort((a, b) => {
-          if (Boolean(a.isVpn) !== Boolean(b.isVpn)) return a.isVpn ? -1 : 1;
-          const aLoop = a.ip === '127.0.0.1' || a.interface === 'lo';
-          const bLoop = b.ip === '127.0.0.1' || b.interface === 'lo';
-          if (aLoop !== bLoop) return aLoop ? 1 : -1;
-          return (a.interface || '').localeCompare(b.interface || '');
-        });
-        setLocalIPs(sorted);
-        if (autoPick && !userEditedLhostRef.current && sorted.length > 0) {
-          const preferred =
-            sorted.find((x) => x.isVpn) ||
-            sorted.find((x) => x.ip && x.ip !== '127.0.0.1') ||
-            sorted[0];
-          if (preferred?.ip) {
-            setLhost(preferred.ip);
-          }
+  const callbacksRef = useRef({
+    getLocalIPs,
+    getFileConfig,
+    listTemplates,
+    renderPayload,
+  });
+  callbacksRef.current = {
+    getLocalIPs,
+    getFileConfig,
+    listTemplates,
+    renderPayload,
+  };
+
+  const refreshLocalIPs = useCallback(async (autoPick: boolean) => {
+    if (!callbacksRef.current.getLocalIPs) return;
+    setLoadingIPs(true);
+    try {
+      const list = (await callbacksRef.current.getLocalIPs()) || [];
+      const sorted = [...list].sort((a, b) => {
+        if (Boolean(a.isVpn) !== Boolean(b.isVpn)) return a.isVpn ? -1 : 1;
+        const aLoop = a.ip === '127.0.0.1' || a.interface === 'lo';
+        const bLoop = b.ip === '127.0.0.1' || b.interface === 'lo';
+        if (aLoop !== bLoop) return aLoop ? 1 : -1;
+        return (a.interface || '').localeCompare(b.interface || '');
+      });
+      setLocalIPs(sorted);
+      if (autoPick && !userEditedLhostRef.current && sorted.length > 0) {
+        const preferred =
+          sorted.find((x) => x.isVpn) ||
+          sorted.find((x) => x.ip && x.ip !== '127.0.0.1') ||
+          sorted[0];
+        if (preferred?.ip) {
+          setLhost(preferred.ip);
         }
-      } catch {
-        // non-fatal: user can still type LHOST manually
-      } finally {
-        setLoadingIPs(false);
       }
-    },
-    [getLocalIPs]
-  );
+    } catch {
+      // non-fatal: user can still type LHOST manually
+    } finally {
+      setLoadingIPs(false);
+    }
+  }, []);
 
   // Load initial templates and file config
   const refreshAll = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [cfg, list] = await Promise.all([getFileConfig(), listTemplates()]);
+      const [cfg, list] = await Promise.all([
+        callbacksRef.current.getFileConfig(),
+        callbacksRef.current.listTemplates(),
+      ]);
       setFileConfig(cfg);
       setTemplates(list || []);
-      if (list && list.length > 0 && !selectedTemplateId) {
-        setSelectedTemplateId(list[0].id);
-        if (!(initialPort && initialPort > 0) && list[0].defaultPort) {
-          setLport(list[0].defaultPort);
-        }
+      if (list && list.length > 0) {
+        setSelectedTemplateId((prev) => {
+          if (prev && list.some((t) => t.id === prev)) return prev;
+          if (!(initialPort && initialPort > 0) && list[0].defaultPort) {
+            setLport(list[0].defaultPort);
+          }
+          return list[0].id;
+        });
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, [getFileConfig, listTemplates, selectedTemplateId, initialPort]);
+  }, [initialPort]);
 
   useEffect(() => {
     void refreshAll();
@@ -264,7 +280,8 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
       customVars,
     };
 
-    renderPayload(opts)
+    callbacksRef.current
+      .renderPayload(opts)
       .then((res) => {
         if (isMounted) {
           setRenderResult(res);
@@ -286,7 +303,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [currentTemplate, lhost, lport, encoding, customVars, renderPayload]);
+  }, [currentTemplate, lhost, lport, encoding, customVars]);
 
   // Filter templates list
   const filteredTemplates = useMemo(() => {

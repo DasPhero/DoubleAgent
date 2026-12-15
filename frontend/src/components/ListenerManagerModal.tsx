@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ListenerProfile, ManagedListenerInfo, ListenerTool, ListenerKind } from '../types/listener';
 import { NetworkInterfaceIP } from '../types/fileTransfer';
 import { CyberIcon } from './CyberIcon';
@@ -56,12 +56,26 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
   const [formNotes, setFormNotes] = useState<string>('');
   const [isStarting, setIsStarting] = useState<boolean>(false);
 
+  const callbacksRef = useRef({
+    listProfiles,
+    listActiveListeners,
+    getLocalIPs,
+  });
+  callbacksRef.current = {
+    listProfiles,
+    listActiveListeners,
+    getLocalIPs,
+  };
+
   // Refresh active listeners and profiles from Go backend
   const refreshData = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [profs, actives] = await Promise.all([listProfiles(), listActiveListeners()]);
+      const [profs, actives] = await Promise.all([
+        callbacksRef.current.listProfiles(),
+        callbacksRef.current.listActiveListeners(),
+      ]);
       setProfiles(profs || []);
       setActiveListeners(actives || []);
     } catch (err: unknown) {
@@ -69,25 +83,27 @@ export const ListenerManagerModal: React.FC<ListenerManagerModalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [listProfiles, listActiveListeners]);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
       void refreshData();
-      if (getLocalIPs) {
-        void getLocalIPs()
+      if (callbacksRef.current.getLocalIPs) {
+        void callbacksRef.current
+          .getLocalIPs()
           .then((list) => setLocalIPs(list || []))
           .catch(() => {});
       }
       // Set interval to poll active listener metrics while modal is open
       const interval = setInterval(() => {
-        void listActiveListeners()
+        void callbacksRef.current
+          .listActiveListeners()
           .then((actives) => setActiveListeners(actives || []))
           .catch(() => {});
       }, 2500);
       return () => clearInterval(interval);
     }
-  }, [isOpen, refreshData, listActiveListeners, getLocalIPs]);
+  }, [isOpen, refreshData]);
 
   // Live OPSEC analysis for form parameters
   const formOpsecWarnings = useMemo(() => {

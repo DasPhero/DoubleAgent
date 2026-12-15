@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   FileServerKind,
   FileTransferServerConfig,
@@ -106,6 +106,27 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
   const [infoMessage, setInfoMessage] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Keep latest callback props in a ref so parent re-renders with inline arrow functions
+  // never restart the initial-load effect, polling timer, or overwrite the chosen directory/IP.
+  const callbacksRef = useRef({
+    getDefaultDir,
+    getLocalIPs,
+    listServers,
+    listFiles,
+    generateServerCommand,
+    generateCommands,
+  });
+  callbacksRef.current = {
+    getDefaultDir,
+    getLocalIPs,
+    listServers,
+    listFiles,
+    generateServerCommand,
+    generateCommands,
+  };
+  const filesReqIdRef = useRef<number>(0);
+  const lastLoadedDirRef = useRef<string>('');
+
   const flashInfo = (msg: string) => {
     setInfoMessage(msg);
     setTimeout(() => setCopiedId((c) => c), 0);
@@ -116,57 +137,65 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
 
   const refreshServers = useCallback(async () => {
     try {
-      const list = await listServers();
+      const list = await callbacksRef.current.listServers();
       setActiveServers(list || []);
     } catch {
       // Ignore transient poll errors
     }
-  }, [listServers]);
+  }, []);
 
-  const refreshDirectoryFiles = useCallback(
-    async (dirPath: string) => {
-      const clean = dirPath.trim();
-      if (!clean) {
-        setHostedFiles([]);
-        return;
-      }
-      setLoadingFiles(true);
-      try {
-        const files = await listFiles(clean);
-        setHostedFiles(files || []);
-      } catch (err: unknown) {
-        setHostedFiles([]);
-        setError(err instanceof Error ? err.message : String(err));
-      } finally {
+  const refreshDirectoryFiles = useCallback(async (dirPath: string) => {
+    const clean = dirPath.trim();
+    const reqId = ++filesReqIdRef.current;
+    if (!clean) {
+      lastLoadedDirRef.current = '';
+      setHostedFiles([]);
+      setLoadingFiles(false);
+      return;
+    }
+    setLoadingFiles(true);
+    try {
+      const files = await callbacksRef.current.listFiles(clean);
+      if (reqId !== filesReqIdRef.current) return;
+      lastLoadedDirRef.current = clean;
+      setHostedFiles(files || []);
+      setError('');
+    } catch (err: unknown) {
+      if (reqId !== filesReqIdRef.current) return;
+      setHostedFiles([]);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (reqId === filesReqIdRef.current) {
         setLoadingFiles(false);
       }
-    },
-    [listFiles]
-  );
+    }
+  }, []);
 
-  // Initial load: default directory, detected IPs, active servers
+  // Initial load once per modal open: default directory, detected IPs, active servers + server-only poll
   useEffect(() => {
     if (!isOpen) return;
     let mounted = true;
     void (async () => {
       try {
         const [defDir, ips, srvs] = await Promise.all([
-          getDefaultDir().catch(() => ''),
-          getLocalIPs().catch(() => []),
-          listServers().catch(() => []),
+          callbacksRef.current.getDefaultDir().catch(() => ''),
+          callbacksRef.current.getLocalIPs().catch(() => []),
+          callbacksRef.current.listServers().catch(() => []),
         ]);
         if (!mounted) return;
-        const resolvedDir = defDir || '.';
-        setDirectory((prev) => prev || resolvedDir);
+        const resolvedDir = (defDir || '.').trim();
+        setDirectory((prev) => (prev.trim() ? prev : resolvedDir));
         setLocalIPs(ips || []);
         if (ips && ips.length > 0) {
-          const vpn = ips.find((i) => i.isVpn) || ips[0];
-          setLocalIP(vpn.ip);
+          const preferred =
+            ips.find((i) => i.isVpn) ||
+            ips.find((i) => i.ip && i.ip !== '127.0.0.1') ||
+            ips[0];
+          if (preferred?.ip) {
+            setLocalIP((curr) => (curr === '10.0.0.1' || !curr.trim() ? preferred.ip : curr));
+          }
         }
         setActiveServers(srvs || []);
-        if (resolvedDir) {
-          await refreshDirectoryFiles(resolvedDir);
-        }
       } catch {
         // Ignore initial failures gracefully
       }
@@ -174,13 +203,30 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
 
     const poll = setInterval(() => {
       void refreshServers();
-    }, 2200);
+    }, 2500);
 
     return () => {
       mounted = false;
       clearInterval(poll);
     };
-  }, [isOpen, getDefaultDir, getLocalIPs, listServers, refreshServers, refreshDirectoryFiles]);
+  }, [isOpen, refreshServers]);
+
+  // Keep Section 2 (Staged Files) synchronized with the folder configured in Section 1 (debounced)
+  useEffect(() => {
+    if (!isOpen) return;
+    const clean = directory.trim();
+    if (!clean) {
+      lastLoadedDirRef.current = '';
+      setHostedFiles([]);
+      return;
+    }
+    if (clean === lastLoadedDirRef.current) return;
+    const delay = lastLoadedDirRef.current === '' ? 0 : 250;
+    const timer = setTimeout(() => {
+      void refreshDirectoryFiles(clean);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [isOpen, directory, refreshDirectoryFiles]);
 
   // Update external server CLI preview when config changes
   useEffect(() => {
@@ -198,7 +244,8 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
       basicAuthUser,
       basicAuthPassword,
     };
-    void generateServerCommand(cfg)
+    void callbacksRef.current
+      .generateServerCommand(cfg)
       .then((cmd) => {
         if (mounted) setExternalServerCmd(cmd);
       })
@@ -206,7 +253,7 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
     return () => {
       mounted = false;
     };
-  }, [serverKind, directory, bindAddress, port, enableUpload, useTLS, shareName, basicAuthUser, basicAuthPassword, generateServerCommand]);
+  }, [serverKind, directory, bindAddress, port, enableUpload, useTLS, shareName, basicAuthUser, basicAuthPassword]);
 
   // Generate target commands live whenever options change
   useEffect(() => {
@@ -230,7 +277,8 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
       basicAuthUser: basicAuthUser.trim() || undefined,
     };
 
-    void generateCommands(opts)
+    void callbacksRef.current
+      .generateCommands(opts)
       .then((res) => {
         if (mounted) setCommandSet(res);
       })
@@ -251,7 +299,6 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
     enableUpload,
     uploadFilePath,
     basicAuthUser,
-    generateCommands,
   ]);
 
   const handleBrowseFolder = async () => {
@@ -543,8 +590,15 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
                     className="cyber-hud-input"
                     value={directory}
                     onChange={(e) => setDirectory(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && directory.trim()) {
+                        void refreshDirectoryFiles(directory);
+                      }
+                    }}
                     onBlur={() => {
-                      if (directory.trim()) void refreshDirectoryFiles(directory);
+                      if (directory.trim() && directory.trim() !== lastLoadedDirRef.current) {
+                        void refreshDirectoryFiles(directory);
+                      }
                     }}
                     placeholder="/opt/tools or C:\Tools"
                     aria-label="Staging Directory"
@@ -568,14 +622,39 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
                   <label style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'uppercase' }}>
                     Bind Interface
                   </label>
-                  <input
-                    type="text"
-                    className="cyber-hud-input"
-                    value={bindAddress}
-                    onChange={(e) => setBindAddress(e.target.value)}
-                    aria-label="Bind Address"
-                    placeholder="0.0.0.0"
-                  />
+                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                    {localIPs.length > 0 && (
+                      <select
+                        className="cyber-hud-select"
+                        aria-label="Select Staging Bind Interface"
+                        value={
+                          bindAddress === '0.0.0.0' || localIPs.some((iface) => iface.ip === bindAddress)
+                            ? bindAddress
+                            : ''
+                        }
+                        onChange={(e) => {
+                          if (e.target.value) setBindAddress(e.target.value);
+                        }}
+                        style={{ maxWidth: '145px', fontSize: '0.72rem' }}
+                      >
+                        <option value="0.0.0.0">0.0.0.0 (All)</option>
+                        {localIPs.map((iface) => (
+                          <option key={`bind-${iface.interface}-${iface.ip}`} value={iface.ip}>
+                            {iface.interface} — {iface.ip}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <input
+                      type="text"
+                      className="cyber-hud-input"
+                      value={bindAddress}
+                      onChange={(e) => setBindAddress(e.target.value)}
+                      aria-label="Bind Address"
+                      placeholder="0.0.0.0"
+                      style={{ flex: 1, minWidth: 0 }}
+                    />
+                  </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                   <label style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'uppercase' }}>
@@ -822,14 +901,31 @@ export const FileTransferModal: React.FC<FileTransferModalProps> = ({
                 minHeight: '160px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-bright)', letterSpacing: '0.07em' }}>
-                  /// 2. STAGED FILES (CLICK TO TARGET &amp; HASH)
-                </span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-bright)', letterSpacing: '0.07em' }}>
+                    /// 2. STAGED FILES (CLICK TO TARGET &amp; HASH)
+                  </span>
+                  {directory.trim() && (
+                    <span
+                      style={{
+                        fontSize: '0.66rem',
+                        color: '#94a3b8',
+                        fontFamily: 'monospace',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={directory.trim()}
+                    >
+                      {directory.trim()}
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
                   className="cyber-hud-btn btn-secondary btn-sm"
-                  style={{ fontSize: '0.66rem', padding: '0.18rem 0.5rem' }}
+                  style={{ fontSize: '0.66rem', padding: '0.18rem 0.5rem', flexShrink: 0 }}
                   onClick={() => void refreshDirectoryFiles(directory)}
                 >
                   Reload

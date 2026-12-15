@@ -18239,9 +18239,10 @@ export function App({
 
       {hostKeyPrompt && (
         <div
-          className="modal-backdrop host-key-modal-backdrop"
+          className="modal-backdrop cyber-modal-backdrop host-key-modal-backdrop"
           style={{ zIndex: 100050 }}
           role="dialog"
+          aria-modal="true"
           aria-label="Verify SSH Host Key"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
@@ -18250,37 +18251,168 @@ export function App({
           }}
         >
           <div
-            className="modal-card host-key-card"
+            className="cyber-totp-container is-modal-view host-key-card"
             style={{
               zIndex: 100051,
-              border: '2px solid var(--accent-bright)',
-              boxShadow: '0 0 32px color-mix(in srgb, var(--accent-bright) 50%, transparent)',
+              width: '94%',
+              maxWidth: '560px',
+              maxHeight: '88vh',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
             }}
+            onClick={(e) => e.stopPropagation()}
           >
-            <h2>Verify Unknown Host Key</h2>
-            <p>
-              Host: <strong>{hostKeyPrompt.hostPattern}:{hostKeyPrompt.port}</strong>
-            </p>
-            <p>
-              Algorithm: <code>{hostKeyPrompt.keyType}</code>
-            </p>
-            <p>
-              Fingerprint: <code>{hostKeyPrompt.fingerprint}</code>
-            </p>
-            <div className="modal-actions">
+            <div className="cyber-corner-reticle cyber-corner-tl" />
+            <div className="cyber-corner-reticle cyber-corner-tr" />
+            <div className="cyber-corner-reticle cyber-corner-bl" />
+            <div className="cyber-corner-reticle cyber-corner-br" />
+
+            <div className="cyber-totp-hud-header" style={{ padding: '0.9rem 1.15rem' }}>
+              <div className="cyber-hud-title-block">
+                <div className="cyber-hud-tag-line">
+                  <span className="cyber-hazard-stripes">///</span>
+                  <span className="cyber-hud-tag">SSH-TRUST</span>
+                  <span className="cyber-hud-delim">//</span>
+                  <span className="cyber-hud-subtag">HOST KEY VERIFICATION</span>
+                </div>
+                <h2 className="cyber-hud-title" style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.98rem' }}>
+                  <CyberIcon name="shield" size={18} />
+                  <span>VERIFY UNKNOWN HOST KEY</span>
+                </h2>
+              </div>
               <button
                 type="button"
-                className="btn-danger"
+                className="cyber-btn-close"
+                aria-label="Close Host Key Verification"
+                title="Reject & Close"
                 onClick={() => void handleHostKeyDecision(false)}
               >
-                Reject &amp; Abort
+                <CyberIcon name="close" size={14} />
+              </button>
+            </div>
+
+            <div style={{ padding: '1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '0.55rem',
+                  padding: '0.6rem 0.75rem',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  border: '1px solid rgba(245, 158, 11, 0.42)',
+                  borderRadius: '3px',
+                  fontSize: '0.76rem',
+                  color: '#fde68a',
+                  lineHeight: 1.45,
+                }}
+              >
+                <CyberIcon name="warning" size={15} />
+                <span>
+                  This SSH server is not yet in your trusted host keys vault. Verify the fingerprint below before trusting this connection.
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto',
+                  gap: '0.6rem',
+                  padding: '0.7rem 0.85rem',
+                  background: 'rgba(6, 13, 26, 0.9)',
+                  border: '1px solid color-mix(in srgb, var(--accent-bright) 28%, transparent)',
+                  borderRadius: '3px',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '0.64rem', color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                    Target Host
+                  </div>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: '#f1f5f9', marginTop: '0.15rem' }}>
+                    {hostKeyPrompt.hostPattern}:{hostKeyPrompt.port}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontSize: '0.64rem', color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                    Algorithm
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      fontFamily: 'var(--font-mono)',
+                      color: 'var(--accent-bright)',
+                      marginTop: '0.18rem',
+                    }}
+                  >
+                    {hostKeyPrompt.keyType}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.66rem', color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 700 }}>
+                    SHA-256 Fingerprint
+                  </span>
+                  <button
+                    type="button"
+                    className="cyber-pill-btn"
+                    style={{ fontSize: '0.64rem', padding: '0.14rem 0.45rem' }}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText?.(hostKeyPrompt.fingerprint);
+                      setStatusMessage('Copied SSH host key fingerprint to clipboard.');
+                    }}
+                    title="Copy fingerprint to clipboard"
+                  >
+                    <CyberIcon name="copy" size={11} />
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code
+                  style={{
+                    display: 'block',
+                    padding: '0.65rem 0.75rem',
+                    background: '#020617',
+                    border: '1px solid color-mix(in srgb, var(--accent-bright) 38%, transparent)',
+                    borderRadius: '3px',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.76rem',
+                    color: 'var(--accent-bright)',
+                    wordBreak: 'break-all',
+                    userSelect: 'all',
+                  }}
+                >
+                  {hostKeyPrompt.fingerprint}
+                </code>
+              </div>
+            </div>
+
+            <div
+              className="cyber-totp-footer"
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                alignItems: 'center',
+                gap: '0.6rem',
+                padding: '0.75rem 1.15rem',
+              }}
+            >
+              <button
+                type="button"
+                className="cyber-hud-btn btn-danger"
+                onClick={() => void handleHostKeyDecision(false)}
+              >
+                <CyberIcon name="close" size={13} />
+                <span>Reject &amp; Abort</span>
               </button>
               <button
                 type="button"
-                className="btn-primary"
+                className="cyber-hud-btn btn-primary"
                 onClick={() => void handleHostKeyDecision(true)}
               >
-                Trust Host Key
+                <CyberIcon name="check" size={13} />
+                <span>Trust Host Key</span>
               </button>
             </div>
           </div>
