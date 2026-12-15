@@ -25,7 +25,6 @@ import (
 	"doubleagent/backend/pivot"
 	"doubleagent/backend/pty"
 	"doubleagent/backend/rawtcp"
-	"doubleagent/backend/remoteagent"
 	"doubleagent/backend/remotedaemon"
 	"doubleagent/backend/report"
 	"doubleagent/backend/serial"
@@ -88,11 +87,6 @@ type App struct {
 	winrmSessions               map[string]*winrm.ManagedSession
 	apiClient                   *apiclient.Client
 	hexRunner                   *hexrunner.Runner
-	remoteAgents                map[string]*remoteagent.Client
-	remoteAgentInfos            map[string]core.RemoteAgentInfo
-	activeExecAgentID           string
-	remotePtys        map[string]string
-	remoteRawSessions map[string]string
 
 	remoteDaemonMu       sync.Mutex
 	remoteDaemonClient   *remotedaemon.Client
@@ -419,10 +413,6 @@ func NewAppWithDependencies(
 		winrmSessions:     make(map[string]*winrm.ManagedSession),
 		apiClient:         apiclient.NewClient(),
 		hexRunner:         hexrunner.NewRunner(),
-		remoteAgents:      make(map[string]*remoteagent.Client),
-		remoteAgentInfos:  make(map[string]core.RemoteAgentInfo),
-		remotePtys:        make(map[string]string),
-		remoteRawSessions: make(map[string]string),
 	}
 
 	if vaultStore == nil {
@@ -538,7 +528,6 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.remoteEditMgr != nil {
 		a.remoteEditMgr.CloseAll()
 	}
-	a.detachAllRemoteAgents()
 	a.detachRemoteDaemonOnShutdown()
 }
 
@@ -1291,7 +1280,6 @@ func (a *App) ConnectSavedHost(hostID string, size core.TerminalSize) (string, e
 	if err != nil {
 		return "", err
 	}
-	a.applyActiveAgentToSshConfig(&sshCfg)
 
 	sessionID, err := a.transport.Connect(a.ctx, sshCfg)
 	if err != nil {
@@ -1447,7 +1435,6 @@ func (a *App) ConnectSSH(req core.ConnectRequest) (string, error) {
 		}
 	}
 
-	a.applyActiveAgentToSshConfig(&sshCfg)
 	sessionID, err := a.transport.Connect(a.ctx, sshCfg)
 	if err != nil {
 		return "", err
@@ -1720,12 +1707,8 @@ func (a *App) ResolveHostKeyPrompt(host string, port uint16, trust bool) error {
 	return nil
 }
 
-// OpenLocalTerminal starts a local pseudo-terminal shell (PowerShell, CMD, WSL) per F-23,
-// or spawns a remote Linux PTY when an ephemeral Remote Companion Agent is active (F-46).
+// OpenLocalTerminal starts a local pseudo-terminal shell (PowerShell, CMD, WSL, Bash/Zsh) per F-23.
 func (a *App) OpenLocalTerminal(shellType string, size core.TerminalSize) (string, error) {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		return a.OpenRemoteAgentTerminal("", size)
-	}
 	sess, err := pty.StartShell(a.ctx, shellType, size)
 	if err != nil {
 		return "", err
@@ -1805,26 +1788,11 @@ func (a *App) SendSerialBreak(sessionID string) error {
 	return port.SendBreak()
 }
 
-// ConnectRawTcp opens an outgoing raw TCP client socket session (F-31, F-46 Phase 3).
+// ConnectRawTcp opens an outgoing raw TCP client socket session (F-31).
 func (a *App) ConnectRawTcp(cfg core.RawTcpConfig) (string, error) {
 	ctx := a.ctx
 	if ctx == nil {
 		ctx = context.Background()
-	}
-	if client, info := a.getActiveRemoteAgent(); client != nil && info != nil {
-		callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
-		sessionID, err := client.ConnectRawTcp(callCtx, cfg)
-		if err != nil {
-			return "", err
-		}
-		a.mu.Lock()
-		if a.remoteRawSessions == nil {
-			a.remoteRawSessions = make(map[string]string)
-		}
-		a.remoteRawSessions[sessionID] = info.SessionID
-		a.mu.Unlock()
-		return sessionID, nil
 	}
 	sess, err := rawtcp.Dial(ctx, cfg)
 	if err != nil {
@@ -2039,24 +2007,8 @@ func (a *App) WriteTerminal(sessionID string, data string) error {
 	rawSess, isRawTcp := a.rawTcpSessions[sessionID]
 	winrmSess, isWinrm := a.winrmSessions[sessionID]
 	streams, isSSH := a.activeStreams[sessionID]
-	remoteAgentOwner, isRemotePty := a.remotePtys[sessionID]
-	var remoteAgentClient *remoteagent.Client
-	if isRemotePty {
-		remoteAgentClient = a.remoteAgents[remoteAgentOwner]
-	}
-	remoteRawOwner, isRemoteRaw := a.remoteRawSessions[sessionID]
-	var remoteRawClient *remoteagent.Client
-	if isRemoteRaw {
-		remoteRawClient = a.remoteAgents[remoteRawOwner]
-	}
 	a.mu.Unlock()
 
-	if isRemotePty && remoteAgentClient != nil {
-		return remoteAgentClient.WritePTY(a.ctx, sessionID, []byte(data))
-	}
-	if isRemoteRaw && remoteRawClient != nil {
-		return remoteRawClient.WriteRawSession(a.ctx, sessionID, []byte(data))
-	}
 	if isLocal && locSess != nil {
 		_, err := io.WriteString(locSess.Stdin(), data)
 		return err
@@ -2103,20 +2055,8 @@ func (a *App) ResizeTerminal(sessionID string, cols uint16, rows uint16) error {
 	_, isSerial := a.serialSessions[sessionID]
 	_, isRawTcp := a.rawTcpSessions[sessionID]
 	_, isWinrm := a.winrmSessions[sessionID]
-	remoteAgentOwner, isRemotePty := a.remotePtys[sessionID]
-	var remoteAgentClient *remoteagent.Client
-	if isRemotePty {
-		remoteAgentClient = a.remoteAgents[remoteAgentOwner]
-	}
-	_, isRemoteRaw := a.remoteRawSessions[sessionID]
 	a.mu.Unlock()
 
-	if isRemotePty && remoteAgentClient != nil {
-		return remoteAgentClient.ResizePTY(a.ctx, sessionID, cols, rows)
-	}
-	if isRemoteRaw {
-		return nil
-	}
 	if isLocal && locSess != nil {
 		return locSess.Resize(core.TerminalSize{Cols: cols, Rows: rows})
 	}
@@ -2177,19 +2117,6 @@ func (a *App) DisconnectSession(sessionID string) error {
 	delete(a.rawTcpSessions, sessionID)
 	winrmSess, isWinrm := a.winrmSessions[sessionID]
 	delete(a.winrmSessions, sessionID)
-	remoteAgentOwner, isRemotePty := a.remotePtys[sessionID]
-	delete(a.remotePtys, sessionID)
-	var remoteAgentClient *remoteagent.Client
-	if isRemotePty {
-		remoteAgentClient = a.remoteAgents[remoteAgentOwner]
-	}
-	remoteRawOwner, isRemoteRaw := a.remoteRawSessions[sessionID]
-	delete(a.remoteRawSessions, sessionID)
-	var remoteRawClient *remoteagent.Client
-	if isRemoteRaw {
-		remoteRawClient = a.remoteAgents[remoteRawOwner]
-	}
-	_, hasAttachedAgent := a.remoteAgents[sessionID]
 	delete(a.activeStreams, sessionID)
 	delete(a.sessionHostID, sessionID)
 	delete(a.sessionPasswords, sessionID)
@@ -2218,15 +2145,6 @@ func (a *App) DisconnectSession(sessionID string) error {
 		_, _ = a.logMgr.StopSession(sessionID)
 	}
 
-	if hasAttachedAgent {
-		_, _ = a.DetachRemoteAgent(sessionID)
-	}
-	if isRemotePty && remoteAgentClient != nil {
-		return remoteAgentClient.ClosePTY(a.ctx, sessionID)
-	}
-	if isRemoteRaw && remoteRawClient != nil {
-		return remoteRawClient.CloseRawSession(a.ctx, sessionID)
-	}
 	if isLocal && locSess != nil {
 		return locSess.Close()
 	}
@@ -3092,7 +3010,7 @@ func (a *App) StartForwardTunnel(sessionID string, ruleID string) (string, error
 	var tunnel core.ForwardTunnel
 	switch targetRule.Type {
 	case core.ForwardLocal:
-		tunnel, err = a.startForwardLocalForContext(
+		tunnel, err = a.transport.StartForwardLocal(
 			a.ctx,
 			sessionID,
 			ruleID,
@@ -3102,7 +3020,7 @@ func (a *App) StartForwardTunnel(sessionID string, ruleID string) (string, error
 			targetRule.TargetPort,
 		)
 	case core.ForwardRemote:
-		tunnel, err = a.startForwardRemoteForContext(
+		tunnel, err = a.transport.StartForwardRemote(
 			a.ctx,
 			sessionID,
 			ruleID,
@@ -3112,7 +3030,7 @@ func (a *App) StartForwardTunnel(sessionID string, ruleID string) (string, error
 			targetRule.TargetPort,
 		)
 	case core.ForwardDynamic:
-		tunnel, err = a.startForwardDynamicForContext(
+		tunnel, err = a.transport.StartForwardDynamic(
 			a.ctx,
 			sessionID,
 			ruleID,
@@ -3515,7 +3433,6 @@ func (a *App) GetSnippetContext(sessionID string) core.SnippetContext {
 	hostID := a.sessionHostID[sessionID]
 	req, hasReq := a.sessionRequests[sessionID]
 	_, isLocal := a.localSessions[sessionID]
-	_, isRemotePty := a.remotePtys[sessionID]
 	_, isSerial := a.serialSessions[sessionID]
 	a.mu.Unlock()
 
@@ -3619,7 +3536,7 @@ func (a *App) GetSnippetContext(sessionID string) core.SnippetContext {
 		ctx.IP = req.Address
 		ctx.Port = req.Port
 		ctx.Username = req.Username
-	} else if isLocal || isRemotePty {
+	} else if isLocal {
 		hostname, _ := os.Hostname()
 		user := os.Getenv("USERNAME")
 		if user == "" {
@@ -3984,13 +3901,9 @@ func (a *App) resolveSessionSudoPassword(sessionID string) string {
 	}
 
 	a.mu.Lock()
-	lookupID := sessionID
-	if parentSSH, ok := a.remotePtys[sessionID]; ok && parentSSH != "" {
-		lookupID = parentSSH
-	}
-	cachedPW := a.sessionPasswords[lookupID]
-	reqPW := a.sessionRequests[lookupID].Password
-	hostID := a.sessionHostID[lookupID]
+	cachedPW := a.sessionPasswords[sessionID]
+	reqPW := a.sessionRequests[sessionID].Password
+	hostID := a.sessionHostID[sessionID]
 	a.mu.Unlock()
 
 	if cachedPW != "" {
@@ -4434,31 +4347,6 @@ func (a *App) DeleteListenerProfile(profileID string) error {
 // For 'builtin', starts a native background raw TCP socket listener.
 // For external CLI tools ('nc', 'rlwrap', 'ncat-ssl', 'socat'), initializes a managed profile entry with live command preview.
 func (a *App) StartManagedListener(profile core.ListenerProfile) (*core.ManagedListenerInfo, error) {
-	if client, agentInfo := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 25*time.Second)
-		defer cancel()
-		info, err := client.StartListener(callCtx, profile)
-		if err != nil && profile.BindPort > 0 && profile.BindPort < 1024 && isPermissionDeniedBindErr(err) && agentInfo != nil {
-			bindAddr := strings.TrimSpace(profile.BindAddress)
-			if bindAddr == "" {
-				bindAddr = "0.0.0.0"
-			}
-			token, elevErr := a.elevateRemoteBind(callCtx, agentInfo.SessionID, agentInfo, client, bindAddr, profile.BindPort, "")
-			if elevErr != nil {
-				return nil, elevErr
-			}
-			info, err = client.StartListenerWithBindToken(callCtx, profile, token)
-		}
-		if err == nil {
-			a.emit(a.ctx, "listeners:updated", true)
-			a.emit(a.ctx, "ops:overview-updated", true)
-		}
-		return info, err
-	}
 	if err := core.ValidateListenerProfile(profile); err != nil {
 		return nil, err
 	}
@@ -4661,17 +4549,6 @@ func (a *App) StartManagedListener(profile core.ListenerProfile) (*core.ManagedL
 
 // StopManagedListener terminates an active managed listener and releases its port (F-32).
 func (a *App) StopManagedListener(listenerID string) error {
-	if client, _ := a.getActiveRemoteAgent(); client != nil && strings.HasPrefix(listenerID, "rlst-") {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 10*time.Second)
-		defer cancel()
-		err := client.StopListener(callCtx, listenerID)
-		a.emit(a.ctx, "listeners:updated", true)
-		return err
-	}
 	a.mu.Lock()
 	inst, ok := a.managedListeners[listenerID]
 	if ok {
@@ -4698,17 +4575,6 @@ func (a *App) StopManagedListener(listenerID string) error {
 
 // ListActiveManagedListeners returns the live operational status and session counts of all running listeners (F-32).
 func (a *App) ListActiveManagedListeners() []core.ManagedListenerInfo {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 5*time.Second)
-		defer cancel()
-		if list, err := client.ListListeners(callCtx); err == nil {
-			return list
-		}
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -6970,11 +6836,8 @@ func (a *App) ImportEngagementFile(filePath string, password string) (*core.Enga
 
 // --- File Transfer Helper & HTTP Staging Engine (Pentest Module F-31) ---
 
-// GetDefaultStagingDirectory returns a practical default directory for staging files (F-31, F-46).
+// GetDefaultStagingDirectory returns a practical default directory for staging files (F-31).
 func (a *App) GetDefaultStagingDirectory() string {
-	if _, info := a.getActiveRemoteAgent(); info != nil && info.StagingDir != "" {
-		return info.StagingDir
-	}
 	a.mu.Lock()
 	custom := a.stagingDirPath
 	a.mu.Unlock()
@@ -6990,49 +6853,13 @@ func (a *App) GetDefaultStagingDirectory() string {
 	return os.TempDir()
 }
 
-// GetLocalNetworkIPs returns non-loopback IPv4 interfaces (prioritizing VPN tun/tap/wg) for LHOST selection (F-31, F-46).
+// GetLocalNetworkIPs returns non-loopback IPv4 interfaces (prioritizing VPN tun/tap/wg) for LHOST selection (F-31).
 func (a *App) GetLocalNetworkIPs() []core.NetworkInterfaceIP {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 5*time.Second)
-		defer cancel()
-		if ips, err := client.ListNetworkIPs(callCtx); err == nil {
-			return ips
-		}
-	}
 	return core.ListLocalIPv4Interfaces()
 }
 
-// StartFileTransferServer launches a native built-in HTTP staging & optional upload catcher server (F-31, F-46).
+// StartFileTransferServer launches a native built-in HTTP staging & optional upload catcher server (F-31).
 func (a *App) StartFileTransferServer(cfg core.FileTransferServerConfig) (*core.FileTransferServerInfo, error) {
-	if client, agentInfo := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 25*time.Second)
-		defer cancel()
-		info, err := client.StartFileServer(callCtx, cfg)
-		if err != nil && cfg.Port > 0 && cfg.Port < 1024 && isPermissionDeniedBindErr(err) && agentInfo != nil {
-			bindAddr := strings.TrimSpace(cfg.BindAddress)
-			if bindAddr == "" {
-				bindAddr = "0.0.0.0"
-			}
-			token, elevErr := a.elevateRemoteBind(callCtx, agentInfo.SessionID, agentInfo, client, bindAddr, cfg.Port, "")
-			if elevErr != nil {
-				return nil, elevErr
-			}
-			info, err = client.StartFileServerWithBindToken(callCtx, cfg, token)
-		}
-		if err == nil {
-			a.emit(a.ctx, "transfer:servers-updated", true)
-			a.emit(a.ctx, "ops:overview-updated", true)
-		}
-		return info, err
-	}
 	if cfg.Port == 0 {
 		cfg.Port = 8000
 	}
@@ -7071,19 +6898,8 @@ func (a *App) StartFileTransferServer(cfg core.FileTransferServerConfig) (*core.
 	return &info, nil
 }
 
-// StopFileTransferServer stops an active HTTP staging server by ID (F-31, F-46).
+// StopFileTransferServer stops an active HTTP staging server by ID (F-31).
 func (a *App) StopFileTransferServer(serverID string) error {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 10*time.Second)
-		defer cancel()
-		err := client.StopFileServer(callCtx, serverID)
-		a.emit(a.ctx, "transfer:servers-updated", true)
-		return err
-	}
 	a.mu.Lock()
 	srv, ok := a.fileServers[serverID]
 	if ok {
@@ -7102,19 +6918,8 @@ func (a *App) StopFileTransferServer(serverID string) error {
 	return nil
 }
 
-// ListFileTransferServers returns telemetry and recent access events for all active staging servers (F-31, F-46).
+// ListFileTransferServers returns telemetry and recent access events for all active staging servers (F-31).
 func (a *App) ListFileTransferServers() []core.FileTransferServerInfo {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 5*time.Second)
-		defer cancel()
-		if list, err := client.ListFileServers(callCtx); err == nil {
-			return list
-		}
-	}
 	a.mu.Lock()
 	servers := make([]*transfer.ManagedServer, 0, len(a.fileServers))
 	for _, srv := range a.fileServers {
@@ -7136,35 +6941,13 @@ func (a *App) GenerateFileServerCommand(cfg core.FileTransferServerConfig) strin
 	return core.BuildFileServerCommand(cfg)
 }
 
-// ListHostedTransferFiles enumerates files inside the configured staging directory (F-31, F-46).
+// ListHostedTransferFiles enumerates files inside the configured staging directory (F-31).
 func (a *App) ListHostedTransferFiles(dir string) ([]core.HostedFileEntry, error) {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 10*time.Second)
-		defer cancel()
-		listing, err := client.ListDir(callCtx, dir)
-		if err != nil {
-			return nil, err
-		}
-		return listing.Entries, nil
-	}
 	return core.ListHostedFiles(dir)
 }
 
-// HashHostedTransferFile computes streaming SHA-256 and MD5 checksums for a staged file inside rootDir (F-31, F-46).
+// HashHostedTransferFile computes streaming SHA-256 and MD5 checksums for a staged file inside rootDir (F-31).
 func (a *App) HashHostedTransferFile(rootDir string, relPath string) (*core.HostedFileEntry, error) {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
-		defer cancel()
-		return client.HashFile(callCtx, rootDir, relPath)
-	}
 	safePath, err := core.ResolveSafeHostedPath(rootDir, relPath)
 	if err != nil {
 		return nil, err
@@ -7239,37 +7022,13 @@ func (a *App) DeleteNetworkRoute(routeID string) error {
 	return nil
 }
 
-// DetectPivotBinaries checks local PATH (or attached remote agent PATH) for ligolo-ng, chisel, and sshuttle (F-24, F-46).
+// DetectPivotBinaries checks PATH for ligolo-ng, chisel, and sshuttle (F-24).
 func (a *App) DetectPivotBinaries() []core.PivotBinaryStatus {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 5*time.Second)
-		defer cancel()
-		if bins, err := client.DetectPivotBinaries(callCtx); err == nil {
-			return bins
-		}
-	}
 	return pivot.DetectBinaries()
 }
 
-// StartPivotInstance launches a supervised ligolo-ng proxy, chisel server, or sshuttle subprocess (F-24, F-46).
+// StartPivotInstance launches a supervised ligolo-ng proxy, chisel server, or sshuttle subprocess (F-24).
 func (a *App) StartPivotInstance(route core.NetworkRoute) (*core.PivotInstanceInfo, error) {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
-		defer cancel()
-		info, err := client.StartPivot(callCtx, route)
-		if err == nil && info != nil {
-			a.emit(a.ctx, "pivot:updated", *info)
-		}
-		return info, err
-	}
 	if a.pivotMgr == nil {
 		a.pivotMgr = pivot.NewManager(func(info core.PivotInstanceInfo) {
 			a.emit(a.ctx, "pivot:updated", info)
@@ -7287,19 +7046,8 @@ func (a *App) StartPivotInstance(route core.NetworkRoute) (*core.PivotInstanceIn
 	return &info, nil
 }
 
-// StopPivotInstance terminates or dismisses a pivot instance by ID (F-24, F-46).
+// StopPivotInstance terminates or dismisses a pivot instance by ID (F-24).
 func (a *App) StopPivotInstance(instanceID string) error {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 10*time.Second)
-		defer cancel()
-		err := client.StopPivot(callCtx, instanceID)
-		a.emit(a.ctx, "pivot:updated", true)
-		return err
-	}
 	if a.pivotMgr == nil {
 		return errors.New("pivot manager not initialized")
 	}
@@ -7308,21 +7056,8 @@ func (a *App) StopPivotInstance(instanceID string) error {
 	return err
 }
 
-// SendPivotInput sends an interactive console line (e.g. session, ifconfig, start) to a running ligolo-proxy (F-24, F-46).
+// SendPivotInput sends an interactive console line (e.g. session, ifconfig, start) to a running ligolo-proxy (F-24).
 func (a *App) SendPivotInput(instanceID string, input string) error {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 10*time.Second)
-		defer cancel()
-		err := client.SendPivotInput(callCtx, instanceID, input)
-		if err == nil {
-			a.emit(a.ctx, "pivot:updated", true)
-		}
-		return err
-	}
 	if a.pivotMgr == nil {
 		return errors.New("pivot manager not initialized")
 	}
@@ -7333,19 +7068,8 @@ func (a *App) SendPivotInput(instanceID string, input string) error {
 	return err
 }
 
-// ListActivePivotInstances returns all active and recently stopped/errored pivot processes (F-24, F-46).
+// ListActivePivotInstances returns all active and recently stopped/errored pivot processes (F-24).
 func (a *App) ListActivePivotInstances() []core.PivotInstanceInfo {
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		baseCtx := a.ctx
-		if baseCtx == nil {
-			baseCtx = context.Background()
-		}
-		callCtx, cancel := context.WithTimeout(baseCtx, 5*time.Second)
-		defer cancel()
-		if list, err := client.ListPivots(callCtx); err == nil {
-			return list
-		}
-	}
 	if a.pivotMgr == nil {
 		return []core.PivotInstanceInfo{}
 	}
@@ -7462,9 +7186,9 @@ func (a *App) LaunchTwoStepSshPivot(req core.TwoStepSshPivotRequest) (*core.Forw
 		err    error
 	)
 	if fwdType == core.ForwardDynamic {
-		tunnel, err = a.startForwardDynamicForContext(a.ctx, relaySessionID, ruleID, bindAddr, req.LocalPort)
+		tunnel, err = a.transport.StartForwardDynamic(a.ctx, relaySessionID, ruleID, bindAddr, req.LocalPort)
 	} else {
-		tunnel, err = a.startForwardLocalForContext(a.ctx, relaySessionID, ruleID, bindAddr, req.LocalPort, strings.TrimSpace(req.TargetHost), req.TargetPort)
+		tunnel, err = a.transport.StartForwardLocal(a.ctx, relaySessionID, ruleID, bindAddr, req.LocalPort, strings.TrimSpace(req.TargetHost), req.TargetPort)
 	}
 	if err != nil {
 		return nil, err
@@ -8378,7 +8102,7 @@ func (a *App) FindCyclicOffset(query string) (int, error) {
 	return hexrunner.CyclicOffset(query)
 }
 
-// ExecuteHexLocal launches a local binary directly (no shell, no PTY) and feeds exact binary stdin chunks (F-43, F-46 Phase 3).
+// ExecuteHexLocal launches a local binary directly (no shell, no PTY) and feeds exact binary stdin chunks (F-43).
 func (a *App) ExecuteHexLocal(req core.HexRunRequest) (*core.HexRunResult, error) {
 	if a.vaultStore != nil {
 		a.vaultStore.Touch()
@@ -8388,9 +8112,6 @@ func (a *App) ExecuteHexLocal(req core.HexRunRequest) (*core.HexRunResult, error
 		ctx = context.Background()
 	}
 	req.TargetType = "local"
-	if client, _ := a.getActiveRemoteAgent(); client != nil {
-		return client.ExecuteHexLocal(ctx, req)
-	}
 	if a.hexRunner == nil {
 		a.hexRunner = hexrunner.NewRunner()
 	}
@@ -8611,7 +8332,7 @@ func (a *App) QuickStartLocalForward(
 	if baseCtx == nil {
 		baseCtx = context.Background()
 	}
-	tunnel, err := a.startForwardLocalForContext(
+	tunnel, err := a.transport.StartForwardLocal(
 		baseCtx,
 		sessionID,
 		ruleID,

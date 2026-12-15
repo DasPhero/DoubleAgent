@@ -8,7 +8,6 @@ import {
   SocksCandidateOption,
 } from '../types/routeHealth';
 import { CyberIcon } from './CyberIcon';
-import { ExecOriginBadge } from './ExecOriginBadge';
 
 export interface DashboardListenerSnapshot {
   id: string;
@@ -670,11 +669,6 @@ export const RouteHealthModal: React.FC<RouteHealthModalProps> = ({
                             }}
                           >
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                              <ExecOriginBadge
-                                mode={item.origin || 'local'}
-                                agentLabel={item.originLabel}
-                                compact
-                              />
                               <span style={{ color: '#34d399', fontWeight: 700 }}>[{item.status.toUpperCase()}]</span>
                               <strong style={{ color: '#e2e8f0' }}>{item.name}</strong>
                               <span style={{ color: 'var(--accent-bright)' }}>({item.kind})</span>

@@ -189,7 +189,7 @@ func (a *App) lookupSavedHostInitialDir(hostID string) string {
 
 // GetSessionWorkingDir resolves the live destination directory for dropping files directly
 // onto a terminal pane: /proc/<pid>/cwd for local/remote-daemon Linux PTYs, OSC-7 CWD or
-// SFTP home for SSH sessions, and owning-SSH SFTP for F-46 remote companion PTYs.
+// SFTP home for SSH sessions.
 func (a *App) GetSessionWorkingDir(sessionID string, fallbackCwd string) core.SessionWorkingDirInfo {
 	sessionID = strings.TrimSpace(sessionID)
 	fallbackCwd = strings.TrimSpace(fallbackCwd)
@@ -197,13 +197,6 @@ func (a *App) GetSessionWorkingDir(sessionID string, fallbackCwd string) core.Se
 	a.mu.Lock()
 	locSess, isLocal := a.localSessions[sessionID]
 	_, isSSH := a.activeStreams[sessionID]
-	remoteOwner, isRemotePty := a.remotePtys[sessionID]
-	var remoteAgentHome string
-	if isRemotePty {
-		if info, ok := a.remoteAgentInfos[remoteOwner]; ok {
-			remoteAgentHome = info.HomeDir
-		}
-	}
 	osc7Cwd := a.sessionCwd[sessionID]
 	hostID := a.sessionHostID[sessionID]
 	a.mu.Unlock()
@@ -262,39 +255,6 @@ func (a *App) GetSessionWorkingDir(sessionID string, fallbackCwd string) core.Se
 			return core.SessionWorkingDirInfo{
 				Path:    initDir,
 				Source:  "initial-dir",
-				CanDrop: true,
-				Exact:   false,
-			}
-		}
-		return core.SessionWorkingDirInfo{
-			Path:    "~",
-			Source:  "sftp-home",
-			CanDrop: true,
-			Exact:   false,
-		}
-	}
-
-	if isRemotePty && remoteOwner != "" {
-		if osc7Cwd != "" {
-			return core.SessionWorkingDirInfo{
-				Path:    osc7Cwd,
-				Source:  "osc7",
-				CanDrop: true,
-				Exact:   true,
-			}
-		}
-		if fallbackCwd != "" && (strings.HasPrefix(fallbackCwd, "/") || strings.HasPrefix(fallbackCwd, "~")) {
-			return core.SessionWorkingDirInfo{
-				Path:    fallbackCwd,
-				Source:  "terminal-cwd",
-				CanDrop: true,
-				Exact:   true,
-			}
-		}
-		if remoteAgentHome != "" {
-			return core.SessionWorkingDirInfo{
-				Path:    remoteAgentHome,
-				Source:  "home",
 				CanDrop: true,
 				Exact:   false,
 			}
@@ -369,7 +329,6 @@ func (a *App) UploadDroppedFileChunkToSession(
 		a.mu.Lock()
 		_, isLocal := a.localSessions[sessionID]
 		_, isSSH := a.activeStreams[sessionID]
-		remoteOwner, isRemotePty := a.remotePtys[sessionID]
 		a.mu.Unlock()
 
 		var mode string
@@ -394,14 +353,6 @@ func (a *App) UploadDroppedFileChunkToSession(
 			sftpOwner = sessionID
 			destDir = cwdInfo.Path
 			tmpFile, err = os.CreateTemp("", "da-ssh-drop-*.tmp")
-			if err != nil {
-				return core.TerminalFileDropResult{}, fmt.Errorf("create staging temp file: %w", err)
-			}
-		case isRemotePty && remoteOwner != "":
-			mode = "remote-pty"
-			sftpOwner = remoteOwner
-			destDir = cwdInfo.Path
-			tmpFile, err = os.CreateTemp("", "da-agent-drop-*.tmp")
 			if err != nil {
 				return core.TerminalFileDropResult{}, fmt.Errorf("create staging temp file: %w", err)
 			}

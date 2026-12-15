@@ -16,18 +16,10 @@ import {
   setSessionCwd,
 } from './components/TerminalView';
 import { TerminalBackground } from './components/TerminalBackground';
-import { ExecContextControl } from './components/ExecContextControl';
-import { RemoteDirPickerModal } from './components/RemoteDirPickerModal';
 import {
-  ELEVATION_PASSWORD_REQUIRED_PREFIX,
-  type AttachableSshSession,
   type GlobalOpsOverview,
   type OpsHostSnapshot,
-  type RemoteAgentInfo,
-  type RemoteDirListing,
-  type RemoteExecutionContext,
 } from './types/remoteAgent';
-import { SudoPromptModal } from './components/SudoPromptModal';
 import { RemoteDaemonModal, type RemoteDaemonModalTab } from './components/RemoteDaemonModal';
 import {
   ensureRemoteDaemonProxyInstalled,
@@ -890,18 +882,8 @@ interface TerminalDataPayload {
 interface WailsAppBindings {
   HealthCheck: () => Promise<AppStatusPayload>;
   IsRemoteDisplayEnvironment?: () => Promise<boolean>;
-  GetRemoteExecutionContext?: () => Promise<RemoteExecutionContext>;
   GetGlobalOpsOverview?: () => Promise<GlobalOpsOverview>;
   StopOpsEndpoint?: (originSessionId: string, sourceType: string, id: string) => Promise<void>;
-  StartManagedListenerWithSudo?: (prof: ListenerProfile, sudoPassword: string) => Promise<ManagedListenerInfo>;
-  StartFileTransferServerWithSudo?: (cfg: FileTransferServerConfig, sudoPassword: string) => Promise<FileTransferServerInfo>;
-  AttachRemoteAgent?: (sessionId: string, label: string) => Promise<RemoteAgentInfo>;
-  SetActiveExecutionContext?: (sessionId: string) => Promise<RemoteExecutionContext>;
-  DetachRemoteAgent?: (sessionId: string) => Promise<RemoteExecutionContext>;
-  OpenRemoteAgentTerminal?: (workingDir: string, size: { cols: number; rows: number }) => Promise<string>;
-  ListRemoteAgentDir?: (dirPath: string) => Promise<RemoteDirListing>;
-  MakeRemoteAgentDir?: (dirPath: string) => Promise<void>;
-  PushLocalFileToRemoteStaging?: (remoteDestDir: string) => Promise<string>;
   InitializeVault: (masterPassword: string) => Promise<void>;
   InitializeVaultWithHello: () => Promise<void>;
   UnlockVault: (masterPassword: string) => Promise<void>;
@@ -2180,35 +2162,13 @@ export function App({
   const leaderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quickConnectInputRef = useRef<HTMLInputElement>(null);
 
-  // Ephemeral Remote Companion Agent Execution Context (F-46)
-  const [remoteExecContext, setRemoteExecContext] = useState<RemoteExecutionContext>({
-    mode: 'local',
-    attachedAgents: [],
-  });
-
   useEffect(() => {
     refreshFooterNetworkIPs();
     const timer = setInterval(refreshFooterNetworkIPs, 15000);
     return () => clearInterval(timer);
-  }, [
-    refreshFooterNetworkIPs,
-    remoteDaemonStatus.attached,
-    remoteExecContext.mode,
-    remoteExecContext.activeAgent?.sessionId,
-  ]);
-  const [attachingAgentSessionId, setAttachingAgentSessionId] = useState<string | null>(null);
-  const [showRemoteDirPicker, setShowRemoteDirPicker] = useState<boolean>(false);
-  const [globalOpsOverview, setGlobalOpsOverview] = useState<GlobalOpsOverview | null>(null);
-  const [sudoPromptState, setSudoPromptState] = useState<{
-    description: string;
-    resolve: (password: string | null) => void;
-  } | null>(null);
+  }, [refreshFooterNetworkIPs, remoteDaemonStatus.attached]);
 
-  const requestSudoPassword = useCallback((description: string): Promise<string | null> => {
-    return new Promise((resolve) => {
-      setSudoPromptState({ description, resolve });
-    });
-  }, []);
+  const [globalOpsOverview, setGlobalOpsOverview] = useState<GlobalOpsOverview | null>(null);
 
   const refreshGlobalOpsOverview = useCallback(async (): Promise<void> => {
     const api = getWailsBindings();
@@ -2220,45 +2180,6 @@ export function App({
       // ignore transient poll errors
     }
   }, []);
-
-  const topologyAgentInfo = useMemo(() => {
-    const activeAgent = remoteExecContext.mode === 'agent' ? remoteExecContext.activeAgent : null;
-    let activeAgentHostId: string | undefined;
-    if (activeAgent) {
-      // 1. Match the SSH session's pane hostId directly
-      for (const t of tabs) {
-        const panes = collectPanes(t.rootNode);
-        const matched = panes.find((p) => p.sessionId === activeAgent.sessionId && p.hostId);
-        if (matched?.hostId) {
-          activeAgentHostId = matched.hostId;
-          break;
-        }
-      }
-      // 2. Fallback: match by label/hostname/primaryIp in vaultSummary.hosts
-      if (!activeAgentHostId) {
-        const byHost = vaultSummary.hosts.find(
-          (h) =>
-            h.label.toLowerCase() === (activeAgent.hostname || '').toLowerCase() ||
-            h.label.toLowerCase() === (activeAgent.label || '').toLowerCase() ||
-            (activeAgent.primaryIp && h.address === activeAgent.primaryIp)
-        );
-        if (byHost) activeAgentHostId = byHost.id;
-      }
-    }
-    const agentRoutedHostIds: Record<string, string> = {};
-    for (const t of tabs) {
-      if (t.hostId && t.viaAgentLabel) {
-        agentRoutedHostIds[t.hostId] = t.viaAgentLabel;
-      }
-    }
-    return {
-      activeAgentHostId,
-      activeAgentSessionId: activeAgent?.sessionId,
-      activeAgentLabel: activeAgent ? activeAgent.hostname || activeAgent.label : undefined,
-      activeAgentIp: activeAgent?.primaryIp || undefined,
-      agentRoutedHostIds,
-    };
-  }, [remoteExecContext, tabs, vaultSummary.hosts]);
 
   const liveTopologyServices = useMemo(() => {
     const buildHostChips = (snap: OpsHostSnapshot, ptyCount: number): TopologyServiceChip[] => {
@@ -2366,60 +2287,44 @@ export function App({
 
     const localServices: TopologyServiceChip[] = [];
     const agentServices: TopologyServiceChip[] = [];
-    const isAgentCtx = remoteExecContext.mode === 'agent' && Boolean(remoteExecContext.activeAgent);
-    if (agentPtyCount > 0) {
-      agentServices.push({
-        id: 'svc-agent-ptys',
-        kind: 'pty',
-        label: `${agentPtyCount} Remote Shell${agentPtyCount === 1 ? '' : 's'}`,
-        accent: 'emerald',
-      });
-    }
     for (const l of drawerListeners) {
-      const chip: TopologyServiceChip = {
+      localServices.push({
         id: `svc-lst-${l.id}`,
         kind: 'listener',
         label: `${l.bindAddress}:${l.bindPort}`,
         detail: `${l.tool} · ${l.catchCount || 0} caught`,
         accent: 'amber',
-      };
-      if (isAgentCtx || l.id.startsWith('rlst-')) agentServices.push(chip);
-      else localServices.push(chip);
+      });
     }
     for (const srv of dashboardFileServers) {
-      const chip: TopologyServiceChip = {
+      localServices.push({
         id: `svc-fs-${srv.id}`,
         kind: 'staging',
         label: `${srv.bindAddress}:${srv.port}`,
         detail: `${srv.kind}`,
         accent: 'cyan',
-      };
-      if (isAgentCtx || srv.id.startsWith('rfs-')) agentServices.push(chip);
-      else localServices.push(chip);
+      });
     }
     for (const piv of drawerPivots) {
       if (piv.status !== 'running') continue;
-      const chip: TopologyServiceChip = {
+      localServices.push({
         id: `svc-piv-${piv.id}`,
         kind: 'pivot',
         label: piv.name || piv.tool,
         detail: piv.listenPort ? `:${piv.listenPort}` : piv.tool,
         accent: 'magenta',
-      };
-      if (isAgentCtx) agentServices.push(chip);
-      else localServices.push(chip);
+      });
     }
 
     const agentServiceSummary = {
-      ptys: agentPtyCount,
-      listeners: agentServices.filter((s) => s.kind === 'listener').length,
-      staging: agentServices.filter((s) => s.kind === 'staging').length,
-      pivots: agentServices.filter((s) => s.kind === 'pivot').length,
+      ptys: 0,
+      listeners: 0,
+      staging: 0,
+      pivots: 0,
     };
     return { localServices, agentServices, attachedAgents: [] as TopologyAttachedAgent[], agentServiceSummary };
   }, [
     globalOpsOverview,
-    remoteExecContext,
     tabs,
     vaultSummary.hosts,
     drawerListeners,
@@ -2482,15 +2387,6 @@ export function App({
   }, []);
 
   useEffect(() => {
-    const api = getWailsBindings();
-    if (api?.GetRemoteExecutionContext) {
-      void api
-        .GetRemoteExecutionContext()
-        .then((ctx) => {
-          if (ctx) setRemoteExecContext(ctx);
-        })
-        .catch(() => {});
-    }
     const refreshWebStatuses = () => {
       void refreshGlobalOpsOverview();
     };
@@ -2507,13 +2403,6 @@ export function App({
       }
       void refreshGlobalOpsOverview();
     };
-    const offAgent = rt.EventsOn('remote-agent:updated', (raw: unknown) => {
-      if (raw && typeof raw === 'object') {
-        setRemoteExecContext(raw as RemoteExecutionContext);
-        void syncContextDependentState();
-        refreshWebStatuses();
-      }
-    });
     const offOpsOverview = rt.EventsOn('ops:overview-updated', () => {
       void refreshGlobalOpsOverview();
     });
@@ -2522,14 +2411,6 @@ export function App({
     });
     const offPivotUpdated = rt.EventsOn('pivot:updated', () => {
       void refreshGlobalOpsOverview();
-    });
-    const offAgentDisconnect = rt.EventsOn('remote-agent:disconnected', (raw: unknown) => {
-      const evt = raw as { hostname?: string; label?: string; reason?: string } | null;
-      const name = evt?.hostname || evt?.label || 'remote host';
-      setStatusMessage(
-        `Remote agent on ${name} disconnected (${evt?.reason || 'SSH closed'}) — reverted to Local Workstation.`
-      );
-      refreshWebStatuses();
     });
     const offListeners = rt.EventsOn('listeners:updated', refreshListenersNow);
     const offListenerIncoming = rt.EventsOn('listener:incoming', refreshListenersNow);
@@ -2557,18 +2438,16 @@ export function App({
       );
     });
     return () => {
-      if (typeof offAgent === 'function') offAgent();
       if (typeof offOpsOverview === 'function') offOpsOverview();
       if (typeof offTransferUpdated === 'function') offTransferUpdated();
       if (typeof offPivotUpdated === 'function') offPivotUpdated();
-      if (typeof offAgentDisconnect === 'function') offAgentDisconnect();
       if (typeof offListeners === 'function') offListeners();
       if (typeof offListenerIncoming === 'function') offListenerIncoming();
       if (typeof offDaemonUpdated === 'function') offDaemonUpdated();
       if (typeof offDaemonProgress === 'function') offDaemonProgress();
       if (typeof offDaemonDisconnected === 'function') offDaemonDisconnected();
     };
-  }, [applyRemoteDaemonStatus, syncContextDependentState, refreshGlobalOpsOverview]);
+  }, [applyRemoteDaemonStatus, refreshGlobalOpsOverview]);
 
   // Vault File Sync & Conflict State (F-29)
   const [syncInfo, setSyncInfo] = useState<VaultSyncInfo | null>(null);
@@ -2637,16 +2516,8 @@ export function App({
 
     if (globalOpsOverview) {
       pushSnapshot(globalOpsOverview.local);
-      for (const ag of globalOpsOverview.agents || []) {
-        pushSnapshot(ag);
-      }
     } else {
-      const isAgent = remoteExecContext.mode === 'agent' && Boolean(remoteExecContext.activeAgent);
-      const agentLabel = remoteExecContext.activeAgent
-        ? remoteExecContext.activeAgent.hostname || remoteExecContext.activeAgent.label
-        : undefined;
       for (const l of drawerListeners) {
-        const onAgent = isAgent || l.id.startsWith('rlst-');
         items.push({
           id: l.id,
           sourceType: 'shell-listener',
@@ -2655,13 +2526,11 @@ export function App({
           endpoint: `${l.bindAddress}:${l.bindPort}`,
           status: l.status,
           metaSummary: `Catches: ${l.catchCount || 0}`,
-          origin: onAgent ? 'agent' : 'local',
-          originSessionId: onAgent ? remoteExecContext.activeSessionId : '',
-          originLabel: onAgent ? agentLabel : undefined,
+          origin: 'local',
+          originSessionId: '',
         });
       }
       for (const srv of dashboardFileServers) {
-        const onAgent = isAgent || srv.id.startsWith('rfs-');
         items.push({
           id: srv.id,
           sourceType: 'transfer-server',
@@ -2670,9 +2539,8 @@ export function App({
           endpoint: `${srv.bindAddress}:${srv.port}`,
           status: srv.status,
           metaSummary: `Served: ${srv.servedCount || 0} · Uploads: ${srv.uploadCount || 0}`,
-          origin: onAgent ? 'agent' : 'local',
-          originSessionId: onAgent ? remoteExecContext.activeSessionId : '',
-          originLabel: onAgent ? agentLabel : undefined,
+          origin: 'local',
+          originSessionId: '',
         });
       }
       for (const p of drawerPivots) {
@@ -2684,20 +2552,15 @@ export function App({
             kind: p.tool,
             endpoint: p.listenPort ? `${p.bindAddress}:${p.listenPort}` : p.tool,
             status: p.status,
-            origin: isAgent ? 'agent' : 'local',
-            originSessionId: isAgent ? remoteExecContext.activeSessionId : '',
-            originLabel: isAgent ? agentLabel : undefined,
+            origin: 'local',
+            originSessionId: '',
           });
         }
       }
     }
 
-    const activeAgentLabel = remoteExecContext.activeAgent
-      ? remoteExecContext.activeAgent.hostname || remoteExecContext.activeAgent.label
-      : undefined;
     for (const t of activeTunnels) {
       if (t.status === 'active') {
-        const onAgent = t.id.includes('-via-');
         items.push({
           id: t.id,
           sourceType: 'ssh-tunnel',
@@ -2705,9 +2568,8 @@ export function App({
           kind: `-${t.type}`,
           endpoint: `${t.bindAddress || '127.0.0.1'}:${t.bindPort}`,
           status: t.status,
-          origin: onAgent ? 'agent' : 'local',
-          originSessionId: onAgent ? remoteExecContext.activeSessionId : '',
-          originLabel: onAgent ? activeAgentLabel : undefined,
+          origin: 'local',
+          originSessionId: '',
         });
       }
     }
@@ -2715,7 +2577,6 @@ export function App({
     return items;
   }, [
     globalOpsOverview,
-    remoteExecContext,
     drawerListeners,
     dashboardFileServers,
     drawerPivots,
@@ -3973,11 +3834,7 @@ export function App({
       const matchedHost = vaultSummary.hosts.find(
         (h) => h.address.toLowerCase() === qc.address.toLowerCase()
       );
-      const viaLabel =
-        remoteExecContext.mode === 'agent' && remoteExecContext.activeAgent
-          ? remoteExecContext.activeAgent.hostname || remoteExecContext.activeAgent.label
-          : undefined;
-      openSessionTab(id, qc.display, matchedHost?.id, matchedHost?.color, viaLabel);
+      openSessionTab(id, qc.display, matchedHost?.id, matchedHost?.color);
       setPalettePassword('');
       setStatusMessage(`Connected (${qc.display})`);
     } catch (err: unknown) {
@@ -4626,11 +4483,7 @@ export function App({
     try {
       const id = await api.ConnectSavedHost(host.id, { cols: 120, rows: 34 });
       setLiveSessions((prev) => new Set(prev).add(id));
-      const viaLabel =
-        remoteExecContext.mode === 'agent' && remoteExecContext.activeAgent && !host.proxyProfileId
-          ? remoteExecContext.activeAgent.hostname || remoteExecContext.activeAgent.label
-          : undefined;
-      openSessionTab(id, host.label, host.id, host.color, viaLabel);
+      openSessionTab(id, host.label, host.id, host.color);
       if (host.sessionLogging) {
         setActiveLogSessions((prev) => {
           const next = new Set(prev);
@@ -6114,11 +5967,7 @@ export function App({
       const matchedHost = vaultSummary.hosts.find(
         (h) => h.address.toLowerCase() === address.trim().toLowerCase()
       );
-      const viaLabel =
-        remoteExecContext.mode === 'agent' && remoteExecContext.activeAgent
-          ? remoteExecContext.activeAgent.hostname || remoteExecContext.activeAgent.label
-          : undefined;
-      openSessionTab(id, `${username}@${address}:${port}`, matchedHost?.id, matchedHost?.color, viaLabel);
+      openSessionTab(id, `${username}@${address}:${port}`, matchedHost?.id, matchedHost?.color);
       setPassword('');
       setDirectKeyPassphrase('');
       setStatusMessage(`Connected (${username}@${address}:${port})`);
@@ -6710,13 +6559,11 @@ export function App({
       }
     }
     const title =
-      remoteExecContext.mode === 'agent' && remoteExecContext.activeAgent
-        ? `Agent (${remoteExecContext.activeAgent.hostname || remoteExecContext.activeAgent.label})`
-        : shellType === 'cmd'
-          ? 'Local (CMD)'
-          : shellType === 'wsl'
-            ? 'Local (WSL)'
-            : 'Local (PowerShell)';
+      shellType === 'cmd'
+        ? 'Local (CMD)'
+        : shellType === 'wsl'
+          ? 'Local (WSL)'
+          : 'Local (PowerShell)';
     openSessionTab(sid, title, undefined, '#10b981');
     setStatusMessage(`Started ${title} session.`);
   };
@@ -7181,68 +7028,6 @@ export function App({
         },
       }));
       setStatusMessage(`File drop upload failed on ${paneTitle}: ${msg}`);
-    }
-  };
-
-  const handleAttachRemoteAgent = async (sshSessionId: string, label: string): Promise<void> => {
-    const api = getWailsBindings();
-    if (!api?.AttachRemoteAgent) return;
-    setAttachingAgentSessionId(sshSessionId);
-    setStatusMessage(`Deploying ephemeral companion agent to ${label}...`);
-    try {
-      const info = await api.AttachRemoteAgent(sshSessionId, label);
-      setStatusMessage(
-        `Remote Companion Agent active on ${info.hostname}${info.primaryIp ? ` (${info.primaryIp})` : ''}.`
-      );
-      await syncContextDependentState();
-    } catch (err: unknown) {
-      setStatusMessage(`Failed to attach remote agent: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setAttachingAgentSessionId(null);
-    }
-  };
-
-  const handleSelectExecContext = async (sshSessionId: string): Promise<void> => {
-    const api = getWailsBindings();
-    if (!api?.SetActiveExecutionContext) return;
-    try {
-      const ctx = await api.SetActiveExecutionContext(sshSessionId);
-      setRemoteExecContext(ctx);
-      setStatusMessage(
-        ctx.mode === 'agent' && ctx.activeAgent
-          ? `Execution context switched to ${ctx.activeAgent.hostname}.`
-          : 'Execution context switched to Local Workstation.'
-      );
-      await syncContextDependentState();
-    } catch (err: unknown) {
-      setStatusMessage(`Failed to switch context: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
-
-  const handleDetachRemoteAgent = async (sshSessionId: string): Promise<void> => {
-    const api = getWailsBindings();
-    if (!api?.DetachRemoteAgent) return;
-    try {
-      const ctx = await api.DetachRemoteAgent(sshSessionId);
-      setRemoteExecContext(ctx);
-      setStatusMessage('Remote companion agent detached and cleaned up.');
-      await syncContextDependentState();
-    } catch (err: unknown) {
-      setStatusMessage(`Failed to detach remote agent: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
-
-  const handleOpenRemoteAgentShell = async (workingDir = ''): Promise<void> => {
-    const api = getWailsBindings();
-    if (!api?.OpenRemoteAgentTerminal) return;
-    try {
-      const sid = await api.OpenRemoteAgentTerminal(workingDir, { cols: 120, rows: 34 });
-      const hostName = remoteExecContext.activeAgent?.hostname || 'Remote';
-      const title = workingDir ? `${hostName}:${workingDir.split('/').pop() || '/'}` : `Agent (${hostName})`;
-      openSessionTab(sid, title, undefined, '#10b981');
-      setStatusMessage(`Opened remote shell on ${hostName}${workingDir ? ` in ${workingDir}` : ''}.`);
-    } catch (err: unknown) {
-      setStatusMessage(`Failed to open remote shell: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -9454,10 +9239,6 @@ export function App({
                 activeSessionHostIds={getActiveSessionHostIds()}
                 activeTunnels={activeTunnels}
                 forwardRules={forwardRules}
-                activeAgentHostId={topologyAgentInfo.activeAgentHostId}
-                activeAgentLabel={topologyAgentInfo.activeAgentLabel}
-                activeAgentIp={topologyAgentInfo.activeAgentIp}
-                agentRoutedHostIds={topologyAgentInfo.agentRoutedHostIds}
                 onConnectHost={(hostId) => {
                   const h = vaultSummary.hosts.find((x) => x.id === hostId);
                   if (h) void handleConnectSavedHost(h);
@@ -12101,34 +11882,6 @@ export function App({
             </button>
           )}
 
-          {/* Execution Context Switcher (Local vs Remote Companion Agent, F-46) */}
-          <ExecContextControl
-            context={remoteExecContext}
-            activeServiceSummary={liveTopologyServices.agentServiceSummary}
-            sshSessions={tabs.flatMap((t): AttachableSshSession[] =>
-              collectPanes(t.rootNode)
-                .filter(
-                  (p) =>
-                    liveSessions.has(p.sessionId) &&
-                    (!p.paneType || p.paneType === 'terminal') &&
-                    !p.isRawTcp &&
-                    !p.sessionId.startsWith('local-') &&
-                    !p.sessionId.startsWith('rpty-') &&
-                    !p.sessionId.startsWith('serial-') &&
-                    !p.sessionId.startsWith('winrm-') &&
-                    !p.sessionId.startsWith('rawtcp-')
-                )
-                .map((p) => ({ sessionId: p.sessionId, label: p.title }))
-            )}
-            busySessionId={attachingAgentSessionId}
-            onAttachAgent={(sid, label) => void handleAttachRemoteAgent(sid, label)}
-            onSelectContext={(sid) => void handleSelectExecContext(sid)}
-            onDetachAgent={(sid) => void handleDetachRemoteAgent(sid)}
-            onOpenRemoteShell={() => void handleOpenRemoteAgentShell('')}
-            onBrowseRemoteDirs={() => setShowRemoteDirPicker(true)}
-            onOpenNetworkMap={() => openNetworkMapTab()}
-          />
-
           {/* Global Settings (grouped right) */}
           <button
             type="button"
@@ -12196,60 +11949,6 @@ export function App({
             >
               <CyberIcon name="arrow-left" size={11} />
               <span>DETACH</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Active Remote Execution Context Banner (shown only while an F-46 agent is active) */}
-      {remoteExecContext.mode === 'agent' && remoteExecContext.activeAgent && (
-        <div className="exec-context-strip" role="status" aria-label="Active Remote Execution Context">
-          <div className="exec-context-strip-left">
-            <span className="exec-context-strip-host">
-              <span className="status-led led-sm led-active led-pulse" aria-hidden="true" />
-              <span>
-                REMOTE EXEC: {remoteExecContext.activeAgent.hostname || remoteExecContext.activeAgent.label}
-                {remoteExecContext.activeAgent.primaryIp ? ` (${remoteExecContext.activeAgent.primaryIp})` : ''}
-              </span>
-            </span>
-            {liveTopologyServices.agentServiceSummary.ptys > 0 && (
-              <span className="exec-context-strip-pill">
-                PTYs: {liveTopologyServices.agentServiceSummary.ptys}
-              </span>
-            )}
-            {liveTopologyServices.agentServiceSummary.listeners > 0 && (
-              <span className="exec-context-strip-pill">
-                Listeners: {liveTopologyServices.agentServiceSummary.listeners}
-              </span>
-            )}
-            {liveTopologyServices.agentServiceSummary.staging > 0 && (
-              <span className="exec-context-strip-pill">
-                Staging: {liveTopologyServices.agentServiceSummary.staging}
-              </span>
-            )}
-            {liveTopologyServices.agentServiceSummary.pivots > 0 && (
-              <span className="exec-context-strip-pill">
-                Pivots: {liveTopologyServices.agentServiceSummary.pivots}
-              </span>
-            )}
-          </div>
-          <div className="exec-context-strip-right">
-            <span className="exec-context-strip-pill is-local-note">UI · VAULT · NOTES: LOCAL</span>
-            <button
-              type="button"
-              className="cyber-hud-btn btn-sm"
-              onClick={() => openNetworkMapTab()}
-            >
-              <CyberIcon name="network" size={11} />
-              <span>TOPOLOGY</span>
-            </button>
-            <button
-              type="button"
-              className="cyber-hud-btn btn-sm"
-              onClick={() => void handleSelectExecContext('')}
-            >
-              <CyberIcon name="desktop" size={11} />
-              <span>SWITCH TO LOCAL</span>
             </button>
           </div>
         </div>
@@ -13811,10 +13510,6 @@ export function App({
                         style={{ padding: '0 0.45rem', flexShrink: 0 }}
                         onClick={() => {
                           void (async () => {
-                            if (remoteExecContext.mode === 'agent' && remoteExecContext.activeAgent) {
-                              setShowRemoteDirPicker(true);
-                              return;
-                            }
                             const api = getWailsBindings();
                             const selected = await api?.SelectDirectoryDialog?.('Select Staging Directory to Serve');
                             if (selected && selected.trim()) {
@@ -13839,36 +13534,6 @@ export function App({
                       >
                         <CyberIcon name="folder" size={12} />
                       </button>
-                      {remoteExecContext.mode === 'agent' && (
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-secondary btn-sm"
-                          style={{ padding: '0 0.45rem', flexShrink: 0 }}
-                          title="Push a local Windows file into this remote staging folder via SFTP"
-                          onClick={() => {
-                            void (async () => {
-                              const api = getWailsBindings();
-                              if (!api?.PushLocalFileToRemoteStaging) return;
-                              setSidebarTransferError('');
-                              try {
-                                const uploadedName = await api.PushLocalFileToRemoteStaging(sidebarTransferDir.trim());
-                                if (uploadedName) {
-                                  setSidebarTransferSelectedFile(uploadedName);
-                                  setStatusMessage(`Pushed ${uploadedName} to remote staging directory.`);
-                                  if (sidebarTransferDir.trim() && api.ListHostedTransferFiles) {
-                                    const files = await api.ListHostedTransferFiles(sidebarTransferDir.trim());
-                                    setSidebarTransferFiles(files || []);
-                                  }
-                                }
-                              } catch (err: unknown) {
-                                setSidebarTransferError(err instanceof Error ? err.message : String(err));
-                              }
-                            })();
-                          }}
-                        >
-                          <CyberIcon name="upload" size={12} />
-                        </button>
-                      )}
                     </div>
 
                     {/* Engine Pills */}
@@ -13972,21 +13637,7 @@ export function App({
                                 enableUpload: sidebarTransferUpload,
                                 useTLS: false,
                               };
-                              let started: FileTransferServerInfo;
-                              try {
-                                started = await api.StartFileTransferServer(transferCfg);
-                              } catch (startErr: unknown) {
-                                const msg = startErr instanceof Error ? startErr.message : String(startErr);
-                                if (msg.startsWith(ELEVATION_PASSWORD_REQUIRED_PREFIX) && api.StartFileTransferServerWithSudo) {
-                                  const pw = await requestSudoPassword(msg.slice(ELEVATION_PASSWORD_REQUIRED_PREFIX.length).trim());
-                                  if (!pw) {
-                                    throw new Error('Privileged port elevation canceled.');
-                                  }
-                                  started = await api.StartFileTransferServerWithSudo(transferCfg, pw);
-                                } else {
-                                  throw startErr;
-                                }
-                              }
+                              const started = await api.StartFileTransferServer(transferCfg);
                               if (api.ListFileTransferServers) {
                                 const list = await api.ListFileTransferServers();
                                 setDashboardFileServers(list || []);
@@ -16099,8 +15750,6 @@ export function App({
                       <ApiTesterView
                         activeEngagementId={activeEngagement?.id || null}
                         activeEngagementName={activeEngagement?.name || null}
-                        execContextMode={remoteExecContext.mode === 'agent' ? 'agent' : 'local'}
-                        execAgentLabel={topologyAgentInfo.activeAgentLabel}
                         identities={vaultSummary.identities || []}
                         externalDraft={apiTesterDraft}
                         onExternalDraftConsumed={() => setApiTesterDraft(null)}
@@ -16141,8 +15790,6 @@ export function App({
                       <HexRunnerView
                         activeEngagementId={activeEngagement?.id || null}
                         activeEngagementName={activeEngagement?.name || null}
-                        execContextMode={remoteExecContext.mode === 'agent' ? 'agent' : 'local'}
-                        execAgentLabel={topologyAgentInfo.activeAgentLabel}
                         sshSessions={tabs.flatMap((t) =>
                           collectPanes(t.rootNode)
                             .filter(
@@ -16236,11 +15883,6 @@ export function App({
                         activeSessionHostIds={getActiveSessionHostIds()}
                         activeTunnels={activeTunnels}
                         forwardRules={forwardRules}
-                        activeAgentHostId={topologyAgentInfo.activeAgentHostId}
-                        activeAgentSessionId={topologyAgentInfo.activeAgentSessionId}
-                        activeAgentLabel={topologyAgentInfo.activeAgentLabel}
-                        activeAgentIp={topologyAgentInfo.activeAgentIp}
-                        agentRoutedHostIds={topologyAgentInfo.agentRoutedHostIds}
                         localServices={liveTopologyServices.localServices}
                         agentServices={liveTopologyServices.agentServices}
                         attachedAgents={liveTopologyServices.attachedAgents}
@@ -19689,23 +19331,9 @@ export function App({
             if (!api?.StartManagedListener) {
               throw new Error('StartManagedListener API unavailable');
             }
-            try {
-              const info = await api.StartManagedListener(prof);
-              void refreshGlobalOpsOverview();
-              return info;
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : String(err);
-              if (msg.startsWith(ELEVATION_PASSWORD_REQUIRED_PREFIX) && api.StartManagedListenerWithSudo) {
-                const pw = await requestSudoPassword(msg.slice(ELEVATION_PASSWORD_REQUIRED_PREFIX.length).trim());
-                if (!pw) {
-                  throw new Error('Privileged port elevation canceled.');
-                }
-                const info = await api.StartManagedListenerWithSudo(prof, pw);
-                void refreshGlobalOpsOverview();
-                return info;
-              }
-              throw err;
-            }
+            const info = await api.StartManagedListener(prof);
+            void refreshGlobalOpsOverview();
+            return info;
           }}
           stopListener={async (listenerId) => {
             const api = getWailsBindings();
@@ -19806,23 +19434,9 @@ export function App({
             if (!api?.StartFileTransferServer) {
               throw new Error('StartFileTransferServer API unavailable');
             }
-            try {
-              const info = await api.StartFileTransferServer(cfg);
-              void refreshGlobalOpsOverview();
-              return info;
-            } catch (err: unknown) {
-              const msg = err instanceof Error ? err.message : String(err);
-              if (msg.startsWith(ELEVATION_PASSWORD_REQUIRED_PREFIX) && api.StartFileTransferServerWithSudo) {
-                const pw = await requestSudoPassword(msg.slice(ELEVATION_PASSWORD_REQUIRED_PREFIX.length).trim());
-                if (!pw) {
-                  throw new Error('Privileged port elevation canceled.');
-                }
-                const info = await api.StartFileTransferServerWithSudo(cfg, pw);
-                void refreshGlobalOpsOverview();
-                return info;
-              }
-              throw err;
-            }
+            const info = await api.StartFileTransferServer(cfg);
+            void refreshGlobalOpsOverview();
+            return info;
           }}
           stopServer={async (id) => {
             const api = getWailsBindings();
@@ -20076,58 +19690,6 @@ export function App({
         onReattachAllDaemonSessions={handleReattachAllDaemonSessions}
         onKillDaemonSession={handleKillDaemonSession}
       />
-      <SudoPromptModal
-        isOpen={Boolean(sudoPromptState)}
-        description={sudoPromptState?.description || ''}
-        onSubmit={(pw) => {
-          const resolve = sudoPromptState?.resolve;
-          setSudoPromptState(null);
-          resolve?.(pw);
-        }}
-        onCancel={() => {
-          const resolve = sudoPromptState?.resolve;
-          setSudoPromptState(null);
-          resolve?.(null);
-        }}
-      />
-      {showRemoteDirPicker && remoteExecContext.activeAgent && (
-        <RemoteDirPickerModal
-          isOpen={showRemoteDirPicker}
-          agentLabel={remoteExecContext.activeAgent.hostname || remoteExecContext.activeAgent.label}
-          initialPath={sidebarTransferDir || remoteExecContext.activeAgent.homeDir || '~'}
-          onListDir={async (dirPath) => {
-            const api = getWailsBindings();
-            if (!api?.ListRemoteAgentDir) {
-              throw new Error('Remote directory listing binding unavailable');
-            }
-            return api.ListRemoteAgentDir(dirPath);
-          }}
-          onMkdir={async (dirPath) => {
-            const api = getWailsBindings();
-            if (!api?.MakeRemoteAgentDir) {
-              throw new Error('Remote mkdir binding unavailable');
-            }
-            await api.MakeRemoteAgentDir(dirPath);
-          }}
-          onSelectDir={(dirPath) => {
-            setSidebarTransferDir(dirPath);
-            setSidebarTransferError('');
-            const api = getWailsBindings();
-            if (api?.ListHostedTransferFiles) {
-              setSidebarTransferLoadingFiles(true);
-              void api
-                .ListHostedTransferFiles(dirPath)
-                .then((files) => setSidebarTransferFiles(files || []))
-                .catch((err: unknown) =>
-                  setSidebarTransferError(err instanceof Error ? err.message : String(err))
-                )
-                .finally(() => setSidebarTransferLoadingFiles(false));
-            }
-          }}
-          onOpenShellInDir={(dirPath) => void handleOpenRemoteAgentShell(dirPath)}
-          onClose={() => setShowRemoteDirPicker(false)}
-        />
-      )}
     </main>
   );
 }

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
-import { ExecOriginBadge } from './ExecOriginBadge';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import type {
   ApiAiChatMessage,
@@ -65,8 +64,6 @@ export interface ApiHistoryEntry {
 export interface ApiTesterViewProps {
   activeEngagementId: string | null;
   activeEngagementName: string | null;
-  execContextMode?: 'local' | 'agent';
-  execAgentLabel?: string;
   identities: ApiIdentityOption[];
   externalDraft?: ApiRequestItem | null;
   onExternalDraftConsumed?: () => void;
@@ -188,8 +185,6 @@ function statusBadgeColor(code: number): string {
 export function ApiTesterView({
   activeEngagementId,
   activeEngagementName,
-  execContextMode = 'local',
-  execAgentLabel,
   identities,
   externalDraft,
   onExternalDraftConsumed,
@@ -874,7 +869,6 @@ export function ApiTesterView({
           </span>
 
           <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center', flexWrap: 'wrap' }} role="tablist" aria-label="API Tester Mode">
-            <ExecOriginBadge mode={execContextMode} agentLabel={execAgentLabel} compact />
             {(
               [
                 { id: 'repeater', label: 'HTTP Repeater', icon: 'bolt' },

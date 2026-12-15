@@ -15,7 +15,6 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { CyberIcon } from './CyberIcon';
-import { ExecOriginBadge } from './ExecOriginBadge';
 import { ForwardTunnelStatus, ForwardRule } from '../types/forward';
 import { NotePage } from '../types/note';
 import {
@@ -1184,11 +1183,6 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         <div className="network-map-title-group">
           <CyberIcon name="network" size={16} />
           <strong className="network-map-title">Network Topology Map</strong>
-          <ExecOriginBadge
-            mode={activeAgentLabel ? 'agent' : 'local'}
-            agentLabel={activeAgentLabel}
-            compact
-          />
         </div>
 
         {/* Search & Mode Toggles */}

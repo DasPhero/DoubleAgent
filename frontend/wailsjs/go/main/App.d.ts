@@ -9,8 +9,6 @@ export function AnswerSessionSudoPrompt(arg1:string,arg2:string,arg3:boolean):Pr
 
 export function AssignHostToEngagement(arg1:string,arg2:string):Promise<void>;
 
-export function AttachRemoteAgent(arg1:string,arg2:string):Promise<core.RemoteAgentInfo>;
-
 export function AttachRemoteDaemonSSH(arg1:core.RemoteDaemonSSHRequest):Promise<core.RemoteDaemonStatus>;
 
 export function AttachRemoteDaemonTLS(arg1:core.RemoteDaemonTLSRequest):Promise<core.RemoteDaemonStatus>;
@@ -104,8 +102,6 @@ export function DeleteSnippetFromFile(arg1:string):Promise<void>;
 export function DeleteTotpRecord(arg1:string):Promise<void>;
 
 export function DeleteWinrmProfile(arg1:string):Promise<void>;
-
-export function DetachRemoteAgent(arg1:string):Promise<core.RemoteExecutionContext>;
 
 export function DetachRemoteDaemon():Promise<core.RemoteDaemonStatus>;
 
@@ -223,8 +219,6 @@ export function GetRemoteDaemonStatus():Promise<core.RemoteDaemonStatus>;
 
 export function GetRemoteEditContent(arg1:string):Promise<string>;
 
-export function GetRemoteExecutionContext():Promise<core.RemoteExecutionContext>;
-
 export function GetSessionLogStatus(arg1:string):Promise<core.SessionLogStatus>;
 
 export function GetSessionWorkingDir(arg1:string,arg2:string):Promise<core.SessionWorkingDirInfo>;
@@ -337,8 +331,6 @@ export function ListProxyProfiles():Promise<Array<core.ProxyProfileSummary>>;
 
 export function ListRawTcpListeners():Promise<Array<core.RawTcpListenerInfo>>;
 
-export function ListRemoteAgentDir(arg1:string):Promise<core.RemoteDirListing>;
-
 export function ListRemoteDaemonTunnels():Promise<Array<core.DaemonTunnelInfo>>;
 
 export function ListRemoteDir(arg1:string,arg2:string):Promise<Array<core.FileItem>>;
@@ -365,15 +357,11 @@ export function LoadWorkspace():Promise<core.WorkspaceState>;
 
 export function LockVault():Promise<void>;
 
-export function MakeRemoteAgentDir(arg1:string):Promise<void>;
-
 export function MergeExternalVaultFile(arg1:string,arg2:string):Promise<core.VaultConflictReport>;
 
 export function OpenExternalEditor(arg1:string):Promise<void>;
 
 export function OpenLocalTerminal(arg1:string,arg2:core.TerminalSize):Promise<string>;
-
-export function OpenRemoteAgentTerminal(arg1:string,arg2:core.TerminalSize):Promise<string>;
 
 export function OpenTerminalWithOptions(arg1:string,arg2:core.TerminalSpawnOptions):Promise<string>;
 
@@ -392,8 +380,6 @@ export function ParseTermiusContent(arg1:string):Promise<core.ImportScanResult>;
 export function PreviewHexPayload(arg1:string):Promise<core.HexParsePreview>;
 
 export function PromoteEngagementToMultiTarget(arg1:string):Promise<core.Engagement>;
-
-export function PushLocalFileToRemoteStaging(arg1:string):Promise<string>;
 
 export function QuickStartLocalForward(arg1:string,arg2:string,arg3:number,arg4:number,arg5:boolean,arg6:string,arg7:string):Promise<core.QuickForwardResult>;
 
@@ -513,8 +499,6 @@ export function SetActiveEngagement(arg1:string):Promise<void>;
 
 export function SetActiveEngagementTarget(arg1:string,arg2:string,arg3:string):Promise<core.Engagement>;
 
-export function SetActiveExecutionContext(arg1:string):Promise<core.RemoteExecutionContext>;
-
 export function SetManagedFilePath(arg1:string,arg2:string):Promise<core.ExternalManagedFileInfo>;
 
 export function SetPayloadTemplatesPath(arg1:string):Promise<core.PayloadFileConfig>;
@@ -537,13 +521,9 @@ export function StabilizeShell(arg1:core.ShellStabilizeRequest):Promise<void>;
 
 export function StartFileTransferServer(arg1:core.FileTransferServerConfig):Promise<core.FileTransferServerInfo>;
 
-export function StartFileTransferServerWithSudo(arg1:core.FileTransferServerConfig,arg2:string):Promise<core.FileTransferServerInfo>;
-
 export function StartForwardTunnel(arg1:string,arg2:string):Promise<string>;
 
 export function StartManagedListener(arg1:core.ListenerProfile):Promise<core.ManagedListenerInfo>;
-
-export function StartManagedListenerWithSudo(arg1:core.ListenerProfile,arg2:string):Promise<core.ManagedListenerInfo>;
 
 export function StartPivotInstance(arg1:core.NetworkRoute):Promise<core.PivotInstanceInfo>;
 
