@@ -295,9 +295,9 @@ describe('SettingsView — Files & Templates Manager', () => {
     expect(updateMock).toHaveBeenCalledWith({ lowLatencyMode: false });
   });
 
-  it('supports new Dark HUD and Aperture/Blueprint Daylight HUD themes plus light-mode terminal toggle', () => {
+  it('supports all new Dark HUD themes (Spectre, Phantom, Ember, Glacier, Nordic) and excludes removed light themes', () => {
     const updateMock = vi.fn();
-    const { rerender } = render(
+    render(
       <SettingsView
         activeTab="appearance"
         onTabChange={vi.fn()}
@@ -315,35 +315,14 @@ describe('SettingsView — Files & Templates Manager', () => {
       />
     );
 
-    // Select a new dark theme (Spectre) and Portal-inspired light theme (Aperture)
     fireEvent.click(screen.getByRole('button', { name: /Spectre \(Mono\)/i }));
     expect(updateMock).toHaveBeenCalledWith({ colorTheme: 'spectre' });
 
-    fireEvent.click(screen.getByRole('button', { name: /Aperture \(Portal Lab\)/i }));
-    expect(updateMock).toHaveBeenCalledWith({ colorTheme: 'aperture' });
+    fireEvent.click(screen.getByRole('button', { name: /^Nordic$/i }));
+    expect(updateMock).toHaveBeenCalledWith({ colorTheme: 'nordic' });
 
-    // When Aperture is active, Daylight HUD terminal mode selector appears
-    rerender(
-      <SettingsView
-        activeTab="appearance"
-        onTabChange={vi.fn()}
-        globalSettings={{ ...DEFAULT_SETTINGS, colorTheme: 'aperture', lightThemeDarkTerminal: false }}
-        onUpdateSettings={updateMock}
-        onResetSettings={vi.fn()}
-        vaultLocked={false}
-        passwordless={true}
-        helloPending={false}
-        quickUnlockReady={false}
-        modalError=""
-        onEnableQuickUnlock={vi.fn(async () => {})}
-        onChangePassword={vi.fn(async () => {})}
-        onResetVault={vi.fn(async () => {})}
-      />
-    );
-
-    const termSelect = screen.getByLabelText('Terminal Surface in Daylight HUD');
-    fireEvent.change(termSelect, { target: { value: 'dark' } });
-    expect(updateMock).toHaveBeenCalledWith({ lightThemeDarkTerminal: true });
+    expect(screen.queryByRole('button', { name: /Aperture/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Blueprint/i })).not.toBeInTheDocument();
   });
 
   it('exposes all 6 new animated HUD terminal backgrounds in Appearance settings', () => {

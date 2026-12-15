@@ -9,7 +9,6 @@ import {
   disposeTerminal,
   getSessionCwd,
   getTerminalDimensions,
-  isLightColorTheme,
   resetTerminalFontSize,
   searchTerminalNext,
   searchTerminalPrevious,
@@ -10913,17 +10912,14 @@ export function App({
     />
   );
 
-  const activeLightTheme = !vaultLocked && isLightColorTheme(globalSettings.colorTheme);
+  const safeTheme =
+    (globalSettings.colorTheme as string) === 'aperture' || (globalSettings.colorTheme as string) === 'blueprint'
+      ? 'teal'
+      : globalSettings.colorTheme;
 
   return (
     <main
-      className={`app-shell ${
-        vaultLocked
-          ? 'theme-locked'
-          : `theme-unlocked theme-${globalSettings.colorTheme}${activeLightTheme ? ' theme-light' : ''}${
-              activeLightTheme && globalSettings.lightThemeDarkTerminal ? ' theme-light-dark-term' : ''
-            }`
-      }`}
+      className={`app-shell ${vaultLocked ? 'theme-locked' : `theme-unlocked theme-${safeTheme}`}`}
       aria-label="DoubleAgent Workspace"
     >
       <header className="app-header">

@@ -32,7 +32,7 @@ describe('TerminalBackground HUD Animations', () => {
     expect(root).toBeTruthy();
     expect(root?.classList.contains('tbg-noanim')).toBe(false);
 
-    rerender(<TerminalBackground treatment={treatment} animate={false} colorTheme="aperture" />);
+    rerender(<TerminalBackground treatment={treatment} animate={false} colorTheme="nordic" />);
     const pausedRoot = container.querySelector(`.terminal-bg-art.tbg-${treatment}.tbg-noanim`);
     expect(pausedRoot).toBeTruthy();
   });
@@ -45,11 +45,11 @@ describe('TerminalBackground HUD Animations', () => {
     const { container: horizonC } = render(<TerminalBackground treatment="horizon" animate={true} colorTheme="teal" />);
     expect(horizonC.querySelectorAll('.tbg-horizon-row').length).toBeGreaterThan(0);
 
-    const { container: circuitC } = render(<TerminalBackground treatment="circuit" animate={true} colorTheme="aperture" />);
+    const { container: circuitC } = render(<TerminalBackground treatment="circuit" animate={true} colorTheme="ember" />);
     expect(circuitC.querySelectorAll('.tbg-circuit-pulse').length).toBeGreaterThan(0);
     expect(circuitC.querySelectorAll('.tbg-circuit-node').length).toBeGreaterThan(0);
 
-    const { container: topoC } = render(<TerminalBackground treatment="topo" animate={true} colorTheme="blueprint" />);
+    const { container: topoC } = render(<TerminalBackground treatment="topo" animate={true} colorTheme="glacier" />);
     expect(topoC.querySelectorAll('.tbg-topo-group').length).toBe(3);
 
     const { container: meshC } = render(<TerminalBackground treatment="mesh" animate={true} colorTheme="teal" />);

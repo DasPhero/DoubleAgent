@@ -34,7 +34,7 @@ DoubleAgent is a modern, lean, cross-platform (Windows + Linux) native **SSH cli
 
 ### Color themes
 
-![The fifteen unlocked color themes (13 Dark HUD + 2 Daylight HUD)](./images/screenshots/03-color-themes.png)
+![The thirteen unlocked Dark HUD color themes](./images/screenshots/03-color-themes.png)
 
 ## Features
 

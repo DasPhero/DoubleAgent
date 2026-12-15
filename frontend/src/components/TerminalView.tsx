@@ -34,13 +34,7 @@ export type ColorTheme =
   | 'phantom'
   | 'ember'
   | 'glacier'
-  | 'nordic'
-  | 'aperture'
-  | 'blueprint';
-
-export function isLightColorTheme(theme: string): boolean {
-  return theme === 'aperture' || theme === 'blueprint';
-}
+  | 'nordic';
 
 export interface AppGlobalSettings {
   fontFamily: string;
@@ -50,8 +44,6 @@ export interface AppGlobalSettings {
   cursorBlink: boolean;
   scrollback: number;
   colorTheme: ColorTheme;
-  // Optional: keep terminal pane dark when using a Daylight HUD light theme (Aperture / Blueprint)
-  lightThemeDarkTerminal?: boolean;
   // Glass terminal background (shared HUD art behind the whole terminal space)
   terminalBg?: TerminalBgTreatment;
   terminalBgOpacity?: number;
@@ -78,7 +70,6 @@ export const DEFAULT_SETTINGS: AppGlobalSettings = {
   cursorBlink: true,
   scrollback: 10000,
   colorTheme: 'teal',
-  lightThemeDarkTerminal: false,
   keybindings: {},
   leaderKeyEnabled: false,
   leaderKey: 'Ctrl+B',
@@ -99,11 +90,7 @@ export const DEFAULT_SETTINGS: AppGlobalSettings = {
  * (.terminal-bg-wrap.has-bg .split-pane), so it works regardless of xterm's renderer.
  */
 export function getTerminalTheme(settings: AppGlobalSettings) {
-  const effectiveTheme =
-    isLightColorTheme(settings.colorTheme) && settings.lightThemeDarkTerminal
-      ? 'spectre'
-      : settings.colorTheme;
-  const base = getThemeColors(effectiveTheme);
+  const base = getThemeColors(settings.colorTheme);
   const bg = settings.terminalBg ?? 'none';
   if (settings.lowLatencyMode || bg === 'none') {
     return base;
@@ -292,36 +279,6 @@ export function getThemeColors(theme: string) {
         magenta: '#b48ead',
         cyan: '#88c0d0',
         white: '#eceff4',
-      };
-    case 'aperture':
-      return {
-        background: '#f4f7fa',
-        foreground: '#0f172a',
-        cursor: '#ea580c',
-        selectionBackground: '#bae6fd',
-        black: '#0f172a',
-        red: '#dc2626',
-        green: '#059669',
-        yellow: '#c2410c',
-        blue: '#0077cc',
-        magenta: '#7c3aed',
-        cyan: '#0891b2',
-        white: '#475569',
-      };
-    case 'blueprint':
-      return {
-        background: '#f2f6fb',
-        foreground: '#0f172a',
-        cursor: '#1d4ed8',
-        selectionBackground: '#bfdbfe',
-        black: '#0f172a',
-        red: '#dc2626',
-        green: '#047857',
-        yellow: '#b45309',
-        blue: '#1d4ed8',
-        magenta: '#6d28d9',
-        cyan: '#0369a1',
-        white: '#475569',
       };
     case 'teal':
     default:

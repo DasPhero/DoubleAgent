@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { isLightColorTheme } from './TerminalView';
 
 export type TerminalBgTreatment =
   | 'none'
@@ -461,8 +460,7 @@ const MeshArt: React.FC<{ colorTheme: string; animate: boolean }> = ({ colorThem
     const { accent, accent2 } = readThemeAccents(parent);
     const [r1, g1, b1] = hexOrCssToRgb(accent, [47, 155, 255]);
     const [r2, g2, b2] = hexOrCssToRgb(accent2, [94, 234, 212]);
-    const isLight = isLightColorTheme(colorTheme);
-    const alphaBoost = isLight ? 1.25 : 1;
+    const alphaBoost = 1;
 
     let W = 0;
     let H = 0;
@@ -627,8 +625,7 @@ const HexArt: React.FC<{ colorTheme: string; animate: boolean }> = ({ colorTheme
     const { accent, accent2 } = readThemeAccents(parent);
     const [r1, g1, b1] = hexOrCssToRgb(accent, [47, 155, 255]);
     const [r2, g2, b2] = hexOrCssToRgb(accent2, [94, 234, 212]);
-    const isLight = isLightColorTheme(colorTheme);
-    const alphaBoost = isLight ? 1.2 : 1;
+    const alphaBoost = 1;
 
     const RADIUS = 28;
     const HEX_H = Math.sqrt(3) * RADIUS;
@@ -778,8 +775,7 @@ const MatrixArt: React.FC<{ colorTheme: string; animate: boolean }> = ({ colorTh
     };
     size();
 
-    const isLight = isLightColorTheme(colorTheme);
-    const fadeFill = isLight ? 'rgba(233, 238, 244, 0.14)' : 'rgba(0,0,0,0.055)';
+    const fadeFill = 'rgba(0,0,0,0.055)';
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
     let last = 0;
