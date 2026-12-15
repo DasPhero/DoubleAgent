@@ -4128,4 +4128,63 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       delete (window as unknown as { go?: unknown }).go;
     }
   });
+
+  it('surfaces orphaned hosts from deleted engagements in Casual Mode so they can always be seen and deleted (F-01, F-36)', async () => {
+    const deleteHostMock = vi.fn().mockResolvedValue(undefined);
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          HealthCheck: async () => ({
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: false,
+            quickUnlockReady: false,
+          }),
+          GetVaultSummary: async () => ({
+            locked: false,
+            hosts: [
+              {
+                id: 'host-orphan-1',
+                label: 'GhostHost',
+                address: '10.10.5.55',
+                effectivePort: 22,
+                effectiveUser: 'ghost',
+                groupId: '',
+                identityId: '',
+                tags: ['target'],
+                color: '',
+                favorite: false,
+                engagementId: 'eng-already-deleted',
+              },
+            ],
+            groups: [],
+            identities: [],
+            keys: [],
+            forwards: [],
+            snippets: [],
+            snippetChains: [],
+          }),
+          ListEngagements: async () => [],
+          GetActiveEngagement: async () => null,
+          DeleteHost: deleteHostMock,
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      // Even with 0 engagements and Casual Mode active, the orphaned host is immediately visible and marked UNLINKED
+      expect(await screen.findByText('GhostHost')).toBeInTheDocument();
+      expect(screen.getByText('ghost@10.10.5.55:22')).toBeInTheDocument();
+      expect(screen.getByText(/UNLINKED/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Delete GhostHost/i }));
+      await waitFor(() => {
+        expect(deleteHostMock).toHaveBeenCalledWith('host-orphan-1');
+      });
+    } finally {
+      delete (window as unknown as { go?: unknown }).go;
+    }
+  });
 });

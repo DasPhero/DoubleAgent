@@ -451,6 +451,43 @@ func TestApp_ImportSSHKeyFromFile_AndPubSibling_F04(t *testing.T) {
 	}
 }
 
+func TestApp_DeleteEngagement_DetachesHosts_F01_F36(t *testing.T) {
+	tmpDir := t.TempDir()
+	store := vault.NewStore(vault.StoreOptions{FilePath: filepath.Join(tmpDir, "vault.da")})
+	if err := store.Initialize(context.Background(), "MasterPass123!"); err != nil {
+		t.Fatalf("store.Initialize failed: %v", err)
+	}
+	app := NewAppWithDependencies(newFakeSshTransport(), nil, store, nil)
+
+	if err := app.SaveEngagement(core.Engagement{ID: "eng-del-1", Name: "TempEng"}); err != nil {
+		t.Fatalf("SaveEngagement failed: %v", err)
+	}
+	if err := app.SaveHost(core.HostRecord{
+		ID:           "host-eng-1",
+		Label:        "TargetBox",
+		Address:      "10.10.2.50",
+		Port:         22,
+		EngagementID: "eng-del-1",
+	}); err != nil {
+		t.Fatalf("SaveHost failed: %v", err)
+	}
+
+	if err := app.DeleteEngagement("eng-del-1"); err != nil {
+		t.Fatalf("DeleteEngagement failed: %v", err)
+	}
+
+	summary, err := app.GetVaultSummary()
+	if err != nil {
+		t.Fatalf("GetVaultSummary failed: %v", err)
+	}
+	if len(summary.Hosts) != 1 {
+		t.Fatalf("expected detached host to remain in vault, got %d", len(summary.Hosts))
+	}
+	if summary.Hosts[0].EngagementID != "" {
+		t.Fatalf("expected host engagementId to be cleared on DeleteEngagement, got %q", summary.Hosts[0].EngagementID)
+	}
+}
+
 func TestApp_SftpOperations_F12(t *testing.T) {
 	fake := newFakeSshTransport()
 	var app *App

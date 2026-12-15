@@ -5944,6 +5944,13 @@ func (a *App) DeleteEngagement(id string) error {
 	}
 	payload.ProxyProfiles = filteredProxies
 
+	// Detach hosts that belonged to the deleted engagement so they never become orphaned/invisible (F-01, F-36).
+	for i := range payload.Hosts {
+		if payload.Hosts[i].EngagementID == id {
+			payload.Hosts[i].EngagementID = ""
+		}
+	}
+
 	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
 		return err
 	}

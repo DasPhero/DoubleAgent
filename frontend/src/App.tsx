@@ -10847,6 +10847,11 @@ export function App({
     handleToggleBroadcast,
   ]);
 
+  // Valid engagement IDs currently in Vault (used to surface orphaned hosts whose engagement was deleted)
+  const validEngagementIds = useMemo(() => {
+    return new Set(engagementsList.map((e) => e.id));
+  }, [engagementsList]);
+
   // Hosts matching the active engagement scope toggle (used consistently by tag bar & list)
   const scopedHosts = useMemo(() => {
     return vaultSummary.hosts.filter((h) => {
@@ -10856,12 +10861,14 @@ export function App({
             return false;
           }
         } else {
-          if (h.engagementId) return false;
+          // Only hide hosts that belong to an EXISTING engagement; orphaned hosts (from deleted engagements)
+          // stay visible in Casual Mode so they can always be seen, reassigned, or deleted.
+          if (h.engagementId && validEngagementIds.has(h.engagementId)) return false;
         }
       }
       return true;
     });
-  }, [vaultSummary.hosts, activeEngagement, filterByEngagementScope]);
+  }, [vaultSummary.hosts, activeEngagement, filterByEngagementScope, validEngagementIds]);
 
   // Distinct labels/tags across hosts currently in scope
   const allHostTags = useMemo(() => {
@@ -12569,7 +12576,7 @@ export function App({
                           </button>
                         </div>
                       ) : (
-                        engagementsList.length > 0 && (
+                        (engagementsList.length > 0 || vaultSummary.hosts.length > scopedHosts.length) && (
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.2rem 0.6rem 0.35rem 0.6rem', fontSize: '0.72rem' }}>
                             <span style={{ color: '#94a3b8' }}><CyberIcon name="globe" size={14} /> Casual Mode (Global Hosts)</span>
                             <button
@@ -12578,7 +12585,7 @@ export function App({
                               style={{ fontSize: '0.66rem', padding: '1px 6px' }}
                               onClick={() => setFilterByEngagementScope((prev) => !prev)}
                             >
-                              {filterByEngagementScope ? `Casual Only${vaultSummary.hosts.length > scopedHosts.length ? ` (${scopedHosts.length}/${vaultSummary.hosts.length})` : ''}` : 'All Hosts'}
+                              {filterByEngagementScope ? `Casual Only${vaultSummary.hosts.length > scopedHosts.length ? ` (${scopedHosts.length}/${vaultSummary.hosts.length})` : ''}` : `All Hosts (${vaultSummary.hosts.length})`}
                             </button>
                           </div>
                         )
@@ -12631,6 +12638,19 @@ export function App({
                               </>
                             ) : searchQuery.trim() ? (
                               `No hosts match "${searchQuery}".`
+                            ) : vaultSummary.hosts.length > 0 && filterByEngagementScope ? (
+                              <>
+                                No hosts in this view ({vaultSummary.hosts.length} {vaultSummary.hosts.length === 1 ? 'host' : 'hosts'} in other engagements or global scope).
+                                <br />
+                                <button
+                                  type="button"
+                                  className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                                  style={{ marginTop: '0.55rem', fontSize: '0.72rem' }}
+                                  onClick={() => setFilterByEngagementScope(false)}
+                                >
+                                  <CyberIcon name="globe" size={12} /> Show All Vault Hosts ({vaultSummary.hosts.length})
+                                </button>
+                              </>
                             ) : (
                               'No saved hosts in Vault. Click + Host to create one.'
                             )}
@@ -12662,23 +12682,35 @@ export function App({
                                     title={`Host Color: ${getEffectiveHostColor(h.id, h.color, h.label)}`}
                                   />
                                   <strong>{h.label}</strong>
-                                  {h.engagementId && (
-                                    <span
-                                      style={{
-                                        background: 'color-mix(in srgb, var(--accent-bright) 12%, transparent)',
-                                        border: '1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent)',
-                                        color: 'var(--accent-bright)',
-                                        fontSize: '0.62rem',
-                                        fontWeight: 700,
-                                        padding: '1px 5px',
-                                        borderRadius: '2px',
-                                        marginLeft: 'auto',
-                                      }}
-                                      title={`Bound to engagement: ${engagementsList.find((e) => e.id === h.engagementId)?.name || h.engagementId}`}
-                                    >
-                                      <CyberIcon name="target" size={14} /> {engagementsList.find((e) => e.id === h.engagementId)?.name || 'ENGAGED'}
-                                    </span>
-                                  )}
+                                  {h.engagementId && (() => {
+                                    const matchedEng = engagementsList.find((e) => e.id === h.engagementId);
+                                    const isOrphaned = !matchedEng;
+                                    return (
+                                      <span
+                                        style={{
+                                          background: isOrphaned
+                                            ? 'color-mix(in srgb, #f59e0b 14%, transparent)'
+                                            : 'color-mix(in srgb, var(--accent-bright) 12%, transparent)',
+                                          border: isOrphaned
+                                            ? '1px solid color-mix(in srgb, #f59e0b 45%, transparent)'
+                                            : '1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent)',
+                                          color: isOrphaned ? '#fbbf24' : 'var(--accent-bright)',
+                                          fontSize: '0.62rem',
+                                          fontWeight: 700,
+                                          padding: '1px 5px',
+                                          borderRadius: '2px',
+                                          marginLeft: 'auto',
+                                        }}
+                                        title={
+                                          isOrphaned
+                                            ? `Linked to deleted engagement (${h.engagementId}) — edit to reassign or delete`
+                                            : `Bound to engagement: ${matchedEng.name}`
+                                        }
+                                      >
+                                        <CyberIcon name={isOrphaned ? 'warning' : 'target'} size={12} /> {matchedEng?.name || 'UNLINKED'}
+                                      </span>
+                                    );
+                                  })()}
                                 </div>
                                 <span className="host-address-line">
                                   {h.effectiveUser}@{h.address}:{h.effectivePort}
