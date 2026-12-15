@@ -130,6 +130,7 @@ import {
 import { RouteHealthModal, type DashboardListenerSnapshot } from './components/RouteHealthModal';
 import type { RouteCheckRequest, RouteHealthReport, SocksCandidateOption } from './types/routeHealth';
 import { WinrmManagerModal } from './components/WinrmManagerModal';
+import { installModalBackdropDragGuard } from './modalBackdropGuard';
 import type {
   WinrmConnectRequest,
   WinrmExecResult,
@@ -1766,8 +1767,12 @@ export function App({
         lastFocusedEditableRef.current = target;
       }
     };
+    const removeBackdropGuard = installModalBackdropDragGuard(window);
     window.addEventListener('focusin', onFocusIn, true);
-    return () => window.removeEventListener('focusin', onFocusIn, true);
+    return () => {
+      window.removeEventListener('focusin', onFocusIn, true);
+      removeBackdropGuard();
+    };
   }, []);
 
   const applyRemoteDaemonStatus = useCallback((nextStatus: RemoteDaemonStatus) => {
