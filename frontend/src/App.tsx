@@ -1716,6 +1716,34 @@ export function App({
   const [remoteDaemonAttachProgress, setRemoteDaemonAttachProgress] = useState<RemoteDaemonProgressEvent | null>(null);
   const [daemonTerminalSessions, setDaemonTerminalSessions] = useState<ActiveTerminalSessionSummary[]>([]);
   const [footerNetworkIPs, setFooterNetworkIPs] = useState<NetworkInterfaceIP[]>([]);
+  const [hoveredFooterIface, setHoveredFooterIface] = useState<{
+    iface: NetworkInterfaceIP;
+    left: number;
+    top: number;
+  } | null>(null);
+
+  const formatShortIfaceId = (raw: string): string => {
+    const name = raw.trim();
+    if (!name) return 'net';
+    const vmnet = name.match(/VMnet\d+/i);
+    if (vmnet) return vmnet[0];
+    const vbox = name.match(/VirtualBox.*?(?:#(\d+))?$/i);
+    if (vbox) return vbox[1] ? `vbox${vbox[1]}` : 'vbox';
+    const veth = name.match(/^vEthernet\s*\(([^)]+)\)/i);
+    if (veth) {
+      const inner = veth[1].trim().split(/\s+/)[0];
+      return `vEth-${inner}`.slice(0, 10);
+    }
+    const eth = name.match(/^Ethernet(?:\s+(\d+))?$/i);
+    if (eth) return eth[1] ? `eth${eth[1]}` : 'eth0';
+    const wifi = name.match(/^(?:Wi-?Fi|Wireless.*?|WLAN)(?:\s+(\d+))?$/i);
+    if (wifi) return wifi[1] ? `wlan${wifi[1]}` : 'wlan';
+    const lan = name.match(/^Local Area Connection\*?\s*(\d+)?$/i);
+    if (lan) return lan[1] ? `lan${lan[1]}` : 'lan';
+    if (/^Tailscale/i.test(name)) return 'ts0';
+    if (/^OpenVPN|^TAP-Windows|^Wintun/i.test(name)) return 'vpn0';
+    return name.length > 10 ? name.slice(0, 10) : name;
+  };
   const prevDaemonAttachedRef = useRef<boolean>(false);
   const daemonSessionsReqIdRef = useRef<number>(0);
   const lastFocusedEditableRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
@@ -16098,25 +16126,36 @@ export function App({
         </div>
         {footerNetworkIPs.length > 0 && (
           <div className="hud-status-interfaces" aria-label="Network Interface IPs">
-            {footerNetworkIPs.map((iface) => (
-              <button
-                key={`footer-ip-${iface.interface}-${iface.ip}`}
-                type="button"
-                className={`hud-iface-chip ${iface.isVpn ? 'is-vpn' : ''}`}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => void handleInsertTextIntoTerminal(`${iface.interface} IP`, iface.ip)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  void navigator.clipboard?.writeText?.(iface.ip);
-                  setStatusMessage(`Copied ${iface.interface} IP (${iface.ip}) to clipboard.`);
-                }}
-                title={`${iface.interface}: ${iface.cidr || iface.ip}${iface.isVpn ? ' [VPN]' : ''} — Click to insert into terminal/input · Right-click to copy`}
-              >
-                <CyberIcon name={iface.isVpn ? 'shield' : 'network'} size={10} />
-                <span className="hud-iface-name">{iface.interface}</span>
-                <strong className="hud-iface-ip">{iface.ip}</strong>
-              </button>
-            ))}
+            {footerNetworkIPs.map((iface) => {
+              const shortId = formatShortIfaceId(iface.interface);
+              return (
+                <button
+                  key={`footer-ip-${iface.interface}-${iface.ip}`}
+                  type="button"
+                  className={`hud-iface-chip ${iface.isVpn ? 'is-vpn' : ''}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setHoveredFooterIface({
+                      iface,
+                      left: rect.left + rect.width / 2,
+                      top: rect.top,
+                    });
+                  }}
+                  onMouseLeave={() => setHoveredFooterIface(null)}
+                  onClick={() => void handleInsertTextIntoTerminal(`${iface.interface} IP`, iface.ip)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    void navigator.clipboard?.writeText?.(iface.ip);
+                    setStatusMessage(`Copied ${iface.interface} IP (${iface.ip}) to clipboard.`);
+                  }}
+                  title={`${iface.interface}: ${iface.cidr || iface.ip}${iface.isVpn ? ' [VPN]' : ''} — Click to insert · Right-click to copy`}
+                >
+                  <span className="hud-iface-name">{shortId}</span>
+                  <strong className="hud-iface-ip">{iface.ip}</strong>
+                </button>
+              );
+            })}
             <button
               type="button"
               className="hud-iface-refresh-btn"
@@ -16126,6 +16165,25 @@ export function App({
             >
               <CyberIcon name="refresh" size={10} />
             </button>
+          </div>
+        )}
+        {hoveredFooterIface && (
+          <div
+            className={`hud-iface-hover-card ${hoveredFooterIface.iface.isVpn ? 'is-vpn' : ''}`}
+            role="tooltip"
+            style={{
+              left: `${Math.max(120, hoveredFooterIface.left)}px`,
+              top: `${hoveredFooterIface.top - 8}px`,
+            }}
+          >
+            <div className="hud-iface-hover-head">
+              <span className="hud-iface-hover-name">{hoveredFooterIface.iface.interface}</span>
+              {hoveredFooterIface.iface.isVpn && <span className="hud-iface-hover-vpn">VPN</span>}
+            </div>
+            <div className="hud-iface-hover-cidr">
+              {hoveredFooterIface.iface.cidr || hoveredFooterIface.iface.ip}
+            </div>
+            <div className="hud-iface-hover-hint">Click: insert IP · Right-click: copy</div>
           </div>
         )}
         <div className="hud-status-right">

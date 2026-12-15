@@ -3894,7 +3894,8 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
             snippetChains: [],
           }),
           GetLocalNetworkIPs: async () => [
-            { interface: 'eth0', ip: '192.168.1.50', cidr: '192.168.1.50/24', isVpn: false },
+            { interface: 'VMware Network Adapter VMnet8', ip: '192.168.158.1', cidr: '192.168.158.1/24', isVpn: false },
+            { interface: 'Ethernet 3', ip: '192.168.56.1', cidr: '192.168.56.1/24', isVpn: false },
             { interface: 'tun0', ip: '10.10.14.23', cidr: '10.10.14.23/23', isVpn: true },
             { interface: 'lo', ip: '127.0.0.1', cidr: '127.0.0.1/8', isVpn: false },
           ],
@@ -3912,10 +3913,20 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       await screen.findByLabelText(/Pane Local/i);
 
       const tunBtn = await screen.findByTitle(/tun0: 10\.10\.14\.23\/23 \[VPN\]/i);
-      const ethBtn = screen.getByTitle(/eth0: 192\.168\.1\.50\/24/i);
+      const vmnetBtn = screen.getByTitle(/VMware Network Adapter VMnet8: 192\.168\.158\.1\/24/i);
+      const ethBtn = screen.getByTitle(/Ethernet 3: 192\.168\.56\.1\/24/i);
       expect(tunBtn).toBeInTheDocument();
-      expect(ethBtn).toBeInTheDocument();
+      // Compact footer chips display short IDs + IPs only
+      expect(vmnetBtn.textContent).toContain('VMnet8');
+      expect(vmnetBtn.textContent).not.toContain('VMware Network Adapter');
+      expect(ethBtn.textContent).toContain('eth3');
       expect(screen.queryByTitle(/lo: 127\.0\.0\.1/i)).not.toBeInTheDocument();
+
+      // Hovering reveals the full interface name and CIDR popover
+      fireEvent.mouseEnter(vmnetBtn);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('VMware Network Adapter VMnet8');
+      expect(screen.getByRole('tooltip')).toHaveTextContent('192.168.158.1/24');
+      fireEvent.mouseLeave(vmnetBtn);
 
       fireEvent.click(tunBtn);
       await waitFor(() => {
