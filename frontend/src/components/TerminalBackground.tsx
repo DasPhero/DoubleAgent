@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
+import { isLightColorTheme } from './TerminalView';
 
 export type TerminalBgTreatment = 'none' | 'minimal' | 'grid' | 'pulse' | 'watermark' | 'matrix';
 
@@ -113,6 +114,8 @@ const MatrixArt: React.FC<{ colorTheme: string; animate: boolean }> = ({ colorTh
     };
     size();
 
+    const isLight = isLightColorTheme(colorTheme);
+    const fadeFill = isLight ? 'rgba(233, 238, 244, 0.14)' : 'rgba(0,0,0,0.055)';
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
     let last = 0;
@@ -122,7 +125,7 @@ const MatrixArt: React.FC<{ colorTheme: string; animate: boolean }> = ({ colorTh
         return;
       }
       last = ts;
-      ctx.fillStyle = 'rgba(0,0,0,0.055)';
+      ctx.fillStyle = fadeFill;
       ctx.fillRect(0, 0, W, H);
       ctx.font = `${fs}px monospace`;
       for (let i = 0; i < cols; i++) {

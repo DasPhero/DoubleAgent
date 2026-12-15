@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AppGlobalSettings } from './TerminalView';
+import { AppGlobalSettings, isLightColorTheme } from './TerminalView';
 import brandLogoText from '../assets/DoubleAgent_Logo_complete_with_text.png';
 import {
   SYSTEM_SHORTCUTS,
@@ -541,7 +541,7 @@ export function SettingsView({
       {activeTab === 'appearance' && (
         <div className="settings-grid" role="tabpanel" aria-label="Appearance & Terminal Settings">
           <section className="settings-section">
-            <h3>Color Theme</h3>
+            <h3>Color Theme — Dark HUD</h3>
             <div className="theme-options-grid">
               {(
                 [
@@ -549,10 +549,15 @@ export function SettingsView({
                   { id: 'one-dark', label: 'One Dark', swatch: '#61afef' },
                   { id: 'crimson', label: 'Crimson', swatch: '#ff2e2e' },
                   { id: 'neon', label: 'Neon', swatch: '#ff2bd6' },
-                  { id: 'vice', label: 'Vice', swatch: '#2dd4bf' },
+                  { id: 'vice', label: 'Vice', swatch: 'linear-gradient(135deg, #2dd4bf 50%, #ec4899 50%)' },
                   { id: 'viper', label: 'Viper', swatch: '#aaff00' },
-                  { id: 'voltage', label: 'Voltage', swatch: '#2f9bff' },
-                  { id: 'plasma', label: 'Plasma', swatch: '#ff2b4e' },
+                  { id: 'voltage', label: 'Voltage', swatch: 'linear-gradient(135deg, #2f9bff 50%, #ffe014 50%)' },
+                  { id: 'plasma', label: 'Plasma', swatch: 'linear-gradient(135deg, #ff2b4e 50%, #22d3ee 50%)' },
+                  { id: 'spectre', label: 'Spectre (Mono)', swatch: 'linear-gradient(135deg, #475569 50%, #e2e8f0 50%)' },
+                  { id: 'phantom', label: 'Phantom', swatch: 'linear-gradient(135deg, #6d28d9 50%, #a855f7 50%)' },
+                  { id: 'ember', label: 'Ember', swatch: 'linear-gradient(135deg, #c2410c 50%, #ff6b2b 50%)' },
+                  { id: 'glacier', label: 'Glacier', swatch: 'linear-gradient(135deg, #0284c7 50%, #7dd3fc 50%)' },
+                  { id: 'nordic', label: 'Nordic', swatch: 'linear-gradient(135deg, #5e81ac 50%, #88c0d0 50%)' },
                 ] as const
               ).map((th) => (
                 <button
@@ -561,11 +566,54 @@ export function SettingsView({
                   className={`theme-card-btn ${globalSettings.colorTheme === th.id ? 'active' : ''}`}
                   onClick={() => onUpdateSettings({ colorTheme: th.id })}
                 >
-                  <span className="theme-swatch" style={{ backgroundColor: th.swatch }} />
+                  <span className="theme-swatch" style={{ background: th.swatch }} />
                   <span>{th.label}</span>
                 </button>
               ))}
             </div>
+
+            <h3 style={{ marginTop: '1rem' }}>Color Theme — Daylight HUD (Light)</h3>
+            <div className="theme-options-grid">
+              {(
+                [
+                  {
+                    id: 'aperture',
+                    label: 'Aperture (Portal Lab)',
+                    swatch: 'linear-gradient(135deg, #0077cc 50%, #f97316 50%)',
+                  },
+                  {
+                    id: 'blueprint',
+                    label: 'Blueprint (CAD)',
+                    swatch: 'linear-gradient(135deg, #1d4ed8 50%, #0f766e 50%)',
+                  },
+                ] as const
+              ).map((th) => (
+                <button
+                  key={th.id}
+                  type="button"
+                  className={`theme-card-btn ${globalSettings.colorTheme === th.id ? 'active' : ''}`}
+                  onClick={() => onUpdateSettings({ colorTheme: th.id })}
+                >
+                  <span className="theme-swatch" style={{ background: th.swatch }} />
+                  <span>{th.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {isLightColorTheme(globalSettings.colorTheme) && (
+              <div className="settings-field-row" style={{ marginTop: '0.75rem' }}>
+                <label htmlFor="setting-light-dark-term">Terminal Surface in Daylight HUD</label>
+                <select
+                  id="setting-light-dark-term"
+                  aria-label="Terminal Surface in Daylight HUD"
+                  value={globalSettings.lightThemeDarkTerminal ? 'dark' : 'light'}
+                  onChange={(e) => onUpdateSettings({ lightThemeDarkTerminal: e.target.value === 'dark' })}
+                >
+                  <option value="light">Light Clean-Room Terminal</option>
+                  <option value="dark">Dark Terminal Pane (Hybrid)</option>
+                </select>
+              </div>
+            )}
           </section>
 
           <section className="settings-section">

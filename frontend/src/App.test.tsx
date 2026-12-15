@@ -3789,4 +3789,69 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       delete (window as unknown as { go?: unknown }).go;
     }
   });
+
+  it('lets the user select and save a specific Vault note file from the left Quick Notes drawer (F-17)', async () => {
+    const saveNoteMock = vi.fn().mockResolvedValue(undefined);
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          GetVaultSummary: async () => ({
+            locked: false,
+            hosts: [],
+            groups: [],
+            identities: [],
+            forwards: [],
+            snippets: [],
+            snippetChains: [],
+          }),
+          ListNotes: async () => [
+            {
+              id: 'note-enum-1',
+              hostId: '',
+              engagementId: '',
+              isFolder: false,
+              title: 'Enum Checklist',
+              type: 'markdown',
+              body: 'user: _svc_backup_admin_',
+              order: 1,
+              createdAt: '2026-12-15T18:00:00Z',
+              updatedAt: '2026-12-15T18:00:00Z',
+            },
+          ],
+          SaveNote: saveNoteMock,
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Scratchpad and Notes Panel' }));
+      const noteSelect = (await screen.findByLabelText('Select quick note file')) as HTMLSelectElement;
+      await screen.findByRole('option', { name: 'Enum Checklist' });
+
+      // Select existing Vault note file
+      fireEvent.change(noteSelect, { target: { value: 'note-enum-1' } });
+      const textarea = screen.getByPlaceholderText(/Paste loot, write command notes/i) as HTMLTextAreaElement;
+      await waitFor(() => {
+        expect(textarea.value).toBe('user: _svc_backup_admin_');
+      });
+
+      // Edit & save directly back to that note file
+      fireEvent.change(textarea, { target: { value: 'user: _svc_backup_admin_\nport: 5985' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+      await waitFor(() => {
+        expect(saveNoteMock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: 'note-enum-1',
+            title: 'Enum Checklist',
+            body: 'user: _svc_backup_admin_\nport: 5985',
+          })
+        );
+      });
+    } finally {
+      delete (window as unknown as { go?: unknown }).go;
+    }
+  });
 });

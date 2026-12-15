@@ -254,14 +254,14 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
         isFolder: false,
         title: 'ACME Kickoff Notes',
         type: 'markdown',
-        body: 'Scope confirmed',
+        body: 'Scope confirmed: _svc_backup_admin_ **raw**',
         order: 2,
         createdAt: '2026-12-01T00:00:00Z',
         updatedAt: '2026-12-01T00:00:00Z',
       },
     ];
 
-    render(
+    const { container } = render(
       <HostNotesDrawer
         isOpen={true}
         hostId=""
@@ -279,6 +279,9 @@ describe('Engagement Target Context & Single/Multi Modes (F-36)', () => {
     expect(screen.getByText('ACME Pentest')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'ACME Kickoff Notes' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Global Scratch' })).toBeNull();
+    // Literal plain text without Markdown italic/bold rendering (underscores stay visible)
+    expect(screen.getByText('Scope confirmed: _svc_backup_admin_ **raw**')).toBeInTheDocument();
+    expect(container.querySelector('em')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /New Note/i }));
     await waitFor(() => {

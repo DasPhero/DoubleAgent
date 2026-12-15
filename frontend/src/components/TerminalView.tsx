@@ -20,6 +20,27 @@ let activeGlobalShortcutSettings: Pick<
   leaderKey: 'Ctrl+B',
 };
 
+export type ColorTheme =
+  | 'teal'
+  | 'one-dark'
+  | 'crimson'
+  | 'neon'
+  | 'vice'
+  | 'viper'
+  | 'voltage'
+  | 'plasma'
+  | 'spectre'
+  | 'phantom'
+  | 'ember'
+  | 'glacier'
+  | 'nordic'
+  | 'aperture'
+  | 'blueprint';
+
+export function isLightColorTheme(theme: string): boolean {
+  return theme === 'aperture' || theme === 'blueprint';
+}
+
 export interface AppGlobalSettings {
   fontFamily: string;
   fontSize: number;
@@ -27,7 +48,9 @@ export interface AppGlobalSettings {
   cursorStyle: 'block' | 'underline' | 'bar';
   cursorBlink: boolean;
   scrollback: number;
-  colorTheme: 'teal' | 'one-dark' | 'crimson' | 'neon' | 'vice' | 'viper' | 'voltage' | 'plasma';
+  colorTheme: ColorTheme;
+  // Optional: keep terminal pane dark when using a Daylight HUD light theme (Aperture / Blueprint)
+  lightThemeDarkTerminal?: boolean;
   // Glass terminal background (shared HUD art behind the whole terminal space)
   terminalBg?: 'none' | 'minimal' | 'grid' | 'pulse' | 'watermark' | 'matrix';
   terminalBgOpacity?: number;
@@ -54,6 +77,7 @@ export const DEFAULT_SETTINGS: AppGlobalSettings = {
   cursorBlink: true,
   scrollback: 10000,
   colorTheme: 'teal',
+  lightThemeDarkTerminal: false,
   keybindings: {},
   leaderKeyEnabled: false,
   leaderKey: 'Ctrl+B',
@@ -74,7 +98,11 @@ export const DEFAULT_SETTINGS: AppGlobalSettings = {
  * (.terminal-bg-wrap.has-bg .split-pane), so it works regardless of xterm's renderer.
  */
 export function getTerminalTheme(settings: AppGlobalSettings) {
-  const base = getThemeColors(settings.colorTheme);
+  const effectiveTheme =
+    isLightColorTheme(settings.colorTheme) && settings.lightThemeDarkTerminal
+      ? 'spectre'
+      : settings.colorTheme;
+  const base = getThemeColors(effectiveTheme);
   const bg = settings.terminalBg ?? 'none';
   if (settings.lowLatencyMode || bg === 'none') {
     return base;
@@ -188,6 +216,111 @@ export function getThemeColors(theme: string) {
         magenta: '#ff6ec7',
         cyan: '#22d3ee',
         white: '#e6f6fa',
+      };
+    case 'spectre':
+      return {
+        background: '#08090c',
+        foreground: '#e2e8f0',
+        cursor: '#f8fafc',
+        selectionBackground: '#334155',
+        black: '#0f1117',
+        red: '#f87171',
+        green: '#34d399',
+        yellow: '#fbbf24',
+        blue: '#93c5fd',
+        magenta: '#cbd5e1',
+        cyan: '#94a3b8',
+        white: '#f8fafc',
+      };
+    case 'phantom':
+      return {
+        background: '#090714',
+        foreground: '#ede9fe',
+        cursor: '#a855f7',
+        selectionBackground: '#3b1d6a',
+        black: '#161129',
+        red: '#fb7185',
+        green: '#34d399',
+        yellow: '#fcd34d',
+        blue: '#818cf8',
+        magenta: '#c084fc',
+        cyan: '#67e8f9',
+        white: '#f5f3ff',
+      };
+    case 'ember':
+      return {
+        background: '#0e0806',
+        foreground: '#ffedd5',
+        cursor: '#ff6b2b',
+        selectionBackground: '#4a1d0c',
+        black: '#1c110c',
+        red: '#ff4d4f',
+        green: '#34d399',
+        yellow: '#fbbf24',
+        blue: '#60a5fa',
+        magenta: '#f472b6',
+        cyan: '#fb923c',
+        white: '#fff7ed',
+      };
+    case 'glacier':
+      return {
+        background: '#070d16',
+        foreground: '#e0f2fe',
+        cursor: '#7dd3fc',
+        selectionBackground: '#0c3556',
+        black: '#0f1b2d',
+        red: '#fb7185',
+        green: '#34d399',
+        yellow: '#fde047',
+        blue: '#38bdf8',
+        magenta: '#a5b4fc',
+        cyan: '#7dd3fc',
+        white: '#f0f9ff',
+      };
+    case 'nordic':
+      return {
+        background: '#141922',
+        foreground: '#d8dee9',
+        cursor: '#88c0d0',
+        selectionBackground: '#2e3a4c',
+        black: '#2e3440',
+        red: '#bf616a',
+        green: '#a3be8c',
+        yellow: '#ebcb8b',
+        blue: '#81a1c1',
+        magenta: '#b48ead',
+        cyan: '#88c0d0',
+        white: '#eceff4',
+      };
+    case 'aperture':
+      return {
+        background: '#f4f7fa',
+        foreground: '#0f172a',
+        cursor: '#ea580c',
+        selectionBackground: '#bae6fd',
+        black: '#0f172a',
+        red: '#dc2626',
+        green: '#059669',
+        yellow: '#c2410c',
+        blue: '#0077cc',
+        magenta: '#7c3aed',
+        cyan: '#0891b2',
+        white: '#475569',
+      };
+    case 'blueprint':
+      return {
+        background: '#f2f6fb',
+        foreground: '#0f172a',
+        cursor: '#1d4ed8',
+        selectionBackground: '#bfdbfe',
+        black: '#0f172a',
+        red: '#dc2626',
+        green: '#047857',
+        yellow: '#b45309',
+        blue: '#1d4ed8',
+        magenta: '#6d28d9',
+        cyan: '#0369a1',
+        white: '#475569',
       };
     case 'teal':
     default:

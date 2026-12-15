@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { NotePage, NoteHostOption } from '../types/note';
-import { MarkdownRenderer, toggleMarkdownTaskAtIndex } from './MarkdownRenderer';
 import { CyberIcon } from './CyberIcon';
 
 interface HostNotesDrawerProps {
@@ -103,17 +102,6 @@ export const HostNotesDrawer: React.FC<HostNotesDrawerProps> = ({
     };
     await onSaveNote(updated);
     setIsEditing(false);
-  };
-
-  const handleToggleTask = async (taskIndex: number, newChecked: boolean) => {
-    if (!selectedNote) return;
-    const newBody = toggleMarkdownTaskAtIndex(selectedNote.body, taskIndex, newChecked);
-    setEditBody(newBody);
-    await onSaveNote({
-      ...selectedNote,
-      body: newBody,
-      updatedAt: new Date().toISOString(),
-    });
   };
 
   return (
@@ -293,15 +281,27 @@ export const HostNotesDrawer: React.FC<HostNotesDrawerProps> = ({
                 className="cyber-hud-input drawer-textarea font-mono"
                 value={editBody}
                 onChange={(e) => setEditBody(e.target.value)}
-                placeholder="Markdown notes..."
+                placeholder="Plain-text recon notes (all underscores, asterisks & symbols preserved literally)..."
                 spellCheck={false}
               />
             ) : (
               <div className="drawer-rendered-container">
-                <MarkdownRenderer
-                  content={selectedNote.body}
-                  onToggleTask={(idx, checked) => void handleToggleTask(idx, checked)}
-                />
+                <pre
+                  className="font-mono"
+                  style={{
+                    margin: 0,
+                    padding: '0.55rem 0.65rem',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    fontSize: '0.8rem',
+                    lineHeight: 1.55,
+                    userSelect: 'text',
+                    background: 'transparent',
+                    border: 'none',
+                  }}
+                >
+                  {selectedNote.body || '(Empty note)'}
+                </pre>
               </div>
             )}
           </div>

@@ -294,4 +294,55 @@ describe('SettingsView — Files & Templates Manager', () => {
     fireEvent.change(select, { target: { value: 'off' } });
     expect(updateMock).toHaveBeenCalledWith({ lowLatencyMode: false });
   });
+
+  it('supports new Dark HUD and Aperture/Blueprint Daylight HUD themes plus light-mode terminal toggle', () => {
+    const updateMock = vi.fn();
+    const { rerender } = render(
+      <SettingsView
+        activeTab="appearance"
+        onTabChange={vi.fn()}
+        globalSettings={{ ...DEFAULT_SETTINGS, colorTheme: 'teal' }}
+        onUpdateSettings={updateMock}
+        onResetSettings={vi.fn()}
+        vaultLocked={false}
+        passwordless={true}
+        helloPending={false}
+        quickUnlockReady={false}
+        modalError=""
+        onEnableQuickUnlock={vi.fn(async () => {})}
+        onChangePassword={vi.fn(async () => {})}
+        onResetVault={vi.fn(async () => {})}
+      />
+    );
+
+    // Select a new dark theme (Spectre) and Portal-inspired light theme (Aperture)
+    fireEvent.click(screen.getByRole('button', { name: /Spectre \(Mono\)/i }));
+    expect(updateMock).toHaveBeenCalledWith({ colorTheme: 'spectre' });
+
+    fireEvent.click(screen.getByRole('button', { name: /Aperture \(Portal Lab\)/i }));
+    expect(updateMock).toHaveBeenCalledWith({ colorTheme: 'aperture' });
+
+    // When Aperture is active, Daylight HUD terminal mode selector appears
+    rerender(
+      <SettingsView
+        activeTab="appearance"
+        onTabChange={vi.fn()}
+        globalSettings={{ ...DEFAULT_SETTINGS, colorTheme: 'aperture', lightThemeDarkTerminal: false }}
+        onUpdateSettings={updateMock}
+        onResetSettings={vi.fn()}
+        vaultLocked={false}
+        passwordless={true}
+        helloPending={false}
+        quickUnlockReady={false}
+        modalError=""
+        onEnableQuickUnlock={vi.fn(async () => {})}
+        onChangePassword={vi.fn(async () => {})}
+        onResetVault={vi.fn(async () => {})}
+      />
+    );
+
+    const termSelect = screen.getByLabelText('Terminal Surface in Daylight HUD');
+    fireEvent.change(termSelect, { target: { value: 'dark' } });
+    expect(updateMock).toHaveBeenCalledWith({ lightThemeDarkTerminal: true });
+  });
 });

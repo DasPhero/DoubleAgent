@@ -9,6 +9,7 @@ import {
   disposeTerminal,
   getSessionCwd,
   getTerminalDimensions,
+  isLightColorTheme,
   resetTerminalFontSize,
   searchTerminalNext,
   searchTerminalPrevious,
@@ -1294,6 +1295,7 @@ export function App({
     }
     return '';
   });
+  const [quickNoteSelectedId, setQuickNoteSelectedId] = useState<string>('__scratchpad__');
   const [drawerListeners, setDrawerListeners] = useState<ManagedListenerInfo[]>([]);
   const [drawerCreds, setDrawerCreds] = useState<CredentialEntry[]>([]);
   const [drawerPivots, setDrawerPivots] = useState<PivotInstanceInfo[]>([]);
@@ -1408,6 +1410,14 @@ export function App({
       if (api?.ListActiveManagedListeners) {
         void api.ListActiveManagedListeners().then((list) => {
           if (list) setDrawerListeners(list);
+        }).catch(() => { });
+      }
+    }
+    if (activeSidebarPanel === 'notes') {
+      const api = getWailsBindings();
+      if (api?.ListNotes) {
+        void api.ListNotes('all').then((list) => {
+          if (list) setNotes(list);
         }).catch(() => { });
       }
     }
@@ -5611,11 +5621,45 @@ export function App({
     }, added > 0 ? `Derived ${added} AD/DNS custom field(s).` : 'AD/DNS custom fields already present.');
   };
 
-  // Sync Scratchpad buffer when switching engagement/target or when its scratchpad note updates in vault
+  // Notes available in the left Quick Notes drawer file picker (context-scoped first, then other vault notes)
+  const quickDrawerNoteLists = useMemo(() => {
+    const hostId = activeHostId || '';
+    const engId = activeEngagement?.id || '';
+    const allFiles = notes.filter((n) => !n.isFolder);
+    const scoped: NotePage[] = [];
+    const others: NotePage[] = [];
+    for (const n of allFiles) {
+      const matchesHost = Boolean(hostId && n.hostId === hostId);
+      const matchesEng = Boolean(engId && n.engagementId === engId);
+      const matchesGlobal = !hostId && !engId && !n.hostId && !n.engagementId;
+      if (matchesHost || matchesEng || matchesGlobal) {
+        scoped.push(n);
+      } else {
+        others.push(n);
+      }
+    }
+    return { scoped, others, allFiles };
+  }, [notes, activeHostId, activeEngagement?.id]);
+
+  // Sync Quick Notes / Scratchpad buffer when switching note file, engagement/target, or when the note updates in vault
   const lastSyncedScratchpadKeyRef = useRef<string>('');
   useEffect(() => {
     const hostId = activeHostId || '';
     const engId = activeEngagement?.id || '';
+    if (quickNoteSelectedId && quickNoteSelectedId !== '__scratchpad__') {
+      const selected = notes.find((n) => !n.isFolder && n.id === quickNoteSelectedId);
+      if (selected) {
+        const syncKey = `file::${selected.id}::${selected.updatedAt || ''}`;
+        if (lastSyncedScratchpadKeyRef.current !== syncKey) {
+          lastSyncedScratchpadKeyRef.current = syncKey;
+          setScratchpadContent(selected.body || '');
+        }
+        return;
+      }
+      // Selected note was deleted -> fall back to Scratchpad
+      setQuickNoteSelectedId('__scratchpad__');
+    }
+
     const canonicalId = hostId
       ? `note-scratchpad-${hostId}`
       : engId
@@ -5634,7 +5678,7 @@ export function App({
       lastSyncedScratchpadKeyRef.current = syncKey;
       setScratchpadContent(existingNote?.body || '');
     }
-  }, [activeHostId, activeEngagement?.id, notes]);
+  }, [activeHostId, activeEngagement?.id, notes, quickNoteSelectedId]);
 
   const filteredDrawerCreds = useMemo(() => {
     const list = drawerCreds || [];
@@ -5689,6 +5733,28 @@ export function App({
   }, [drawerChains, chainDrawerTag, chainDrawerQuery]);
 
   const handleSaveScratchpadToHostNotes = async () => {
+    const now = new Date().toISOString();
+    // If an explicit note file is selected in the left Quick Notes drawer, save directly to that note file
+    if (quickNoteSelectedId && quickNoteSelectedId !== '__scratchpad__') {
+      const existingSelected = notes.find((n) => !n.isFolder && n.id === quickNoteSelectedId);
+      if (existingSelected) {
+        const updated: NotePage = {
+          ...existingSelected,
+          body: scratchpadContent,
+          updatedAt: now,
+        };
+        await handleSaveNote(updated);
+        setNotesModalInitialNoteId(updated.id);
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.tabType === 'notes' ? { ...t, notesInitialNoteId: updated.id } : t
+          )
+        );
+        setStatusMessage(`Saved note: "${updated.title}".`);
+        return;
+      }
+    }
+
     if (!scratchpadContent.trim()) {
       setStatusMessage('Scratchpad buffer is empty.');
       return;
@@ -5711,7 +5777,6 @@ export function App({
     const noteId = existingNote?.id || canonicalId;
     const hostObj = vaultSummary.hosts.find((h) => h.id === hostId);
     const hostLabel = hostObj?.label || hostObj?.address || activeEngagement?.name || activeTab?.title || '';
-    const now = new Date().toISOString();
     const title =
       existingNote && !existingNote.title.startsWith('Scratchpad Loot (')
         ? existingNote.title
@@ -5741,6 +5806,32 @@ export function App({
       )
     );
     setStatusMessage(`Saved scratchpad to Notes: "${title}".`);
+  };
+
+  const handleCreateQuickDrawerNote = async () => {
+    const hostId = activeHostId || '';
+    const engId = activeEngagement?.id || '';
+    const now = new Date().toISOString();
+    const newId = `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const count = quickDrawerNoteLists.scoped.length + 1;
+    const title = `Quick Note ${count}`;
+    const newNote: NotePage = {
+      id: newId,
+      hostId,
+      engagementId: engId,
+      parentId: '',
+      isFolder: false,
+      title,
+      type: 'markdown',
+      body: '',
+      order: count,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await handleSaveNote(newNote);
+    setQuickNoteSelectedId(newId);
+    setScratchpadContent('');
+    setStatusMessage(`Created new note "${title}".`);
   };
 
   const handleExecuteSnippetFromModal = async (userValues: Record<string, string>): Promise<void> => {
@@ -10647,9 +10738,17 @@ export function App({
     />
   );
 
+  const activeLightTheme = !vaultLocked && isLightColorTheme(globalSettings.colorTheme);
+
   return (
     <main
-      className={`app-shell ${vaultLocked ? 'theme-locked' : `theme-unlocked theme-${globalSettings.colorTheme}`}`}
+      className={`app-shell ${
+        vaultLocked
+          ? 'theme-locked'
+          : `theme-unlocked theme-${globalSettings.colorTheme}${activeLightTheme ? ' theme-light' : ''}${
+              activeLightTheme && globalSettings.lightThemeDarkTerminal ? ' theme-light-dark-term' : ''
+            }`
+      }`}
       aria-label="DoubleAgent Workspace"
     >
       <header className="app-header">
@@ -14319,11 +14418,14 @@ export function App({
                         onClick={() => {
                           const hostId = activeHostId || '';
                           const engId = activeEngagement?.id || '';
-                          const canonicalId = hostId
-                            ? `note-scratchpad-${hostId}`
-                            : engId
-                              ? `note-scratchpad-eng-${engId}`
-                              : 'note-scratchpad-global';
+                          const canonicalId =
+                            quickNoteSelectedId && quickNoteSelectedId !== '__scratchpad__'
+                              ? quickNoteSelectedId
+                              : hostId
+                                ? `note-scratchpad-${hostId}`
+                                : engId
+                                  ? `note-scratchpad-eng-${engId}`
+                                  : 'note-scratchpad-global';
                           setNotesModalHostId(hostId || undefined);
                           setNotesModalInitialNoteId(canonicalId);
                           setShowNotesModal(true);
@@ -14336,13 +14438,13 @@ export function App({
                         type="button"
                         className="btn-primary btn-sm"
                         onClick={() => void handleSaveScratchpadToHostNotes()}
-                        title="Save scratchpad buffer into this target's scratchpad note"
+                        title="Save buffer into the selected note file"
                       >
                         Save
                       </button>
                     </div>
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', padding: '0.1rem 0 0.3rem 0', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <div style={{ fontSize: '0.72rem', color: '#94a3b8', padding: '0.1rem 0 0.3rem 0', display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                     <div>
                       Context:{' '}
                       <strong style={{ color: 'var(--accent-bright)' }}>
@@ -14371,12 +14473,54 @@ export function App({
                         ))}
                       </select>
                     )}
+                    <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+                      <select
+                        aria-label="Select quick note file"
+                        className="cyber-hud-select font-mono"
+                        style={{ flex: 1, minWidth: 0, fontSize: '0.7rem', height: '26px' }}
+                        value={quickNoteSelectedId}
+                        onChange={(e) => setQuickNoteSelectedId(e.target.value)}
+                        title="Switch between Scratchpad and any saved Vault note file"
+                      >
+                        <option value="__scratchpad__">Scratchpad (Default)</option>
+                        {quickDrawerNoteLists.scoped.length > 0 && (
+                          <optgroup label="Context Notes">
+                            {quickDrawerNoteLists.scoped.map((n) => (
+                              <option key={n.id} value={n.id}>
+                                {n.title || 'Untitled'}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {quickDrawerNoteLists.others.length > 0 && (
+                          <optgroup label="Other Vault Notes">
+                            {quickDrawerNoteLists.others.map((n) => (
+                              <option key={n.id} value={n.id}>
+                                {n.title || 'Untitled'}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        style={{ height: '26px', padding: '0 0.45rem', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}
+                        onClick={() => void handleCreateQuickDrawerNote()}
+                        title="Create a new note file in this context"
+                        aria-label="New Quick Note File"
+                      >
+                        <CyberIcon name="plus" size={11} />
+                        <span>New</span>
+                      </button>
+                    </div>
                   </div>
                   <textarea
                     className="drawer-scratchpad-textarea"
                     value={scratchpadContent}
                     onChange={(e) => setScratchpadContent(e.target.value)}
                     placeholder="Paste loot, write command notes, dumped credentials..."
+                    spellCheck={false}
                     rows={12}
                   />
                   <div className="drawer-card-actions" style={{ marginTop: '0.4rem' }}>

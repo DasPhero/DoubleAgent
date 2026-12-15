@@ -184,6 +184,341 @@ body,
   background-size: auto, auto, 36px 36px, 36px 36px, auto;
 }
 
+/* Spectre — zero-glare stealth obsidian + brushed titanium monochrome. */
+.app-shell.theme-unlocked.theme-spectre {
+  --bg-base: #08090c;
+  --bg-main: #0b0d12;
+  --bg-panel: #10131a;
+  --bg-dropdown: #0c0e14;
+  --bg-glass: rgba(14, 17, 24, 0.94);
+  --bg-card: rgba(18, 22, 30, 0.94);
+  --border-accent: rgba(226, 232, 240, 0.28);
+  --accent-primary: #475569;
+  --accent-bright: #e2e8f0;
+  --accent-glow: rgba(226, 232, 240, 0.18);
+  --accent-text: #cbd5e1;
+  background: radial-gradient(circle at top right, rgba(226, 232, 240, 0.07), transparent 55%),
+    linear-gradient(rgba(226, 232, 240, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(226, 232, 240, 0.018) 1px, transparent 1px),
+    var(--bg-base);
+  background-size: auto, 36px 36px, 36px 36px, auto;
+}
+
+/* Phantom — pure ultraviolet / electric lavender on deep indigo obsidian. */
+.app-shell.theme-unlocked.theme-phantom {
+  --bg-base: #090714;
+  --bg-main: #0d0a1e;
+  --bg-panel: #130f29;
+  --bg-dropdown: #0b081a;
+  --bg-glass: rgba(17, 13, 38, 0.92);
+  --bg-card: rgba(22, 16, 46, 0.94);
+  --border-accent: rgba(168, 85, 247, 0.38);
+  --accent-primary: #6d28d9;
+  --accent-bright: #a855f7;
+  --accent-glow: rgba(168, 85, 247, 0.3);
+  --accent-text: #ddd6fe;
+  background: radial-gradient(circle at top right, rgba(168, 85, 247, 0.16), transparent 52%),
+    linear-gradient(rgba(168, 85, 247, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(168, 85, 247, 0.02) 1px, transparent 1px),
+    var(--bg-base);
+  background-size: auto, 36px 36px, 36px 36px, auto;
+}
+
+/* Ember — warm industrial copper / molten orange on soot-black (distinct from warning amber #ffaa00). */
+.app-shell.theme-unlocked.theme-ember {
+  --bg-base: #0e0806;
+  --bg-main: #140c09;
+  --bg-panel: #1c110d;
+  --bg-dropdown: #120a07;
+  --bg-glass: rgba(24, 14, 10, 0.92);
+  --bg-card: rgba(30, 17, 12, 0.94);
+  --border-accent: rgba(255, 107, 43, 0.38);
+  --accent-primary: #c2410c;
+  --accent-bright: #ff6b2b;
+  --accent-glow: rgba(255, 107, 43, 0.28);
+  --accent-text: #fed7aa;
+  background: radial-gradient(circle at top right, rgba(255, 107, 43, 0.14), transparent 52%),
+    linear-gradient(rgba(255, 107, 43, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 107, 43, 0.02) 1px, transparent 1px),
+    var(--bg-base);
+  background-size: auto, 36px 36px, 36px 36px, auto;
+}
+
+/* Glacier — crisp aerospace MFD ice-blue over deep arctic slate. */
+.app-shell.theme-unlocked.theme-glacier {
+  --bg-base: #070d16;
+  --bg-main: #0a1320;
+  --bg-panel: #0e1a2b;
+  --bg-dropdown: #08101c;
+  --bg-glass: rgba(11, 21, 36, 0.92);
+  --bg-card: rgba(14, 27, 44, 0.94);
+  --border-accent: rgba(125, 211, 252, 0.36);
+  --accent-primary: #0284c7;
+  --accent-bright: #7dd3fc;
+  --accent-glow: rgba(125, 211, 252, 0.26);
+  --accent-text: #e0f2fe;
+  background: radial-gradient(circle at top right, rgba(125, 211, 252, 0.14), transparent 52%),
+    linear-gradient(rgba(125, 211, 252, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(125, 211, 252, 0.02) 1px, transparent 1px),
+    var(--bg-base);
+  background-size: auto, 36px 36px, 36px 36px, auto;
+}
+
+/* Nordic — muted low-fatigue Nord frost & sage over cool dark slate. */
+.app-shell.theme-unlocked.theme-nordic {
+  --bg-base: #141922;
+  --bg-main: #191f2a;
+  --bg-panel: #202836;
+  --bg-dropdown: #171c26;
+  --bg-glass: rgba(25, 31, 42, 0.92);
+  --bg-card: rgba(32, 40, 54, 0.94);
+  --border-accent: rgba(136, 192, 208, 0.34);
+  --accent-primary: #5e81ac;
+  --accent-bright: #88c0d0;
+  --accent-glow: rgba(136, 192, 208, 0.22);
+  --accent-text: #a3be8c;
+  background: radial-gradient(circle at top right, rgba(136, 192, 208, 0.12), transparent 55%),
+    var(--bg-base);
+}
+
+/* Aperture — Portal Science clean-room Daylight HUD (Portal Blue + Portal Orange on cool titanium alabaster). */
+.app-shell.theme-unlocked.theme-aperture {
+  color-scheme: light;
+  --bg-base: #e7edf3;
+  --bg-main: #eef3f8;
+  --bg-panel: #f6f9fc;
+  --bg-dropdown: #ffffff;
+  --bg-glass: rgba(246, 249, 252, 0.95);
+  --bg-card: #ffffff;
+  --border-accent: rgba(0, 119, 204, 0.42);
+  --border-subtle: rgba(15, 23, 42, 0.14);
+  --accent-primary: #0077cc;
+  --accent-bright: #0284c7;
+  --accent-glow: rgba(2, 132, 199, 0.2);
+  --accent-text: #ea580c;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --hud-cyan: #0284c7;
+  --hud-crimson: #dc2626;
+  --hud-amber: #d97706;
+  --hud-magenta: #ea580c;
+  color: var(--text-main);
+  background: radial-gradient(circle at top right, rgba(0, 119, 204, 0.11), transparent 50%),
+    radial-gradient(circle at bottom left, rgba(249, 115, 22, 0.1), transparent 52%),
+    linear-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    var(--bg-base);
+  background-size: auto, auto, 36px 36px, 36px 36px, auto;
+}
+
+/* Blueprint — Military/CAD schematic paper Daylight HUD (Cobalt + Steel Cyan). */
+.app-shell.theme-unlocked.theme-blueprint {
+  color-scheme: light;
+  --bg-base: #e9eff7;
+  --bg-main: #f0f5fb;
+  --bg-panel: #f7faff;
+  --bg-dropdown: #ffffff;
+  --bg-glass: rgba(247, 250, 255, 0.96);
+  --bg-card: #ffffff;
+  --border-accent: rgba(29, 78, 216, 0.38);
+  --border-subtle: rgba(30, 58, 138, 0.14);
+  --accent-primary: #1d4ed8;
+  --accent-bright: #0369a1;
+  --accent-glow: rgba(29, 78, 216, 0.18);
+  --accent-text: #0f766e;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --hud-cyan: #0369a1;
+  --hud-crimson: #dc2626;
+  --hud-amber: #b45309;
+  --hud-magenta: #6d28d9;
+  color: var(--text-main);
+  background: radial-gradient(circle at top right, rgba(29, 78, 216, 0.09), transparent 52%),
+    linear-gradient(rgba(29, 78, 216, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(29, 78, 216, 0.05) 1px, transparent 1px),
+    var(--bg-base);
+  background-size: auto, 32px 32px, 32px 32px, auto;
+}
+
+/* ============================================================================
+   DAYLIGHT HUD LIGHT MODE SURFACE & CONTRAST OVERRIDES (Aperture / Blueprint)
+   Keeps sharp tactical HUD reticles, technical gridlines & crisp dark ink
+   across all headers, sidebars, cards, terminals, inputs, and modals.
+   ============================================================================ */
+.app-shell.theme-light {
+  color: #0f172a;
+}
+
+.app-shell.theme-light .app-header,
+.app-shell.theme-light .activity-bar,
+.app-shell.theme-light .hosts-sidebar,
+.app-shell.theme-light .tabs-bar,
+.app-shell.theme-light .status-bar,
+.app-shell.theme-light .host-notes-drawer {
+  background: var(--bg-panel) !important;
+  color: #0f172a;
+  border-color: var(--border-subtle) !important;
+}
+
+.app-shell.theme-light .terminal-workspace,
+.app-shell.theme-light .terminal-pane-container,
+.app-shell.theme-light .split-pane {
+  background: var(--bg-base);
+  color: #0f172a;
+}
+
+.app-shell.theme-light.theme-light-dark-term .terminal-pane-container,
+.app-shell.theme-light.theme-light-dark-term .split-pane {
+  background: #08090c;
+  color: #e2e8f0;
+}
+
+.app-shell.theme-light .modal-backdrop,
+.app-shell.theme-light .cyber-modal-backdrop,
+.app-shell.theme-light .cyber-modal-overlay,
+.app-shell.theme-light .cyber-dialog-backdrop {
+  background-color: rgba(15, 23, 42, 0.42);
+}
+
+.app-shell.theme-light .cyber-totp-container,
+.app-shell.theme-light .modal-card,
+.app-shell.theme-light .cyber-hud-panel,
+.app-shell.theme-light .cyber-form-panel,
+.app-shell.theme-light .settings-dialog,
+.app-shell.theme-light .settings-view,
+.app-shell.theme-light .nav-dropdown-menu,
+.app-shell.theme-light .context-menu,
+.app-shell.theme-light .command-palette-modal {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: var(--border-accent) !important;
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
+}
+
+.app-shell.theme-light .cyber-totp-hud-header,
+.app-shell.theme-light .cyber-totp-footer,
+.app-shell.theme-light .drawer-header,
+.app-shell.theme-light .sidebar-header,
+.app-shell.theme-light .settings-header {
+  background: #edf2f7 !important;
+  color: #0f172a !important;
+  border-color: var(--border-subtle) !important;
+}
+
+.app-shell.theme-light .cyber-hud-title,
+.app-shell.theme-light .card-service-name,
+.app-shell.theme-light .drawer-card-title,
+.app-shell.theme-light .host-card-label,
+.app-shell.theme-light .sidebar-header h2,
+.app-shell.theme-light .settings-section h3,
+.app-shell.theme-light .drawer-note-heading {
+  color: #0f172a !important;
+}
+
+.app-shell.theme-light .cyber-hud-subtag,
+.app-shell.theme-light .card-account-label,
+.app-shell.theme-light .drawer-card-meta,
+.app-shell.theme-light .host-card-meta,
+.app-shell.theme-light .cyber-label {
+  color: #475569 !important;
+}
+
+.app-shell.theme-light .drawer-card,
+.app-shell.theme-light .cyber-totp-card,
+.app-shell.theme-light .host-card,
+.app-shell.theme-light .settings-section,
+.app-shell.theme-light .theme-card-btn,
+.app-shell.theme-light .tab-item {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+.app-shell.theme-light .tab-item.active,
+.app-shell.theme-light .theme-card-btn.active,
+.app-shell.theme-light .activity-bar-btn.active {
+  background: color-mix(in srgb, var(--accent-primary) 12%, #ffffff) !important;
+  border-color: var(--accent-primary) !important;
+  color: var(--accent-primary) !important;
+}
+
+.app-shell.theme-light .activity-bar-btn,
+.app-shell.theme-light .nav-menu-trigger,
+.app-shell.theme-light .drawer-action-btn,
+.app-shell.theme-light .cyber-pill-btn,
+.app-shell.theme-light .cyber-btn-secondary,
+.app-shell.theme-light .cyber-btn-copy,
+.app-shell.theme-light .cyber-btn-close,
+.app-shell.theme-light .btn-secondary {
+  background: #ffffff !important;
+  color: #1e293b !important;
+  border-color: rgba(15, 23, 42, 0.2) !important;
+}
+
+.app-shell.theme-light .activity-bar-btn:hover,
+.app-shell.theme-light .nav-menu-trigger:hover,
+.app-shell.theme-light .drawer-action-btn:hover,
+.app-shell.theme-light .cyber-pill-btn:hover,
+.app-shell.theme-light .cyber-btn-secondary:hover {
+  background: color-mix(in srgb, var(--accent-primary) 10%, #ffffff) !important;
+  border-color: var(--accent-primary) !important;
+  color: var(--accent-primary) !important;
+}
+
+.app-shell.theme-light .cyber-btn-primary,
+.app-shell.theme-light .btn-primary,
+.app-shell.theme-light .cyber-btn-inject {
+  background: var(--accent-primary) !important;
+  border-color: var(--accent-primary) !important;
+  color: #ffffff !important;
+}
+
+.app-shell.theme-light .cyber-input,
+.app-shell.theme-light .cyber-hud-input,
+.app-shell.theme-light .cyber-select,
+.app-shell.theme-light .cyber-hud-select,
+.app-shell.theme-light .drawer-scratchpad-textarea,
+.app-shell.theme-light .drawer-textarea,
+.app-shell.theme-light input[type='text'],
+.app-shell.theme-light input[type='number'],
+.app-shell.theme-light input[type='password'],
+.app-shell.theme-light select,
+.app-shell.theme-light textarea {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.22) !important;
+}
+
+.app-shell.theme-light .card-code-terminal,
+.app-shell.theme-light pre,
+.app-shell.theme-light code {
+  background: #e9eff6 !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+}
+
+.app-shell.theme-light .cyber-corner-reticle,
+.app-shell.theme-light .card-reticle {
+  border-color: var(--accent-primary) !important;
+  opacity: 0.85;
+}
+
+.app-shell.theme-light .cyber-telemetry-chip,
+.app-shell.theme-light .drawer-badge,
+.app-shell.theme-light .card-meta-pill {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+}
+
+/* Aperture Portal Orange accent touch on secondary pills/highlights */
+.app-shell.theme-aperture .cyber-hud-tag,
+.app-shell.theme-aperture .cyber-hazard-stripes,
+.app-shell.theme-aperture .form-hazard,
+.app-shell.theme-aperture .footer-hazard {
+  color: #ea580c !important;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
