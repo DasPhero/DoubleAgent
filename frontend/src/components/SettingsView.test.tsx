@@ -345,4 +345,38 @@ describe('SettingsView — Files & Templates Manager', () => {
     fireEvent.change(termSelect, { target: { value: 'dark' } });
     expect(updateMock).toHaveBeenCalledWith({ lightThemeDarkTerminal: true });
   });
+
+  it('exposes all 6 new animated HUD terminal backgrounds in Appearance settings', () => {
+    const updateMock = vi.fn();
+    render(
+      <SettingsView
+        activeTab="appearance"
+        onTabChange={vi.fn()}
+        globalSettings={{ ...DEFAULT_SETTINGS, terminalBg: 'none' }}
+        onUpdateSettings={updateMock}
+        onResetSettings={vi.fn()}
+        vaultLocked={false}
+        passwordless={true}
+        helloPending={false}
+        quickUnlockReady={false}
+        modalError=""
+        onEnableQuickUnlock={vi.fn(async () => {})}
+        onChangePassword={vi.fn(async () => {})}
+        onResetVault={vi.fn(async () => {})}
+      />
+    );
+
+    const expected: Array<[string, string]> = [
+      ['Radar Sweep', 'radar'],
+      ['Network Mesh', 'mesh'],
+      ['Horizon Grid', 'horizon'],
+      ['Circuit Traces', 'circuit'],
+      ['Topo Contours', 'topo'],
+      ['Hex Honeycomb', 'hex'],
+    ];
+    for (const [label, id] of expected) {
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      expect(updateMock).toHaveBeenCalledWith({ terminalBg: id });
+    }
+  });
 });

@@ -1809,8 +1809,14 @@ body,
 .tbg-matrix-glow {
   background: radial-gradient(circle at 80% 0%, color-mix(in srgb, var(--accent-bright) 12%, transparent), transparent 55%);
 }
+.tbg-horizon-glow {
+  background:
+    radial-gradient(ellipse 75% 28% at 50% 48%, color-mix(in srgb, var(--accent-bright) 20%, transparent), transparent 70%),
+    radial-gradient(circle at 50% 108%, color-mix(in srgb, var(--accent-primary) 16%, transparent), transparent 60%);
+}
 .tbg-eq,
 .tbg-reticle,
+.tbg-svg,
 .tbg-canvas {
   position: absolute;
   inset: 0;
@@ -1832,10 +1838,99 @@ body,
     transform: scaleY(1);
   }
 }
+@keyframes tbg-radar-ping {
+  0% {
+    opacity: 0.9;
+    transform: scale(1.18);
+  }
+  18% {
+    opacity: 0.52;
+    transform: scale(1);
+  }
+  55% {
+    opacity: 0.14;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0.04;
+    transform: scale(0.9);
+  }
+}
+@keyframes tbg-horizon-scroll {
+  0% {
+    transform: translateY(0px);
+    opacity: 0.05;
+  }
+  20% {
+    opacity: 0.24;
+  }
+  100% {
+    transform: translateY(300px);
+    opacity: 0.52;
+  }
+}
+@keyframes tbg-circuit-flow {
+  from {
+    stroke-dashoffset: var(--tbg-dash-total, 680);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes tbg-node-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+@keyframes tbg-topo-drift {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(8px, -6px) scale(1.028);
+  }
+}
 .tbg-spin {
   transform-box: view-box;
   transform-origin: 300px 230px;
   animation: tbg-spin 220s linear infinite;
+}
+.tbg-radar-sweep {
+  transform-box: view-box;
+  transform-origin: 300px 230px;
+  animation: tbg-spin 18s linear infinite;
+}
+.tbg-radar-blip {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbg-radar-ping 18s ease-out infinite;
+}
+.tbg-horizon-row {
+  animation: tbg-horizon-scroll 12s cubic-bezier(0.55, 0.06, 0.68, 0.19) infinite;
+}
+.tbg-circuit-pulse {
+  animation: tbg-circuit-flow 10s linear infinite;
+}
+.tbg-circuit-node {
+  animation: tbg-node-breathe 5.5s ease-in-out infinite;
+}
+.tbg-topo-group {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tbg-topo-drift 32s ease-in-out infinite;
+}
+.tbg-topo-b {
+  animation-duration: 38s;
+  animation-delay: -11s;
+}
+.tbg-topo-c {
+  animation-duration: 28s;
+  animation-delay: -6s;
 }
 .tbg-bar {
   transform-box: fill-box;
@@ -1843,12 +1938,31 @@ body,
   animation: tbg-eqbar 17s ease-in-out infinite;
 }
 .tbg-noanim .tbg-spin,
-.tbg-noanim .tbg-bar {
+.tbg-noanim .tbg-bar,
+.tbg-noanim .tbg-radar-sweep,
+.tbg-noanim .tbg-radar-blip,
+.tbg-noanim .tbg-horizon-row,
+.tbg-noanim .tbg-circuit-pulse,
+.tbg-noanim .tbg-circuit-node,
+.tbg-noanim .tbg-topo-group {
   animation: none !important;
+}
+.tbg-noanim .tbg-radar-blip {
+  opacity: 0.55;
+}
+.tbg-noanim .tbg-horizon-row {
+  transform: translateY(var(--tbg-static-y, 40px));
+  opacity: 0.28;
 }
 @media (prefers-reduced-motion: reduce) {
   .tbg-spin,
-  .tbg-bar {
+  .tbg-bar,
+  .tbg-radar-sweep,
+  .tbg-radar-blip,
+  .tbg-horizon-row,
+  .tbg-circuit-pulse,
+  .tbg-circuit-node,
+  .tbg-topo-group {
     animation: none !important;
   }
 }

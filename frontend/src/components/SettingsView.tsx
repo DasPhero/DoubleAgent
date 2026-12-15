@@ -631,6 +631,12 @@ export function SettingsView({
                   { id: 'pulse', label: 'Pulse' },
                   { id: 'watermark', label: 'Watermark' },
                   { id: 'matrix', label: 'Hacking' },
+                  { id: 'radar', label: 'Radar Sweep' },
+                  { id: 'mesh', label: 'Network Mesh' },
+                  { id: 'horizon', label: 'Horizon Grid' },
+                  { id: 'circuit', label: 'Circuit Traces' },
+                  { id: 'topo', label: 'Topo Contours' },
+                  { id: 'hex', label: 'Hex Honeycomb' },
                 ] as const
               ).map((bg) => (
                 <button

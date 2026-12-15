@@ -7,6 +7,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import '@xterm/xterm/css/xterm.css';
 
 import { CustomShortcutItem, matchesAnyAppShortcut } from '../types/shortcuts';
+import type { TerminalBgTreatment } from './TerminalBackground';
 
 // Tracks the latest global shortcut settings across all pooled xterm.js instances so
 // attachCustomKeyEventHandler always blocks configured app/custom shortcuts from leaking into the PTY.
@@ -52,7 +53,7 @@ export interface AppGlobalSettings {
   // Optional: keep terminal pane dark when using a Daylight HUD light theme (Aperture / Blueprint)
   lightThemeDarkTerminal?: boolean;
   // Glass terminal background (shared HUD art behind the whole terminal space)
-  terminalBg?: 'none' | 'minimal' | 'grid' | 'pulse' | 'watermark' | 'matrix';
+  terminalBg?: TerminalBgTreatment;
   terminalBgOpacity?: number;
   terminalBgAnimate?: boolean;
   // Low-Latency / RDP Performance Mode (disables blur, glow shadows, animations, and terminal transparency)
