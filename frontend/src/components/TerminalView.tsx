@@ -351,6 +351,77 @@ interface PoolEntry {
   currentFontSize: number;
   dataDisposable: { dispose: () => void };
   resizeDisposable: { dispose: () => void };
+  fitRafId?: number;
+  fitTimerId?: ReturnType<typeof setTimeout>;
+}
+
+/**
+ * Guards against xterm.js + FitAddon off-by-1 row clipping caused by fractional DPI scaling
+ * or lineHeight rounding where `.xterm-screen` renders slightly taller than the visible container.
+ */
+export function computeClampedTerminalRows(
+  availableHeight: number,
+  renderedScreenHeight: number,
+  currentRows: number
+): number {
+  if (availableHeight <= 0 || renderedScreenHeight <= 0 || currentRows <= 2) {
+    return currentRows;
+  }
+  if (renderedScreenHeight <= availableHeight + 0.5) {
+    return currentRows;
+  }
+  const rowHeight = renderedScreenHeight / currentRows;
+  if (rowHeight <= 0) {
+    return currentRows;
+  }
+  return Math.max(2, Math.floor((availableHeight - 1) / rowHeight));
+}
+
+function safeFitTerminal(entry: PoolEntry, scrollToBottom = true): void {
+  try {
+    const container = entry.wrapper.parentElement;
+    if (!container || container.clientWidth <= 0 || container.clientHeight <= 0) {
+      return;
+    }
+    entry.fitAddon.fit();
+
+    const screenEl = entry.wrapper.querySelector('.xterm-screen') as HTMLElement | null;
+    const availH = container.clientHeight;
+    const screenH = screenEl ? screenEl.getBoundingClientRect().height : 0;
+    const clampedRows = computeClampedTerminalRows(availH, screenH, entry.term.rows);
+    if (clampedRows < entry.term.rows) {
+      entry.term.resize(entry.term.cols, clampedRows);
+    }
+
+    if (entry.term.rows > 0) {
+      entry.term.refresh(0, entry.term.rows - 1);
+    }
+    if (scrollToBottom) {
+      entry.term.scrollToBottom();
+    }
+  } catch {
+    // Ignore layout fit errors in headless test environments (jsdom)
+  }
+}
+
+function scheduleSafeFit(entry: PoolEntry, scrollToBottom = true): void {
+  safeFitTerminal(entry, scrollToBottom);
+  if (typeof cancelAnimationFrame !== 'undefined' && entry.fitRafId) {
+    cancelAnimationFrame(entry.fitRafId);
+  }
+  if (entry.fitTimerId) {
+    clearTimeout(entry.fitTimerId);
+  }
+  if (typeof requestAnimationFrame !== 'undefined') {
+    entry.fitRafId = requestAnimationFrame(() => {
+      entry.fitRafId = undefined;
+      safeFitTerminal(entry, scrollToBottom);
+    });
+  }
+  entry.fitTimerId = setTimeout(() => {
+    entry.fitTimerId = undefined;
+    safeFitTerminal(entry, scrollToBottom);
+  }, 60);
 }
 
 const terminalPool = new Map<string, PoolEntry>();
@@ -410,11 +481,7 @@ export function changeTerminalFontSize(sessionId: string, delta: number): number
   const next = Math.max(8, Math.min(36, current + delta));
   entry.term.options.fontSize = next;
   entry.currentFontSize = next;
-  try {
-    entry.fitAddon.fit();
-  } catch {
-    // ignore layout fit error
-  }
+  scheduleSafeFit(entry, true);
   return next;
 }
 
@@ -425,11 +492,7 @@ export function resetTerminalFontSize(sessionId: string, defaultSize: number): v
   }
   entry.term.options.fontSize = defaultSize;
   entry.currentFontSize = defaultSize;
-  try {
-    entry.fitAddon.fit();
-  } catch {
-    // ignore layout fit error
-  }
+  scheduleSafeFit(entry, true);
 }
 
 export function applySettingsToAllTerminals(settings: AppGlobalSettings): void {
@@ -445,17 +508,19 @@ export function applySettingsToAllTerminals(settings: AppGlobalSettings): void {
     entry.term.options.lineHeight = settings.lineHeight;
     entry.term.options.allowTransparency = useTransparency;
     entry.term.options.theme = themeObj;
-    try {
-      entry.fitAddon.fit();
-    } catch {
-      // ignore
-    }
+    scheduleSafeFit(entry, true);
   }
 }
 
 export function disposeTerminal(sessionId: string): void {
   const entry = terminalPool.get(sessionId);
   if (entry) {
+    if (typeof cancelAnimationFrame !== 'undefined' && entry.fitRafId) {
+      cancelAnimationFrame(entry.fitRafId);
+    }
+    if (entry.fitTimerId) {
+      clearTimeout(entry.fitTimerId);
+    }
     try {
       entry.dataDisposable.dispose();
       entry.resizeDisposable.dispose();
@@ -677,6 +742,8 @@ export function TerminalView({
 
       const wrapper = document.createElement('div');
       wrapper.className = 'xterm-instance-wrapper';
+      wrapper.style.position = 'absolute';
+      wrapper.style.inset = '0';
       wrapper.style.width = '100%';
       wrapper.style.height = '100%';
       wrapper.style.overflow = 'hidden';
@@ -870,20 +937,14 @@ export function TerminalView({
       container.appendChild(entry.wrapper);
     }
 
-    const refreshTerminalLayout = () => {
-      try {
-        if (container.clientWidth > 0 && container.clientHeight > 0) {
-          entry?.fitAddon.fit();
-          entry?.term.refresh(0, entry.term.rows - 1);
-          entry?.term.scrollToBottom();
-        }
-      } catch {
-        // Ignore layout fit error in headless test environment
+    const refreshTerminalLayout = (scroll = true) => {
+      if (entry) {
+        safeFitTerminal(entry, scroll);
       }
     };
-    refreshTerminalLayout();
-    const rafId = requestAnimationFrame(refreshTerminalLayout);
-    const timerId = setTimeout(refreshTerminalLayout, 50);
+    refreshTerminalLayout(true);
+    const rafId = requestAnimationFrame(() => refreshTerminalLayout(true));
+    const timerId = setTimeout(() => refreshTerminalLayout(true), 60);
 
     try {
       entry.term.focus();
@@ -905,12 +966,8 @@ export function TerminalView({
         // is not yanked to the bottom mid-selection (Linux selection bug).
         const scroll = opts?.scroll !== false;
         try {
-          if (container.clientWidth > 0 && container.clientHeight > 0) {
-            entry?.fitAddon.fit();
-            entry?.term.refresh(0, entry.term.rows - 1);
-            if (scroll) {
-              entry?.term.scrollToBottom();
-            }
+          if (entry) {
+            safeFitTerminal(entry, scroll);
           }
           entry?.term.focus();
         } catch {
@@ -931,16 +988,12 @@ export function TerminalView({
     };
     container.addEventListener('wheel', handleWheel, { passive: false });
 
-    // After a split / move / pane-close the container is reflowed (and its
-    // parent reparented); fitting alone can leave the last row clipped until a
-    // full redraw. Always run the complete fit + refresh + scrollToBottom pass
-    // (refreshTerminalLayout) and schedule one more on the next frame so the
-    // terminal settles against the final size once CSS transitions complete.
-    let settleRaf = 0;
+    // After a split / move / pane-close / window resize / font change, run safeFitTerminal
+    // immediately and settle on the next animation frame + 60ms so the bottom line is never clipped.
     const settleTerminalLayout = (): void => {
-      refreshTerminalLayout();
-      cancelAnimationFrame(settleRaf);
-      settleRaf = requestAnimationFrame(refreshTerminalLayout);
+      if (entry) {
+        scheduleSafeFit(entry, true);
+      }
     };
 
     let resizeObserver: ResizeObserver | null = null;
@@ -955,12 +1008,13 @@ export function TerminalView({
       settleTerminalLayout();
     };
     window.addEventListener('resize', handleWindowResize);
+    window.visualViewport?.addEventListener('resize', handleWindowResize);
 
     return () => {
       cancelAnimationFrame(rafId);
-      cancelAnimationFrame(settleRaf);
       clearTimeout(timerId);
       window.removeEventListener('resize', handleWindowResize);
+      window.visualViewport?.removeEventListener('resize', handleWindowResize);
       container.removeEventListener('wheel', handleWheel);
       resizeObserver?.disconnect();
       if (entry?.wrapper.parentNode === container) {
@@ -976,7 +1030,17 @@ export function TerminalView({
   return (
     <div
       className="terminal-view-wrapper"
-      style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', position: 'relative' }}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        flex: 1,
+        minWidth: 0,
+        minHeight: 0,
+        width: '100%',
+        height: '100%',
+        position: 'relative',
+        overflow: 'hidden',
+      }}
     >
       {isRawTcp && (
         <div className="raw-tcp-hud-bar">
@@ -1078,7 +1142,7 @@ export function TerminalView({
         className="terminal-container"
         data-testid={`terminal-container-${sessionId}`}
         ref={containerRef}
-        style={{ flex: 1, position: 'relative', overflow: 'hidden' }}
+        style={{ flex: '1 1 0%', minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden' }}
       />
     </div>
   );

@@ -195,6 +195,7 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
             <div style={{ padding: '0.6rem' }}>
               <input
                 type="text"
+                className="cyber-hud-input"
                 aria-label="Filter Session Logs"
                 placeholder="Filter by host or date..."
                 value={searchQuery}
@@ -258,6 +259,7 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
                   <div className="session-logs-actions">
                     <input
                       type="text"
+                      className="cyber-hud-input"
                       aria-label="Search in Transcript"
                       placeholder="Filter lines in transcript..."
                       value={lineFilter}
@@ -302,6 +304,7 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
                   <div className="session-logs-export-bar">
                     <input
                       type="text"
+                      className="cyber-hud-input"
                       aria-label="Export Log File Path"
                       placeholder="Export path on disk (e.g. C:\Logs\audit.log or /tmp/audit.log)..."
                       value={exportPath}
