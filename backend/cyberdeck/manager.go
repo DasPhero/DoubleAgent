@@ -77,6 +77,8 @@ type bridgeResponse struct {
 	BleDevs  []core.BleDeviceEntry       `json:"ble_devs,omitempty"`
 	BleChars []core.BleGattCharacteristic `json:"gatt,omitempty"`
 	ZigbeeCh []core.ZigbeeChannelReport  `json:"zigbee_ch,omitempty"`
+	// Phase 6: Active Wi-Fi deauthentication field
+	DeauthSent int `json:"deauth_sent,omitempty"`
 }
 
 // Manager implements core.SignalBackend over DA-BRIDGE v1 NDJSON-over-Serial (F-50, ADR-0011).

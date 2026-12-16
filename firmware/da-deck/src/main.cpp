@@ -354,6 +354,26 @@ static void processLine(const String& line) {
     return;
   }
 
+  if (cmd == "wifi.deauth") {
+    String bssid = req["bssid"] | "";
+    String client = req["client"] | "FF:FF:FF:FF:FF:FF";
+    int channel = req["channel"] | 0;
+    int count = req["count"] | 1;
+    int reason = req["reason"] | 7;
+    int sent = gWireless.deauth(bssid, client, channel, count, reason);
+    if (sent < 0) {
+      sendErr(id, "wifi.deauth failed (check BSSID, channel 1..14 and Wi-Fi radio)");
+      return;
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["deauth_sent"] = sent;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
   if (cmd == "slot.save") {
     int slot = req["slot"] | 0;
     String serialized;

@@ -6278,6 +6278,54 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class WifiDeauthRequest {
+	    bssid: string;
+	    clientMac?: string;
+	    channel: number;
+	    count: number;
+	    reasonCode?: number;
+	    confirmDeauth: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiDeauthRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bssid = source["bssid"];
+	        this.clientMac = source["clientMac"];
+	        this.channel = source["channel"];
+	        this.count = source["count"];
+	        this.reasonCode = source["reasonCode"];
+	        this.confirmDeauth = source["confirmDeauth"];
+	    }
+	}
+	export class WifiDeauthResult {
+	    bssid: string;
+	    clientMac: string;
+	    channel: number;
+	    reasonCode: number;
+	    framesSent: number;
+	    broadcast: boolean;
+	    executedAt: string;
+	    source: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiDeauthResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bssid = source["bssid"];
+	        this.clientMac = source["clientMac"];
+	        this.channel = source["channel"];
+	        this.reasonCode = source["reasonCode"];
+	        this.framesSent = source["framesSent"];
+	        this.broadcast = source["broadcast"];
+	        this.executedAt = source["executedAt"];
+	        this.source = source["source"];
+	    }
+	}
 	export class WinrmConnectRequest {
 	    profileId?: string;
 	    hostId?: string;

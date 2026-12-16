@@ -76,6 +76,55 @@ func SimulatedWifiAudit(source string) core.WifiAuditSummary {
 	return core.BuildWifiAuditSummary("sim-"+source, "sim0", time.Now().UTC().Format(time.RFC3339), aps)
 }
 
+// DeauthDeckWifi transmits authorized, confirmation-gated 802.11 deauthentication frames via a
+// connected ESP32 / ESP32-C6 / ESP8266 deck (F-50 Phase 6). Validation (explicit ConfirmDeauth,
+// MAC/channel/count bounds) runs in Go before anything touches the wire.
+func (m *Manager) DeauthDeckWifi(ctx context.Context, req core.WifiDeauthRequest) (core.WifiDeauthResult, error) {
+	clean, err := core.ValidateWifiDeauthRequest(req)
+	if err != nil {
+		return core.WifiDeauthResult{}, err
+	}
+	st := m.Status()
+	if !st.Connected {
+		return core.WifiDeauthResult{}, errors.New("cyberdeck is not connected")
+	}
+	if !hasModule(st.Modules, "wifi") {
+		return core.WifiDeauthResult{}, fmt.Errorf("connected board %q does not support Wi-Fi deauth (requires ESP32, ESP32-C6, or ESP8266)", st.BoardID)
+	}
+
+	result := core.WifiDeauthResult{
+		BSSID:      clean.BSSID,
+		ClientMAC:  clean.ClientMAC,
+		Channel:    clean.Channel,
+		ReasonCode: clean.ReasonCode,
+		FramesSent: clean.Count,
+		Broadcast:  core.IsBroadcastMAC(clean.ClientMAC),
+		ExecutedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+
+	if st.Simulated {
+		result.Source = "sim"
+		return result, nil
+	}
+
+	resp, err := m.sendCommand(ctx, map[string]any{
+		"cmd":     "wifi.deauth",
+		"bssid":   clean.BSSID,
+		"client":  clean.ClientMAC,
+		"channel": clean.Channel,
+		"count":   clean.Count,
+		"reason":  clean.ReasonCode,
+	})
+	if err != nil {
+		return core.WifiDeauthResult{}, err
+	}
+	result.Source = "deck"
+	if resp.DeauthSent > 0 {
+		result.FramesSent = resp.DeauthSent
+	}
+	return result, nil
+}
+
 // ScanDeckBle runs a BLE advertisement scan on a connected ESP32 / ESP32-C6 deck (F-50).
 func (m *Manager) ScanDeckBle(ctx context.Context, durationS int) ([]core.BleDeviceEntry, error) {
 	st := m.Status()

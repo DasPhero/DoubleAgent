@@ -419,6 +419,26 @@ export interface WifiAuditSummary {
   accessPoints: WifiAccessPoint[];
 }
 
+export interface WifiDeauthRequest {
+  bssid: string;
+  clientMac?: string;
+  channel: number;
+  count: number;
+  reasonCode?: number;
+  confirmDeauth: boolean;
+}
+
+export interface WifiDeauthResult {
+  bssid: string;
+  clientMac: string;
+  channel: number;
+  reasonCode: number;
+  framesSent: number;
+  broadcast: boolean;
+  executedAt: string;
+  source: string;
+}
+
 export interface WirelessHostStatus {
   linuxHost: boolean;
   iwFound: boolean;

@@ -495,6 +495,8 @@ export function RunCyberdeckSpiTransfer(arg1:core.BusSpiTransferRequest):Promise
 
 export function RunCyberdeckWifiAudit(arg1:string,arg2:string):Promise<core.WifiAuditSummary>;
 
+export function RunCyberdeckWifiDeauth(arg1:core.WifiDeauthRequest):Promise<core.WifiDeauthResult>;
+
 export function RunCyberdeckZigbeeScan():Promise<core.ZigbeeScanResult>;
 
 export function RunRouteHealthCheck(arg1:core.RouteCheckRequest):Promise<core.RouteHealthReport>;

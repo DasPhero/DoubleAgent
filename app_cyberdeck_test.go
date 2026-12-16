@@ -297,6 +297,24 @@ func TestApp_CyberdeckPhase5WirelessBleAndZigbee_F50(t *testing.T) {
 	if err != nil || len(zb.Channels) != 16 {
 		t.Fatalf("RunCyberdeckZigbeeScan failed: %v %+v", err, zb)
 	}
+
+	// Active Wi-Fi deauth (F-50 Phase 6): confirmation-gated, bound on *App (F-49 parity).
+	if _, err := app.RunCyberdeckWifiDeauth(core.WifiDeauthRequest{
+		BSSID:   audit.AccessPoints[0].BSSID,
+		Channel: 6,
+		Count:   16,
+	}); err == nil {
+		t.Fatal("expected unconfirmed RunCyberdeckWifiDeauth to fail")
+	}
+	deauth, err := app.RunCyberdeckWifiDeauth(core.WifiDeauthRequest{
+		BSSID:         audit.AccessPoints[0].BSSID,
+		Channel:       6,
+		Count:         16,
+		ConfirmDeauth: true,
+	})
+	if err != nil || deauth.FramesSent != 16 {
+		t.Fatalf("RunCyberdeckWifiDeauth failed: %v %+v", err, deauth)
+	}
 }
 
 func TestApp_CyberdeckUxPolishSweepCropAndMifare_F50(t *testing.T) {

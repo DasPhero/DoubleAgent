@@ -22,10 +22,10 @@
    - Consequently, `CGO_ENABLED=0` static cross-builds for `doubleagent-daemon-linux-{amd64,arm64}` (`F-49`) and Windows `DoubleAgent.exe` remain trivial.
 4. **Automatic `F-49` Remote Daemon Parity (Golden Rule #10):**
    - Because `backend/remotedaemon/rpc.go` dispatches via reflection over all exported `*App` methods and forwards every `a.emit(...)` Wails event over the multiplexed SSH/TLS daemon link, **100% of `F-50` methods and events work identically locally OR against USB hardware attached to a remote Linux VM / Raspberry Pi running `doubleagent-daemon`**.
-5. **Strict Safety Boundaries:**
-   - Destructive/active RF or tag writes (`T5577`, `NDEF`, `MIFARE Magic Card Block 0`, `BLE GATT Write`, `USB-HID Macro`) require explicit boolean confirmation flags validated in Go.
+5. **Strict Safety Boundaries (Dual-Use, Confirmation-Gated):**
+   - DoubleAgent is a dual-use security-research tool; active/offensive RF, tag and wireless operations are permitted. Every destructive/active operation (`T5577`, `NDEF`, `MIFARE Magic Card Block 0`, `BLE GATT Write`, `USB-HID Macro`, `Wi-Fi Deauthentication`) requires an explicit boolean confirmation flag validated in Go before anything reaches the wire.
    - `MIFARE Magic Card Block 0` writes strictly enforce the 4-byte UID XOR BCC check (`ComputeMifareBlock0BCC`) to prevent bricking magic cards.
-   - Wi-Fi tooling is strictly **defensive, read-only security posture auditing** (WPA3/WPA2/WEP/Open, 802.11w PMF, WPS, band inventory, and Markdown Evidence export).
+   - Wi-Fi tooling provides both a **defensive** read-only posture audit (WPA3/WPA2/WEP/Open, 802.11w PMF, WPS, band inventory, Markdown Evidence export) **and** active 802.11 deauthentication (`F-50` Phase 6, Pwnagotchi-style; `ValidateWifiDeauthRequest`). Deauth is confirmation-gated, bounded (2.4 GHz channel `1..14`, ≤ `1024` frames) and intended for authorized engagements only; it is defeated by 802.11w PMF, which the audit flags per-AP.
 6. **UI DNA (Golden Rules #8 & #9):**
    - English-only UI, zero Unicode emojis (strictly `<CyberIcon />`), zero `F-xx` identifiers in user-facing UI strings, and 100% CSS custom-property tokenized across all 13 Dark HUD themes.
 
@@ -44,12 +44,12 @@
 | `backend/core/cyberdeck_phase2.go` | Pure-Go Radix-2 Hann-windowed IQ FFT (`ComputeIQPowerSpectrumDB`), targeted OOK frequency mixer & pulse extractor (`ExtractOOKPulsesFromIQ`), `rtl_433` JSON parser, Flipper `.sub` RAW parser, Flasher data models. |
 | `backend/core/cyberdeck_phase3.go` | Multi-channel digital logic capture structs, pure-Go `DecodeLogicUART`, `DecodeLogicI2C`, `DecodeLogicSPI`, known 7-bit I2C chip table (`KnownI2CAddressLabel`), RP2040 USB-HID macro validator, demo capture synthesizer. |
 | `backend/core/cyberdeck_phase4.go` | RDM6300 14-byte EM4100 frame encoder/decoder with XOR checksum, T5577 write guard, ISO 14443A ATQA/SAK identifier, pure-Go NFC Forum Type-2 NDEF TLV URI/Text/Raw encoder & decoder. |
-| `backend/core/cyberdeck_phase5.go` | Defensive Wi-Fi security posture grading (`EvaluateWifiAccessPoint`, `BuildWifiAuditSummary`), Linux `iw dev <iface> scan` & `bluetoothctl devices` parsers, Markdown report formatter, BLE well-known GATT UUID table & write validator, ESP32-C6 802.15.4 models. |
+| `backend/core/cyberdeck_phase5.go` | Defensive Wi-Fi security posture grading (`EvaluateWifiAccessPoint`, `BuildWifiAuditSummary`), Linux `iw dev <iface> scan` & `bluetoothctl devices` parsers, Markdown report formatter, BLE well-known GATT UUID table & write validator, ESP32-C6 802.15.4 models, and **Phase 6** active Wi-Fi deauthentication models + validator (`WifiDeauthRequest`, `NormalizeMAC`, `ValidateWifiDeauthRequest`). |
 | `backend/core/cyberdeck_ux.go` | Expanded multi-protocol pure-Go decoders (`DecodeSamsung32IR`, `DecodeSonySircIR`, `DecodeRC5IR`, `DecodeEV1527SubGHz` + encoders), `TrimSignalCapture` / `AutoTrimSignalCapture`, SDR wideband sweep config/result models, MIFARE Classic 1K/4K dump models, default keys, Block-0 BCC brick-guard validator. |
 | `backend/cyberdeck/manager.go` | `DA-BRIDGE v1` NDJSON serial session manager, request/response correlation (`id`), async `ev: "signal"` event pump, offline hardware simulator (`esp32`, `esp32c6`, `esp8266`, `pico`), pinout apply, capture arm/stop, TX replay, and flash slot save/delete/run (including `interval_s`). |
 | `backend/cyberdeck/logic_bus.go` | `logic.capture`, `bus.i2c.scan`, `bus.spi.xfer`, `gpio.set`, `pwm.set`, `hid.exec` commands + simulator responses. |
 | `backend/cyberdeck/rfid_nfc.go` | `rfid.read`, `rfid.write`, `nfc.read`, `nfc.write_ndef`, `nfc.mifare.read`, `nfc.mifare.write_magic` + simulator responses. |
-| `backend/cyberdeck/wireless.go` | `wifi.scan`, `ble.scan`, `ble.gatt.read`, `ble.gatt.write`, `zigbee.scan` + simulator responses. |
+| `backend/cyberdeck/wireless.go` | `wifi.scan`, `wifi.deauth` (Phase 6), `ble.scan`, `ble.gatt.read`, `ble.gatt.write`, `zigbee.scan` + simulator responses. |
 | `backend/flasher/{esp_slip,flasher}.go` | Pure-Go Espressif ROM bootloader SLIP flasher (`CMD_SYNC`, `SPI_ATTACH`, `FLASH_BEGIN`, `FLASH_DATA`, `FLASH_END`, optional `esptool` fallback), RP2040 `INFO_UF2.TXT` UF2 verifier & copier, and automatic discovery of prebuilt images in `build/firmware/`, `firmware/dist/`, and PlatformIO outputs. |
 | `backend/sdr/engine.go` | Host & `F-49` RTL-SDR engine (`rtl_sdr`, `rtl_tcp`, `sim` live spectrum/waterfall streaming, `ExtractChannelOOK`, wideband stepped `RunSweep`, and supervised `rtl_433 -F json` subprocess manager). |
 | `backend/wireless/scanner.go` | Linux / `F-49` read-only `/sys/class/net/*/wireless` & `/sys/class/bluetooth/hci*` discovery, `iw dev <iface> scan`, and `bluetoothctl devices`. |
@@ -65,7 +65,7 @@
 | `firmware/da-deck/src/mod_subghz.h` | Zero-dependency CC1101 SPI transceiver driver supporting **OOK/ASK** and **2-FSK** across 315/433/868/915 MHz with GDO0 ISR microsecond capture and RSSI. |
 | `firmware/da-deck/src/mod_bus.h` | I2C 7-bit scanner, full-duplex SPI hex transfer, digital GPIO & PWM output. |
 | `firmware/da-deck/src/mod_rfid_nfc.h` | 125 kHz RDM6300 UART reader + T5577 writer + zero-dep PN532 I2C (`0x24`) driver (ISO 14443A/NTAG21x read/write NDEF, MIFARE Classic sector auth/read, Gen2 CUID Magic Card Block-0 write). |
-| `firmware/da-deck/src/mod_wireless.h` | Read-only 2.4 GHz Wi-Fi AP scan (`WiFi.scanNetworks`). |
+| `firmware/da-deck/src/mod_wireless.h` | Read-only 2.4 GHz Wi-Fi AP scan (`WiFi.scanNetworks`) **plus** active 802.11 deauth/disassoc frame injection (`esp_wifi_80211_tx` on ESP32/C6, `wifi_send_pkt_freedom` on ESP8266; Phase 6). |
 | `firmware/da-deck/src/main.cpp` | `DA-BRIDGE v1` serial command router + standalone boot/button (single-click fire, double-click cycle slots 1–8) + periodic interval timer (`interval_s`). |
 | `firmware/da-deck-pico/` | RP2040 PlatformIO firmware (`earlephilhower` core) producing `firmware.uf2` with direct SIO 8-channel Logic Analyzer (`GP2..GP9`), I2C/SPI/GPIO/PWM, RDM6300/PN532, and native USB-HID (`Keyboard.h`). |
 
@@ -108,6 +108,7 @@ Transport: USB-Serial (`115200 8N1`, newline-delimited JSON objects, max 8 KiB/l
 | `nfc.mifare.read` | `{keys:[12-char hex...]}` | `{ok, uid_hex, atqa_hex, sak_hex, mifare_sectors:[...]}` |
 | `nfc.mifare.write_magic` | `{magic_type, block0_hex, blocks:[...]}` | `{ok}` (after strict Go BCC validation) |
 | `wifi.scan` | *(none)* | `{ok, aps:[...]}` (read-only 2.4 GHz AP survey) |
+| `wifi.deauth` | `{bssid, client, channel, count, reason}` | `{ok, deauth_sent}` — transmits raw 802.11 deauth/disassoc frames (Phase 6). `client` broadcast (`FF:FF:FF:FF:FF:FF`) targets all stations. Go validates confirmation + bounds before sending. |
 | `ble.scan` / `ble.gatt.read` / `ble.gatt.write` | `{duration_s}` / `{address}` / `{address, service_uuid, char_uuid, value_hex}` | `{ok, ble_devs}` / `{ok, gatt}` / `{ok}` |
 | `zigbee.scan` | *(none)* | `{ok, zigbee_ch:[...]}` (`esp32c6` only, channels 11..26) |
 
@@ -129,7 +130,7 @@ Transport: USB-Serial (`115200 8N1`, newline-delimited JSON objects, max 8 KiB/l
   - SDR: `DetectSdrTools`, `GetSdrStatus`, `StartSdrSpectrum`, `StopSdrSpectrum`, `ExtractSdrChannelOOK`, `RunSdrSweep`, `StartSdrRtl433`, `StopSdrRtl433`, `ListSdrDecodedPackets`.
   - Logic/Bus/HID: `RunCyberdeckLogicCapture`, `DecodeCyberdeckLogic`, `RunCyberdeckI2CScan`, `RunCyberdeckSpiTransfer`, `SetCyberdeckGpio`, `SetCyberdeckPwm`, `ExecuteCyberdeckHidMacro`.
   - RFID/NFC/MIFARE: `ReadCyberdeckRfid125k`, `WriteCyberdeckRfid125k`, `ReadCyberdeckNfcTag`, `WriteCyberdeckNfcNdef`, `ReadCyberdeckMifareClassic`, `WriteCyberdeckMifareMagic`, `FormatCyberdeckMifareDump`.
-  - Wireless/BLE/802.15.4: `DetectWirelessHostTools`, `RunCyberdeckWifiAudit`, `FormatCyberdeckWifiReport`, `RunCyberdeckBleScan`, `InspectCyberdeckBleGatt`, `WriteCyberdeckBleGatt`, `RunCyberdeckZigbeeScan`.
+  - Wireless/BLE/802.15.4: `DetectWirelessHostTools`, `RunCyberdeckWifiAudit`, `FormatCyberdeckWifiReport`, `RunCyberdeckWifiDeauth` (Phase 6), `RunCyberdeckBleScan`, `InspectCyberdeckBleGatt`, `WriteCyberdeckBleGatt`, `RunCyberdeckZigbeeScan`.
 
 ---
 

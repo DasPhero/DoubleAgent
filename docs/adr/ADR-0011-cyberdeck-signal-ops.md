@@ -49,6 +49,11 @@ Key constraints:
 - **Phase 3:** RP2040 Pi Pico firmware (8–16ch PIO Logic Analyzer, I2C/SPI/UART/1-Wire/GPIO/PWM/LED bus tools, USB-HID).
 - **Phase 4:** LF-RFID (125 kHz R/W) & HF-NFC (13.56 MHz PN532 R/W) inspector and Vault backup.
 - **Phase 5:** BLE GATT explorer, ESP32-C6 802.15.4 (Zigbee/Thread) recon, and authorized Wi-Fi auditing (ESP32 2.4 GHz + dual-band USB Wi-Fi via `F-49`).
+- **Phase 6:** Active, confirmation-gated 2.4 GHz Wi-Fi deauthentication (Pwnagotchi-style) via ESP32/C6/8266 raw 802.11 frame injection (`wifi.deauth`, `RunCyberdeckWifiDeauth`). See the amendment below.
+
+## Amendment (Phase 6) — Wi-Fi is dual-use, not read-only
+
+The original Rule 5 restricted Wi-Fi tooling to "defensive, read-only posture auditing." This is lifted: DoubleAgent is explicitly a **dual-use** security-research tool, so active Wi-Fi operations are permitted on the same footing as the existing active RF/tag operations (Sub-GHz TX replay, RFID/MIFARE writes, BLE GATT write, USB-HID macros). Active Wi-Fi deauthentication is added under the **same confirmation-gating discipline**: `ValidateWifiDeauthRequest` requires an explicit `confirmDeauth` flag and bounds the target (valid BSSID, 2.4 GHz channel `1..14`, ≤ `1024` frames) before any frame is transmitted. The capability is deck-only (ESP firmware `esp_wifi_80211_tx` / `wifi_send_pkt_freedom`); a host/monitor-mode (`aireplay-ng`/`mdk4`) path was considered and deferred to avoid an external tool dependency. Deauth is defeated by 802.11w PMF, which the posture audit already flags per-AP. Intended for authorized engagements only.
 
 ## Consequences
 

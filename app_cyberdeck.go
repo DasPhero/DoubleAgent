@@ -744,6 +744,18 @@ func (a *App) FormatCyberdeckWifiReport(summary core.WifiAuditSummary) string {
 	return core.FormatWifiAuditReportMarkdown(summary)
 }
 
+// RunCyberdeckWifiDeauth transmits authorized, confirmation-gated 802.11 deauthentication frames
+// against a target AP via a connected ESP32 / ESP32-C6 / ESP8266 deck (F-50 Phase 6). Because it is
+// bound on *App it is automatically available over the F-49 Remote Daemon RPC against USB hardware
+// attached to a remote Linux host.
+func (a *App) RunCyberdeckWifiDeauth(req core.WifiDeauthRequest) (core.WifiDeauthResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().DeauthDeckWifi(ctx, req)
+}
+
 // RunCyberdeckBleScan scans nearby BLE peripherals via connected ESP32/C6 deck or host Linux HCI (F-50).
 func (a *App) RunCyberdeckBleScan(source string, durationS int) ([]core.BleDeviceEntry, error) {
 	ctx := a.ctx

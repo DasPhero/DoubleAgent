@@ -986,6 +986,10 @@ export function RunCyberdeckWifiAudit(arg1, arg2) {
   return window['go']['main']['App']['RunCyberdeckWifiAudit'](arg1, arg2);
 }
 
+export function RunCyberdeckWifiDeauth(arg1) {
+  return window['go']['main']['App']['RunCyberdeckWifiDeauth'](arg1);
+}
+
 export function RunCyberdeckZigbeeScan() {
   return window['go']['main']['App']['RunCyberdeckZigbeeScan']();
 }

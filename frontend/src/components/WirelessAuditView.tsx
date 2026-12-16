@@ -7,6 +7,8 @@ import type {
   DeckDeviceInfo,
   QuickhackItem,
   WifiAuditSummary,
+  WifiDeauthRequest,
+  WifiDeauthResult,
   WirelessHostStatus,
   ZigbeeScanResult,
 } from '../types/cyberdeck';
@@ -15,6 +17,7 @@ interface WirelessWailsApi {
   DetectWirelessHostTools?: () => Promise<WirelessHostStatus>;
   RunCyberdeckWifiAudit?: (source: string, iface: string) => Promise<WifiAuditSummary>;
   FormatCyberdeckWifiReport?: (summary: WifiAuditSummary) => Promise<string>;
+  RunCyberdeckWifiDeauth?: (req: WifiDeauthRequest) => Promise<WifiDeauthResult>;
   RunCyberdeckBleScan?: (source: string, durationS: number) => Promise<BleDeviceEntry[]>;
   InspectCyberdeckBleGatt?: (address: string) => Promise<BleGattCharacteristic[]>;
   WriteCyberdeckBleGatt?: (req: BleGattWriteRequest) => Promise<void>;
@@ -68,6 +71,15 @@ export function WirelessAuditView({
   const [confirmBleWrite, setConfirmBleWrite] = useState<boolean>(false);
 
   const [zigbeeRes, setZigbeeRes] = useState<ZigbeeScanResult | null>(null);
+
+  // Phase 6: active Wi-Fi deauthentication
+  const [deauthBssid, setDeauthBssid] = useState<string>('');
+  const [deauthClient, setDeauthClient] = useState<string>('');
+  const [deauthChannel, setDeauthChannel] = useState<number>(6);
+  const [deauthCount, setDeauthCount] = useState<number>(32);
+  const [confirmDeauth, setConfirmDeauth] = useState<boolean>(false);
+  const [deauthResult, setDeauthResult] = useState<WifiDeauthResult | null>(null);
+
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
 
@@ -113,6 +125,73 @@ export function WirelessAuditView({
       md
     );
     setMsg({ kind: 'success', text: 'Saved Wi-Fi security posture report to Evidence Vault.' });
+  };
+
+  const targetDeauthFromAp = (bssid: string, channel: number) => {
+    setDeauthBssid(bssid);
+    if (channel >= 1 && channel <= 14) {
+      setDeauthChannel(channel);
+    }
+    setMsg({ kind: 'success', text: `Loaded ${bssid} (Ch ${channel}) as deauth target. Confirm authorization to transmit.` });
+  };
+
+  const handleDeauth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const api = getWirelessApi();
+    if (!api?.RunCyberdeckWifiDeauth || !deauthBssid) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await api.RunCyberdeckWifiDeauth({
+        bssid: deauthBssid,
+        clientMac: deauthClient,
+        channel: deauthChannel,
+        count: deauthCount,
+        confirmDeauth,
+      });
+      setDeauthResult(res);
+      setMsg({
+        kind: 'success',
+        text: `Transmitted ${res.framesSent} deauth frame(s) on channel ${res.channel} against ${res.bssid}${
+          res.broadcast ? ' (all clients)' : ` (client ${res.clientMac})`
+        }.`,
+      });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveDeauthQuickhack = async () => {
+    const api = getWirelessApi();
+    if (!api?.SaveQuickhack || !deauthBssid) return;
+    const broadcast = deauthClient.trim() === '';
+    try {
+      const saved = await api.SaveQuickhack({
+        id: '',
+        name: `Wi-Fi Deauth: ${deauthBssid} (Ch ${deauthChannel})`,
+        kind: 'wifi',
+        category: 'Wi-Fi Deauth',
+        description: `Deauthenticate ${broadcast ? 'all clients' : deauthClient} of AP ${deauthBssid} on channel ${deauthChannel}.`,
+        howItWorks: `Transmits ${deauthCount} raw 802.11 deauthentication frames via the ESP32/ESP8266 radio against ${deauthBssid}. Ineffective where the AP enforces 802.11w PMF.`,
+        setupNotes: 'Authorized engagements only. Requires an ESP32, ESP32-C6, or ESP8266 board in range of the target AP.',
+        requiredModules: ['wifi'],
+        action: 'replay',
+        activeTx: true,
+        parameters: {
+          bssid: deauthBssid,
+          client_mac: broadcast ? 'FF:FF:FF:FF:FF:FF' : deauthClient,
+          channel: String(deauthChannel),
+          count: String(deauthCount),
+        },
+        tags: ['wifi', 'deauth', 'custom'],
+      });
+      onSavedQuickhack?.(saved);
+      setMsg({ kind: 'success', text: `Saved Wi-Fi deauth command "${saved.name}" to Quickhacks.` });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
   };
 
   const handleBleScan = async () => {
@@ -320,6 +399,121 @@ export function WirelessAuditView({
               ))}
             </div>
           </>
+        )}
+      </div>
+
+      {/* 1b. Active Wi-Fi Deauthentication (F-50 Phase 6) */}
+      <div className="cyber-hud-card cyberdeck-subcard">
+        <div className="cyberdeck-subcard-title">
+          <CyberIcon name="broadcast" size={12} /> ACTIVE WI-FI DEAUTHENTICATION (2.4 GHZ)
+        </div>
+        <div className="cyberdeck-muted-note">
+          Transmits raw 802.11 deauth frames via the ESP32 / ESP8266 radio to disconnect clients
+          from an AP (Pwnagotchi-style). Authorized engagements only. Ineffective against APs that
+          enforce 802.11w PMF &mdash; the audit above flags which ones do.
+        </div>
+
+        <form className="cyberdeck-rfid-write-form" onSubmit={(e) => void handleDeauth(e)}>
+          {wifiSummary && wifiSummary.accessPoints.length > 0 && (
+            <select
+              className="cyber-hud-select"
+              aria-label="Deauth Target From Scan"
+              value={deauthBssid}
+              onChange={(e) => {
+                const ap = wifiSummary.accessPoints.find((a) => a.bssid === e.target.value);
+                if (ap) targetDeauthFromAp(ap.bssid, ap.channel);
+              }}
+            >
+              <option value="">Select a surveyed AP as target...</option>
+              {wifiSummary.accessPoints
+                .filter((ap) => ap.band === '2.4 GHz')
+                .map((ap) => (
+                  <option key={`${ap.bssid}-${ap.channel}`} value={ap.bssid}>
+                    {ap.ssid} · {ap.bssid} · Ch {ap.channel}
+                  </option>
+                ))}
+            </select>
+          )}
+
+          <div className="cyberdeck-slot-upload-row">
+            <input
+              type="text"
+              className="cyber-hud-input"
+              aria-label="Target BSSID"
+              placeholder="Target BSSID (AA:BB:CC:DD:EE:FF)"
+              value={deauthBssid}
+              onChange={(e) => setDeauthBssid(e.target.value)}
+            />
+            <input
+              type="text"
+              className="cyber-hud-input"
+              aria-label="Client MAC"
+              placeholder="Client MAC (blank = all)"
+              value={deauthClient}
+              onChange={(e) => setDeauthClient(e.target.value)}
+            />
+          </div>
+          <div className="cyberdeck-slot-upload-row">
+            <input
+              type="number"
+              className="cyber-hud-input pin-input"
+              aria-label="Channel"
+              min={1}
+              max={14}
+              value={deauthChannel}
+              onChange={(e) => setDeauthChannel(Number(e.target.value))}
+            />
+            <input
+              type="number"
+              className="cyber-hud-input pin-input"
+              aria-label="Frame Count"
+              min={1}
+              max={1024}
+              value={deauthCount}
+              onChange={(e) => setDeauthCount(Number(e.target.value))}
+            />
+          </div>
+
+          <label className="cyberdeck-flash-checkbox">
+            <input
+              type="checkbox"
+              checked={confirmDeauth}
+              onChange={(e) => setConfirmDeauth(e.target.checked)}
+            />
+            <span>I am authorized to deauthenticate clients of this AP</span>
+          </label>
+
+          <div className="cyberdeck-slot-upload-row">
+            <button
+              type="submit"
+              className="cyber-hud-btn btn-sm btn-danger"
+              disabled={busy || !confirmDeauth || !deauthBssid || !deckStatus.connected}
+            >
+              <CyberIcon name="broadcast" size={12} /> RUN DEAUTH
+            </button>
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm"
+              disabled={busy || !deauthBssid}
+              onClick={() => void handleSaveDeauthQuickhack()}
+            >
+              <CyberIcon name="save" size={12} /> SAVE AS QUICKHACK
+            </button>
+          </div>
+        </form>
+
+        {deauthResult && (
+          <div className="cyber-telemetry-strip">
+            <span className="cyber-telemetry-chip chip-amber">
+              FRAMES: <strong>{deauthResult.framesSent}</strong>
+            </span>
+            <span className="cyber-telemetry-chip chip-cyan">
+              CH: <strong>{deauthResult.channel}</strong>
+            </span>
+            <span className="cyber-telemetry-chip chip-cyan">
+              TARGET: <strong>{deauthResult.broadcast ? 'ALL CLIENTS' : deauthResult.clientMac}</strong>
+            </span>
+          </div>
         )}
       </div>
 

@@ -41,7 +41,25 @@ func TestCyberdeck_WirelessBleAndZigbeeWorkflow_F50(t *testing.T) {
 		t.Fatalf("WriteDeckBleGatt failed: %v", err)
 	}
 
-	// 3. IEEE 802.15.4 Zigbee/Thread scan (succeeds on ESP32-C6, rejected on ESP32 Classic)
+	// 3. Active Wi-Fi deauth (F-50 Phase 6): rejected without confirmation, accepted when authorized.
+	if _, err := mgr.DeauthDeckWifi(ctx, core.WifiDeauthRequest{
+		BSSID:   wifiSum.AccessPoints[0].BSSID,
+		Channel: 6,
+		Count:   8,
+	}); err == nil {
+		t.Fatal("expected unconfirmed Wi-Fi deauth to be rejected")
+	}
+	deauth, err := mgr.DeauthDeckWifi(ctx, core.WifiDeauthRequest{
+		BSSID:         wifiSum.AccessPoints[0].BSSID,
+		Channel:       6,
+		Count:         8,
+		ConfirmDeauth: true,
+	})
+	if err != nil || deauth.FramesSent != 8 || !deauth.Broadcast {
+		t.Fatalf("DeauthDeckWifi failed: err=%v result=%+v", err, deauth)
+	}
+
+	// 4. IEEE 802.15.4 Zigbee/Thread scan (succeeds on ESP32-C6, rejected on ESP32 Classic)
 	zb, err := mgr.ScanDeckZigbee(ctx)
 	if err != nil || len(zb.Channels) != 16 || zb.TotalBeacons == 0 {
 		t.Fatalf("ScanDeckZigbee failed on ESP32-C6: err=%v zb=%+v", err, zb)
