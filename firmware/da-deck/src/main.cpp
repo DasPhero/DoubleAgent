@@ -4,12 +4,14 @@
 #include "config_store.h"
 #include "mod_bus.h"
 #include "mod_ir.h"
+#include "mod_rfid_nfc.h"
 #include "mod_subghz.h"
 
 static DeckConfigStore gStore;
 static DeckIrModule gIr;
 static DeckSubGhzModule gSubGhz;
 static DeckEspBusModule gBus;
+static DeckRfidNfcModule gRfidNfc;
 static String gLineBuf;
 static uint32_t gLastBtnMs = 0;
 
@@ -42,6 +44,8 @@ static void handleCaps(uint64_t id) {
   JsonArray mods = resp["mods"].to<JsonArray>();
   mods.add("ir");
   mods.add("bus");
+  mods.add("rfid");
+  mods.add("nfc");
   if (gSubGhz.isReady()) {
     mods.add("subghz");
   }
@@ -243,6 +247,61 @@ static void processLine(const String& line) {
     uint32_t freq = req["freq_hz"] | 1000;
     int duty = req["duty_pct"] | 50;
     gBus.setPwm(pin, freq, duty);
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "rfid.read") {
+    uint32_t timeoutMs = req["timeout_ms"] | 5000;
+    String payload;
+    if (!gRfidNfc.readRdm6300(timeoutMs, payload)) {
+      sendErr(id, "no 125 kHz EM4100 tag detected before timeout");
+      return;
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["raw_hex"] = payload;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "rfid.write") {
+    String uidHex = req["uid_hex"] | "";
+    if (!gRfidNfc.writeT5577(uidHex)) {
+      sendErr(id, "125 kHz T5577 write failed (check rfid_tx pin and R/W module)");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "nfc.read") {
+    uint32_t timeoutMs = req["timeout_ms"] | 5000;
+    JsonDocument resp;
+    resp["id"] = id;
+    String uidHex, atqaHex, sakHex;
+    JsonArray pages = resp["pages_hex"].to<JsonArray>();
+    if (!gRfidNfc.readPn532(timeoutMs, uidHex, atqaHex, sakHex, pages)) {
+      sendErr(id, "no 13.56 MHz NFC tag detected on PN532 (I2C 0x24)");
+      return;
+    }
+    resp["ok"] = true;
+    resp["uid_hex"] = uidHex;
+    resp["atqa_hex"] = atqaHex;
+    resp["sak_hex"] = sakHex;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "nfc.write_ndef") {
+    String tlvHex = req["tlv_hex"] | "";
+    if (!gRfidNfc.writePn532Ndef(tlvHex)) {
+      sendErr(id, "PN532 NDEF write failed (ensure writable NTAG21x tag is present)");
+      return;
+    }
     sendOk(id);
     return;
   }

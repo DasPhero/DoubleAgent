@@ -66,6 +66,11 @@ type bridgeResponse struct {
 	Addrs        []int  `json:"addrs,omitempty"`
 	RxHex        string `json:"rx_hex,omitempty"`
 	GpioValue    int    `json:"val,omitempty"`
+	// Phase 4: RFID / NFC fields
+	UIDHex   string   `json:"uid_hex,omitempty"`
+	ATQAHex  string   `json:"atqa_hex,omitempty"`
+	SAKHex   string   `json:"sak_hex,omitempty"`
+	PagesHex []string `json:"pages_hex,omitempty"`
 }
 
 // Manager implements core.SignalBackend over DA-BRIDGE v1 NDJSON-over-Serial (F-50, ADR-0011).

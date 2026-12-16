@@ -310,3 +310,36 @@ export interface HidMacroRequest {
   keyDelayMs?: number;
   confirmArmed: boolean;
 }
+
+export interface RfidNfcTag {
+  id: string;
+  band: 'lf_125k' | 'hf_13m56' | string;
+  standard: string;
+  uidHex: string;
+  atqaHex?: string;
+  sakHex?: string;
+  facilityCode?: number;
+  cardNumber?: number;
+  checksumValid: boolean;
+  writable: boolean;
+  ndefType?: string;
+  ndefSummary?: string;
+  ndefPayload?: string;
+  pagesHex?: string[];
+  rawHex?: string;
+  readAt?: string;
+  boardId?: string;
+}
+
+export interface RfidWriteRequest {
+  standard: string;
+  uidHex: string;
+  confirmWrite: boolean;
+}
+
+export interface NfcWriteNdefRequest {
+  recordType: 'uri' | 'text' | 'raw_hex' | string;
+  content: string;
+  language?: string;
+  confirmWrite: boolean;
+}

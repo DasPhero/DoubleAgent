@@ -671,3 +671,46 @@ func (a *App) ExecuteCyberdeckHidMacro(req core.HidMacroRequest) error {
 	}
 	return a.ensureCyberdeck().ExecuteHidMacro(ctx, req)
 }
+
+// --- Phase 4: 125 kHz LF-RFID & 13.56 MHz HF-NFC Read/Write Inspector (F-50) ---
+
+// ReadCyberdeckRfid125k reads one 125 kHz EM4100 tag (e.g., RDM6300 UART) and verifies its XOR checksum (F-50).
+func (a *App) ReadCyberdeckRfid125k() (core.RfidNfcTag, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ReadRfid125k(ctx)
+}
+
+// WriteCyberdeckRfid125k writes a 5-byte EM4100 UID to a writable 125 kHz T5577 blank tag (F-50).
+func (a *App) WriteCyberdeckRfid125k(req core.RfidWriteRequest) (core.RfidNfcTag, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().WriteRfid125k(ctx, req)
+}
+
+// ReadCyberdeckNfcTag reads a 13.56 MHz ISO 14443A / NTAG / MIFARE tag via PN532 and decodes NDEF (F-50).
+func (a *App) ReadCyberdeckNfcTag() (core.RfidNfcTag, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ReadNfcTag(ctx)
+}
+
+// WriteCyberdeckNfcNdef encodes and writes a verified NDEF URI/Text/Raw record via PN532 (F-50).
+func (a *App) WriteCyberdeckNfcNdef(req core.NfcWriteNdefRequest) (core.RfidNfcTag, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().WriteNfcNdef(ctx, req)
+}
+
+// ParseRdm6300RawFrame parses and checksum-validates a raw RDM6300 125 kHz frame string (F-50).
+func (a *App) ParseRdm6300RawFrame(raw string) (core.RfidNfcTag, error) {
+	return core.ParseRdm6300Frame(raw)
+}

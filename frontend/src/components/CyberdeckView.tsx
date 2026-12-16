@@ -3,6 +3,7 @@ import { CyberIcon, type CyberIconName } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import { SdrSpectrumView } from './SdrSpectrumView';
 import { LogicAndBusView } from './LogicAndBusView';
+import { RfidNfcView } from './RfidNfcView';
 import { CyberdeckFlashModal } from './CyberdeckFlashModal';
 import type {
   BoardPinoutProfile,
@@ -138,7 +139,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [diffResult, setDiffResult] = useState<PulseDiffResult | null>(null);
 
   const [rightTab, setRightTab] = useState<'briefing' | 'code' | 'pins'>('briefing');
-  const [viewportMode, setViewportMode] = useState<'pulse' | 'sdr' | 'logic'>('pulse');
+  const [viewportMode, setViewportMode] = useState<'pulse' | 'sdr' | 'logic' | 'rfid'>('pulse');
   const [showFlashModal, setShowFlashModal] = useState<boolean>(false);
   const [showSubImport, setShowSubImport] = useState<boolean>(false);
   const [subImportText, setSubImportText] = useState<string>('');
@@ -873,6 +874,15 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               >
                 <CyberIcon name="chart" size={12} /> LOGIC &amp; BUS
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewportMode === 'rfid'}
+                className={`cyber-tab-btn ${viewportMode === 'rfid' ? 'active' : ''}`}
+                onClick={() => setViewportMode('rfid')}
+              >
+                <CyberIcon name="key" size={12} /> RFID / NFC
+              </button>
             </div>
             <div className="cyberdeck-viewport-meta">
               {displayedCapture ? (
@@ -905,6 +915,14 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
             />
           ) : viewportMode === 'logic' ? (
             <LogicAndBusView deckStatus={deckStatus} />
+          ) : viewportMode === 'rfid' ? (
+            <RfidNfcView
+              deckStatus={deckStatus}
+              onSavedTagQuickhack={(qh) => {
+                setQuickhacks((prev) => [...prev.filter((x) => x.id !== qh.id), qh]);
+              }}
+              onSaveToEvidence={onSaveToEvidence}
+            />
           ) : (
             <>
               <div className="cyberdeck-analyzer-wrap">

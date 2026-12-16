@@ -3308,6 +3308,24 @@ export namespace core {
 	    }
 	}
 	
+	export class NfcWriteNdefRequest {
+	    recordType: string;
+	    content: string;
+	    language?: string;
+	    confirmWrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new NfcWriteNdefRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.recordType = source["recordType"];
+	        this.content = source["content"];
+	        this.language = source["language"];
+	        this.confirmWrite = source["confirmWrite"];
+	    }
+	}
 	export class NmapImportOptions {
 	    engagementId?: string;
 	    groupId?: string;
@@ -4660,6 +4678,66 @@ export namespace core {
 	}
 	
 	
+	export class RfidNfcTag {
+	    id: string;
+	    band: string;
+	    standard: string;
+	    uidHex: string;
+	    atqaHex?: string;
+	    sakHex?: string;
+	    facilityCode?: number;
+	    cardNumber?: number;
+	    checksumValid: boolean;
+	    writable: boolean;
+	    ndefType?: string;
+	    ndefSummary?: string;
+	    ndefPayload?: string;
+	    pagesHex?: string[];
+	    rawHex?: string;
+	    readAt?: string;
+	    boardId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RfidNfcTag(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.band = source["band"];
+	        this.standard = source["standard"];
+	        this.uidHex = source["uidHex"];
+	        this.atqaHex = source["atqaHex"];
+	        this.sakHex = source["sakHex"];
+	        this.facilityCode = source["facilityCode"];
+	        this.cardNumber = source["cardNumber"];
+	        this.checksumValid = source["checksumValid"];
+	        this.writable = source["writable"];
+	        this.ndefType = source["ndefType"];
+	        this.ndefSummary = source["ndefSummary"];
+	        this.ndefPayload = source["ndefPayload"];
+	        this.pagesHex = source["pagesHex"];
+	        this.rawHex = source["rawHex"];
+	        this.readAt = source["readAt"];
+	        this.boardId = source["boardId"];
+	    }
+	}
+	export class RfidWriteRequest {
+	    standard: string;
+	    uidHex: string;
+	    confirmWrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RfidWriteRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.standard = source["standard"];
+	        this.uidHex = source["uidHex"];
+	        this.confirmWrite = source["confirmWrite"];
+	    }
+	}
 	export class RouteCheckRequest {
 	    routeIds?: string[];
 	    engagementId?: string;

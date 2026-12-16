@@ -219,3 +219,43 @@ func TestApp_CyberdeckPhase3PicoLogicBusAndHid_F50(t *testing.T) {
 		t.Fatalf("ExecuteCyberdeckHidMacro: %v", err)
 	}
 }
+
+func TestApp_CyberdeckPhase4RfidAndNfcReadWrite_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+
+	if _, err := app.ConnectCyberdeckSimulator("esp32"); err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator: %v", err)
+	}
+	defer func() { _ = app.DisconnectCyberdeck() }()
+
+	rfidTag, err := app.ReadCyberdeckRfid125k()
+	if err != nil || !rfidTag.ChecksumValid || rfidTag.Band != "lf_125k" {
+		t.Fatalf("ReadCyberdeckRfid125k failed: %v %+v", err, rfidTag)
+	}
+
+	writtenRfid, err := app.WriteCyberdeckRfid125k(core.RfidWriteRequest{
+		Standard:     "T5577",
+		UIDHex:       "AA BB CC DD EE",
+		ConfirmWrite: true,
+	})
+	if err != nil || writtenRfid.UIDHex != "AA BB CC DD EE" {
+		t.Fatalf("WriteCyberdeckRfid125k failed: %v %+v", err, writtenRfid)
+	}
+
+	nfcTag, err := app.ReadCyberdeckNfcTag()
+	if err != nil || nfcTag.Band != "hf_13m56" || nfcTag.NdefType != "uri" {
+		t.Fatalf("ReadCyberdeckNfcTag failed: %v %+v", err, nfcTag)
+	}
+
+	writtenNfc, err := app.WriteCyberdeckNfcNdef(core.NfcWriteNdefRequest{
+		RecordType:   "text",
+		Content:      "Lab Badge 01",
+		Language:     "en",
+		ConfirmWrite: true,
+	})
+	if err != nil || writtenNfc.NdefPayload != "Lab Badge 01" {
+		t.Fatalf("WriteCyberdeckNfcNdef failed: %v %+v", err, writtenNfc)
+	}
+}

@@ -13095,3 +13095,42 @@ body.perf-low-latency .terminal-bg-layer {
   min-height: 245px;
   border-bottom: 1px solid var(--border-subtle);
 }
+
+/* Cyberdeck Phase 4: LF-RFID (125 kHz) & HF-NFC (13.56 MHz) Inspector */
+.cyberdeck-rfid-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 0.65rem;
+  gap: 0.6rem;
+}
+
+.cyberdeck-rfid-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.65rem;
+}
+
+.cyberdeck-rfid-write-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cyberdeck-tag-dump {
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  max-height: 120px;
+  overflow: auto;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  line-height: 1.4;
+  color: var(--accent-text);
+}

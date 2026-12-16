@@ -846,6 +846,10 @@ export function ParsePuTTYRegContent(arg1) {
   return window['go']['main']['App']['ParsePuTTYRegContent'](arg1);
 }
 
+export function ParseRdm6300RawFrame(arg1) {
+  return window['go']['main']['App']['ParseRdm6300RawFrame'](arg1);
+}
+
 export function ParseRouteProbeTargets(arg1) {
   return window['go']['main']['App']['ParseRouteProbeTargets'](arg1);
 }
@@ -868,6 +872,14 @@ export function QuickStartLocalForward(arg1, arg2, arg3, arg4, arg5, arg6, arg7)
 
 export function ReadClipboard() {
   return window['go']['main']['App']['ReadClipboard']();
+}
+
+export function ReadCyberdeckNfcTag() {
+  return window['go']['main']['App']['ReadCyberdeckNfcTag']();
+}
+
+export function ReadCyberdeckRfid125k() {
+  return window['go']['main']['App']['ReadCyberdeckRfid125k']();
 }
 
 export function ReadSessionLog(arg1) {
@@ -1308,6 +1320,14 @@ export function UploadWinrmFile(arg1, arg2, arg3) {
 
 export function ValidateCyberdeckPinout(arg1, arg2) {
   return window['go']['main']['App']['ValidateCyberdeckPinout'](arg1, arg2);
+}
+
+export function WriteCyberdeckNfcNdef(arg1) {
+  return window['go']['main']['App']['WriteCyberdeckNfcNdef'](arg1);
+}
+
+export function WriteCyberdeckRfid125k(arg1) {
+  return window['go']['main']['App']['WriteCyberdeckRfid125k'](arg1);
 }
 
 export function WriteTerminal(arg1, arg2) {

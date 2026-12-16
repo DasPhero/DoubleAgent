@@ -425,6 +425,8 @@ export function ParseOTPAuthURI(arg1:string):Promise<core.TotpRecord>;
 
 export function ParsePuTTYRegContent(arg1:string):Promise<core.ImportScanResult>;
 
+export function ParseRdm6300RawFrame(arg1:string):Promise<core.RfidNfcTag>;
+
 export function ParseRouteProbeTargets(arg1:string):Promise<Array<string>>;
 
 export function ParseTermiusContent(arg1:string):Promise<core.ImportScanResult>;
@@ -436,6 +438,10 @@ export function PromoteEngagementToMultiTarget(arg1:string):Promise<core.Engagem
 export function QuickStartLocalForward(arg1:string,arg2:string,arg3:number,arg4:number,arg5:boolean,arg6:string,arg7:string):Promise<core.QuickForwardResult>;
 
 export function ReadClipboard():Promise<string>;
+
+export function ReadCyberdeckNfcTag():Promise<core.RfidNfcTag>;
+
+export function ReadCyberdeckRfid125k():Promise<core.RfidNfcTag>;
 
 export function ReadSessionLog(arg1:string):Promise<string>;
 
@@ -656,5 +662,9 @@ export function UploadDroppedFileChunkToSession(arg1:string,arg2:string,arg3:str
 export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
 
 export function ValidateCyberdeckPinout(arg1:string,arg2:Record<string, number>):Promise<Array<core.PinValidationIssue>>;
+
+export function WriteCyberdeckNfcNdef(arg1:core.NfcWriteNdefRequest):Promise<core.RfidNfcTag>;
+
+export function WriteCyberdeckRfid125k(arg1:core.RfidWriteRequest):Promise<core.RfidNfcTag>;
 
 export function WriteTerminal(arg1:string,arg2:string):Promise<void>;

@@ -4,9 +4,11 @@
 
 #include "mod_bus.h"
 #include "mod_logic.h"
+#include "mod_rfid_nfc.h"
 
 static PicoLogicModule gLogic;
 static DeckBusModule gBus;
+static DeckRfidNfcModule gRfidNfc;
 static String gLineBuf;
 
 static int gPinSda = 4;
@@ -46,6 +48,8 @@ static void handleCaps(uint64_t id) {
   mods.add("logic");
   mods.add("bus");
   mods.add("hid");
+  mods.add("rfid");
+  mods.add("nfc");
 
   JsonObject pins = resp["pins"].to<JsonObject>();
   pins["i2c_sda"] = gPinSda;
@@ -210,6 +214,61 @@ static void processLine(const String& line) {
     return;
   }
 
+  if (cmd == "rfid.read") {
+    uint32_t timeoutMs = req["timeout_ms"] | 5000;
+    String payload;
+    if (!gRfidNfc.readRdm6300(timeoutMs, payload)) {
+      sendErr(id, "no 125 kHz EM4100 tag detected before timeout");
+      return;
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["raw_hex"] = payload;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "rfid.write") {
+    String uidHex = req["uid_hex"] | "";
+    if (!gRfidNfc.writeT5577(uidHex)) {
+      sendErr(id, "125 kHz T5577 write failed");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "nfc.read") {
+    uint32_t timeoutMs = req["timeout_ms"] | 5000;
+    JsonDocument resp;
+    resp["id"] = id;
+    String uidHex, atqaHex, sakHex;
+    JsonArray pages = resp["pages_hex"].to<JsonArray>();
+    if (!gRfidNfc.readPn532(timeoutMs, uidHex, atqaHex, sakHex, pages)) {
+      sendErr(id, "no 13.56 MHz NFC tag detected on PN532 (I2C 0x24)");
+      return;
+    }
+    resp["ok"] = true;
+    resp["uid_hex"] = uidHex;
+    resp["atqa_hex"] = atqaHex;
+    resp["sak_hex"] = sakHex;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "nfc.write_ndef") {
+    String tlvHex = req["tlv_hex"] | "";
+    if (!gRfidNfc.writePn532Ndef(tlvHex)) {
+      sendErr(id, "PN532 NDEF write failed");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
   sendErr(id, "unknown DA-BRIDGE Pico command");
 }
 
@@ -217,6 +276,7 @@ void setup() {
   Serial.begin(115200);
   gLogic.begin();
   gBus.begin(gPinSda, gPinScl, gPinSck, gPinMiso, gPinMosi, gPinCs);
+  gRfidNfc.begin(1, 0, gPinSda, gPinScl);
 }
 
 void loop() {

@@ -183,6 +183,31 @@ describe('CyberdeckView (F-50)', () => {
             length: 4,
             summary: 'Detected Winbond W25Q32 SPI Flash',
           }),
+          ReadCyberdeckRfid125k: vi.fn().mockResolvedValue({
+            id: 'rfid-1',
+            band: 'lf_125k',
+            standard: 'EM4100',
+            uidHex: '0A 1B 2C 3D 4E',
+            facilityCode: 10,
+            cardNumber: 455884110,
+            checksumValid: true,
+            writable: false,
+            rawHex: '0A1B2C3D4E38',
+          }),
+          ReadCyberdeckNfcTag: vi.fn().mockResolvedValue({
+            id: 'nfc-1',
+            band: 'hf_13m56',
+            standard: 'NTAG21x / MIFARE Ultralight',
+            uidHex: '04 A1 B2 C3 D4 E5 80',
+            atqaHex: '0044',
+            sakHex: '00',
+            checksumValid: true,
+            writable: true,
+            ndefType: 'uri',
+            ndefSummary: 'URI: https://doubleagent.local/lab',
+            ndefPayload: 'https://doubleagent.local/lab',
+            pagesHex: ['P04: 03 18 D1 01'],
+          }),
         },
       },
     };
@@ -285,6 +310,33 @@ describe('CyberdeckView (F-50)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^XFER$/i }));
     await waitFor(() => {
       expect(screen.getByText(/FF EF 40 16/i)).toBeTruthy();
+    });
+  });
+
+  it('reads 125 kHz EM4100 RFID and 13.56 MHz PN532 NFC tags in RFID / NFC tab', async () => {
+    render(<CyberdeckView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SIMULATE/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /SIMULATE/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /RFID \/ NFC/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /READ 125 KHZ TAG/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /READ 125 KHZ TAG/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/0A 1B 2C 3D 4E/i).length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /READ NFC TAG/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/04 A1 B2 C3 D4 E5 80/i).length).toBeGreaterThan(0);
+      expect(screen.getByText(/URI: https:\/\/doubleagent\.local\/lab/i)).toBeTruthy();
     });
   });
 });
