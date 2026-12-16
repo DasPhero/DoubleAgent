@@ -139,6 +139,7 @@ func (m *Manager) ListFirmwareImages(dir string) ([]core.FirmwareImageInfo, erro
 	searchRoots := []string{
 		dir,
 		filepath.Join("firmware", "da-deck", ".pio", "build"),
+		filepath.Join("firmware", "da-deck-pico", ".pio", "build"),
 		filepath.Join("firmware", "da-deck-pico", "build"),
 	}
 

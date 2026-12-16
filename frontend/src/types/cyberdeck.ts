@@ -231,3 +231,82 @@ export interface SdrDecodedPacket {
   rawJson?: string;
   capture?: SignalCapture | null;
 }
+
+export interface LogicCaptureRequest {
+  channels: number;
+  sampleRateHz: number;
+  sampleCount: number;
+  triggerChannel: number;
+  triggerEdge: 'none' | 'rising' | 'falling' | 'any' | string;
+}
+
+export interface DecodedBusFrame {
+  protocol: string;
+  channel: number;
+  startSample: number;
+  endSample: number;
+  label: string;
+  hexValue?: string;
+  kind?: string;
+}
+
+export interface LogicCaptureResult {
+  id: string;
+  capturedAt: string;
+  boardId?: string;
+  sampleRateHz: number;
+  channelCount: number;
+  channelNames?: string[];
+  triggerIndex: number;
+  durationUs: number;
+  samples: number[];
+  decodedFrames?: DecodedBusFrame[];
+}
+
+export interface BusI2CDevice {
+  address: number;
+  addressHex: string;
+  knownChip?: string;
+}
+
+export interface BusI2CScanResult {
+  boardId?: string;
+  sdaPin: number;
+  sclPin: number;
+  clockHz: number;
+  devices: BusI2CDevice[];
+  scannedAt: string;
+}
+
+export interface BusSpiTransferRequest {
+  txHex: string;
+  clockHz?: number;
+  mode?: number;
+  csPin?: number;
+}
+
+export interface BusSpiTransferResult {
+  txHex: string;
+  rxHex: string;
+  length: number;
+  summary?: string;
+}
+
+export interface GpioPinState {
+  pin: number;
+  mode: 'input' | 'input_pullup' | 'output' | string;
+  value: number;
+}
+
+export interface PwmConfig {
+  pin: number;
+  freqHz: number;
+  dutyPct: number;
+}
+
+export interface HidMacroRequest {
+  name: string;
+  script: string;
+  keyDelayMs?: number;
+  confirmArmed: boolean;
+}

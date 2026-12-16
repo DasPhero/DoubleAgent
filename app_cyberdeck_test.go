@@ -175,3 +175,47 @@ func TestApp_CyberdeckPhase2FlasherSdrAndSubImport_F50(t *testing.T) {
 		t.Fatalf("unexpected imported .sub capture: %+v", imported)
 	}
 }
+
+func TestApp_CyberdeckPhase3PicoLogicBusAndHid_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+
+	if _, err := app.ConnectCyberdeckSimulator("pico"); err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator pico: %v", err)
+	}
+	defer func() { _ = app.DisconnectCyberdeck() }()
+
+	cap, err := app.RunCyberdeckLogicCapture(core.LogicCaptureRequest{
+		Channels:       8,
+		SampleRateHz:   1000000,
+		SampleCount:    1024,
+		TriggerChannel: 0,
+		TriggerEdge:    "falling",
+	})
+	if err != nil {
+		t.Fatalf("RunCyberdeckLogicCapture: %v", err)
+	}
+	uart := app.DecodeCyberdeckLogic(cap, "UART", 0, 0, 0, 115200)
+	if len(uart) != 2 {
+		t.Fatalf("expected 2 decoded UART bytes, got %+v", uart)
+	}
+
+	i2cScan, err := app.RunCyberdeckI2CScan()
+	if err != nil || len(i2cScan.Devices) == 0 {
+		t.Fatalf("RunCyberdeckI2CScan failed: %v %+v", err, i2cScan)
+	}
+
+	spiRes, err := app.RunCyberdeckSpiTransfer(core.BusSpiTransferRequest{TxHex: "9F 00 00 00"})
+	if err != nil || !strings.Contains(spiRes.RxHex, "EF 40 16") {
+		t.Fatalf("RunCyberdeckSpiTransfer failed: %v %+v", err, spiRes)
+	}
+
+	if err := app.ExecuteCyberdeckHidMacro(core.HidMacroRequest{
+		Name:         "Authorized Test",
+		Script:       "STRING uname -a\nENTER",
+		ConfirmArmed: true,
+	}); err != nil {
+		t.Fatalf("ExecuteCyberdeckHidMacro: %v", err)
+	}
+}

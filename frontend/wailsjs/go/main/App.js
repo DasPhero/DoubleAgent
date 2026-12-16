@@ -118,6 +118,10 @@ export function CreateRemoteDir(arg1, arg2) {
   return window['go']['main']['App']['CreateRemoteDir'](arg1, arg2);
 }
 
+export function DecodeCyberdeckLogic(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['DecodeCyberdeckLogic'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
 export function DeleteApiEnvironment(arg1) {
   return window['go']['main']['App']['DeleteApiEnvironment'](arg1);
 }
@@ -296,6 +300,10 @@ export function ExecuteApiParameterReplay(arg1) {
 
 export function ExecuteApiRequest(arg1) {
   return window['go']['main']['App']['ExecuteApiRequest'](arg1);
+}
+
+export function ExecuteCyberdeckHidMacro(arg1) {
+  return window['go']['main']['App']['ExecuteCyberdeckHidMacro'](arg1);
 }
 
 export function ExecuteHexLocal(arg1) {
@@ -922,6 +930,18 @@ export function RevealPathInExplorer(arg1) {
   return window['go']['main']['App']['RevealPathInExplorer'](arg1);
 }
 
+export function RunCyberdeckI2CScan() {
+  return window['go']['main']['App']['RunCyberdeckI2CScan']();
+}
+
+export function RunCyberdeckLogicCapture(arg1) {
+  return window['go']['main']['App']['RunCyberdeckLogicCapture'](arg1);
+}
+
+export function RunCyberdeckSpiTransfer(arg1) {
+  return window['go']['main']['App']['RunCyberdeckSpiTransfer'](arg1);
+}
+
 export function RunRouteHealthCheck(arg1) {
   return window['go']['main']['App']['RunRouteHealthCheck'](arg1);
 }
@@ -1100,6 +1120,14 @@ export function SetActiveEngagement(arg1) {
 
 export function SetActiveEngagementTarget(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetActiveEngagementTarget'](arg1, arg2, arg3);
+}
+
+export function SetCyberdeckGpio(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetCyberdeckGpio'](arg1, arg2, arg3);
+}
+
+export function SetCyberdeckPwm(arg1) {
+  return window['go']['main']['App']['SetCyberdeckPwm'](arg1);
 }
 
 export function SetManagedFilePath(arg1, arg2) {

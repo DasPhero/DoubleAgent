@@ -61,6 +61,8 @@ export function ConnectWinrmSession(arg1:core.WinrmConnectRequest):Promise<core.
 
 export function CreateRemoteDir(arg1:string,arg2:string):Promise<void>;
 
+export function DecodeCyberdeckLogic(arg1:core.LogicCaptureResult,arg2:string,arg3:number,arg4:number,arg5:number,arg6:number):Promise<Array<core.DecodedBusFrame>>;
+
 export function DeleteApiEnvironment(arg1:string):Promise<void>;
 
 export function DeleteApiRequest(arg1:string):Promise<void>;
@@ -150,6 +152,8 @@ export function ExecuteApiAiChat(arg1:core.ApiAiChatRequest):Promise<core.ApiAiC
 export function ExecuteApiParameterReplay(arg1:core.ApiReplayBatchRequest):Promise<core.ApiReplayBatchResult>;
 
 export function ExecuteApiRequest(arg1:core.ApiExecuteRequest):Promise<core.ApiResponse>;
+
+export function ExecuteCyberdeckHidMacro(arg1:core.HidMacroRequest):Promise<void>;
 
 export function ExecuteHexLocal(arg1:core.HexRunRequest):Promise<core.HexRunResult>;
 
@@ -463,6 +467,12 @@ export function ResolveVaultConflicts(arg1:Record<string, string>,arg2:boolean):
 
 export function RevealPathInExplorer(arg1:string):Promise<void>;
 
+export function RunCyberdeckI2CScan():Promise<core.BusI2CScanResult>;
+
+export function RunCyberdeckLogicCapture(arg1:core.LogicCaptureRequest):Promise<core.LogicCaptureResult>;
+
+export function RunCyberdeckSpiTransfer(arg1:core.BusSpiTransferRequest):Promise<core.BusSpiTransferResult>;
+
 export function RunRouteHealthCheck(arg1:core.RouteCheckRequest):Promise<core.RouteHealthReport>;
 
 export function SaveApiEnvironment(arg1:core.ApiEnvironment):Promise<core.ApiEnvironment>;
@@ -552,6 +562,10 @@ export function SendSerialBreak(arg1:string):Promise<void>;
 export function SetActiveEngagement(arg1:string):Promise<void>;
 
 export function SetActiveEngagementTarget(arg1:string,arg2:string,arg3:string):Promise<core.Engagement>;
+
+export function SetCyberdeckGpio(arg1:number,arg2:string,arg3:number):Promise<core.GpioPinState>;
+
+export function SetCyberdeckPwm(arg1:core.PwmConfig):Promise<void>;
 
 export function SetManagedFilePath(arg1:string,arg2:string):Promise<core.ExternalManagedFileInfo>;
 

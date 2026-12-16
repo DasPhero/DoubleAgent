@@ -160,7 +160,7 @@ DoubleAgent supports local USB-attached hardware as well as hardware connected t
 │   ├── remoteagent/            # F-46 NDJSON-RPC client/server & SCM_RIGHTS port elevation
 │   └── remotedaemon/           # F-49 multiplexed RPC/event transport, TLS 1.3 & SOCKS5/forward tunnels
 ├── frontend/                   # React + TypeScript + Vite + xterm.js UI
-├── firmware/                   # Modular DA-Deck companion firmware (PlatformIO: ESP32, ESP32-C6, ESP8266)
+├── firmware/                   # Modular DA-Deck companion firmware (PlatformIO: ESP32/C6/8266 + Pi Pico RP2040 UF2)
 ├── scripts/                    # Cross-platform build scripts (build-all.sh/.ps1) & Linux installer
 ├── build/                      # Packaging config & compiled standalone binaries (build/bin/)
 └── docs/

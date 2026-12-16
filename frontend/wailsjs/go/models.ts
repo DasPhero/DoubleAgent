@@ -852,6 +852,98 @@ export namespace core {
 	        this.defaultPins = source["defaultPins"];
 	    }
 	}
+	export class BusI2CDevice {
+	    address: number;
+	    addressHex: string;
+	    knownChip?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusI2CDevice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.addressHex = source["addressHex"];
+	        this.knownChip = source["knownChip"];
+	    }
+	}
+	export class BusI2CScanResult {
+	    boardId?: string;
+	    sdaPin: number;
+	    sclPin: number;
+	    clockHz: number;
+	    devices: BusI2CDevice[];
+	    scannedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusI2CScanResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.sdaPin = source["sdaPin"];
+	        this.sclPin = source["sclPin"];
+	        this.clockHz = source["clockHz"];
+	        this.devices = this.convertValues(source["devices"], BusI2CDevice);
+	        this.scannedAt = source["scannedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BusSpiTransferRequest {
+	    txHex: string;
+	    clockHz?: number;
+	    mode?: number;
+	    csPin?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusSpiTransferRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.txHex = source["txHex"];
+	        this.clockHz = source["clockHz"];
+	        this.mode = source["mode"];
+	        this.csPin = source["csPin"];
+	    }
+	}
+	export class BusSpiTransferResult {
+	    txHex: string;
+	    rxHex: string;
+	    length: number;
+	    summary?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusSpiTransferResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.txHex = source["txHex"];
+	        this.rxHex = source["rxHex"];
+	        this.length = source["length"];
+	        this.summary = source["summary"];
+	    }
+	}
 	export class QuickConnectTarget {
 	    user: string;
 	    address: string;
@@ -1264,6 +1356,30 @@ export namespace core {
 		}
 	}
 	
+	export class DecodedBusFrame {
+	    protocol: string;
+	    channel: number;
+	    startSample: number;
+	    endSample: number;
+	    label: string;
+	    hexValue?: string;
+	    kind?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DecodedBusFrame(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.channel = source["channel"];
+	        this.startSample = source["startSample"];
+	        this.endSample = source["endSample"];
+	        this.label = source["label"];
+	        this.hexValue = source["hexValue"];
+	        this.kind = source["kind"];
+	    }
+	}
 	export class LockoutPolicy {
 	    maxAttemptsPerUser: number;
 	    lockoutWindowMinutes: number;
@@ -2604,6 +2720,22 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class GpioPinState {
+	    pin: number;
+	    mode: string;
+	    value: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new GpioPinState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pin = source["pin"];
+	        this.mode = source["mode"];
+	        this.value = source["value"];
+	    }
+	}
 	export class GroupDefaults {
 	    port?: number;
 	    username?: string;
@@ -2782,6 +2914,24 @@ export namespace core {
 	        this.stderrBytes = source["stderrBytes"];
 	        this.truncated = source["truncated"];
 	        this.error = source["error"];
+	    }
+	}
+	export class HidMacroRequest {
+	    name: string;
+	    script: string;
+	    keyDelayMs?: number;
+	    confirmArmed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new HidMacroRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.script = source["script"];
+	        this.keyDelayMs = source["keyDelayMs"];
+	        this.confirmArmed = source["confirmArmed"];
 	    }
 	}
 	
@@ -3070,6 +3220,74 @@ export namespace core {
 	    }
 	}
 	
+	export class LogicCaptureRequest {
+	    channels: number;
+	    sampleRateHz: number;
+	    sampleCount: number;
+	    triggerChannel: number;
+	    triggerEdge: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LogicCaptureRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channels = source["channels"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.sampleCount = source["sampleCount"];
+	        this.triggerChannel = source["triggerChannel"];
+	        this.triggerEdge = source["triggerEdge"];
+	    }
+	}
+	export class LogicCaptureResult {
+	    id: string;
+	    capturedAt: string;
+	    boardId?: string;
+	    sampleRateHz: number;
+	    channelCount: number;
+	    channelNames?: string[];
+	    triggerIndex: number;
+	    durationUs: number;
+	    samples: number[];
+	    decodedFrames?: DecodedBusFrame[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LogicCaptureResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.capturedAt = source["capturedAt"];
+	        this.boardId = source["boardId"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.channelCount = source["channelCount"];
+	        this.channelNames = source["channelNames"];
+	        this.triggerIndex = source["triggerIndex"];
+	        this.durationUs = source["durationUs"];
+	        this.samples = source["samples"];
+	        this.decodedFrames = this.convertValues(source["decodedFrames"], DecodedBusFrame);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	export class NetworkInterfaceIP {
 	    interface: string;
@@ -3763,6 +3981,22 @@ export namespace core {
 	        this.matchPercent = source["matchPercent"];
 	        this.protocolMatches = source["protocolMatches"];
 	        this.summary = source["summary"];
+	    }
+	}
+	export class PwmConfig {
+	    pin: number;
+	    freqHz: number;
+	    dutyPct: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PwmConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pin = source["pin"];
+	        this.freqHz = source["freqHz"];
+	        this.dutyPct = source["dutyPct"];
 	    }
 	}
 	

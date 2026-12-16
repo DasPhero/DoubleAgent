@@ -59,6 +59,13 @@ type bridgeResponse struct {
 	RSSI         int               `json:"rssi,omitempty"`
 	RawUS        []int             `json:"raw_us,omitempty"`
 	Meta         map[string]string `json:"meta,omitempty"`
+	// Phase 3: Logic analyzer & bus fields
+	SamplesHex   string `json:"samples_hex,omitempty"`
+	SampleWidth  int    `json:"sample_width,omitempty"` // 1 (8ch) or 2 (16ch)
+	TriggerIdx   int    `json:"trigger_idx,omitempty"`
+	Addrs        []int  `json:"addrs,omitempty"`
+	RxHex        string `json:"rx_hex,omitempty"`
+	GpioValue    int    `json:"val,omitempty"`
 }
 
 // Manager implements core.SignalBackend over DA-BRIDGE v1 NDJSON-over-Serial (F-50, ADR-0011).

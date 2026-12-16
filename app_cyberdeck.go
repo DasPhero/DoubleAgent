@@ -601,3 +601,73 @@ func (a *App) ImportFlipperSubFile(raw string) (core.SignalCapture, error) {
 	a.ensureCyberdeck().InjectSimulatedCapture(cap)
 	return cap, nil
 }
+
+// --- Phase 3: Multi-Channel Logic Analyzer, Hardware Buses & USB-HID (F-50) ---
+
+// RunCyberdeckLogicCapture acquires 8-16 channel digital logic samples from RP2040/DA-Deck hardware (F-50).
+func (a *App) RunCyberdeckLogicCapture(req core.LogicCaptureRequest) (core.LogicCaptureResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().RunLogicCapture(ctx, req)
+}
+
+// DecodeCyberdeckLogic applies a pure-Go protocol decoder (UART, I2C, SPI) over captured digital logic samples (F-50).
+func (a *App) DecodeCyberdeckLogic(res core.LogicCaptureResult, proto string, chA, chB, chC, baudRate int) []core.DecodedBusFrame {
+	switch strings.ToUpper(strings.TrimSpace(proto)) {
+	case "UART":
+		return core.DecodeLogicUART(res.Samples, res.SampleRateHz, chA, baudRate)
+	case "I2C":
+		return core.DecodeLogicI2C(res.Samples, chA, chB)
+	case "SPI":
+		return core.DecodeLogicSPI(res.Samples, chA, chB, chC)
+	default:
+		return nil
+	}
+}
+
+// RunCyberdeckI2CScan sweeps 7-bit I2C addresses (0x08..0x77) on the connected deck (F-50).
+func (a *App) RunCyberdeckI2CScan() (core.BusI2CScanResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().RunBusI2CScan(ctx)
+}
+
+// RunCyberdeckSpiTransfer executes a full-duplex SPI hex byte transfer on the connected deck (F-50).
+func (a *App) RunCyberdeckSpiTransfer(req core.BusSpiTransferRequest) (core.BusSpiTransferResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().RunBusSpiTransfer(ctx, req)
+}
+
+// SetCyberdeckGpio configures a board GPIO pin as input/output and returns its live level (F-50).
+func (a *App) SetCyberdeckGpio(pin int, mode string, value int) (core.GpioPinState, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().SetGpioPin(ctx, pin, mode, value)
+}
+
+// SetCyberdeckPwm configures a hardware PWM / servo signal on a board GPIO pin (F-50).
+func (a *App) SetCyberdeckPwm(cfg core.PwmConfig) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().SetPwmOutput(ctx, cfg)
+}
+
+// ExecuteCyberdeckHidMacro runs an armed USB-HID macro on a connected Raspberry Pi Pico (F-50).
+func (a *App) ExecuteCyberdeckHidMacro(req core.HidMacroRequest) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ExecuteHidMacro(ctx, req)
+}

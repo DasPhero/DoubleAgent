@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CyberIcon, type CyberIconName } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import { SdrSpectrumView } from './SdrSpectrumView';
+import { LogicAndBusView } from './LogicAndBusView';
 import { CyberdeckFlashModal } from './CyberdeckFlashModal';
 import type {
   BoardPinoutProfile,
@@ -137,7 +138,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [diffResult, setDiffResult] = useState<PulseDiffResult | null>(null);
 
   const [rightTab, setRightTab] = useState<'briefing' | 'code' | 'pins'>('briefing');
-  const [viewportMode, setViewportMode] = useState<'pulse' | 'sdr'>('pulse');
+  const [viewportMode, setViewportMode] = useState<'pulse' | 'sdr' | 'logic'>('pulse');
   const [showFlashModal, setShowFlashModal] = useState<boolean>(false);
   const [showSubImport, setShowSubImport] = useState<boolean>(false);
   const [subImportText, setSubImportText] = useState<string>('');
@@ -863,6 +864,15 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               >
                 <CyberIcon name="radar" size={12} /> RF SPECTRUM / SDR
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewportMode === 'logic'}
+                className={`cyber-tab-btn ${viewportMode === 'logic' ? 'active' : ''}`}
+                onClick={() => setViewportMode('logic')}
+              >
+                <CyberIcon name="chart" size={12} /> LOGIC &amp; BUS
+              </button>
             </div>
             <div className="cyberdeck-viewport-meta">
               {displayedCapture ? (
@@ -893,6 +903,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                 });
               }}
             />
+          ) : viewportMode === 'logic' ? (
+            <LogicAndBusView deckStatus={deckStatus} />
           ) : (
             <>
               <div className="cyberdeck-analyzer-wrap">

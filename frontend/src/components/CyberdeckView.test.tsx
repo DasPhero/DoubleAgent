@@ -157,6 +157,32 @@ describe('CyberdeckView (F-50)', () => {
             durationMs: 3.0,
             pulseCount: 4,
           }),
+          RunCyberdeckLogicCapture: vi.fn().mockResolvedValue({
+            id: 'logic-1',
+            capturedAt: '2026-12-16T15:55:00Z',
+            boardId: 'pico',
+            sampleRateHz: 1000000,
+            channelCount: 8,
+            channelNames: ['CH0: UART', 'CH1: SDA'],
+            triggerIndex: 40,
+            durationUs: 1024,
+            samples: [1, 0, 1, 0],
+            decodedFrames: [{ protocol: 'UART', channel: 0, startSample: 1, endSample: 3, label: "'D' 0x44" }],
+          }),
+          RunCyberdeckI2CScan: vi.fn().mockResolvedValue({
+            boardId: 'pico',
+            sdaPin: 4,
+            sclPin: 5,
+            clockHz: 100000,
+            devices: [{ address: 0x3c, addressHex: '0x3C', knownChip: 'SSD1306 / SH1106 OLED Display' }],
+            scannedAt: '2026-12-16T15:55:00Z',
+          }),
+          RunCyberdeckSpiTransfer: vi.fn().mockResolvedValue({
+            txHex: '9F 00 00 00',
+            rxHex: 'FF EF 40 16',
+            length: 4,
+            summary: 'Detected Winbond W25Q32 SPI Flash',
+          }),
         },
       },
     };
@@ -228,6 +254,37 @@ describe('CyberdeckView (F-50)', () => {
     fireEvent.click(screen.getByRole('button', { name: /EXTRACT OOK PULSES/i }));
     await waitFor(() => {
       expect(screen.getByText(/Loaded SDR OOK 434\.0000 MHz/i)).toBeTruthy();
+    });
+  });
+
+  it('captures multi-channel logic waveforms and runs I2C / SPI bus scans in Logic & Bus tab', async () => {
+    render(<CyberdeckView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SIMULATE/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /SIMULATE/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /LOGIC & BUS/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /CAPTURE LOGIC/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /CAPTURE LOGIC/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Captured 8ch/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /SCAN I2C/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/SSD1306 \/ SH1106 OLED Display/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^XFER$/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/FF EF 40 16/i)).toBeTruthy();
     });
   });
 });

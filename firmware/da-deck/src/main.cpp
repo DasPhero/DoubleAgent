@@ -2,12 +2,14 @@
 #include <ArduinoJson.h>
 
 #include "config_store.h"
+#include "mod_bus.h"
 #include "mod_ir.h"
 #include "mod_subghz.h"
 
 static DeckConfigStore gStore;
 static DeckIrModule gIr;
 static DeckSubGhzModule gSubGhz;
+static DeckEspBusModule gBus;
 static String gLineBuf;
 static uint32_t gLastBtnMs = 0;
 
@@ -39,6 +41,7 @@ static void handleCaps(uint64_t id) {
 
   JsonArray mods = resp["mods"].to<JsonArray>();
   mods.add("ir");
+  mods.add("bus");
   if (gSubGhz.isReady()) {
     mods.add("subghz");
   }
@@ -187,6 +190,60 @@ static void processLine(const String& line) {
     } else {
       sendErr(id, "Sub-GHz transmit failed (check GDO0 pin and raw_us payload)");
     }
+    return;
+  }
+
+  if (cmd == "bus.i2c.scan") {
+    uint32_t clk = req["clock_hz"] | 100000;
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    JsonArray addrs = resp["addrs"].to<JsonArray>();
+    gBus.scanI2C(addrs, clk);
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "bus.spi.xfer") {
+    String txHex = req["tx_hex"] | "";
+    uint32_t clk = req["clock_hz"] | 1000000;
+    int mode = req["mode"] | 0;
+    int csPin = req["cs_pin"] | -1;
+    String rxHex;
+    if (!gBus.spiTransferHex(txHex, clk, mode, csPin, rxHex)) {
+      sendErr(id, "invalid SPI transfer hex payload");
+      return;
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["rx_hex"] = rxHex;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "gpio.set") {
+    int pin = req["pin"] | -1;
+    String mode = req["mode"] | "input";
+    int val = req["val"] | 0;
+    int readVal = gBus.setGpio(pin, mode, val);
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["val"] = readVal;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "pwm.set") {
+    int pin = req["pin"] | -1;
+    uint32_t freq = req["freq_hz"] | 1000;
+    int duty = req["duty_pct"] | 50;
+    gBus.setPwm(pin, freq, duty);
+    sendOk(id);
     return;
   }
 
