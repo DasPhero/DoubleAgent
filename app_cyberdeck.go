@@ -1,0 +1,466 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"doubleagent/backend/core"
+	"doubleagent/backend/cyberdeck"
+)
+
+func (a *App) ensureCyberdeck() *cyberdeck.Manager {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cyberdeckMgr == nil {
+		a.cyberdeckMgr = cyberdeck.NewManager(cyberdeck.EventCallbacks{
+			OnStatus: func(info core.DeckDeviceInfo) {
+				a.emit(a.ctx, "cyberdeck:status", info)
+			},
+			OnSignal: func(capture core.SignalCapture) {
+				a.emit(a.ctx, "cyberdeck:signal", capture)
+			},
+		})
+	}
+	return a.cyberdeckMgr
+}
+
+func (a *App) getQuickhacksFilePath() string {
+	a.mu.Lock()
+	custom := a.quickhacksFilePath
+	if custom == "" {
+		custom = a.templatesDirPath
+	}
+	a.mu.Unlock()
+	return core.ResolveManagedJSONFilePath(custom, core.QuickhacksFileName)
+}
+
+func randomQuickhackID(prefix string) string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return prefix + "-" + hex.EncodeToString(b)
+}
+
+// ListCyberdeckBoards returns the factual hardware specifications for all supported DA-Deck boards (F-50).
+func (a *App) ListCyberdeckBoards() []core.BoardSpec {
+	return core.ListCyberdeckBoards()
+}
+
+// GetCyberdeckStatus returns the active DA-BRIDGE deck connection state and slot inventory (F-50).
+func (a *App) GetCyberdeckStatus() core.DeckDeviceInfo {
+	return a.ensureCyberdeck().Status()
+}
+
+// ConnectCyberdeck opens a serial port running DA-BRIDGE v1 firmware and queries board capabilities (F-50).
+func (a *App) ConnectCyberdeck(port string, baudRate uint32) (core.DeckDeviceInfo, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().Connect(ctx, port, baudRate)
+}
+
+// ConnectCyberdeckSimulator activates a simulated DA-Deck microcontroller for offline testing (F-50).
+func (a *App) ConnectCyberdeckSimulator(boardID string) (core.DeckDeviceInfo, error) {
+	return a.ensureCyberdeck().ConnectSimulator(boardID)
+}
+
+// DisconnectCyberdeck cleanly closes the active DA-BRIDGE deck connection (F-50).
+func (a *App) DisconnectCyberdeck() error {
+	return a.ensureCyberdeck().Disconnect()
+}
+
+// ValidateCyberdeckPinout checks a GPIO assignment map against board hardware rules (F-50).
+func (a *App) ValidateCyberdeckPinout(boardID string, pins map[string]int) []core.PinValidationIssue {
+	return core.ValidateBoardPinout(boardID, pins)
+}
+
+// ApplyCyberdeckPinout validates and persists a GPIO pinout to the connected board's NVS flash (F-50).
+func (a *App) ApplyCyberdeckPinout(pins map[string]int) (core.DeckDeviceInfo, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ApplyPinout(ctx, pins)
+}
+
+// StartCyberdeckCapture arms signal capture on the connected DA-Deck microcontroller (F-50).
+func (a *App) StartCyberdeckCapture(kind string, params map[string]string) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().StartCapture(ctx, core.SignalKind(strings.ToLower(strings.TrimSpace(kind))), params)
+}
+
+// StopCyberdeckCapture disarms active signal capture on the connected deck (F-50).
+func (a *App) StopCyberdeckCapture() error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().StopCapture(ctx)
+}
+
+// ReplayCyberdeckCapture transmits a captured IR or Sub-GHz signal through the connected deck (F-50).
+func (a *App) ReplayCyberdeckCapture(capture core.SignalCapture, repeats int) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ReplayCapture(ctx, capture, repeats)
+}
+
+// UploadCyberdeckSlot stores a quickhack in an onboard microcontroller flash slot (F-50).
+func (a *App) UploadCyberdeckSlot(slot int, qh core.QuickhackItem) (core.DeckDeviceInfo, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().UploadSlot(ctx, slot, qh)
+}
+
+// DeleteCyberdeckSlot clears an onboard microcontroller flash slot (F-50).
+func (a *App) DeleteCyberdeckSlot(slot int) (core.DeckDeviceInfo, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().DeleteSlot(ctx, slot)
+}
+
+// TriggerCyberdeckSlot triggers a quickhack stored in a microcontroller flash slot (F-50).
+func (a *App) TriggerCyberdeckSlot(slot int) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().TriggerSlot(ctx, slot)
+}
+
+// ListCyberdeckRecentCaptures returns recent live captures received from the connected deck (F-50).
+func (a *App) ListCyberdeckRecentCaptures() []core.SignalCapture {
+	return a.ensureCyberdeck().ListRecentCaptures()
+}
+
+// DiffCyberdeckCaptures compares two raw timing captures for protocol and pulse similarity (F-50).
+func (a *App) DiffCyberdeckCaptures(aCap, bCap core.SignalCapture) core.PulseDiffResult {
+	return core.DiffSignalCaptures(aCap, bCap)
+}
+
+// GenerateCyberdeckCode deterministically generates DA-BRIDGE JSON, Arduino .ino, and Flipper exports (F-50).
+func (a *App) GenerateCyberdeckCode(qh core.QuickhackItem, boardID string, pins map[string]int) core.QuickhackCodeBundle {
+	return core.GenerateQuickhackCode(qh, boardID, pins)
+}
+
+// SimulateCyberdeckIRCapture injects a realistic decoded NEC IR capture when running in simulator mode (F-50).
+func (a *App) SimulateCyberdeckIRCapture(addressHex, commandHex string) (core.SignalCapture, error) {
+	mgr := a.ensureCyberdeck()
+	st := mgr.Status()
+	if !st.Connected || !st.Simulated {
+		return core.SignalCapture{}, errors.New("simulator deck must be connected to inject simulated IR captures")
+	}
+
+	parseByte := func(s string, fallback uint8) uint8 {
+		clean := strings.TrimPrefix(strings.TrimSpace(strings.ToLower(s)), "0x")
+		if clean == "" {
+			return fallback
+		}
+		v, err := strconv.ParseUint(clean, 16, 8)
+		if err != nil {
+			return fallback
+		}
+		return uint8(v)
+	}
+
+	addr := parseByte(addressHex, 0x00)
+	cmd := parseByte(commandHex, 0x45)
+	cap := core.NormalizeSignalCapture(core.SignalCapture{
+		ID:           randomQuickhackID("cap"),
+		Kind:         core.SignalIR,
+		Name:         fmt.Sprintf("IR NEC 0x%02X / 0x%02X", addr, cmd),
+		CapturedAt:   time.Now().UTC().Format(time.RFC3339),
+		BoardID:      st.BoardID,
+		Source:       "deck",
+		CarrierHz:    38000,
+		RawTimingsUS: core.EncodeNECPulseTimings(addr, cmd),
+	})
+	mgr.InjectSimulatedCapture(cap)
+	return cap, nil
+}
+
+// ListQuickhacks returns built-in quickhacks merged with saved custom quickhacks from Vault (and external JSON) (F-50).
+func (a *App) ListQuickhacks() ([]core.QuickhackItem, error) {
+	builtins := core.DefaultBuiltInQuickhacks()
+	byID := make(map[string]core.QuickhackItem, len(builtins)+16)
+	order := make([]string, 0, len(builtins)+16)
+
+	for _, b := range builtins {
+		byID[b.ID] = b
+		order = append(order, b.ID)
+	}
+
+	// Merge optional external JSON quickhacks first
+	if extItems, err := core.LoadQuickhacksFromFile(a.getQuickhacksFilePath()); err == nil {
+		for _, item := range extItems {
+			if item.ID == "" {
+				continue
+			}
+			if _, exists := byID[item.ID]; !exists {
+				order = append(order, item.ID)
+			}
+			byID[item.ID] = item
+		}
+	}
+
+	// Vault entries take precedence when unlocked
+	if a.vaultStore != nil && !a.vaultStore.IsLocked() {
+		if payload, err := a.vaultStore.GetPayload(); err == nil {
+			for _, item := range payload.Quickhacks {
+				if item.ID == "" {
+					continue
+				}
+				if _, exists := byID[item.ID]; !exists {
+					order = append(order, item.ID)
+				}
+				byID[item.ID] = item
+			}
+		}
+	}
+
+	out := make([]core.QuickhackItem, 0, len(order))
+	for _, id := range order {
+		out = append(out, byID[id])
+	}
+	return out, nil
+}
+
+// SaveQuickhack persists a custom quickhack into the encrypted Vault (if unlocked) and external JSON store (F-50).
+func (a *App) SaveQuickhack(qh core.QuickhackItem) (core.QuickhackItem, error) {
+	if err := core.ValidateQuickhack(qh); err != nil {
+		return core.QuickhackItem{}, err
+	}
+	if strings.TrimSpace(qh.ID) == "" {
+		qh.ID = randomQuickhackID("qh")
+	}
+	qh.BuiltIn = false
+	qh.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	if qh.Capture != nil {
+		norm := core.NormalizeSignalCapture(*qh.Capture)
+		qh.Capture = &norm
+	}
+	if qh.Category == "" {
+		qh.Category = strings.ToUpper(string(qh.Kind))
+	}
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	savedVault := false
+	if a.vaultStore != nil && !a.vaultStore.IsLocked() {
+		payload, err := a.vaultStore.GetPayload()
+		if err != nil {
+			return core.QuickhackItem{}, err
+		}
+		replaced := false
+		for i := range payload.Quickhacks {
+			if payload.Quickhacks[i].ID == qh.ID {
+				payload.Quickhacks[i] = qh
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			payload.Quickhacks = append(payload.Quickhacks, qh)
+		}
+		if err := a.vaultStore.SavePayload(ctx, payload); err != nil {
+			return core.QuickhackItem{}, err
+		}
+		savedVault = true
+	}
+
+	// Also sync to external quickhacks JSON when vault is locked or for portable template sharing
+	extPath := a.getQuickhacksFilePath()
+	extItems, _ := core.LoadQuickhacksFromFile(extPath)
+	replacedExt := false
+	for i := range extItems {
+		if extItems[i].ID == qh.ID {
+			extItems[i] = qh
+			replacedExt = true
+			break
+		}
+	}
+	if !replacedExt {
+		extItems = append(extItems, qh)
+	}
+	if err := core.SaveQuickhacksToFile(extPath, extItems); err != nil && !savedVault {
+		return core.QuickhackItem{}, err
+	}
+
+	a.emit(a.ctx, "cyberdeck:quickhacks-updated", qh.ID)
+	return qh, nil
+}
+
+// DeleteQuickhack removes a custom quickhack from the Vault and external JSON store (F-50).
+func (a *App) DeleteQuickhack(id string) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return errors.New("quickhack id is required")
+	}
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	if a.vaultStore != nil && !a.vaultStore.IsLocked() {
+		payload, err := a.vaultStore.GetPayload()
+		if err == nil {
+			filtered := make([]core.QuickhackItem, 0, len(payload.Quickhacks))
+			for _, item := range payload.Quickhacks {
+				if item.ID != id {
+					filtered = append(filtered, item)
+				}
+			}
+			payload.Quickhacks = filtered
+			if saveErr := a.vaultStore.SavePayload(ctx, payload); saveErr != nil {
+				return saveErr
+			}
+		}
+	}
+
+	extPath := a.getQuickhacksFilePath()
+	if extItems, err := core.LoadQuickhacksFromFile(extPath); err == nil {
+		filtered := make([]core.QuickhackItem, 0, len(extItems))
+		for _, item := range extItems {
+			if item.ID != id {
+				filtered = append(filtered, item)
+			}
+		}
+		_ = core.SaveQuickhacksToFile(extPath, filtered)
+	}
+
+	a.emit(a.ctx, "cyberdeck:quickhacks-updated", id)
+	return nil
+}
+
+// ListDeckPinoutProfiles returns saved board pinout profiles from the encrypted Vault (F-50).
+func (a *App) ListDeckPinoutProfiles() ([]core.BoardPinoutProfile, error) {
+	if a.vaultStore == nil || a.vaultStore.IsLocked() {
+		return []core.BoardPinoutProfile{}, nil
+	}
+	payload, err := a.vaultStore.GetPayload()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]core.BoardPinoutProfile, len(payload.DeckPinouts))
+	copy(out, payload.DeckPinouts)
+	return out, nil
+}
+
+// SaveDeckPinoutProfile validates and saves a custom GPIO pinout profile in the encrypted Vault (F-50).
+func (a *App) SaveDeckPinoutProfile(profile core.BoardPinoutProfile) (core.BoardPinoutProfile, error) {
+	if strings.TrimSpace(profile.Name) == "" {
+		return core.BoardPinoutProfile{}, errors.New("pinout profile name is required")
+	}
+	issues := core.ValidateBoardPinout(profile.BoardID, profile.Pins)
+	if core.HasBlockingPinErrors(issues) {
+		return core.BoardPinoutProfile{}, fmt.Errorf("pinout validation failed: %s", issues[0].Message)
+	}
+	if a.vaultStore == nil || a.vaultStore.IsLocked() {
+		return core.BoardPinoutProfile{}, core.ErrVaultLocked
+	}
+	if strings.TrimSpace(profile.ID) == "" {
+		profile.ID = randomQuickhackID("pin")
+	}
+	profile.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	payload, err := a.vaultStore.GetPayload()
+	if err != nil {
+		return core.BoardPinoutProfile{}, err
+	}
+	replaced := false
+	for i := range payload.DeckPinouts {
+		if payload.DeckPinouts[i].ID == profile.ID {
+			payload.DeckPinouts[i] = profile
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		payload.DeckPinouts = append(payload.DeckPinouts, profile)
+	}
+	if err := a.vaultStore.SavePayload(ctx, payload); err != nil {
+		return core.BoardPinoutProfile{}, err
+	}
+	return profile, nil
+}
+
+// DeleteDeckPinoutProfile removes a saved pinout profile from the encrypted Vault (F-50).
+func (a *App) DeleteDeckPinoutProfile(id string) error {
+	if a.vaultStore == nil || a.vaultStore.IsLocked() {
+		return core.ErrVaultLocked
+	}
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	payload, err := a.vaultStore.GetPayload()
+	if err != nil {
+		return err
+	}
+	filtered := make([]core.BoardPinoutProfile, 0, len(payload.DeckPinouts))
+	for _, p := range payload.DeckPinouts {
+		if p.ID != id {
+			filtered = append(filtered, p)
+		}
+	}
+	payload.DeckPinouts = filtered
+	return a.vaultStore.SavePayload(ctx, payload)
+}
+
+// ExportQuickhackCodeToFile prompts for a save path and writes generated code/export content to disk (F-50).
+func (a *App) ExportQuickhackCodeToFile(defaultName, content string) (string, error) {
+	defaultName = strings.TrimSpace(defaultName)
+	if defaultName == "" {
+		defaultName = "quickhack.ino"
+	}
+	ext := strings.ToLower(filepath.Ext(defaultName))
+	var filters []UIFileFilter
+	switch ext {
+	case ".ino":
+		filters = []UIFileFilter{{DisplayName: "Arduino Sketch (*.ino)", Pattern: "*.ino"}}
+	case ".ir":
+		filters = []UIFileFilter{{DisplayName: "Infrared Signal (*.ir)", Pattern: "*.ir"}}
+	case ".sub":
+		filters = []UIFileFilter{{DisplayName: "Sub-GHz Signal (*.sub)", Pattern: "*.sub"}}
+	case ".json":
+		filters = []UIFileFilter{{DisplayName: "DA-BRIDGE JSON (*.json)", Pattern: "*.json"}}
+	default:
+		filters = []UIFileFilter{{DisplayName: "All Files (*.*)", Pattern: "*.*"}}
+	}
+
+	targetPath, err := a.getUIHost().SaveFileDialog(a.ctx, "Export Cyberdeck Quickhack", defaultName, filters)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(targetPath) == "" {
+		return "", nil
+	}
+	if err := os.WriteFile(targetPath, []byte(content), 0o600); err != nil {
+		return "", fmt.Errorf("write exported file: %w", err)
+	}
+	return targetPath, nil
+}

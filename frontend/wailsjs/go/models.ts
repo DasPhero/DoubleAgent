@@ -792,6 +792,66 @@ export namespace core {
 	        this.quickUnlockReady = source["quickUnlockReady"];
 	    }
 	}
+	export class BoardPinoutProfile {
+	    id: string;
+	    name: string;
+	    boardId: string;
+	    pins: Record<string, number>;
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BoardPinoutProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.boardId = source["boardId"];
+	        this.pins = source["pins"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
+	export class BoardSpec {
+	    id: string;
+	    name: string;
+	    architecture: string;
+	    logicVoltage: string;
+	    flashSummary: string;
+	    flashMethod: string;
+	    flashNotes: string;
+	    slotCapacity: number;
+	    minGpio: number;
+	    maxGpio: number;
+	    inputOnlyPins?: number[];
+	    reservedPins?: number[];
+	    strappingPins?: number[];
+	    supportedModules: string[];
+	    defaultPins: Record<string, number>;
+	
+	    static createFrom(source: any = {}) {
+	        return new BoardSpec(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.architecture = source["architecture"];
+	        this.logicVoltage = source["logicVoltage"];
+	        this.flashSummary = source["flashSummary"];
+	        this.flashMethod = source["flashMethod"];
+	        this.flashNotes = source["flashNotes"];
+	        this.slotCapacity = source["slotCapacity"];
+	        this.minGpio = source["minGpio"];
+	        this.maxGpio = source["maxGpio"];
+	        this.inputOnlyPins = source["inputOnlyPins"];
+	        this.reservedPins = source["reservedPins"];
+	        this.strappingPins = source["strappingPins"];
+	        this.supportedModules = source["supportedModules"];
+	        this.defaultPins = source["defaultPins"];
+	    }
+	}
 	export class QuickConnectTarget {
 	    user: string;
 	    address: string;
@@ -1123,6 +1183,87 @@ export namespace core {
 	        this.remotePort = source["remotePort"];
 	    }
 	}
+	export class DeckSlotSummary {
+	    slot: number;
+	    occupied: boolean;
+	    name?: string;
+	    kind?: string;
+	    triggerMode?: string;
+	    sizeBytes?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeckSlotSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.slot = source["slot"];
+	        this.occupied = source["occupied"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.triggerMode = source["triggerMode"];
+	        this.sizeBytes = source["sizeBytes"];
+	    }
+	}
+	export class DeckDeviceInfo {
+	    connected: boolean;
+	    port?: string;
+	    baudRate?: number;
+	    boardId?: string;
+	    boardName?: string;
+	    firmwareVersion?: string;
+	    protocolVersion?: string;
+	    modules?: string[];
+	    pins?: Record<string, number>;
+	    slotCapacity: number;
+	    slots?: DeckSlotSummary[];
+	    captureActive: boolean;
+	    captureKind?: string;
+	    lastHeartbeat?: string;
+	    simulated?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeckDeviceInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connected = source["connected"];
+	        this.port = source["port"];
+	        this.baudRate = source["baudRate"];
+	        this.boardId = source["boardId"];
+	        this.boardName = source["boardName"];
+	        this.firmwareVersion = source["firmwareVersion"];
+	        this.protocolVersion = source["protocolVersion"];
+	        this.modules = source["modules"];
+	        this.pins = source["pins"];
+	        this.slotCapacity = source["slotCapacity"];
+	        this.slots = this.convertValues(source["slots"], DeckSlotSummary);
+	        this.captureActive = source["captureActive"];
+	        this.captureKind = source["captureKind"];
+	        this.lastHeartbeat = source["lastHeartbeat"];
+	        this.simulated = source["simulated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class LockoutPolicy {
 	    maxAttemptsPerUser: number;
 	    lockoutWindowMinutes: number;
@@ -3331,6 +3472,24 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class PinValidationIssue {
+	    role: string;
+	    pin: number;
+	    severity: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PinValidationIssue(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.role = source["role"];
+	        this.pin = source["pin"];
+	        this.severity = source["severity"];
+	        this.message = source["message"];
+	    }
+	}
 	export class PivotBinaryStatus {
 	    tool: string;
 	    found: boolean;
@@ -3504,6 +3663,32 @@ export namespace core {
 		}
 	}
 	
+	export class PulseDiffResult {
+	    pulseCountA: number;
+	    pulseCountB: number;
+	    durationDeltaMs: number;
+	    maxDeviationUs: number;
+	    avgDeviationUs: number;
+	    matchPercent: number;
+	    protocolMatches: boolean;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PulseDiffResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pulseCountA = source["pulseCountA"];
+	        this.pulseCountB = source["pulseCountB"];
+	        this.durationDeltaMs = source["durationDeltaMs"];
+	        this.maxDeviationUs = source["maxDeviationUs"];
+	        this.avgDeviationUs = source["avgDeviationUs"];
+	        this.matchPercent = source["matchPercent"];
+	        this.protocolMatches = source["protocolMatches"];
+	        this.summary = source["summary"];
+	    }
+	}
 	
 	export class QuickForwardResult {
 	    tunnelId: string;
@@ -3528,6 +3713,136 @@ export namespace core {
 	        this.targetPort = source["targetPort"];
 	        this.savedRule = source["savedRule"];
 	    }
+	}
+	export class QuickhackCodeBundle {
+	    bridgeJson: string;
+	    arduinoIno: string;
+	    flipperExport: string;
+	    flipperExt: string;
+	    rawSummary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new QuickhackCodeBundle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bridgeJson = source["bridgeJson"];
+	        this.arduinoIno = source["arduinoIno"];
+	        this.flipperExport = source["flipperExport"];
+	        this.flipperExt = source["flipperExt"];
+	        this.rawSummary = source["rawSummary"];
+	    }
+	}
+	export class SignalCapture {
+	    id: string;
+	    kind: string;
+	    name: string;
+	    capturedAt: string;
+	    boardId?: string;
+	    source?: string;
+	    protocol?: string;
+	    address?: string;
+	    command?: string;
+	    rawHex?: string;
+	    carrierHz?: number;
+	    frequencyMHz?: number;
+	    modulation?: string;
+	    rssi?: number;
+	    rawTimingsUs?: number[];
+	    durationMs?: number;
+	    pulseCount?: number;
+	    metadata?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalCapture(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.capturedAt = source["capturedAt"];
+	        this.boardId = source["boardId"];
+	        this.source = source["source"];
+	        this.protocol = source["protocol"];
+	        this.address = source["address"];
+	        this.command = source["command"];
+	        this.rawHex = source["rawHex"];
+	        this.carrierHz = source["carrierHz"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.modulation = source["modulation"];
+	        this.rssi = source["rssi"];
+	        this.rawTimingsUs = source["rawTimingsUs"];
+	        this.durationMs = source["durationMs"];
+	        this.pulseCount = source["pulseCount"];
+	        this.metadata = source["metadata"];
+	    }
+	}
+	export class QuickhackItem {
+	    id: string;
+	    name: string;
+	    kind: string;
+	    category: string;
+	    builtIn?: boolean;
+	    description: string;
+	    howItWorks: string;
+	    setupNotes?: string;
+	    requiredModules?: string[];
+	    requiredPins?: string[];
+	    action: string;
+	    activeTx?: boolean;
+	    deckSlot?: number;
+	    triggerMode?: string;
+	    capture?: SignalCapture;
+	    parameters?: Record<string, string>;
+	    tags?: string[];
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new QuickhackItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.category = source["category"];
+	        this.builtIn = source["builtIn"];
+	        this.description = source["description"];
+	        this.howItWorks = source["howItWorks"];
+	        this.setupNotes = source["setupNotes"];
+	        this.requiredModules = source["requiredModules"];
+	        this.requiredPins = source["requiredPins"];
+	        this.action = source["action"];
+	        this.activeTx = source["activeTx"];
+	        this.deckSlot = source["deckSlot"];
+	        this.triggerMode = source["triggerMode"];
+	        this.capture = this.convertValues(source["capture"], SignalCapture);
+	        this.parameters = source["parameters"];
+	        this.tags = source["tags"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class RawTcpConfig {
 	    host: string;
@@ -4429,6 +4744,7 @@ export namespace core {
 	        this.resetTerminal = source["resetTerminal"];
 	    }
 	}
+	
 	
 	
 	

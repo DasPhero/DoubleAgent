@@ -1,0 +1,123 @@
+package main
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"doubleagent/backend/core"
+	"doubleagent/backend/vault"
+)
+
+func TestApp_CyberdeckWorkflowAndVaultPersistence_F50(t *testing.T) {
+	tmpDir := t.TempDir()
+	store := vault.NewStore(vault.StoreOptions{FilePath: filepath.Join(tmpDir, "test.vault")})
+	if err := store.Initialize(context.Background(), "MasterPass123!"); err != nil {
+		t.Fatalf("vault init: %v", err)
+	}
+
+	app := NewApp()
+	app.vaultStore = store
+	app.skipGlobalVaultPointer = true
+	app.quickhacksFilePath = filepath.Join(tmpDir, "quickhacks.json")
+	app.ctx = context.Background()
+	var emittedEvents []string
+	app.emit = func(_ context.Context, eventName string, _ ...interface{}) {
+		emittedEvents = append(emittedEvents, eventName)
+	}
+
+	boards := app.ListCyberdeckBoards()
+	if len(boards) < 4 {
+		t.Fatalf("expected >=4 board specs, got %d", len(boards))
+	}
+
+	// Connect simulator as ESP32
+	info, err := app.ConnectCyberdeckSimulator("esp32")
+	if err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator: %v", err)
+	}
+	if !info.Connected || !info.Simulated || info.BoardID != "esp32" {
+		t.Fatalf("unexpected simulator status: %+v", info)
+	}
+
+	// Start IR capture and inject a simulated NEC frame
+	if err := app.StartCyberdeckCapture("ir", nil); err != nil {
+		t.Fatalf("StartCyberdeckCapture: %v", err)
+	}
+	cap, err := app.SimulateCyberdeckIRCapture("0x12", "0x34")
+	if err != nil {
+		t.Fatalf("SimulateCyberdeckIRCapture: %v", err)
+	}
+	if cap.Protocol != "NEC" || cap.Address != "0x12" || cap.Command != "0x34" {
+		t.Fatalf("unexpected decoded capture: %+v", cap)
+	}
+
+	// Save captured signal as a custom Quickhack into Vault
+	saved, err := app.SaveQuickhack(core.QuickhackItem{
+		Name:        "IR: NEC 0x12/0x34 Replay",
+		Kind:        core.SignalIR,
+		Description: "Captured NEC signal for replay",
+		HowItWorks:  "Transmits 38 kHz NEC frame over IR_TX.",
+		Action:      "replay",
+		ActiveTX:    true,
+		TriggerMode: "button",
+		Capture:     &cap,
+	})
+	if err != nil {
+		t.Fatalf("SaveQuickhack: %v", err)
+	}
+
+	list, err := app.ListQuickhacks()
+	if err != nil {
+		t.Fatalf("ListQuickhacks: %v", err)
+	}
+	found := false
+	for _, q := range list {
+		if q.ID == saved.ID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("saved quickhack %s not found in ListQuickhacks", saved.ID)
+	}
+
+	// Upload quickhack to deck flash slot 1 and verify deterministic code generation
+	info, err = app.UploadCyberdeckSlot(1, saved)
+	if err != nil {
+		t.Fatalf("UploadCyberdeckSlot: %v", err)
+	}
+	if !info.Slots[0].Occupied {
+		t.Fatalf("expected slot 1 to be occupied")
+	}
+
+	code := app.GenerateCyberdeckCode(saved, "esp32", info.Pins)
+	if !strings.Contains(code.ArduinoINO, "IrSender.sendNEC(0x12, 0x34, 0);") {
+		t.Fatalf("expected deterministic NEC sketch, got: %s", code.ArduinoINO)
+	}
+
+	// Save & retrieve a custom pinout profile in Vault
+	pinProf, err := app.SaveDeckPinoutProfile(core.BoardPinoutProfile{
+		Name:    "ESP32 Lab IR",
+		BoardID: "esp32",
+		Pins:    map[string]int{"ir_rx": 15, "ir_tx": 13},
+	})
+	if err != nil {
+		t.Fatalf("SaveDeckPinoutProfile: %v", err)
+	}
+	profiles, err := app.ListDeckPinoutProfiles()
+	if err != nil || len(profiles) != 1 || profiles[0].ID != pinProf.ID {
+		t.Fatalf("unexpected pinout profiles: %+v, err=%v", profiles, err)
+	}
+
+	if err := app.DeleteQuickhack(saved.ID); err != nil {
+		t.Fatalf("DeleteQuickhack: %v", err)
+	}
+	if err := app.DisconnectCyberdeck(); err != nil {
+		t.Fatalf("DisconnectCyberdeck: %v", err)
+	}
+	if len(emittedEvents) == 0 {
+		t.Fatal("expected cyberdeck events to be emitted during workflow")
+	}
+}

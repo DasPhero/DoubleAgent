@@ -7,6 +7,8 @@ export function AddEvidenceCategory(arg1:string,arg2:string):Promise<void>;
 
 export function AnswerSessionSudoPrompt(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
+export function ApplyCyberdeckPinout(arg1:Record<string, number>):Promise<core.DeckDeviceInfo>;
+
 export function AssignHostToEngagement(arg1:string,arg2:string):Promise<void>;
 
 export function AttachRemoteDaemonSSH(arg1:core.RemoteDaemonSSHRequest):Promise<core.RemoteDaemonStatus>;
@@ -41,6 +43,10 @@ export function CloseRemoteEdit(arg1:string):Promise<void>;
 
 export function ConnectApiWebSocket(arg1:core.ApiWsConnectRequest):Promise<core.ApiWsConnectResult>;
 
+export function ConnectCyberdeck(arg1:string,arg2:number):Promise<core.DeckDeviceInfo>;
+
+export function ConnectCyberdeckSimulator(arg1:string):Promise<core.DeckDeviceInfo>;
+
 export function ConnectRawTcp(arg1:core.RawTcpConfig):Promise<string>;
 
 export function ConnectSSH(arg1:core.ConnectRequest):Promise<string>;
@@ -58,6 +64,10 @@ export function DeleteApiEnvironment(arg1:string):Promise<void>;
 export function DeleteApiRequest(arg1:string):Promise<void>;
 
 export function DeleteCredential(arg1:string):Promise<void>;
+
+export function DeleteCyberdeckSlot(arg1:number):Promise<core.DeckDeviceInfo>;
+
+export function DeleteDeckPinoutProfile(arg1:string):Promise<void>;
 
 export function DeleteEngagement(arg1:string):Promise<void>;
 
@@ -82,6 +92,8 @@ export function DeleteNote(arg1:string):Promise<void>;
 export function DeletePayloadTemplate(arg1:string):Promise<void>;
 
 export function DeleteProxyProfile(arg1:string):Promise<void>;
+
+export function DeleteQuickhack(arg1:string):Promise<void>;
 
 export function DeleteRemoteItem(arg1:string,arg2:string):Promise<void>;
 
@@ -111,7 +123,11 @@ export function DetectWinrmTools():Promise<Array<core.WinrmToolStatus>>;
 
 export function DiffApiResponses(arg1:core.ApiResponse,arg2:core.ApiResponse):Promise<core.ApiResponseDiff>;
 
+export function DiffCyberdeckCaptures(arg1:core.SignalCapture,arg2:core.SignalCapture):Promise<core.PulseDiffResult>;
+
 export function DisconnectApiWebSocket(arg1:string):Promise<boolean>;
+
+export function DisconnectCyberdeck():Promise<void>;
 
 export function DisconnectSession(arg1:string):Promise<void>;
 
@@ -149,6 +165,8 @@ export function ExportEvidenceReportToFile(arg1:core.ReportExportRequest,arg2:st
 
 export function ExportProxychainsConfig():Promise<string>;
 
+export function ExportQuickhackCodeToFile(arg1:string,arg2:string):Promise<string>;
+
 export function ExportSessionLog(arg1:string,arg2:string):Promise<void>;
 
 export function ExportSprayList(arg1:core.SprayExportOptions):Promise<core.SprayExportResult>;
@@ -158,6 +176,8 @@ export function ExportTotpTokens(arg1:string):Promise<string>;
 export function FindCyclicOffset(arg1:string):Promise<number>;
 
 export function GenerateApiCodeSnippet(arg1:core.ApiRequestItem,arg2:string,arg3:boolean):Promise<string>;
+
+export function GenerateCyberdeckCode(arg1:core.QuickhackItem,arg2:string,arg3:Record<string, number>):Promise<core.QuickhackCodeBundle>;
 
 export function GenerateCyclicPattern(arg1:number):Promise<string>;
 
@@ -180,6 +200,8 @@ export function GetActiveTransfers():Promise<Array<core.TransferTask>>;
 export function GetActiveTunnels():Promise<Array<core.ForwardTunnelStatus>>;
 
 export function GetAllTotpCodes():Promise<Array<core.TotpCodeResponse>>;
+
+export function GetCyberdeckStatus():Promise<core.DeckDeviceInfo>;
 
 export function GetDefaultNetworkRoutes():Promise<Array<core.NetworkRoute>>;
 
@@ -299,6 +321,12 @@ export function ListApiRoutes():Promise<Array<core.ApiRouteOption>>;
 
 export function ListCredentials(arg1:string,arg2:string):Promise<Array<core.CredentialEntry>>;
 
+export function ListCyberdeckBoards():Promise<Array<core.BoardSpec>>;
+
+export function ListCyberdeckRecentCaptures():Promise<Array<core.SignalCapture>>;
+
+export function ListDeckPinoutProfiles():Promise<Array<core.BoardPinoutProfile>>;
+
 export function ListEngagements():Promise<Array<core.Engagement>>;
 
 export function ListEvidence(arg1:string,arg2:string):Promise<Array<core.EvidenceItem>>;
@@ -328,6 +356,8 @@ export function ListNotes(arg1:string):Promise<Array<core.NotePage>>;
 export function ListPayloadTemplates():Promise<Array<core.PayloadTemplate>>;
 
 export function ListProxyProfiles():Promise<Array<core.ProxyProfileSummary>>;
+
+export function ListQuickhacks():Promise<Array<core.QuickhackItem>>;
 
 export function ListRawTcpListeners():Promise<Array<core.RawTcpListenerInfo>>;
 
@@ -391,6 +421,8 @@ export function RelocateVaultFile(arg1:string,arg2:boolean):Promise<void>;
 
 export function RenderPayload(arg1:core.PayloadRenderOptions):Promise<core.PayloadRenderResult>;
 
+export function ReplayCyberdeckCapture(arg1:core.SignalCapture,arg2:number):Promise<void>;
+
 export function ResetApiCookieJar(arg1:string):Promise<void>;
 
 export function ResetManagedFileDefaults(arg1:string):Promise<core.ExternalManagedFileInfo>;
@@ -421,6 +453,8 @@ export function SaveApiRequest(arg1:core.ApiRequestItem):Promise<core.ApiRequest
 
 export function SaveCredential(arg1:core.CredentialEntry):Promise<void>;
 
+export function SaveDeckPinoutProfile(arg1:core.BoardPinoutProfile):Promise<core.BoardPinoutProfile>;
+
 export function SaveEngagement(arg1:core.Engagement):Promise<void>;
 
 export function SaveEvidence(arg1:core.EvidenceItem):Promise<void>;
@@ -450,6 +484,8 @@ export function SavePayloadTemplate(arg1:core.PayloadTemplate):Promise<void>;
 export function SaveProxyProfile(arg1:core.ProxyProfile):Promise<void>;
 
 export function SaveProxychainsFile(arg1:string,arg2:string):Promise<void>;
+
+export function SaveQuickhack(arg1:core.QuickhackItem):Promise<core.QuickhackItem>;
 
 export function SaveRemoteEditContent(arg1:string,arg2:string,arg3:boolean):Promise<core.RemoteEditResult>;
 
@@ -517,7 +553,11 @@ export function SetTemplatesDirectory(arg1:string):Promise<Array<core.ExternalMa
 
 export function SetWorkspaceStore(arg1:data.WorkspaceStore):Promise<void>;
 
+export function SimulateCyberdeckIRCapture(arg1:string,arg2:string):Promise<core.SignalCapture>;
+
 export function StabilizeShell(arg1:core.ShellStabilizeRequest):Promise<void>;
+
+export function StartCyberdeckCapture(arg1:string,arg2:Record<string, string>):Promise<void>;
 
 export function StartFileTransferServer(arg1:core.FileTransferServerConfig):Promise<core.FileTransferServerInfo>;
 
@@ -541,6 +581,8 @@ export function StartSftpDownload(arg1:string,arg2:string,arg3:string):Promise<s
 
 export function StartSftpUpload(arg1:string,arg2:string,arg3:string):Promise<string>;
 
+export function StopCyberdeckCapture():Promise<void>;
+
 export function StopFileTransferServer(arg1:string):Promise<void>;
 
 export function StopForwardTunnel(arg1:string):Promise<void>;
@@ -561,12 +603,18 @@ export function StopSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
 
 export function SuggestFreeLocalPort(arg1:number):Promise<number>;
 
+export function TriggerCyberdeckSlot(arg1:number):Promise<void>;
+
 export function UnlockVault(arg1:string):Promise<void>;
 
 export function UnlockVaultWithHello():Promise<void>;
 
+export function UploadCyberdeckSlot(arg1:number,arg2:core.QuickhackItem):Promise<core.DeckDeviceInfo>;
+
 export function UploadDroppedFileChunkToSession(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:number,arg7:boolean):Promise<core.TerminalFileDropResult>;
 
 export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
+
+export function ValidateCyberdeckPinout(arg1:string,arg2:Record<string, number>):Promise<Array<core.PinValidationIssue>>;
 
 export function WriteTerminal(arg1:string,arg2:string):Promise<void>;

@@ -19,6 +19,7 @@ import (
 
 	"doubleagent/backend/apiclient"
 	"doubleagent/backend/core"
+	"doubleagent/backend/cyberdeck"
 	"doubleagent/backend/data"
 	"doubleagent/backend/health"
 	"doubleagent/backend/hexrunner"
@@ -79,6 +80,7 @@ type App struct {
 	findingTemplatesFilePath    string
 	evidenceTemplatesFilePath   string
 	reportTemplatesFilePath     string
+	quickhacksFilePath          string
 	stagingDirPath              string
 	managedListeners            map[string]*managedListenerInstance
 	fileServers                 map[string]*transfer.ManagedServer
@@ -87,6 +89,7 @@ type App struct {
 	winrmSessions               map[string]*winrm.ManagedSession
 	apiClient                   *apiclient.Client
 	hexRunner                   *hexrunner.Runner
+	cyberdeckMgr                *cyberdeck.Manager
 
 	remoteDaemonMu       sync.Mutex
 	remoteDaemonClient   *remotedaemon.Client
@@ -518,6 +521,9 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	for _, r := range rawSessions {
 		_ = r.Close()
+	}
+	if a.cyberdeckMgr != nil {
+		_ = a.cyberdeckMgr.Disconnect()
 	}
 	if a.pivotMgr != nil {
 		a.pivotMgr.StopAll()

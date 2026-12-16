@@ -10,6 +10,10 @@ export function AnswerSessionSudoPrompt(arg1, arg2, arg3) {
   return window['go']['main']['App']['AnswerSessionSudoPrompt'](arg1, arg2, arg3);
 }
 
+export function ApplyCyberdeckPinout(arg1) {
+  return window['go']['main']['App']['ApplyCyberdeckPinout'](arg1);
+}
+
 export function AssignHostToEngagement(arg1, arg2) {
   return window['go']['main']['App']['AssignHostToEngagement'](arg1, arg2);
 }
@@ -78,6 +82,14 @@ export function ConnectApiWebSocket(arg1) {
   return window['go']['main']['App']['ConnectApiWebSocket'](arg1);
 }
 
+export function ConnectCyberdeck(arg1, arg2) {
+  return window['go']['main']['App']['ConnectCyberdeck'](arg1, arg2);
+}
+
+export function ConnectCyberdeckSimulator(arg1) {
+  return window['go']['main']['App']['ConnectCyberdeckSimulator'](arg1);
+}
+
 export function ConnectRawTcp(arg1) {
   return window['go']['main']['App']['ConnectRawTcp'](arg1);
 }
@@ -112,6 +124,14 @@ export function DeleteApiRequest(arg1) {
 
 export function DeleteCredential(arg1) {
   return window['go']['main']['App']['DeleteCredential'](arg1);
+}
+
+export function DeleteCyberdeckSlot(arg1) {
+  return window['go']['main']['App']['DeleteCyberdeckSlot'](arg1);
+}
+
+export function DeleteDeckPinoutProfile(arg1) {
+  return window['go']['main']['App']['DeleteDeckPinoutProfile'](arg1);
 }
 
 export function DeleteEngagement(arg1) {
@@ -160,6 +180,10 @@ export function DeletePayloadTemplate(arg1) {
 
 export function DeleteProxyProfile(arg1) {
   return window['go']['main']['App']['DeleteProxyProfile'](arg1);
+}
+
+export function DeleteQuickhack(arg1) {
+  return window['go']['main']['App']['DeleteQuickhack'](arg1);
 }
 
 export function DeleteRemoteItem(arg1, arg2) {
@@ -218,8 +242,16 @@ export function DiffApiResponses(arg1, arg2) {
   return window['go']['main']['App']['DiffApiResponses'](arg1, arg2);
 }
 
+export function DiffCyberdeckCaptures(arg1, arg2) {
+  return window['go']['main']['App']['DiffCyberdeckCaptures'](arg1, arg2);
+}
+
 export function DisconnectApiWebSocket(arg1) {
   return window['go']['main']['App']['DisconnectApiWebSocket'](arg1);
+}
+
+export function DisconnectCyberdeck() {
+  return window['go']['main']['App']['DisconnectCyberdeck']();
 }
 
 export function DisconnectSession(arg1) {
@@ -294,6 +326,10 @@ export function ExportProxychainsConfig() {
   return window['go']['main']['App']['ExportProxychainsConfig']();
 }
 
+export function ExportQuickhackCodeToFile(arg1, arg2) {
+  return window['go']['main']['App']['ExportQuickhackCodeToFile'](arg1, arg2);
+}
+
 export function ExportSessionLog(arg1, arg2) {
   return window['go']['main']['App']['ExportSessionLog'](arg1, arg2);
 }
@@ -312,6 +348,10 @@ export function FindCyclicOffset(arg1) {
 
 export function GenerateApiCodeSnippet(arg1, arg2, arg3) {
   return window['go']['main']['App']['GenerateApiCodeSnippet'](arg1, arg2, arg3);
+}
+
+export function GenerateCyberdeckCode(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GenerateCyberdeckCode'](arg1, arg2, arg3);
 }
 
 export function GenerateCyclicPattern(arg1) {
@@ -356,6 +396,10 @@ export function GetActiveTunnels() {
 
 export function GetAllTotpCodes() {
   return window['go']['main']['App']['GetAllTotpCodes']();
+}
+
+export function GetCyberdeckStatus() {
+  return window['go']['main']['App']['GetCyberdeckStatus']();
 }
 
 export function GetDefaultNetworkRoutes() {
@@ -594,6 +638,18 @@ export function ListCredentials(arg1, arg2) {
   return window['go']['main']['App']['ListCredentials'](arg1, arg2);
 }
 
+export function ListCyberdeckBoards() {
+  return window['go']['main']['App']['ListCyberdeckBoards']();
+}
+
+export function ListCyberdeckRecentCaptures() {
+  return window['go']['main']['App']['ListCyberdeckRecentCaptures']();
+}
+
+export function ListDeckPinoutProfiles() {
+  return window['go']['main']['App']['ListDeckPinoutProfiles']();
+}
+
 export function ListEngagements() {
   return window['go']['main']['App']['ListEngagements']();
 }
@@ -652,6 +708,10 @@ export function ListPayloadTemplates() {
 
 export function ListProxyProfiles() {
   return window['go']['main']['App']['ListProxyProfiles']();
+}
+
+export function ListQuickhacks() {
+  return window['go']['main']['App']['ListQuickhacks']();
 }
 
 export function ListRawTcpListeners() {
@@ -778,6 +838,10 @@ export function RenderPayload(arg1) {
   return window['go']['main']['App']['RenderPayload'](arg1);
 }
 
+export function ReplayCyberdeckCapture(arg1, arg2) {
+  return window['go']['main']['App']['ReplayCyberdeckCapture'](arg1, arg2);
+}
+
 export function ResetApiCookieJar(arg1) {
   return window['go']['main']['App']['ResetApiCookieJar'](arg1);
 }
@@ -838,6 +902,10 @@ export function SaveCredential(arg1) {
   return window['go']['main']['App']['SaveCredential'](arg1);
 }
 
+export function SaveDeckPinoutProfile(arg1) {
+  return window['go']['main']['App']['SaveDeckPinoutProfile'](arg1);
+}
+
 export function SaveEngagement(arg1) {
   return window['go']['main']['App']['SaveEngagement'](arg1);
 }
@@ -896,6 +964,10 @@ export function SaveProxyProfile(arg1) {
 
 export function SaveProxychainsFile(arg1, arg2) {
   return window['go']['main']['App']['SaveProxychainsFile'](arg1, arg2);
+}
+
+export function SaveQuickhack(arg1) {
+  return window['go']['main']['App']['SaveQuickhack'](arg1);
 }
 
 export function SaveRemoteEditContent(arg1, arg2, arg3) {
@@ -1030,8 +1102,16 @@ export function SetWorkspaceStore(arg1) {
   return window['go']['main']['App']['SetWorkspaceStore'](arg1);
 }
 
+export function SimulateCyberdeckIRCapture(arg1, arg2) {
+  return window['go']['main']['App']['SimulateCyberdeckIRCapture'](arg1, arg2);
+}
+
 export function StabilizeShell(arg1) {
   return window['go']['main']['App']['StabilizeShell'](arg1);
+}
+
+export function StartCyberdeckCapture(arg1, arg2) {
+  return window['go']['main']['App']['StartCyberdeckCapture'](arg1, arg2);
 }
 
 export function StartFileTransferServer(arg1) {
@@ -1078,6 +1158,10 @@ export function StartSftpUpload(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartSftpUpload'](arg1, arg2, arg3);
 }
 
+export function StopCyberdeckCapture() {
+  return window['go']['main']['App']['StopCyberdeckCapture']();
+}
+
 export function StopFileTransferServer(arg1) {
   return window['go']['main']['App']['StopFileTransferServer'](arg1);
 }
@@ -1118,6 +1202,10 @@ export function SuggestFreeLocalPort(arg1) {
   return window['go']['main']['App']['SuggestFreeLocalPort'](arg1);
 }
 
+export function TriggerCyberdeckSlot(arg1) {
+  return window['go']['main']['App']['TriggerCyberdeckSlot'](arg1);
+}
+
 export function UnlockVault(arg1) {
   return window['go']['main']['App']['UnlockVault'](arg1);
 }
@@ -1126,12 +1214,20 @@ export function UnlockVaultWithHello() {
   return window['go']['main']['App']['UnlockVaultWithHello']();
 }
 
+export function UploadCyberdeckSlot(arg1, arg2) {
+  return window['go']['main']['App']['UploadCyberdeckSlot'](arg1, arg2);
+}
+
 export function UploadDroppedFileChunkToSession(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
   return window['go']['main']['App']['UploadDroppedFileChunkToSession'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
 }
 
 export function UploadWinrmFile(arg1, arg2, arg3) {
   return window['go']['main']['App']['UploadWinrmFile'](arg1, arg2, arg3);
+}
+
+export function ValidateCyberdeckPinout(arg1, arg2) {
+  return window['go']['main']['App']['ValidateCyberdeckPinout'](arg1, arg2);
 }
 
 export function WriteTerminal(arg1, arg2) {

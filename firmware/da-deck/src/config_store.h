@@ -1,0 +1,131 @@
+#pragma once
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+
+#if defined(ESP32)
+  #include <Preferences.h>
+#else
+  #include <LittleFS.h>
+#endif
+
+struct DeckPinConfig {
+  int irRx = DA_DEFAULT_IR_RX;
+  int irTx = DA_DEFAULT_IR_TX;
+  int button = DA_DEFAULT_BTN;
+};
+
+struct DeckSlotRecord {
+  bool occupied = false;
+  String name;
+  String kind;
+  String trigger;
+  uint32_t carrierHz = 38000;
+  String rawJson;
+};
+
+class DeckConfigStore {
+public:
+  void begin() {
+#if defined(ESP32)
+    prefs_.begin("da_deck", false);
+#else
+    LittleFS.begin();
+#endif
+    loadPins();
+  }
+
+  DeckPinConfig& pins() { return pins_; }
+
+  void loadPins() {
+#if defined(ESP32)
+    pins_.irRx = prefs_.getInt("pin_ir_rx", DA_DEFAULT_IR_RX);
+    pins_.irTx = prefs_.getInt("pin_ir_tx", DA_DEFAULT_IR_TX);
+    pins_.button = prefs_.getInt("pin_btn", DA_DEFAULT_BTN);
+#else
+    if (LittleFS.exists("/pins.json")) {
+      File f = LittleFS.open("/pins.json", "r");
+      if (f) {
+        JsonDocument doc;
+        if (!deserializeJson(doc, f)) {
+          pins_.irRx = doc["ir_rx"] | DA_DEFAULT_IR_RX;
+          pins_.irTx = doc["ir_tx"] | DA_DEFAULT_IR_TX;
+          pins_.button = doc["button"] | DA_DEFAULT_BTN;
+        }
+        f.close();
+      }
+    }
+#endif
+  }
+
+  void savePins(const DeckPinConfig& next) {
+    pins_ = next;
+#if defined(ESP32)
+    prefs_.putInt("pin_ir_rx", pins_.irRx);
+    prefs_.putInt("pin_ir_tx", pins_.irTx);
+    prefs_.putInt("pin_btn", pins_.button);
+#else
+    JsonDocument doc;
+    doc["ir_rx"] = pins_.irRx;
+    doc["ir_tx"] = pins_.irTx;
+    doc["button"] = pins_.button;
+    File f = LittleFS.open("/pins.json", "w");
+    if (f) {
+      serializeJson(doc, f);
+      f.close();
+    }
+#endif
+  }
+
+  bool saveSlot(int slot, const String& payloadJson) {
+    if (slot < 1 || slot > DA_SLOT_CAPACITY) return false;
+#if defined(ESP32)
+    String key = "slot_" + String(slot);
+    return prefs_.putString(key.c_str(), payloadJson) > 0;
+#else
+    String path = "/slot_" + String(slot) + ".json";
+    File f = LittleFS.open(path, "w");
+    if (!f) return false;
+    f.print(payloadJson);
+    f.close();
+    return true;
+#endif
+  }
+
+  bool deleteSlot(int slot) {
+    if (slot < 1 || slot > DA_SLOT_CAPACITY) return false;
+#if defined(ESP32)
+    String key = "slot_" + String(slot);
+    prefs_.remove(key.c_str());
+    return true;
+#else
+    String path = "/slot_" + String(slot) + ".json";
+    if (LittleFS.exists(path)) {
+      return LittleFS.remove(path);
+    }
+    return true;
+#endif
+  }
+
+  String loadSlotRaw(int slot) {
+    if (slot < 1 || slot > DA_SLOT_CAPACITY) return "";
+#if defined(ESP32)
+    String key = "slot_" + String(slot);
+    return prefs_.getString(key.c_str(), "");
+#else
+    String path = "/slot_" + String(slot) + ".json";
+    if (!LittleFS.exists(path)) return "";
+    File f = LittleFS.open(path, "r");
+    if (!f) return "";
+    String out = f.readString();
+    f.close();
+    return out;
+#endif
+  }
+
+private:
+  DeckPinConfig pins_;
+#if defined(ESP32)
+  Preferences prefs_;
+#endif
+};
