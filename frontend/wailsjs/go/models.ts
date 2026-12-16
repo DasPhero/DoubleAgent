@@ -1351,6 +1351,7 @@ export namespace core {
 	    name?: string;
 	    kind?: string;
 	    triggerMode?: string;
+	    intervalSec?: number;
 	    sizeBytes?: number;
 	
 	    static createFrom(source: any = {}) {
@@ -1364,6 +1365,7 @@ export namespace core {
 	        this.name = source["name"];
 	        this.kind = source["kind"];
 	        this.triggerMode = source["triggerMode"];
+	        this.intervalSec = source["intervalSec"];
 	        this.sizeBytes = source["sizeBytes"];
 	    }
 	}
@@ -3359,6 +3361,95 @@ export namespace core {
 		}
 	}
 	
+	export class MifareSectorDump {
+	    sector: number;
+	    keyA?: string;
+	    keyB?: string;
+	    access?: string;
+	    blocks: string[];
+	    locked?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MifareSectorDump(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sector = source["sector"];
+	        this.keyA = source["keyA"];
+	        this.keyB = source["keyB"];
+	        this.access = source["access"];
+	        this.blocks = source["blocks"];
+	        this.locked = source["locked"];
+	    }
+	}
+	export class MifareDumpResult {
+	    uid: string;
+	    atqa: string;
+	    sak: string;
+	    cardType: string;
+	    totalSectors: number;
+	    unlockedSectors: number;
+	    keysTested: number;
+	    sectors: MifareSectorDump[];
+	    mfdHex: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MifareDumpResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uid = source["uid"];
+	        this.atqa = source["atqa"];
+	        this.sak = source["sak"];
+	        this.cardType = source["cardType"];
+	        this.totalSectors = source["totalSectors"];
+	        this.unlockedSectors = source["unlockedSectors"];
+	        this.keysTested = source["keysTested"];
+	        this.sectors = this.convertValues(source["sectors"], MifareSectorDump);
+	        this.mfdHex = source["mfdHex"];
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class MifareWriteMagicRequest {
+	    magicType: string;
+	    block0Hex: string;
+	    sectorBlocks?: string[];
+	    confirmWrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MifareWriteMagicRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.magicType = source["magicType"];
+	        this.block0Hex = source["block0Hex"];
+	        this.sectorBlocks = source["sectorBlocks"];
+	        this.confirmWrite = source["confirmWrite"];
+	    }
+	}
 	export class NetworkInterfaceIP {
 	    interface: string;
 	    ip: string;
@@ -4193,6 +4284,7 @@ export namespace core {
 	    activeTx?: boolean;
 	    deckSlot?: number;
 	    triggerMode?: string;
+	    intervalSec?: number;
 	    capture?: SignalCapture;
 	    parameters?: Record<string, string>;
 	    tags?: string[];
@@ -4218,6 +4310,7 @@ export namespace core {
 	        this.activeTx = source["activeTx"];
 	        this.deckSlot = source["deckSlot"];
 	        this.triggerMode = source["triggerMode"];
+	        this.intervalSec = source["intervalSec"];
 	        this.capture = this.convertValues(source["capture"], SignalCapture);
 	        this.parameters = source["parameters"];
 	        this.tags = source["tags"];
@@ -5122,6 +5215,88 @@ export namespace core {
 	        this.activeConfig = this.convertValues(source["activeConfig"], SdrSpectrumConfig);
 	        this.rtl433FreqMHz = source["rtl433FreqMHz"];
 	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SdrSweepConfig {
+	    startFreqMHz: number;
+	    stopFreqMHz: number;
+	    stepMHz: number;
+	    sampleRateHz: number;
+	    source: string;
+	    tcpAddr?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrSweepConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startFreqMHz = source["startFreqMHz"];
+	        this.stopFreqMHz = source["stopFreqMHz"];
+	        this.stepMHz = source["stepMHz"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.source = source["source"];
+	        this.tcpAddr = source["tcpAddr"];
+	    }
+	}
+	export class SdrSweepPoint {
+	    freqMHz: number;
+	    peakDb: number;
+	    noiseDb: number;
+	    snrDb: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrSweepPoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.freqMHz = source["freqMHz"];
+	        this.peakDb = source["peakDb"];
+	        this.noiseDb = source["noiseDb"];
+	        this.snrDb = source["snrDb"];
+	    }
+	}
+	export class SdrSweepResult {
+	    startFreqMHz: number;
+	    stopFreqMHz: number;
+	    stepMHz: number;
+	    source: string;
+	    points: SdrSweepPoint[];
+	    topPeaks: SdrSweepPoint[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrSweepResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startFreqMHz = source["startFreqMHz"];
+	        this.stopFreqMHz = source["stopFreqMHz"];
+	        this.stepMHz = source["stepMHz"];
+	        this.source = source["source"];
+	        this.points = this.convertValues(source["points"], SdrSweepPoint);
+	        this.topPeaks = this.convertValues(source["topPeaks"], SdrSweepPoint);
+	        this.summary = source["summary"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

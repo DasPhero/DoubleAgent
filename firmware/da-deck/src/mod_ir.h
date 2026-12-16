@@ -50,8 +50,11 @@ public:
     }
 
     JsonArray rawArr = ev["raw_us"].to<JsonArray>();
-    auto& raw = IrReceiver.decodedIRData.rawDataPtr->rawbuf;
-    uint16_t rawLen = IrReceiver.decodedIRData.rawDataPtr->rawlen;
+    auto& raw = IrReceiver.irparams.rawbuf;
+    uint16_t rawLen = IrReceiver.decodedIRData.rawlen;
+    if (rawLen == 0) {
+      rawLen = IrReceiver.irparams.rawlen;
+    }
     for (uint16_t i = 1; i < rawLen && i < 512; i++) {
       int32_t us = (int32_t)raw[i] * MICROS_PER_TICK;
       // Odd indices are marks (+), even indices are spaces (-)

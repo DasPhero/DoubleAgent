@@ -8,7 +8,7 @@ DIST    := $(HOME)/dist/$(PROJECT)
 IN_CONTAINER := $(wildcard /.dockerenv)
 RUN := $(if $(IN_CONTAINER),,devcontainer exec --workspace-folder . )
 
-.PHONY: up build build-linux build-windows build-daemon frontend test dev publish
+.PHONY: up build build-linux build-windows build-daemon firmware frontend test dev publish
 
 up:
 > $(if $(IN_CONTAINER),@true,devcontainer up --workspace-folder . > /dev/null)
@@ -34,6 +34,15 @@ build-daemon: up
 build-windows: up build-linux
 > $(RUN)wails build -platform windows/amd64 -o DoubleAgent.exe -s
 
+# Compile prebuilt DA-Deck micro-controller firmware images (.bin for ESP32/C6/8266, .uf2 for RP2040 Pico) -> build/firmware/
+firmware: up
+> $(RUN)bash -c 'set -euo pipefail; mkdir -p build/firmware; \
+  pio run -d firmware/da-deck -e esp32; cp firmware/da-deck/.pio/build/esp32/firmware.bin build/firmware/da-deck-esp32.bin; \
+  pio run -d firmware/da-deck -e esp32c6; cp firmware/da-deck/.pio/build/esp32c6/firmware.bin build/firmware/da-deck-esp32c6.bin; \
+  pio run -d firmware/da-deck -e esp8266; cp firmware/da-deck/.pio/build/esp8266/firmware.bin build/firmware/da-deck-esp8266.bin; \
+  pio run -d firmware/da-deck-pico -e pico; cp firmware/da-deck-pico/.pio/build/pico/firmware.uf2 build/firmware/da-deck-pico.uf2; \
+  ls -lh build/firmware/'
+
 # Frontend install + build; frontend/dist is needed by the Go embed in main.go
 frontend: up
 > $(RUN)npm --prefix frontend ci --prefer-offline
@@ -52,4 +61,5 @@ dev: up
 publish: build
 > mkdir -p $(DIST)
 > cp -r $(OUT) $(DIST)/
+> @if [ -d build/firmware ]; then mkdir -p $(DIST)/firmware && cp -r build/firmware/* $(DIST)/firmware/; fi
 > @echo "Done: $(DIST)"

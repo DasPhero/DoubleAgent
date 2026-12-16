@@ -782,3 +782,61 @@ func (a *App) RunCyberdeckZigbeeScan() (core.ZigbeeScanResult, error) {
 	}
 	return a.ensureCyberdeck().ScanDeckZigbee(ctx)
 }
+
+// --- UX & Firmware Polish: Pulse Trim, Wideband SDR Sweep & PN532 MIFARE Classic / Magic Cards (F-50) ---
+
+// TrimCyberdeckCapture crops a raw microsecond pulse capture to [startIdx..endIdx] and re-decodes protocols (F-50).
+func (a *App) TrimCyberdeckCapture(cap core.SignalCapture, startIdx, endIdx int) (core.SignalCapture, error) {
+	trimmed, err := core.TrimSignalCapture(cap, startIdx, endIdx)
+	if err != nil {
+		return core.SignalCapture{}, err
+	}
+	trimmed.ID = randomQuickhackID("cap")
+	trimmed.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+	a.ensureCyberdeck().InjectSimulatedCapture(trimmed)
+	return trimmed, nil
+}
+
+// AutoTrimCyberdeckCapture strips leading/trailing idle noise gaps and glitches from a pulse capture (F-50).
+func (a *App) AutoTrimCyberdeckCapture(cap core.SignalCapture) (core.SignalCapture, error) {
+	trimmed, err := core.AutoTrimSignalCapture(cap)
+	if err != nil {
+		return core.SignalCapture{}, err
+	}
+	trimmed.ID = randomQuickhackID("cap")
+	trimmed.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+	a.ensureCyberdeck().InjectSimulatedCapture(trimmed)
+	return trimmed, nil
+}
+
+// RunSdrSweep executes a stepped RTL-SDR wideband range sweep across arbitrary start..stop MHz (F-50).
+func (a *App) RunSdrSweep(cfg core.SdrSweepConfig) (core.SdrSweepResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureSdrEngine().RunSweep(ctx, cfg)
+}
+
+// ReadCyberdeckMifareClassic probes MIFARE Classic 1K/4K sectors via PN532 using default + custom 6-byte keys (F-50).
+func (a *App) ReadCyberdeckMifareClassic(customKeys []string) (core.MifareDumpResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ReadMifareClassic(ctx, customKeys)
+}
+
+// WriteCyberdeckMifareMagic writes a BCC-validated Block 0 (and optional sector blocks) to a Magic Card via PN532 (F-50).
+func (a *App) WriteCyberdeckMifareMagic(req core.MifareWriteMagicRequest) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().WriteMifareMagic(ctx, req)
+}
+
+// FormatCyberdeckMifareDump formats a MIFARE Classic sector dump into readable annotated text for Vault/Evidence export (F-50).
+func (a *App) FormatCyberdeckMifareDump(dump core.MifareDumpResult) string {
+	return core.FormatMifareDumpHex(dump)
+}

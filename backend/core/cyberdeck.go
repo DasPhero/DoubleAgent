@@ -122,6 +122,7 @@ type QuickhackItem struct {
 	ActiveTX        bool              `json:"activeTx,omitempty"`
 	DeckSlot        int               `json:"deckSlot,omitempty"` // 0 = not stored in deck flash, 1..N = flash slot
 	TriggerMode     string            `json:"triggerMode,omitempty"` // "manual" | "button" | "boot" | "interval"
+	IntervalSec     int               `json:"intervalSec,omitempty"` // standalone repeat interval when triggerMode == "interval"
 	Capture         *SignalCapture    `json:"capture,omitempty"`
 	Parameters      map[string]string `json:"parameters,omitempty"`
 	Tags            []string          `json:"tags,omitempty"`
@@ -135,6 +136,7 @@ type DeckSlotSummary struct {
 	Name        string     `json:"name,omitempty"`
 	Kind        SignalKind `json:"kind,omitempty"`
 	TriggerMode string     `json:"triggerMode,omitempty"`
+	IntervalSec int        `json:"intervalSec,omitempty"`
 	SizeBytes   int        `json:"sizeBytes,omitempty"`
 }
 
@@ -444,8 +446,22 @@ func NormalizeSignalCapture(c SignalCapture) SignalCapture {
 		if c.CarrierHz <= 0 {
 			c.CarrierHz = 38000
 		}
-		if (c.Protocol == "" || strings.EqualFold(c.Protocol, "RAW")) && len(c.RawTimingsUS) >= 66 {
-			proto, addr, cmd := DecodeIRPulseTimings(c.RawTimingsUS)
+		if (c.Protocol == "" || strings.EqualFold(c.Protocol, "RAW")) && len(c.RawTimingsUS) >= 16 {
+			proto, addr, cmd := DecodeIRMultiProtocol(c.RawTimingsUS)
+			if proto != "RAW" {
+				c.Protocol = proto
+				if c.Address == "" {
+					c.Address = addr
+				}
+				if c.Command == "" {
+					c.Command = cmd
+				}
+			}
+		}
+	}
+	if c.Kind == SignalSubGHz {
+		if (c.Protocol == "" || strings.EqualFold(c.Protocol, "RAW") || strings.EqualFold(c.Protocol, "OOK") || strings.EqualFold(c.Protocol, "OOK_RAW")) && len(c.RawTimingsUS) >= 48 {
+			proto, addr, cmd := DecodeEV1527SubGHz(c.RawTimingsUS)
 			if proto != "RAW" {
 				c.Protocol = proto
 				if c.Address == "" {

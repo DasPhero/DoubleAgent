@@ -59,9 +59,10 @@ after the Core stands. Until then, take features only from the Core spec.
 4. **Cross the boundaries only through the interfaces.** `x/crypto/ssh` → `SshTransport`,
    PTY → `TerminalEngine`, the vault → `SecretStore` (all in `backend/core`). UI and the
    rest of the backend never import the ssh / pty / crypto packages directly.
-5. **New dependencies only after asking**, and only if maintained, slim and permissively
-   licensed. **Avoid copyleft (GPL/AGPL)** — a commercial release must stay possible.
-   `go mod tidy`, a committed `go.sum`, `govulncheck` and an SBOM per release run in CI.
+5. **New dependencies only after asking**, and only if maintained and slim. Copyleft
+   open-source tools/dependencies (including GPL/AGPL, e.g., `rtl_433`) are allowed since
+   DoubleAgent is not planned for commercial sale. `go mod tidy`, a committed `go.sum`,
+   `govulncheck` and an SBOM per release run in CI.
 6. **Every feature references its F-ID** in the commit subject and the test name.
 7. **Integration tests run against a Dockerized OpenSSH server** (password, key, 2FA, jump
    host). No live external hosts in CI.

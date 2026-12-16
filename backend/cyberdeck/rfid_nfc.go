@@ -221,3 +221,119 @@ func splitBytesToPagesHex(data []byte, startPage int) []string {
 	}
 	return pages
 }
+
+// ReadMifareClassic probes a 13.56 MHz MIFARE Classic 1K/4K tag via PN532 using default + custom 6-byte keys (F-50).
+func (m *Manager) ReadMifareClassic(ctx context.Context, customKeys []string) (core.MifareDumpResult, error) {
+	st := m.Status()
+	if !st.Connected {
+		return core.MifareDumpResult{}, errors.New("cyberdeck is not connected")
+	}
+
+	keys := append([]string{}, core.DefaultMifareKeys()...)
+	for _, k := range customKeys {
+		clean := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(k), " ", ""))
+		if len(clean) == 12 {
+			keys = append(keys, clean)
+		}
+	}
+
+	if st.Simulated {
+		sectors := make([]core.MifareSectorDump, 0, 16)
+		var flat strings.Builder
+		for s := 0; s < 16; s++ {
+			blk0 := fmt.Sprintf("04A23F11880804006263646566676869")
+			if s > 0 {
+				blk0 = fmt.Sprintf("%02X000000000000000000000000000000", s)
+			}
+			sec := core.MifareSectorDump{
+				Sector: s,
+				KeyA:   "FFFFFFFFFFFF",
+				KeyB:   "FFFFFFFFFFFF",
+				Access: "FF078069",
+				Blocks: []string{
+					blk0,
+					"00000000000000000000000000000000",
+					"00000000000000000000000000000000",
+					"FFFFFFFFFFFFFF078069FFFFFFFFFFFF",
+				},
+			}
+			if s == 2 {
+				sec.KeyA = "A0A1A2A3A4A5"
+				sec.Blocks[3] = "A0A1A2A3A4A5FF078069FFFFFFFFFFFF"
+			}
+			for _, b := range sec.Blocks {
+				flat.WriteString(b)
+			}
+			sectors = append(sectors, sec)
+		}
+		return core.MifareDumpResult{
+			UID:             "04 A2 3F 11",
+			ATQA:            "0004",
+			SAK:             "08",
+			CardType:        "MIFARE Classic 1K",
+			TotalSectors:    16,
+			UnlockedSectors: 16,
+			KeysTested:      len(keys),
+			Sectors:         sectors,
+			MfdHex:          flat.String(),
+			Summary:         "Simulated MIFARE Classic 1K dump (16/16 sectors unlocked via PN532 default keys).",
+		}, nil
+	}
+
+	resp, err := m.sendCommand(ctx, map[string]any{
+		"cmd":  "nfc.mifare.read",
+		"keys": keys,
+	})
+	if err != nil {
+		return core.MifareDumpResult{}, err
+	}
+
+	unlocked := 0
+	var flat strings.Builder
+	for _, s := range resp.MifareSectors {
+		if !s.Locked {
+			unlocked++
+		}
+		for _, b := range s.Blocks {
+			flat.WriteString(b)
+		}
+	}
+	cardType := "MIFARE Classic 1K"
+	if len(resp.MifareSectors) > 16 || strings.EqualFold(resp.SAKHex, "18") {
+		cardType = "MIFARE Classic 4K"
+	}
+	return core.MifareDumpResult{
+		UID:             strings.ToUpper(strings.TrimSpace(resp.UIDHex)),
+		ATQA:            strings.ToUpper(strings.TrimSpace(resp.ATQAHex)),
+		SAK:             strings.ToUpper(strings.TrimSpace(resp.SAKHex)),
+		CardType:        cardType,
+		TotalSectors:    len(resp.MifareSectors),
+		UnlockedSectors: unlocked,
+		KeysTested:      len(keys),
+		Sectors:         resp.MifareSectors,
+		MfdHex:          flat.String(),
+		Summary:         fmt.Sprintf("%s dump via PN532: %d/%d sectors unlocked.", cardType, unlocked, len(resp.MifareSectors)),
+	}, nil
+}
+
+// WriteMifareMagic writes a BCC-validated Block 0 (and optional sector blocks) to a Gen1A / Gen2 CUID Magic Card via PN532 (F-50).
+func (m *Manager) WriteMifareMagic(ctx context.Context, req core.MifareWriteMagicRequest) error {
+	cleanBlock0, err := core.ValidateMifareMagicWrite(req)
+	if err != nil {
+		return err
+	}
+	st := m.Status()
+	if !st.Connected {
+		return errors.New("cyberdeck is not connected")
+	}
+	if st.Simulated {
+		return nil
+	}
+	_, err = m.sendCommand(ctx, map[string]any{
+		"cmd":        "nfc.mifare.write_magic",
+		"magic_type": req.MagicType,
+		"block0_hex": cleanBlock0,
+		"blocks":     req.SectorBlocks,
+	})
+	return err
+}

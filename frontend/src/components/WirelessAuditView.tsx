@@ -5,6 +5,7 @@ import type {
   BleGattCharacteristic,
   BleGattWriteRequest,
   DeckDeviceInfo,
+  QuickhackItem,
   WifiAuditSummary,
   WirelessHostStatus,
   ZigbeeScanResult,
@@ -18,6 +19,7 @@ interface WirelessWailsApi {
   InspectCyberdeckBleGatt?: (address: string) => Promise<BleGattCharacteristic[]>;
   WriteCyberdeckBleGatt?: (req: BleGattWriteRequest) => Promise<void>;
   RunCyberdeckZigbeeScan?: () => Promise<ZigbeeScanResult>;
+  SaveQuickhack?: (qh: QuickhackItem) => Promise<QuickhackItem>;
 }
 
 function getWirelessApi(): WirelessWailsApi | undefined {
@@ -27,6 +29,7 @@ function getWirelessApi(): WirelessWailsApi | undefined {
 
 export interface WirelessAuditViewProps {
   deckStatus: DeckDeviceInfo;
+  onSavedQuickhack?: (qh: QuickhackItem) => void;
   onSaveToEvidence?: (title: string, category: string, content: string) => void;
 }
 
@@ -47,6 +50,7 @@ function riskToLedClass(risk: string): string {
 
 export function WirelessAuditView({
   deckStatus,
+  onSavedQuickhack,
   onSaveToEvidence,
 }: WirelessAuditViewProps): React.JSX.Element {
   const [hostStatus, setHostStatus] = useState<WirelessHostStatus | null>(null);
@@ -170,6 +174,36 @@ export function WirelessAuditView({
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSaveBleQuickhack = async () => {
+    const api = getWirelessApi();
+    if (!api?.SaveQuickhack || !selectedBleAddr) return;
+    try {
+      const saved = await api.SaveQuickhack({
+        id: '',
+        name: `BLE GATT: ${selectedBleAddr} (${writeCharUuid})`,
+        kind: 'ble',
+        category: 'BLE GATT',
+        description: `Write ${writeHex} to BLE device ${selectedBleAddr} (Service ${writeServiceUuid} / Char ${writeCharUuid}).`,
+        howItWorks: `Connects via ESP32/ESP32-C6 BLE central and writes verified hex payload [${writeHex}] to characteristic ${writeCharUuid}.`,
+        setupNotes: 'Requires ESP32 or ESP32-C6 board within BLE range of the authorized target peripheral.',
+        requiredModules: ['ble'],
+        action: 'replay',
+        activeTx: true,
+        parameters: {
+          address: selectedBleAddr,
+          service_uuid: writeServiceUuid,
+          char_uuid: writeCharUuid,
+          value_hex: writeHex,
+        },
+        tags: ['ble', 'gatt', 'custom'],
+      });
+      onSavedQuickhack?.(saved);
+      setMsg({ kind: 'success', text: `Saved BLE GATT command "${saved.name}" to Quickhacks.` });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     }
   };
 
@@ -378,13 +412,23 @@ export function WirelessAuditView({
                   />
                   <span>Confirm GATT write on authorized BLE device</span>
                 </label>
-                <button
-                  type="submit"
-                  className="cyber-hud-btn btn-sm btn-danger"
-                  disabled={busy || !confirmBleWrite || !selectedBleAddr}
-                >
-                  WRITE GATT
-                </button>
+                <div className="cyberdeck-slot-upload-row">
+                  <button
+                    type="submit"
+                    className="cyber-hud-btn btn-sm btn-danger"
+                    disabled={busy || !confirmBleWrite || !selectedBleAddr}
+                  >
+                    WRITE GATT
+                  </button>
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm"
+                    disabled={busy || !selectedBleAddr}
+                    onClick={() => void handleSaveBleQuickhack()}
+                  >
+                    <CyberIcon name="save" size={12} /> SAVE AS QUICKHACK
+                  </button>
+                </div>
               </form>
             </>
           )}

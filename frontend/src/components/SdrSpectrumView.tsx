@@ -6,6 +6,8 @@ import type {
   SdrSpectrumConfig,
   SdrSpectrumFrame,
   SdrStatus,
+  SdrSweepConfig,
+  SdrSweepResult,
   SdrToolStatus,
   SignalCapture,
 } from '../types/cyberdeck';
@@ -16,6 +18,7 @@ interface SdrWailsApi {
   StartSdrSpectrum?: (cfg: SdrSpectrumConfig) => Promise<void>;
   StopSdrSpectrum?: () => Promise<void>;
   ExtractSdrChannelOOK?: (req: SdrExtractRequest) => Promise<SignalCapture>;
+  RunSdrSweep?: (cfg: SdrSweepConfig) => Promise<SdrSweepResult>;
   StartSdrRtl433?: (freqMHz: number) => Promise<void>;
   StopSdrRtl433?: () => Promise<void>;
   ListSdrDecodedPackets?: () => Promise<SdrDecodedPacket[]>;
@@ -68,6 +71,10 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
 
   const [centerFreqMHz, setCenterFreqMHz] = useState<number>(433.92);
   const [targetFreqMHz, setTargetFreqMHz] = useState<number>(434.0);
+  const [sweepStartMHz, setSweepStartMHz] = useState<number>(430.0);
+  const [sweepStopMHz, setSweepStopMHz] = useState<number>(440.0);
+  const [sweepResult, setSweepResult] = useState<SdrSweepResult | null>(null);
+  const [sweeping, setSweeping] = useState<boolean>(false);
   const [sampleRateHz, setSampleRateHz] = useState<number>(2048000);
   const [source, setSource] = useState<'rtl_sdr' | 'rtl_tcp' | 'sim'>('sim');
   const [tcpAddr, setTcpAddr] = useState<string>('127.0.0.1:1234');
@@ -316,6 +323,33 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
     }
   };
 
+  const handleRunSweep = async () => {
+    const api = getSdrApi();
+    if (!api?.RunSdrSweep) return;
+    setSweeping(true);
+    setMessage(null);
+    try {
+      const res = await api.RunSdrSweep({
+        startFreqMHz: sweepStartMHz,
+        stopFreqMHz: sweepStopMHz,
+        stepMHz: 1.6,
+        sampleRateHz,
+        source,
+        tcpAddr: source === 'rtl_tcp' ? tcpAddr : undefined,
+      });
+      setSweepResult(res);
+      if (res.topPeaks && res.topPeaks.length > 0) {
+        setCenterFreqMHz(Math.round(res.topPeaks[0].freqMHz * 100) / 100);
+        setTargetFreqMHz(res.topPeaks[0].freqMHz);
+      }
+      setMessage({ kind: 'success', text: res.summary });
+    } catch (err: unknown) {
+      setMessage({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setSweeping(false);
+    }
+  };
+
   const handleToggleRtl433 = async () => {
     const api = getSdrApi();
     if (!api) return;
@@ -354,14 +388,19 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
         </div>
 
         <div className="cyberdeck-sdr-inputs">
-          <input
-            type="number"
-            step="0.01"
-            className="cyber-hud-input sdr-freq-input"
-            aria-label="Center Frequency MHz"
-            value={centerFreqMHz}
-            onChange={(e) => setCenterFreqMHz(Number(e.target.value))}
-          />
+          <label className="cyberdeck-labeled-field">
+            <span>Center MHz</span>
+            <input
+              type="number"
+              step="0.01"
+              min="24"
+              max="1700"
+              className="cyber-hud-input sdr-freq-input"
+              aria-label="Center Frequency MHz"
+              value={centerFreqMHz}
+              onChange={(e) => setCenterFreqMHz(Number(e.target.value))}
+            />
+          </label>
           <select
             className="cyber-hud-select"
             aria-label="SDR Sample Rate"
@@ -409,7 +448,65 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
             {status.rtl433Running ? 'STOP RTL_433' : 'RTL_433 DECODE'}
           </button>
         </div>
+
+        <div className="cyberdeck-sdr-inputs">
+          <label className="cyberdeck-labeled-field">
+            <span>Sweep Start</span>
+            <input
+              type="number"
+              step="0.5"
+              min="24"
+              max="1700"
+              className="cyber-hud-input sdr-freq-input"
+              aria-label="Sweep Start MHz"
+              value={sweepStartMHz}
+              onChange={(e) => setSweepStartMHz(Number(e.target.value))}
+            />
+          </label>
+          <label className="cyberdeck-labeled-field">
+            <span>Stop MHz</span>
+            <input
+              type="number"
+              step="0.5"
+              min="24"
+              max="1700"
+              className="cyber-hud-input sdr-freq-input"
+              aria-label="Sweep Stop MHz"
+              value={sweepStopMHz}
+              onChange={(e) => setSweepStopMHz(Number(e.target.value))}
+            />
+          </label>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm"
+            disabled={sweeping}
+            onClick={() => void handleRunSweep()}
+            title="Step RTL-SDR across Start..Stop MHz to discover unknown carrier frequencies"
+          >
+            <CyberIcon name="search" size={12} />
+            {sweeping ? 'SWEEPING...' : 'RUN RANGE SWEEP'}
+          </button>
+        </div>
       </div>
+
+      {sweepResult && sweepResult.topPeaks.length > 0 && (
+        <div className="cyberdeck-sweep-peaks">
+          <span className="cyberdeck-labeled-field">TOP CARRIERS:</span>
+          {sweepResult.topPeaks.map((pk, idx) => (
+            <button
+              key={`${pk.freqMHz}-${idx}`}
+              type="button"
+              className="cyber-pill-btn"
+              onClick={() => {
+                setCenterFreqMHz(Math.round(pk.freqMHz * 100) / 100);
+                setTargetFreqMHz(pk.freqMHz);
+              }}
+            >
+              {pk.freqMHz.toFixed(3)} MHz ({pk.peakDb} dB · SNR {pk.snrDb})
+            </button>
+          ))}
+        </div>
+      )}
 
       {message && (
         <div className={`cyber-banner ${message.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>

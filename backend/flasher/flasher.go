@@ -138,9 +138,18 @@ func (m *Manager) ListFirmwareImages(dir string) ([]core.FirmwareImageInfo, erro
 
 	searchRoots := []string{
 		dir,
+		filepath.Join("build", "firmware"),
+		filepath.Join("firmware", "dist"),
 		filepath.Join("firmware", "da-deck", ".pio", "build"),
 		filepath.Join("firmware", "da-deck-pico", ".pio", "build"),
 		filepath.Join("firmware", "da-deck-pico", "build"),
+	}
+	if exePath, exeErr := os.Executable(); exeErr == nil && exePath != "" {
+		exeDir := filepath.Dir(exePath)
+		searchRoots = append(searchRoots,
+			filepath.Join(exeDir, "firmware"),
+			filepath.Join(exeDir, "..", "firmware"),
+		)
 	}
 
 	seenPaths := make(map[string]bool)

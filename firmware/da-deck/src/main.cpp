@@ -16,6 +16,9 @@ static DeckRfidNfcModule gRfidNfc;
 static DeckWirelessModule gWireless;
 static String gLineBuf;
 static uint32_t gLastBtnMs = 0;
+static uint32_t gLastClickMs = 0;
+static int gActiveButtonSlot = 1;
+static uint32_t gSlotLastRunMs[9] = {0};
 
 static void sendOk(uint64_t id) {
   JsonDocument resp;
@@ -75,6 +78,7 @@ static void handleCaps(uint64_t id) {
         slotObj["name"] = slotDoc["name"] | "";
         slotObj["kind"] = slotDoc["kind"] | "ir";
         slotObj["triggerMode"] = slotDoc["trigger"] | "button";
+        slotObj["intervalSec"] = slotDoc["interval_s"] | 0;
         slotObj["sizeBytes"] = (int)raw.length();
         continue;
       }
@@ -174,7 +178,8 @@ static void processLine(const String& line) {
       return;
     }
     float freq = req["freq_mhz"] | 433.92f;
-    gSubGhz.startCapture(freq);
+    String mod = req["modulation"] | "OOK";
+    gSubGhz.startCapture(freq, mod);
     sendOk(id);
     return;
   }
@@ -192,7 +197,8 @@ static void processLine(const String& line) {
     }
     float freq = req["freq_mhz"] | 433.92f;
     int repeats = req["repeats"] | 1;
-    if (gSubGhz.transmitRaw(req["raw_us"].as<JsonArrayConst>(), freq, repeats)) {
+    String mod = req["modulation"] | "OOK";
+    if (gSubGhz.transmitRaw(req["raw_us"].as<JsonArrayConst>(), freq, repeats, mod)) {
       sendOk(id);
     } else {
       sendErr(id, "Sub-GHz transmit failed (check GDO0 pin and raw_us payload)");
@@ -309,6 +315,34 @@ static void processLine(const String& line) {
     return;
   }
 
+  if (cmd == "nfc.mifare.read") {
+    JsonDocument resp;
+    resp["id"] = id;
+    String uidHex, atqaHex, sakHex;
+    JsonArray sectors = resp["mifare_sectors"].to<JsonArray>();
+    if (!gRfidNfc.readPn532MifareClassic(req["keys"].as<JsonArrayConst>(), uidHex, atqaHex, sakHex, sectors)) {
+      sendErr(id, "PN532 MIFARE Classic read failed (check I2C 0x24 and card presence)");
+      return;
+    }
+    resp["ok"] = true;
+    resp["uid_hex"] = uidHex;
+    resp["atqa_hex"] = atqaHex;
+    resp["sak_hex"] = sakHex;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "nfc.mifare.write_magic") {
+    String block0 = req["block0_hex"] | "";
+    if (!gRfidNfc.writePn532MagicBlock0(block0)) {
+      sendErr(id, "PN532 Magic Card Block 0 write failed (ensure Gen2 CUID card is present)");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
   if (cmd == "wifi.scan") {
     JsonDocument resp;
     resp["id"] = id;
@@ -399,10 +433,43 @@ void loop() {
   gIr.pollCapture();
   gSubGhz.pollCapture();
 
-  // Standalone button trigger for slot #1 (active-low BOOT/user button with 350ms debounce)
+  // Standalone button trigger: single-click executes active slot, double-click (<450ms) cycles active occupied slot 1..N
   int btnPin = gStore.pins().button;
-  if (btnPin >= 0 && digitalRead(btnPin) == LOW && (millis() - gLastBtnMs) > 350) {
-    gLastBtnMs = millis();
-    executeSlot(1);
+  uint32_t nowMs = millis();
+  if (btnPin >= 0 && digitalRead(btnPin) == LOW && (nowMs - gLastBtnMs) > 250) {
+    gLastBtnMs = nowMs;
+    if ((nowMs - gLastClickMs) < 450) {
+      for (int offset = 1; offset <= DA_SLOT_CAPACITY; offset++) {
+        int cand = ((gActiveButtonSlot - 1 + offset) % DA_SLOT_CAPACITY) + 1;
+        if (gStore.loadSlotRaw(cand).length() > 0) {
+          gActiveButtonSlot = cand;
+          break;
+        }
+      }
+      gLastClickMs = 0;
+    } else {
+      gLastClickMs = nowMs;
+      executeSlot(gActiveButtonSlot);
+    }
+  }
+
+  // Standalone periodic interval trigger check (throttled once per second)
+  static uint32_t lastIntervalCheckMs = 0;
+  if ((nowMs - lastIntervalCheckMs) >= 1000) {
+    lastIntervalCheckMs = nowMs;
+    for (int s = 1; s <= DA_SLOT_CAPACITY && s <= 8; s++) {
+      String raw = gStore.loadSlotRaw(s);
+      if (raw.length() == 0) continue;
+      JsonDocument doc;
+      if (deserializeJson(doc, raw)) continue;
+      if (String(doc["trigger"] | "") == "interval") {
+        uint32_t intervalMs = (uint32_t)(doc["interval_s"] | 30) * 1000UL;
+        if (intervalMs < 1000UL) intervalMs = 1000UL;
+        if ((nowMs - gSlotLastRunMs[s]) >= intervalMs) {
+          gSlotLastRunMs[s] = nowMs;
+          executeSlot(s);
+        }
+      }
+    }
   }
 }

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import type {
   DeckDeviceInfo,
+  MifareDumpResult,
+  MifareWriteMagicRequest,
   NfcWriteNdefRequest,
   QuickhackItem,
   RfidNfcTag,
@@ -13,6 +15,9 @@ interface RfidNfcWailsApi {
   WriteCyberdeckRfid125k?: (req: RfidWriteRequest) => Promise<RfidNfcTag>;
   ReadCyberdeckNfcTag?: () => Promise<RfidNfcTag>;
   WriteCyberdeckNfcNdef?: (req: NfcWriteNdefRequest) => Promise<RfidNfcTag>;
+  ReadCyberdeckMifareClassic?: (customKeys: string[]) => Promise<MifareDumpResult>;
+  WriteCyberdeckMifareMagic?: (req: MifareWriteMagicRequest) => Promise<void>;
+  FormatCyberdeckMifareDump?: (dump: MifareDumpResult) => Promise<string>;
   SaveQuickhack?: (qh: QuickhackItem) => Promise<QuickhackItem>;
 }
 
@@ -41,6 +46,12 @@ export function RfidNfcView({
   const [ndefContent, setNdefContent] = useState<string>('https://doubleagent.local/lab');
   const [ndefLang, setNdefLang] = useState<string>('en');
   const [nfcConfirmWrite, setNfcConfirmWrite] = useState<boolean>(false);
+
+  const [mifareCustomKeys, setMifareCustomKeys] = useState<string>('');
+  const [mifareDump, setMifareDump] = useState<MifareDumpResult | null>(null);
+  const [magicType, setMagicType] = useState<'gen2_cuid' | 'gen1a_backdoor'>('gen2_cuid');
+  const [magicBlock0, setMagicBlock0] = useState<string>('04A23F11880804006263646566676869');
+  const [magicConfirmWrite, setMagicConfirmWrite] = useState<boolean>(false);
 
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
@@ -124,6 +135,84 @@ export function RfidNfcView({
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleDumpMifare = async () => {
+    const api = getRfidNfcApi();
+    if (!api?.ReadCyberdeckMifareClassic) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const keys = mifareCustomKeys
+        .split(/[\s,;]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length === 12);
+      const res = await api.ReadCyberdeckMifareClassic(keys);
+      setMifareDump(res);
+      if (res.sectors?.[0]?.blocks?.[0]) {
+        setMagicBlock0(res.sectors[0].blocks[0]);
+      }
+      setMsg({ kind: 'success', text: res.summary });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleWriteMagic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const api = getRfidNfcApi();
+    if (!api?.WriteCyberdeckMifareMagic) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.WriteCyberdeckMifareMagic({
+        magicType,
+        block0Hex: magicBlock0,
+        confirmWrite: magicConfirmWrite,
+      });
+      setMsg({
+        kind: 'success',
+        text: `Wrote BCC-verified Block 0 (${magicBlock0.slice(0, 8)}...) to ${magicType.toUpperCase()} Magic Card.`,
+      });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBackupMifareToVault = async () => {
+    const api = getRfidNfcApi();
+    if (!api?.SaveQuickhack || !mifareDump) return;
+    try {
+      const saved = await api.SaveQuickhack({
+        id: '',
+        name: `MIFARE: ${mifareDump.cardType} (${mifareDump.uid})`,
+        kind: 'nfc',
+        category: 'MIFARE CLASSIC',
+        description: `${mifareDump.cardType} UID ${mifareDump.uid} (${mifareDump.unlockedSectors}/${mifareDump.totalSectors} sectors unlocked)`,
+        howItWorks: `PN532 MIFARE Classic sector dump stored in encrypted Vault. Block 0 ready for Gen2 CUID Magic Card clone.`,
+        setupNotes: 'Requires PN532 in I2C mode (0x24). Writing UID requires a Gen2 CUID or Gen1A Magic Card.',
+        requiredModules: ['nfc'],
+        action: 'inspect',
+        capture: {
+          id: `mf-${Date.now()}`,
+          kind: 'nfc',
+          name: `${mifareDump.cardType} ${mifareDump.uid}`,
+          capturedAt: new Date().toISOString(),
+          protocol: mifareDump.cardType,
+          address: mifareDump.uid,
+          rawHex: mifareDump.mfdHex,
+        },
+        tags: ['nfc', 'mifare', 'dump'],
+      });
+      onSavedTagQuickhack?.(saved);
+      setMsg({ kind: 'success', text: `Saved MIFARE dump "${saved.name}" to Vault.` });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     }
   };
 
@@ -377,6 +466,128 @@ export function RfidNfcView({
             </button>
           </form>
         </div>
+      </div>
+
+      {/* MIFARE CLASSIC 1K/4K SECTOR DUMP & MAGIC CARD CLONE (PN532) */}
+      <div className="cyber-hud-card cyberdeck-subcard">
+        <div className="cyberdeck-subcard-title">
+          <CyberIcon name="shield" size={12} /> MIFARE CLASSIC 1K / 4K DUMP &amp; MAGIC CARD CLONE (PN532)
+        </div>
+        <div className="cyberdeck-slot-upload-row">
+          <input
+            type="text"
+            className="cyber-hud-input"
+            style={{ flex: 1, minWidth: '180px' }}
+            aria-label="Custom MIFARE Keys"
+            placeholder="Extra 6-byte keys hex (optional, space-separated)..."
+            value={mifareCustomKeys}
+            onChange={(e) => setMifareCustomKeys(e.target.value)}
+          />
+          <button
+            type="button"
+            className="cyber-btn cyber-btn-sm cyber-btn-primary"
+            disabled={!deckStatus.connected || busy}
+            onClick={() => void handleDumpMifare()}
+          >
+            <CyberIcon name="key" size={12} /> DUMP MIFARE 1K/4K
+          </button>
+          {mifareDump && (
+            <>
+              <button
+                type="button"
+                className="cyber-hud-btn btn-sm"
+                onClick={() => void handleBackupMifareToVault()}
+              >
+                <CyberIcon name="save" size={12} /> BACKUP DUMP
+              </button>
+              {onSaveToEvidence && (
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm"
+                  onClick={async () => {
+                    const api = getRfidNfcApi();
+                    const formatted = api?.FormatCyberdeckMifareDump
+                      ? await api.FormatCyberdeckMifareDump(mifareDump)
+                      : mifareDump.mfdHex;
+                    onSaveToEvidence(
+                      `MIFARE Classic Dump: ${mifareDump.uid}`,
+                      'Hardware & Signals',
+                      formatted
+                    );
+                  }}
+                >
+                  <CyberIcon name="shield" size={12} /> EVIDENCE
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
+        {mifareDump ? (
+          <>
+            <div className="cyber-telemetry-strip">
+              <span className="cyber-telemetry-chip chip-cyan">{mifareDump.cardType}</span>
+              <span className="cyber-telemetry-chip chip-cyan">UID: <strong>{mifareDump.uid}</strong></span>
+              <span className="cyber-telemetry-chip chip-green">
+                UNLOCKED: <strong>{mifareDump.unlockedSectors}/{mifareDump.totalSectors}</strong>
+              </span>
+              <span className="cyber-telemetry-chip chip-cyan">KEYS TESTED: {mifareDump.keysTested}</span>
+            </div>
+            <pre className="cyberdeck-tag-dump">
+              {mifareDump.sectors
+                .slice(0, 8)
+                .map(
+                  (s) =>
+                    `S${String(s.sector).padStart(2, '0')} [${s.locked ? 'LOCKED' : `KeyA:${s.keyA}`}] B0:${s.blocks?.[0] || '-'}`
+                )
+                .join('\n')}
+              {mifareDump.sectors.length > 8 ? `\n... (${mifareDump.sectors.length} total sectors in dump)` : ''}
+            </pre>
+          </>
+        ) : (
+          <span className="cyberdeck-muted-note">
+            Probes MIFARE Classic 1K/4K sectors using public default keys (FFFFFFFFFFFF, A0A1A2A3A4A5, D3F7D3F7D3F7...) + any custom keys above.
+          </span>
+        )}
+
+        <form className="cyberdeck-rfid-write-form" onSubmit={(e) => void handleWriteMagic(e)}>
+          <div className="cyberdeck-section-kicker">CLONE BLOCK 0 TO MAGIC CARD (STRICT BCC CHECK)</div>
+          <div className="cyberdeck-slot-upload-row">
+            <select
+              className="cyber-hud-select"
+              aria-label="Magic Card Type"
+              value={magicType}
+              onChange={(e) => setMagicType(e.target.value as 'gen2_cuid' | 'gen1a_backdoor')}
+            >
+              <option value="gen2_cuid">Gen2 CUID (Direct Block 0)</option>
+              <option value="gen1a_backdoor">Gen1A (Backdoor Magic)</option>
+            </select>
+            <input
+              type="text"
+              className="cyber-hud-input"
+              style={{ flex: 1, minWidth: '220px' }}
+              aria-label="Magic Block 0 Hex"
+              placeholder="16-byte Block 0 hex (UID + BCC + SAK + ATQA + Manuf)"
+              value={magicBlock0}
+              onChange={(e) => setMagicBlock0(e.target.value)}
+            />
+          </div>
+          <label className="cyberdeck-flash-checkbox">
+            <input
+              type="checkbox"
+              checked={magicConfirmWrite}
+              onChange={(e) => setMagicConfirmWrite(e.target.checked)}
+            />
+            <span>Confirm Magic Card Block 0 write (BCC checksum is strictly verified before transmit)</span>
+          </label>
+          <button
+            type="submit"
+            className="cyber-hud-btn btn-sm btn-danger"
+            disabled={!deckStatus.connected || busy || !magicConfirmWrite}
+          >
+            <CyberIcon name="upload" size={12} /> WRITE MAGIC CARD BLOCK 0
+          </button>
+        </form>
       </div>
     </div>
   );

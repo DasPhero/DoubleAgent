@@ -90,6 +90,7 @@ export interface QuickhackItem {
   activeTx?: boolean;
   deckSlot?: number;
   triggerMode?: 'manual' | 'button' | 'boot' | 'interval' | string;
+  intervalSec?: number;
   capture?: SignalCapture | null;
   parameters?: Record<string, string>;
   tags?: string[];
@@ -102,6 +103,7 @@ export interface DeckSlotSummary {
   name?: string;
   kind?: SignalKind;
   triggerMode?: string;
+  intervalSec?: number;
   sizeBytes?: number;
 }
 
@@ -424,4 +426,59 @@ export interface WirelessHostStatus {
   wirelessInterfaces: string[];
   bluetoothAdapters: string[];
   setupHint: string;
+}
+
+export interface SdrSweepConfig {
+  startFreqMHz: number;
+  stopFreqMHz: number;
+  stepMHz: number;
+  sampleRateHz: number;
+  source: 'rtl_sdr' | 'rtl_tcp' | 'sim' | string;
+  tcpAddr?: string;
+}
+
+export interface SdrSweepPoint {
+  freqMHz: number;
+  peakDb: number;
+  noiseDb: number;
+  snrDb: number;
+}
+
+export interface SdrSweepResult {
+  startFreqMHz: number;
+  stopFreqMHz: number;
+  stepMHz: number;
+  source: string;
+  points: SdrSweepPoint[];
+  topPeaks: SdrSweepPoint[];
+  summary: string;
+}
+
+export interface MifareSectorDump {
+  sector: number;
+  keyA?: string;
+  keyB?: string;
+  access?: string;
+  blocks: string[];
+  locked?: boolean;
+}
+
+export interface MifareDumpResult {
+  uid: string;
+  atqa: string;
+  sak: string;
+  cardType: string;
+  totalSectors: number;
+  unlockedSectors: number;
+  keysTested: number;
+  sectors: MifareSectorDump[];
+  mfdHex: string;
+  summary: string;
+}
+
+export interface MifareWriteMagicRequest {
+  magicType: 'gen2_cuid' | 'gen1a_backdoor' | string;
+  block0Hex: string;
+  sectorBlocks?: string[];
+  confirmWrite: boolean;
 }

@@ -138,6 +138,122 @@ public:
     return true;
   }
 
+  // Reads MIFARE Classic 1K sectors (0..15) via PN532 InDataExchange using supplied 6-byte keys (F-50).
+  bool readPn532MifareClassic(JsonArrayConst keys, String& uidHex, String& atqaHex, String& sakHex, JsonArray sectorsOut) {
+    initWire();
+    if (!pn532SamConfig()) return false;
+
+    uint8_t selCmd[] = {0xD4, 0x4A, 0x01, 0x00};
+    uint8_t selResp[32];
+    size_t selLen = 0;
+    if (!pn532Exchange(selCmd, sizeof(selCmd), selResp, sizeof(selResp), selLen, 2500)) return false;
+    if (selLen < 12 || selResp[0] != 0xD5 || selResp[1] != 0x4B || selResp[2] < 1) return false;
+
+    char hexBuf[8];
+    snprintf(hexBuf, sizeof(hexBuf), "%02X%02X", selResp[4], selResp[5]);
+    atqaHex = String(hexBuf);
+    snprintf(hexBuf, sizeof(hexBuf), "%02X", selResp[6]);
+    sakHex = String(hexBuf);
+
+    uint8_t uidLen = selResp[7];
+    if (uidLen < 4 || uidLen > 10 || (size_t)(8 + uidLen) > selLen) return false;
+    uint8_t uidBytes[10];
+    uidHex = "";
+    for (uint8_t i = 0; i < uidLen; i++) {
+      uidBytes[i] = selResp[8 + i];
+      snprintf(hexBuf, sizeof(hexBuf), "%02X", uidBytes[i]);
+      uidHex += hexBuf;
+    }
+
+    for (uint8_t sector = 0; sector < 16; sector++) {
+      uint8_t firstBlock = sector * 4;
+      JsonObject secObj = sectorsOut.add<JsonObject>();
+      secObj["sector"] = sector;
+      bool authed = false;
+      String matchedKey = "";
+
+      for (JsonVariantConst kv : keys) {
+        String kStr = kv.as<String>();
+        if (kStr.length() != 12) continue;
+        uint8_t authCmd[15] = {0xD4, 0x40, 0x01, 0x60, firstBlock};
+        for (int b = 0; b < 6; b++) {
+          authCmd[5 + b] = (uint8_t)strtoul(kStr.substring(b * 2, b * 2 + 2).c_str(), nullptr, 16);
+        }
+        for (int b = 0; b < 4; b++) {
+          authCmd[11 + b] = uidBytes[b];
+        }
+        uint8_t authResp[8];
+        size_t authLen = 0;
+        if (pn532Exchange(authCmd, sizeof(authCmd), authResp, sizeof(authResp), authLen, 250) &&
+            authLen >= 3 && authResp[2] == 0x00) {
+          authed = true;
+          matchedKey = kStr;
+          break;
+        }
+        // Re-select card after failed auth
+        pn532Exchange(selCmd, sizeof(selCmd), selResp, sizeof(selResp), selLen, 200);
+      }
+
+      JsonArray blks = secObj["blocks"].to<JsonArray>();
+      if (!authed) {
+        secObj["locked"] = true;
+        continue;
+      }
+      secObj["locked"] = false;
+      secObj["keyA"] = matchedKey;
+
+      for (uint8_t b = 0; b < 4; b++) {
+        uint8_t rdCmd[] = {0xD4, 0x40, 0x01, 0x30, (uint8_t)(firstBlock + b)};
+        uint8_t rdResp[24];
+        size_t rdLen = 0;
+        if (!pn532Exchange(rdCmd, sizeof(rdCmd), rdResp, sizeof(rdResp), rdLen, 250) ||
+            rdLen < 19 || rdResp[2] != 0x00) {
+          blks.add("00000000000000000000000000000000");
+          continue;
+        }
+        String bHex = "";
+        for (int i = 0; i < 16; i++) {
+          snprintf(hexBuf, sizeof(hexBuf), "%02X", rdResp[3 + i]);
+          bHex += hexBuf;
+        }
+        blks.add(bHex);
+      }
+    }
+    return true;
+  }
+
+  // Writes a BCC-validated 16-byte Block 0 to a Gen2 CUID MIFARE Classic Magic Card via PN532 (F-50).
+  bool writePn532MagicBlock0(const String& block0Hex) {
+    initWire();
+    if (!pn532SamConfig()) return false;
+    if (block0Hex.length() != 32) return false;
+
+    uint8_t selCmd[] = {0xD4, 0x4A, 0x01, 0x00};
+    uint8_t selResp[32];
+    size_t selLen = 0;
+    if (!pn532Exchange(selCmd, sizeof(selCmd), selResp, sizeof(selResp), selLen, 2500)) return false;
+    if (selLen < 12 || selResp[2] < 1) return false;
+
+    // Authenticate Block 0 with default key FFFFFFFFFFFF (Gen2 CUID cards allow direct Block 0 write after auth)
+    uint8_t authCmd[15] = {0xD4, 0x40, 0x01, 0x60, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                           selResp[8], selResp[9], selResp[10], selResp[11]};
+    uint8_t authResp[8];
+    size_t authLen = 0;
+    if (!pn532Exchange(authCmd, sizeof(authCmd), authResp, sizeof(authResp), authLen, 300) ||
+        authLen < 3 || authResp[2] != 0x00) {
+      return false;
+    }
+
+    uint8_t wrCmd[21] = {0xD4, 0x40, 0x01, 0xA0, 0x00};
+    for (int i = 0; i < 16; i++) {
+      wrCmd[5 + i] = (uint8_t)strtoul(block0Hex.substring(i * 2, i * 2 + 2).c_str(), nullptr, 16);
+    }
+    uint8_t wrResp[12];
+    size_t wrLen = 0;
+    return pn532Exchange(wrCmd, sizeof(wrCmd), wrResp, sizeof(wrResp), wrLen, 400) &&
+           wrLen >= 3 && wrResp[2] == 0x00;
+  }
+
 private:
   int rfidRxPin_ = -1;
   int rfidTxPin_ = -1;

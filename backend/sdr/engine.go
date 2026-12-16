@@ -13,6 +13,7 @@ import (
 	"net"
 	"os/exec"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -574,6 +575,125 @@ func (e *Engine) StopRtl433() error {
 		cancel()
 	}
 	return nil
+}
+
+// RunSweep steps an RTL-SDR (or rtl_tcp / sim source) across [StartFreqMHz..StopFreqMHz] to discover active carriers (F-50).
+func (e *Engine) RunSweep(ctx context.Context, rawCfg core.SdrSweepConfig) (core.SdrSweepResult, error) {
+	cfg, err := core.ValidateSdrSweepConfig(rawCfg)
+	if err != nil {
+		return core.SdrSweepResult{}, err
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	var points []core.SdrSweepPoint
+	var tcpConn net.Conn
+	if cfg.Source == "rtl_tcp" {
+		c, dErr := dialRtlTcp(ctx, cfg.TcpAddr, core.SdrSpectrumConfig{
+			CenterFreqMHz: cfg.StartFreqMHz,
+			SampleRateHz:  cfg.SampleRateHz,
+			FFTSize:       512,
+			Source:        "rtl_tcp",
+			TcpAddr:       cfg.TcpAddr,
+		})
+		if dErr != nil {
+			return core.SdrSweepResult{}, dErr
+		}
+		tcpConn = c
+		defer tcpConn.Close()
+	}
+
+	stepCount := 0
+	for f := cfg.StartFreqMHz; f <= cfg.StopFreqMHz+0.001 && stepCount < 80; f += cfg.StepMHz {
+		stepCount++
+		center := math.Round(f*1000) / 1000
+		var iq []byte
+
+		switch cfg.Source {
+		case "sim":
+			// Deterministic synthetic RF carriers around 433.92, 434.42, 868.35, 315.00 MHz
+			iq = make([]byte, 1024*2)
+			for i := 0; i < 1024; i++ {
+				phase := float64(i)
+				iVal := 127.5 + 2.2*math.Sin(phase*0.73+center)
+				qVal := 127.5 + 2.2*math.Cos(phase*0.61+center)
+				for _, carrier := range []float64{315.00, 433.92, 434.42, 868.35, 915.00} {
+					offHz := (carrier - center) * 1_000_000.0
+					if math.Abs(offHz) < float64(cfg.SampleRateHz)*0.45 {
+						rad := 2 * math.Pi * offHz * (phase / float64(cfg.SampleRateHz))
+						iVal += 54.0 * math.Cos(rad)
+						qVal += 54.0 * math.Sin(rad)
+					}
+				}
+				iq[i*2] = byte(math.Max(0, math.Min(255, iVal)))
+				iq[i*2+1] = byte(math.Max(0, math.Min(255, qVal)))
+			}
+		case "rtl_tcp":
+			_ = writeRtlTcpCmd(tcpConn, 0x01, uint32(math.Round(center*1_000_000)))
+			iq = make([]byte, 1024*2)
+			_ = tcpConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, rErr := io.ReadFull(tcpConn, iq); rErr != nil {
+				return core.SdrSweepResult{}, fmt.Errorf("rtl_tcp sweep read at %.2f MHz: %w", center, rErr)
+			}
+		case "rtl_sdr":
+			bin, lErr := exec.LookPath("rtl_sdr")
+			if lErr != nil {
+				return core.SdrSweepResult{}, errors.New("rtl_sdr not found in PATH (install rtl-sdr or use rtl_tcp / SIM source)")
+			}
+			runCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			cmd := exec.CommandContext(runCtx, bin,
+				"-f", strconv.FormatInt(int64(math.Round(center*1_000_000)), 10),
+				"-s", strconv.Itoa(cfg.SampleRateHz),
+				"-n", "2048",
+				"-",
+			)
+			out, rErr := cmd.Output()
+			cancel()
+			if rErr != nil || len(out) < 1024 {
+				return core.SdrSweepResult{}, fmt.Errorf("rtl_sdr sweep at %.2f MHz failed: %v", center, rErr)
+			}
+			iq = out
+		}
+
+		bins, peakBin, peakDB, noiseDB := core.ComputeIQPowerSpectrumDB(iq, 512)
+		if len(bins) > 0 {
+			binHz := float64(cfg.SampleRateHz) / float64(len(bins))
+			offsetHz := (float64(peakBin) - float64(len(bins))/2.0) * binHz
+			peakFreq := center + offsetHz/1_000_000.0
+			points = append(points, core.SdrSweepPoint{
+				FreqMHz: math.Round(peakFreq*10000) / 10000,
+				PeakDB:  math.Round(peakDB*10) / 10,
+				NoiseDB: math.Round(noiseDB*10) / 10,
+				SnrDB:   math.Round((peakDB-noiseDB)*10) / 10,
+			})
+		}
+	}
+
+	top := make([]core.SdrSweepPoint, len(points))
+	copy(top, points)
+	sort.Slice(top, func(i, j int) bool {
+		return top[i].SnrDB > top[j].SnrDB
+	})
+	if len(top) > 5 {
+		top = top[:5]
+	}
+
+	summary := fmt.Sprintf("Swept %.2f..%.2f MHz (%d windows) via %s.", cfg.StartFreqMHz, cfg.StopFreqMHz, len(points), cfg.Source)
+	if len(top) > 0 {
+		summary = fmt.Sprintf("Swept %.2f..%.2f MHz (%d windows) — strongest carrier at %.4f MHz (%.1f dB, SNR %.1f dB).",
+			cfg.StartFreqMHz, cfg.StopFreqMHz, len(points), top[0].FreqMHz, top[0].PeakDB, top[0].SnrDB)
+	}
+
+	return core.SdrSweepResult{
+		StartFreqMHz: cfg.StartFreqMHz,
+		StopFreqMHz:  cfg.StopFreqMHz,
+		StepMHz:      cfg.StepMHz,
+		Source:       cfg.Source,
+		Points:       points,
+		TopPeaks:     top,
+		Summary:      summary,
+	}, nil
 }
 
 // Close tears down all running SDR workers cleanly.

@@ -298,3 +298,51 @@ func TestApp_CyberdeckPhase5WirelessBleAndZigbee_F50(t *testing.T) {
 		t.Fatalf("RunCyberdeckZigbeeScan failed: %v %+v", err, zb)
 	}
 }
+
+func TestApp_CyberdeckUxPolishSweepCropAndMifare_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+	if _, err := app.ConnectCyberdeckSimulator("esp32"); err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator failed: %v", err)
+	}
+	defer func() { _ = app.DisconnectCyberdeck() }()
+
+	// 1. Auto-trim noisy NEC capture
+	noisy := append([]int{-30000, 15}, core.EncodeNECPulseTimings(0x00, 0x45)...)
+	trimmed, err := app.AutoTrimCyberdeckCapture(core.SignalCapture{
+		Kind:         core.SignalIR,
+		Name:         "Noisy IR",
+		RawTimingsUS: noisy,
+	})
+	if err != nil || trimmed.Protocol != "NEC" {
+		t.Fatalf("AutoTrimCyberdeckCapture failed: %v %+v", err, trimmed)
+	}
+
+	// 2. Stepped SDR Range Sweep in SIM mode
+	sweep, err := app.RunSdrSweep(core.SdrSweepConfig{
+		StartFreqMHz: 432.0,
+		StopFreqMHz:  436.0,
+		StepMHz:      2.0,
+		Source:       "sim",
+	})
+	if err != nil || len(sweep.Points) == 0 || len(sweep.TopPeaks) == 0 {
+		t.Fatalf("RunSdrSweep failed: %v %+v", err, sweep)
+	}
+
+	// 3. MIFARE Classic 1K simulated dump + BCC-guarded Magic Card write
+	dump, err := app.ReadCyberdeckMifareClassic([]string{"112233445566"})
+	if err != nil || dump.UnlockedSectors != 16 || len(dump.Sectors) != 16 {
+		t.Fatalf("ReadCyberdeckMifareClassic failed: %v %+v", err, dump)
+	}
+	if txt := app.FormatCyberdeckMifareDump(dump); !strings.Contains(txt, "MIFARE Classic 1K") {
+		t.Fatalf("unexpected formatted dump: %s", txt)
+	}
+	if err := app.WriteCyberdeckMifareMagic(core.MifareWriteMagicRequest{
+		MagicType:    "gen2_cuid",
+		Block0Hex:    "04A23F11880804006263646566676869",
+		ConfirmWrite: true,
+	}); err != nil {
+		t.Fatalf("WriteCyberdeckMifareMagic failed: %v", err)
+	}
+}

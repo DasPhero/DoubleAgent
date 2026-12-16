@@ -116,6 +116,43 @@ describe('CyberdeckView (F-50)', () => {
           GenerateCyberdeckCode: vi.fn().mockResolvedValue(mockCodeBundle),
           SimulateCyberdeckIRCapture: vi.fn().mockResolvedValue(mockCapture),
           ReplayCyberdeckCapture: vi.fn().mockResolvedValue(undefined),
+          TriggerCyberdeckSlot: vi.fn().mockResolvedValue(undefined),
+          DeleteCyberdeckSlot: vi.fn().mockResolvedValue({
+            ...connectedSim,
+            slots: [{ slot: 1, occupied: false }],
+          }),
+          ApplyCyberdeckPinout: vi.fn().mockResolvedValue(connectedSim),
+          SaveQuickhack: vi.fn().mockImplementation(async (qh: QuickhackItem) => ({
+            ...qh,
+            id: qh.id || 'qh-custom-1',
+          })),
+          RunSdrSweep: vi.fn().mockResolvedValue({
+            startFreqMHz: 430,
+            stopFreqMHz: 440,
+            stepMHz: 1.6,
+            source: 'sim',
+            points: [{ freqMHz: 433.92, peakDb: -22.5, noiseDb: -76.0, snrDb: 53.5 }],
+            topPeaks: [{ freqMHz: 433.92, peakDb: -22.5, noiseDb: -76.0, snrDb: 53.5 }],
+            summary: 'Swept 430.00..440.00 MHz — strongest carrier at 433.9200 MHz.',
+          }),
+          ReadCyberdeckMifareClassic: vi.fn().mockResolvedValue({
+            uid: '04 A2 3F 11',
+            atqa: '0004',
+            sak: '08',
+            cardType: 'MIFARE Classic 1K',
+            totalSectors: 16,
+            unlockedSectors: 16,
+            keysTested: 8,
+            sectors: [
+              {
+                sector: 0,
+                keyA: 'FFFFFFFFFFFF',
+                blocks: ['04A23F11880804006263646566676869'],
+              },
+            ],
+            mfdHex: '04A23F11880804006263646566676869',
+            summary: 'Simulated MIFARE Classic 1K dump (16/16 sectors unlocked).',
+          }),
           UploadCyberdeckSlot: vi.fn().mockResolvedValue({
             ...connectedSim,
             slots: [{ slot: 1, occupied: true, name: 'IR: NEC STANDARD REPLAY', triggerMode: 'button' }],
@@ -417,6 +454,49 @@ describe('CyberdeckView (F-50)', () => {
     fireEvent.click(screen.getByRole('button', { name: /INSPECT GATT/i }));
     await waitFor(() => {
       expect(screen.getByText(/Battery Level/i)).toBeTruthy();
+    });
+  });
+
+  it('supports + NEW quickhack creation, flash slot play feedback, SDR range sweep, MIFARE dump, and inline PINS confirmation', async () => {
+    render(<CyberdeckView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SIMULATE/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /SIMULATE/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
+    });
+
+    // 1. Load slot & click Play -> shows feedback banner
+    fireEvent.click(screen.getByRole('button', { name: /^LOAD$/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Trigger Slot 1/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Trigger Slot 1/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Triggered Deck Flash Slot #1/i)).toBeTruthy();
+    });
+
+    // 2. Inline PINS confirmation message
+    fireEvent.click(screen.getByRole('tab', { name: /^PINS$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /APPLY TO DECK/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/Applied live to esp32 flash/i).length).toBeGreaterThan(0);
+    });
+
+    // 3. SDR Range Sweep
+    fireEvent.click(screen.getByRole('tab', { name: /RF SPECTRUM \/ SDR/i }));
+    fireEvent.click(screen.getByRole('button', { name: /RUN RANGE SWEEP/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/433\.920 MHz/i)).toBeTruthy();
+    });
+
+    // 4. MIFARE Classic Dump in RFID / NFC tab
+    fireEvent.click(screen.getByRole('tab', { name: /RFID \/ NFC/i }));
+    fireEvent.click(screen.getByRole('button', { name: /DUMP MIFARE 1K\/4K/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/MIFARE Classic 1K/i).length).toBeGreaterThan(0);
     });
   });
 });

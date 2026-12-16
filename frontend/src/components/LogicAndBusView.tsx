@@ -210,15 +210,18 @@ export function LogicAndBusView({ deckStatus }: LogicAndBusViewProps): React.JSX
             <option value="none">Trigger: Immediate</option>
           </select>
           {triggerEdge !== 'none' && (
-            <input
-              type="number"
-              min={0}
-              max={channels - 1}
-              className="cyber-hud-input sdr-freq-input"
-              aria-label="Trigger Channel"
-              value={triggerCh}
-              onChange={(e) => setTriggerCh(Number(e.target.value))}
-            />
+            <label className="cyberdeck-labeled-field">
+              <span>Trig CH</span>
+              <input
+                type="number"
+                min={0}
+                max={channels - 1}
+                className="cyber-hud-input pin-input"
+                aria-label="Trigger Channel"
+                value={triggerCh}
+                onChange={(e) => setTriggerCh(Number(e.target.value))}
+              />
+            </label>
           )}
           <button
             type="button"
@@ -255,48 +258,57 @@ export function LogicAndBusView({ deckStatus }: LogicAndBusViewProps): React.JSX
             <option value="I2C">Decode: I2C</option>
             <option value="SPI">Decode: SPI</option>
           </select>
-          <input
-            type="number"
-            min={0}
-            max={15}
-            className="cyber-hud-input pin-input"
-            aria-label="Decoder Channel A"
-            title={decodeProto === 'UART' ? 'RX CH' : decodeProto === 'I2C' ? 'SDA CH' : 'SCK CH'}
-            value={decodeChA}
-            onChange={(e) => setDecodeChA(Number(e.target.value))}
-          />
-          {decodeProto !== 'UART' && (
+          <label className="cyberdeck-labeled-field">
+            <span>{decodeProto === 'UART' ? 'RX' : decodeProto === 'I2C' ? 'SDA' : 'SCK'}</span>
             <input
               type="number"
               min={0}
               max={15}
               className="cyber-hud-input pin-input"
-              aria-label="Decoder Channel B"
-              title={decodeProto === 'I2C' ? 'SCL CH' : 'MOSI CH'}
-              value={decodeChB}
-              onChange={(e) => setDecodeChB(Number(e.target.value))}
+              aria-label="Decoder Channel A"
+              value={decodeChA}
+              onChange={(e) => setDecodeChA(Number(e.target.value))}
             />
+          </label>
+          {decodeProto !== 'UART' && (
+            <label className="cyberdeck-labeled-field">
+              <span>{decodeProto === 'I2C' ? 'SCL' : 'MOSI'}</span>
+              <input
+                type="number"
+                min={0}
+                max={15}
+                className="cyber-hud-input pin-input"
+                aria-label="Decoder Channel B"
+                value={decodeChB}
+                onChange={(e) => setDecodeChB(Number(e.target.value))}
+              />
+            </label>
           )}
           {decodeProto === 'SPI' && (
-            <input
-              type="number"
-              min={-1}
-              max={15}
-              className="cyber-hud-input pin-input"
-              aria-label="Decoder CS Channel"
-              title="CS CH (-1 ignore)"
-              value={decodeChC}
-              onChange={(e) => setDecodeChC(Number(e.target.value))}
-            />
+            <label className="cyberdeck-labeled-field">
+              <span>CS</span>
+              <input
+                type="number"
+                min={-1}
+                max={15}
+                className="cyber-hud-input pin-input"
+                aria-label="Decoder CS Channel"
+                value={decodeChC}
+                onChange={(e) => setDecodeChC(Number(e.target.value))}
+              />
+            </label>
           )}
           {decodeProto === 'UART' && (
-            <input
-              type="number"
-              className="cyber-hud-input sdr-freq-input"
-              aria-label="UART Baud Rate"
-              value={decodeBaud}
-              onChange={(e) => setDecodeBaud(Number(e.target.value))}
-            />
+            <label className="cyberdeck-labeled-field">
+              <span>Baud</span>
+              <input
+                type="number"
+                className="cyber-hud-input sdr-freq-input"
+                aria-label="UART Baud Rate"
+                value={decodeBaud}
+                onChange={(e) => setDecodeBaud(Number(e.target.value))}
+              />
+            </label>
           )}
           <button
             type="button"

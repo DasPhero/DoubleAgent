@@ -17,6 +17,8 @@ export function AttachRemoteDaemonTLS(arg1:core.RemoteDaemonTLSRequest):Promise<
 
 export function AutoDetectSerial(arg1:string):Promise<core.SerialAutoDetectResult>;
 
+export function AutoTrimCyberdeckCapture(arg1:core.SignalCapture):Promise<core.SignalCapture>;
+
 export function BroadcastInput(arg1:Array<string>,arg2:string):Promise<void>;
 
 export function BrowseFirmwareFile():Promise<string>;
@@ -190,6 +192,8 @@ export function ExtractSdrChannelOOK(arg1:core.SdrExtractRequest):Promise<core.S
 export function FindCyclicOffset(arg1:string):Promise<number>;
 
 export function FlashCyberdeckFirmware(arg1:core.FlashRequest):Promise<void>;
+
+export function FormatCyberdeckMifareDump(arg1:core.MifareDumpResult):Promise<string>;
 
 export function FormatCyberdeckWifiReport(arg1:core.WifiAuditSummary):Promise<string>;
 
@@ -445,6 +449,8 @@ export function QuickStartLocalForward(arg1:string,arg2:string,arg3:number,arg4:
 
 export function ReadClipboard():Promise<string>;
 
+export function ReadCyberdeckMifareClassic(arg1:Array<string>):Promise<core.MifareDumpResult>;
+
 export function ReadCyberdeckNfcTag():Promise<core.RfidNfcTag>;
 
 export function ReadCyberdeckRfid125k():Promise<core.RfidNfcTag>;
@@ -492,6 +498,8 @@ export function RunCyberdeckWifiAudit(arg1:string,arg2:string):Promise<core.Wifi
 export function RunCyberdeckZigbeeScan():Promise<core.ZigbeeScanResult>;
 
 export function RunRouteHealthCheck(arg1:core.RouteCheckRequest):Promise<core.RouteHealthReport>;
+
+export function RunSdrSweep(arg1:core.SdrSweepConfig):Promise<core.SdrSweepResult>;
 
 export function SaveApiEnvironment(arg1:core.ApiEnvironment):Promise<core.ApiEnvironment>;
 
@@ -663,6 +671,8 @@ export function SuggestFreeLocalPort(arg1:number):Promise<number>;
 
 export function TriggerCyberdeckSlot(arg1:number):Promise<void>;
 
+export function TrimCyberdeckCapture(arg1:core.SignalCapture,arg2:number,arg3:number):Promise<core.SignalCapture>;
+
 export function UnlockVault(arg1:string):Promise<void>;
 
 export function UnlockVaultWithHello():Promise<void>;
@@ -676,6 +686,8 @@ export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<cor
 export function ValidateCyberdeckPinout(arg1:string,arg2:Record<string, number>):Promise<Array<core.PinValidationIssue>>;
 
 export function WriteCyberdeckBleGatt(arg1:core.BleGattWriteRequest):Promise<void>;
+
+export function WriteCyberdeckMifareMagic(arg1:core.MifareWriteMagicRequest):Promise<void>;
 
 export function WriteCyberdeckNfcNdef(arg1:core.NfcWriteNdefRequest):Promise<core.RfidNfcTag>;
 

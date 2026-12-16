@@ -1,0 +1,72 @@
+# DoubleAgent Cyberdeck (`F-50`) — Operator Guide
+
+This guide walks through every workflow in **Cyberdeck — Signal & Hardware Ops** from flashing your first microcontroller to analyzing RF spectra, trimming & replaying signals, dumping RFID/NFC tags, and running wireless posture audits.
+
+---
+
+## 1. Opening Cyberdeck & Connecting Hardware
+
+1. Open **Terminals ▾ → Cyberdeck // Signal & Hardware Ops** (or `Ctrl+K` → `cyberdeck`).
+2. **First-time Firmware Flash (1-Click):**
+   - Click **`FLASH`** in the top-right Cyberdeck header.
+   - Select your detected target (**RP2040 UF2 Drive `RPI-RP2`** after holding `BOOTSEL` while plugging in the Pico, or a **Serial Port** for ESP32 / ESP32-C6 / ESP8266).
+   - Pick the matching prebuilt firmware image (`da-deck-esp32.bin`, `da-deck-esp32c6.bin`, `da-deck-esp8266.bin`, or `da-deck-pico.uf2`) from the discovered list (or click **BROWSE** for a custom binary) and click **FLASH FIRMWARE**.
+3. **Connect (Real Hardware or Offline Simulator):**
+   - **Real hardware:** Select your serial port and click **`CONNECT`**. DoubleAgent runs the `DA-BRIDGE v1` handshake and reads active modules, pins, and flash slots.
+   - **Offline Simulator:** Select `SIM: ESP32`, `SIM: ESP32C6`, `SIM: ESP8266`, or `SIM: PICO` and click **`SIMULATE`**. While in simulator mode, you can switch boards directly from the header dropdown (e.g., switch to `SIM: ESP32C6` to test Zigbee or `SIM: PICO` to test Logic/HID) without disconnecting.
+
+---
+
+## 2. Understanding the 3-Column HUD & New/Load Flow
+
+- **Left Column — Available Quickhacks:**
+  - Contains built-in module starters plus your Vault-saved custom quickhacks.
+  - Status LEDs reflect the currently connected board: `READY` (green), `NEEDS <MODULE>` (amber — e.g., `NEEDS ZIGBEE` on non-C6 boards), `OFFLINE` (grey), or `ON DECK S1` (loaded on flash slot).
+  - Click **`+ NEW`** in the panel header to create a custom **RX** or **TX** quickhack manually.
+  - Clicking any quickhack automatically switches the center viewport to the matching tab and shows **`LOADED: <Name> [TX/RX]`** in the mode strip.
+- **Center Column — 5-Tab Hardware Workbench:**
+  - Shows a clear mode strip right under the tabs: **`LOADED: ...`** (viewing a saved quickhack) vs. **`LIVE DRAFT (UNSAVED)`** (capturing/editing fresh data). Click **`NEW DRAFT`** anytime to start clean.
+  - Tabs are ordered from discovery to protocol tools: **`RF SPECTRUM / SDR`** → **`IR / SUB-GHZ`** → **`LOGIC & BUS`** → **`RFID / NFC`** → **`WIRELESS / BLE`**.
+- **Right Column — Inspector (`BRIEFING` | `CODE` | `PINS`):**
+  - **`BRIEFING`:** Specs, *How It Works*, and *Setup & Wiring* notes for the active quickhack.
+  - **`CODE`:** Deterministic (zero-AI) **DA-BRIDGE JSON**, **Arduino `.ino`** (populated with your active board pins), **Flipper `.ir`/`.sub`**, and **Raw µs** export.
+  - **`PINS`:** Runtime GPIO configurator with live board-constraint validation. Clicking **`APPLY TO DECK`** sends `config.set` over serial, saves pins to board flash, and re-initializes the hardware **immediately without reflashing** (confirmed inline right beneath the button).
+
+---
+
+## 3. Workflows by Tab
+
+### Tab 1 — `RF SPECTRUM / SDR` (Discover Unknown Frequencies)
+1. Use this tab first when you do **not** know the exact frequency of a Sub-GHz device.
+2. **Range Sweep (for wider bands):** Enter `Sweep Start` and `Stop MHz` (e.g., `430` to `440 MHz`) and click **`RUN RANGE SWEEP`**. Because an RTL-SDR sees ~2.048 MHz at once, DoubleAgent steps across the range and lists the strongest detected carriers as clickable **`TOP CARRIERS`** pills.
+3. **Live Spectrum & OOK Pulse Extraction:** Pick `RTL-SDR (USB)`, `rtl_tcp (Network)`, or `SIM`, click **`START SPECTRUM`**, click any spike on the canvas (or **`LOCK PEAK`**), and click **`EXTRACT OOK PULSES`**. Extracted microsecond timings automatically open in the **`IR / SUB-GHZ`** tab ready for trimming, decoding, and CC1101 replay.
+4. **`RTL_433 DECODE`:** Launches `rtl_433 -F json` (when installed locally or on a Remote Daemon Linux host) for automatic weather/sensor protocol decoding.
+
+### Tab 2 — `IR / SUB-GHZ` (Capture, Decode, Trim, Replay & Flash Slots)
+1. **Capture & Auto-Decode:** Select `CC1101: OOK / ASK` or `CC1101: 2-FSK` (for Sub-GHz), click **`ARM CAPTURE`**, and press the button on your remote. DoubleAgent automatically decodes **NEC / NEC_EXT / Samsung 32-bit / Sony SIRC / RC5** (IR) and **EV1527 / PT2262** (Sub-GHz OOK) in pure Go — unknown protocols stay intact as exact raw microsecond timings.
+2. **Trim / Crop Noise:** Use the **`TRIM PULSES`** bar (`Start` / `End` pulse indices + **`CROP RANGE`**, or **`AUTO-TRIM NOISE`**) to strip idle noise gaps and isolate a single clean burst before replaying or saving.
+3. **Compare (`Pulse Diff`) & Import `.sub`:** Select a second capture in **Compare with capture...** to overlay timing deltas, or click **`IMPORT .SUB`** to paste Flipper Zero SubGhz RAW files.
+4. **Onboard Flash Slots (Standalone Mode without PC):**
+   - Pick `Slot #1..#8` and a trigger mode, then click **`LOAD`** (writes immediately to ESP LittleFS — no reflash required):
+     - **`Button`:** Standalone physical `BOOT` button on the ESP — **single-click** fires the active slot, **double-click** cycles through occupied slots 1–8.
+     - **`On Boot`:** Executes automatically once at power-on (`setup()`), in slot order 1..8.
+     - **`Interval (Timer)`:** Repeats automatically every `N` seconds while powered.
+     - **`Manual Only`:** Only fires when triggered from DoubleAgent's Play button (`▶`).
+   - Use each slot's **`▶`** button to fire immediately (with status confirmation) or **`🗑`** to clear the slot.
+
+### Tab 3 — `LOGIC & BUS` (Pi Pico Logic Analyzer, I2C, SPI, GPIO & USB-HID)
+1. Choose channels (`8 CH GP2..GP9` or `16 CH`), sample rate (`100 kHz` – `10 MHz`), and edge trigger, then click **`CAPTURE LOGIC`**.
+2. Click on the digital waveform to set cursor **`T1`**, `Shift+Click` for **`T2`** (`Δt` & frequency), and overlay pure-Go **UART**, **I2C**, or **SPI** protocol decoders.
+3. Below the waveform, use **`SCAN I2C`** (with automatic chip identification like SSD1306/BME280/PN532), **`SPI TRANSFER`** (e.g., `9F 00 00 00` for SPI Flash JEDEC ID), **`GPIO CONTROL`**, and (on RP2040 Pico) armed **`USB-HID MACROS`**.
+
+### Tab 4 — `RFID / NFC` (125 kHz LF, 13.56 MHz NTAG/NDEF & MIFARE Classic)
+1. **125 kHz LF-RFID:** Read EM4100 badges with RDM6300 (strict XOR checksum check) or write 5-byte IDs to writable **T5577** blank tags (requires a 125 kHz R/W module and explicit confirmation).
+2. **13.56 MHz HF-NFC (PN532):** Read UID/ATQA/SAK, decode or write **NDEF** (URI/Text/Raw) records on NTAG21x tags, and back up to Vault or Evidence.
+3. **MIFARE Classic 1K/4K & Magic Cards (PN532):**
+   - Optionally enter extra 6-byte hex keys and click **`DUMP MIFARE 1K/4K`** to probe sectors with public factory keys (`FFFFFFFFFFFF`, `A0A1A2A3A4A5`, `D3F7D3F7D3F7`, etc.), inspect unlocked blocks, and export to Vault / Evidence.
+   - To clone Block 0 onto a writable **Gen2 CUID** or **Gen1A** Magic Card, enter/load the 16-byte Block 0 hex, confirm the checkbox, and click **`WRITE MAGIC CARD BLOCK 0`**. DoubleAgent strictly verifies the 4-byte UID XOR BCC checksum before transmitting to prevent bricking magic cards.
+
+### Tab 5 — `WIRELESS / BLE` (Wi-Fi Posture Audit, BLE GATT & 802.15.4)
+1. **Wi-Fi Security Posture Audit (Read-Only):** Run 2.4 GHz surveys via ESP32/ESP32-C6 or full **2.4 + 5 GHz** surveys via a local or **`F-49` Remote Daemon** Linux wireless adapter (e.g., ALFA AWUS036ACHM). Grades WPA3-SAE, WPA2, WEP/Open, **802.11w PMF**, and WPS risk levels with 1-click Markdown Evidence export.
+2. **BLE GATT Explorer:** Scan nearby BLE peripherals, enumerate GATT services/characteristics, write confirmed hex payloads, or click **`SAVE AS QUICKHACK`** to store a BLE GATT write command in your left Quickhack library.
+3. **IEEE 802.15.4 / Zigbee / Thread (ESP32-C6):** Connect a physical **ESP32-C6** (or switch the simulator dropdown to `SIM: ESP32C6`) and click **`SCAN CHANNELS 11..26`** to visualize channel energy and detected PAN beacons.

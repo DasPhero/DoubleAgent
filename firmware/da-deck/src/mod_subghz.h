@@ -48,8 +48,10 @@ public:
     writeReg(0x0F, reg & 0xFF);         // FREQ0
   }
 
-  void startCapture(float freqMHz) {
+  void startCapture(float freqMHz, const String& modulation = "OOK") {
     if (!ready_) return;
+    modulation_ = modulation.equalsIgnoreCase("2-FSK") ? "2-FSK" : "OOK";
+    applyModulation(modulation_);
     setFrequencyMHz(freqMHz > 0 ? freqMHz : 433.92f);
     pinMode(gdo0Pin_, INPUT);
     strobe(0x34); // SRX
@@ -89,7 +91,7 @@ public:
       ev["kind"] = "subghz";
       ev["sig_proto"] = "RAW";
       ev["freq_mhz"] = freqMHz_;
-      ev["mod"] = "OOK";
+      ev["mod"] = modulation_;
       ev["rssi"] = readRssiDbm();
       ev["name"] = String("Sub-GHz ") + String(freqMHz_, 2) + " MHz";
       JsonArray arr = ev["raw_us"].to<JsonArray>();
@@ -101,7 +103,7 @@ public:
     }
   }
 
-  bool transmitRaw(JsonArrayConst rawUs, float freqMHz, int repeats) {
+  bool transmitRaw(JsonArrayConst rawUs, float freqMHz, int repeats, const String& modulation = "OOK") {
     if (!ready_ || gdo0Pin_ < 0) return false;
     size_t count = rawUs.size();
     if (count == 0 || count > 512) return false;
@@ -109,6 +111,7 @@ public:
     bool wasCapturing = captureActive_;
     if (wasCapturing) stopCapture();
 
+    applyModulation(modulation.equalsIgnoreCase("2-FSK") ? "2-FSK" : "OOK");
     setFrequencyMHz(freqMHz > 0 ? freqMHz : 433.92f);
     writeReg(0x02, 0x0D); // IOCFG0 = asynchronous serial data input in TX
     pinMode(gdo0Pin_, OUTPUT);
@@ -153,23 +156,13 @@ private:
   bool ready_ = false;
   bool captureActive_ = false;
   float freqMHz_ = 433.92f;
+  String modulation_ = "OOK";
 
   volatile uint32_t lastEdgeUs_ = 0;
   volatile uint16_t pulseCount_ = 0;
   volatile int32_t pulseBuf_[256];
 
-  static void IRAM_ATTR handleEdgeISR() {
-    if (!instance_) return;
-    uint32_t now = micros();
-    uint32_t dt = now - instance_->lastEdgeUs_;
-    instance_->lastEdgeUs_ = now;
-    if (dt < 80 || dt > 30000) return;
-    if (instance_->pulseCount_ < 256) {
-      // Level just transitioned; previous level was opposite of current pin state
-      bool prevHigh = (digitalRead(instance_->gdo0Pin_) == LOW);
-      instance_->pulseBuf_[instance_->pulseCount_++] = prevHigh ? (int32_t)dt : -(int32_t)dt;
-    }
-  }
+  static void handleEdgeISR();
 
   void resetChip() {
     digitalWrite(csPin_, LOW);
@@ -207,6 +200,25 @@ private:
     return v;
   }
 
+  void applyModulation(const String& mod) {
+    if (mod.equalsIgnoreCase("2-FSK")) {
+      writeReg(0x12, 0x00); // MDMCFG2: 2-FSK, no sync word
+      writeReg(0x15, 0x47); // DEVIATN: ~47 kHz deviation
+      writeReg(0x22, 0x10); // FREND0: single PA power index 0
+      writeReg(0x3E, 0xC0); // PATABLE[0] = +10 dBm
+    } else {
+      writeReg(0x12, 0x30); // MDMCFG2: ASK/OOK, no sync word
+      writeReg(0x22, 0x11); // FREND0: PA power index 1 for OOK ON
+      SPI.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+      digitalWrite(csPin_, LOW);
+      SPI.transfer(0x7E);
+      SPI.transfer(0x00);
+      SPI.transfer(0xC0);
+      digitalWrite(csPin_, HIGH);
+      SPI.endTransaction();
+    }
+  }
+
   void configureOokAsync(float mhz) {
     writeReg(0x02, 0x0D); // IOCFG0: async serial data output
     writeReg(0x08, 0x32); // PKTCTRL0: async serial mode, infinite length
@@ -228,3 +240,15 @@ private:
 };
 
 DeckSubGhzModule* DeckSubGhzModule::instance_ = nullptr;
+
+void IRAM_ATTR DeckSubGhzModule::handleEdgeISR() {
+  if (!instance_) return;
+  uint32_t now = micros();
+  uint32_t dt = now - instance_->lastEdgeUs_;
+  instance_->lastEdgeUs_ = now;
+  if (dt < 80 || dt > 30000) return;
+  if (instance_->pulseCount_ < 256) {
+    bool prevHigh = (digitalRead(instance_->gdo0Pin_) == LOW);
+    instance_->pulseBuf_[instance_->pulseCount_++] = prevHigh ? (int32_t)dt : -(int32_t)dt;
+  }
+}

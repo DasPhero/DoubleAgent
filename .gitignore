@@ -12,6 +12,7 @@ coverage.txt
 # Dependency directories
 frontend/node_modules/
 frontend/dist/
+firmware/**/.pio/
 
 # Wails auto-generated bindings (tracked or regenerated during build; keep wailsjs tracked if needed, ignore temp)
 wails.json.tmp

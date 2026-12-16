@@ -67,10 +67,11 @@ type bridgeResponse struct {
 	RxHex        string `json:"rx_hex,omitempty"`
 	GpioValue    int    `json:"val,omitempty"`
 	// Phase 4: RFID / NFC fields
-	UIDHex   string   `json:"uid_hex,omitempty"`
-	ATQAHex  string   `json:"atqa_hex,omitempty"`
-	SAKHex   string   `json:"sak_hex,omitempty"`
-	PagesHex []string `json:"pages_hex,omitempty"`
+	UIDHex        string                  `json:"uid_hex,omitempty"`
+	ATQAHex       string                  `json:"atqa_hex,omitempty"`
+	SAKHex        string                  `json:"sak_hex,omitempty"`
+	PagesHex      []string                `json:"pages_hex,omitempty"`
+	MifareSectors []core.MifareSectorDump `json:"mifare_sectors,omitempty"`
 	// Phase 5: Wireless / BLE / 802.15.4 fields
 	WifiAPs  []core.WifiAccessPoint      `json:"aps,omitempty"`
 	BleDevs  []core.BleDeviceEntry       `json:"ble_devs,omitempty"`
@@ -625,13 +626,18 @@ func (m *Manager) UploadSlot(ctx context.Context, slot int, qh core.QuickhackIte
 	if trigger == "" {
 		trigger = "button"
 	}
+	intervalSec := qh.IntervalSec
+	if trigger == "interval" && intervalSec < 1 {
+		intervalSec = 30
+	}
 
 	payload := map[string]any{
-		"cmd":     "slot.save",
-		"slot":    slot,
-		"name":    qh.Name,
-		"kind":    qh.Kind,
-		"trigger": trigger,
+		"cmd":        "slot.save",
+		"slot":       slot,
+		"name":       qh.Name,
+		"kind":       qh.Kind,
+		"trigger":    trigger,
+		"interval_s": intervalSec,
 	}
 	sizeBytes := len(qh.Name) + 32
 	if qh.Capture != nil {
@@ -664,6 +670,7 @@ func (m *Manager) UploadSlot(ctx context.Context, slot int, qh core.QuickhackIte
 		Name:        qh.Name,
 		Kind:        qh.Kind,
 		TriggerMode: trigger,
+		IntervalSec: intervalSec,
 		SizeBytes:   sizeBytes,
 	}
 	snapshot := cloneDeckInfo(m.info)

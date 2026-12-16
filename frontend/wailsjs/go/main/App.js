@@ -30,6 +30,10 @@ export function AutoDetectSerial(arg1) {
   return window['go']['main']['App']['AutoDetectSerial'](arg1);
 }
 
+export function AutoTrimCyberdeckCapture(arg1) {
+  return window['go']['main']['App']['AutoTrimCyberdeckCapture'](arg1);
+}
+
 export function BroadcastInput(arg1, arg2) {
   return window['go']['main']['App']['BroadcastInput'](arg1, arg2);
 }
@@ -376,6 +380,10 @@ export function FindCyclicOffset(arg1) {
 
 export function FlashCyberdeckFirmware(arg1) {
   return window['go']['main']['App']['FlashCyberdeckFirmware'](arg1);
+}
+
+export function FormatCyberdeckMifareDump(arg1) {
+  return window['go']['main']['App']['FormatCyberdeckMifareDump'](arg1);
 }
 
 export function FormatCyberdeckWifiReport(arg1) {
@@ -886,6 +894,10 @@ export function ReadClipboard() {
   return window['go']['main']['App']['ReadClipboard']();
 }
 
+export function ReadCyberdeckMifareClassic(arg1) {
+  return window['go']['main']['App']['ReadCyberdeckMifareClassic'](arg1);
+}
+
 export function ReadCyberdeckNfcTag() {
   return window['go']['main']['App']['ReadCyberdeckNfcTag']();
 }
@@ -980,6 +992,10 @@ export function RunCyberdeckZigbeeScan() {
 
 export function RunRouteHealthCheck(arg1) {
   return window['go']['main']['App']['RunRouteHealthCheck'](arg1);
+}
+
+export function RunSdrSweep(arg1) {
+  return window['go']['main']['App']['RunSdrSweep'](arg1);
 }
 
 export function SaveApiEnvironment(arg1) {
@@ -1322,6 +1338,10 @@ export function TriggerCyberdeckSlot(arg1) {
   return window['go']['main']['App']['TriggerCyberdeckSlot'](arg1);
 }
 
+export function TrimCyberdeckCapture(arg1, arg2, arg3) {
+  return window['go']['main']['App']['TrimCyberdeckCapture'](arg1, arg2, arg3);
+}
+
 export function UnlockVault(arg1) {
   return window['go']['main']['App']['UnlockVault'](arg1);
 }
@@ -1348,6 +1368,10 @@ export function ValidateCyberdeckPinout(arg1, arg2) {
 
 export function WriteCyberdeckBleGatt(arg1) {
   return window['go']['main']['App']['WriteCyberdeckBleGatt'](arg1);
+}
+
+export function WriteCyberdeckMifareMagic(arg1) {
+  return window['go']['main']['App']['WriteCyberdeckMifareMagic'](arg1);
 }
 
 export function WriteCyberdeckNfcNdef(arg1) {
