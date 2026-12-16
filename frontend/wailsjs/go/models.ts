@@ -792,6 +792,76 @@ export namespace core {
 	        this.quickUnlockReady = source["quickUnlockReady"];
 	    }
 	}
+	export class BleDeviceEntry {
+	    address: string;
+	    name: string;
+	    rssi: number;
+	    addressType?: string;
+	    connectable: boolean;
+	    manufacturer?: string;
+	    serviceUuids?: string[];
+	    lastSeen?: string;
+	    source?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BleDeviceEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.name = source["name"];
+	        this.rssi = source["rssi"];
+	        this.addressType = source["addressType"];
+	        this.connectable = source["connectable"];
+	        this.manufacturer = source["manufacturer"];
+	        this.serviceUuids = source["serviceUuids"];
+	        this.lastSeen = source["lastSeen"];
+	        this.source = source["source"];
+	    }
+	}
+	export class BleGattCharacteristic {
+	    serviceUuid: string;
+	    charUuid: string;
+	    knownName?: string;
+	    properties: string[];
+	    valueHex?: string;
+	    valueAscii?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BleGattCharacteristic(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.serviceUuid = source["serviceUuid"];
+	        this.charUuid = source["charUuid"];
+	        this.knownName = source["knownName"];
+	        this.properties = source["properties"];
+	        this.valueHex = source["valueHex"];
+	        this.valueAscii = source["valueAscii"];
+	    }
+	}
+	export class BleGattWriteRequest {
+	    address: string;
+	    serviceUuid: string;
+	    charUuid: string;
+	    valueHex: string;
+	    confirmWrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BleGattWriteRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.serviceUuid = source["serviceUuid"];
+	        this.charUuid = source["charUuid"];
+	        this.valueHex = source["valueHex"];
+	        this.confirmWrite = source["confirmWrite"];
+	    }
+	}
 	export class BoardPinoutProfile {
 	    id: string;
 	    name: string;
@@ -5951,6 +6021,88 @@ export namespace core {
 	        this.conflictCount = source["conflictCount"];
 	    }
 	}
+	export class WifiAccessPoint {
+	    bssid: string;
+	    ssid: string;
+	    hidden: boolean;
+	    channel: number;
+	    band: string;
+	    freqMHz: number;
+	    rssi: number;
+	    security: string;
+	    pmf: string;
+	    wpsEnabled: boolean;
+	    riskLevel: string;
+	    auditNotes?: string[];
+	    source?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiAccessPoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bssid = source["bssid"];
+	        this.ssid = source["ssid"];
+	        this.hidden = source["hidden"];
+	        this.channel = source["channel"];
+	        this.band = source["band"];
+	        this.freqMHz = source["freqMHz"];
+	        this.rssi = source["rssi"];
+	        this.security = source["security"];
+	        this.pmf = source["pmf"];
+	        this.wpsEnabled = source["wpsEnabled"];
+	        this.riskLevel = source["riskLevel"];
+	        this.auditNotes = source["auditNotes"];
+	        this.source = source["source"];
+	    }
+	}
+	export class WifiAuditSummary {
+	    scannedAt: string;
+	    source: string;
+	    interface?: string;
+	    totalAps: number;
+	    band24Count: number;
+	    band5Count: number;
+	    weakSecurityCount: number;
+	    pmfProtectedCount: number;
+	    accessPoints: WifiAccessPoint[];
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiAuditSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scannedAt = source["scannedAt"];
+	        this.source = source["source"];
+	        this.interface = source["interface"];
+	        this.totalAps = source["totalAps"];
+	        this.band24Count = source["band24Count"];
+	        this.band5Count = source["band5Count"];
+	        this.weakSecurityCount = source["weakSecurityCount"];
+	        this.pmfProtectedCount = source["pmfProtectedCount"];
+	        this.accessPoints = this.convertValues(source["accessPoints"], WifiAccessPoint);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class WinrmConnectRequest {
 	    profileId?: string;
 	    hostId?: string;
@@ -6109,6 +6261,28 @@ export namespace core {
 	        this.durationMs = source["durationMs"];
 	    }
 	}
+	export class WirelessHostStatus {
+	    linuxHost: boolean;
+	    iwFound: boolean;
+	    bluetoothctlFound: boolean;
+	    wirelessInterfaces: string[];
+	    bluetoothAdapters: string[];
+	    setupHint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WirelessHostStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.linuxHost = source["linuxHost"];
+	        this.iwFound = source["iwFound"];
+	        this.bluetoothctlFound = source["bluetoothctlFound"];
+	        this.wirelessInterfaces = source["wirelessInterfaces"];
+	        this.bluetoothAdapters = source["bluetoothAdapters"];
+	        this.setupHint = source["setupHint"];
+	    }
+	}
 	
 	export class WorkspaceState {
 	    version: number;
@@ -6129,6 +6303,64 @@ export namespace core {
 	        this.tabs = this.convertValues(source["tabs"], TabItem);
 	        this.autoRestore = source["autoRestore"];
 	        this.savedAt = this.convertValues(source["savedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ZigbeeChannelReport {
+	    channel: number;
+	    freqMHz: number;
+	    energyDbm: number;
+	    panIds?: string[];
+	    beaconCount: number;
+	    protocolHint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ZigbeeChannelReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.freqMHz = source["freqMHz"];
+	        this.energyDbm = source["energyDbm"];
+	        this.panIds = source["panIds"];
+	        this.beaconCount = source["beaconCount"];
+	        this.protocolHint = source["protocolHint"];
+	    }
+	}
+	export class ZigbeeScanResult {
+	    boardId?: string;
+	    scannedAt: string;
+	    channels: ZigbeeChannelReport[];
+	    totalBeacons: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ZigbeeScanResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.scannedAt = source["scannedAt"];
+	        this.channels = this.convertValues(source["channels"], ZigbeeChannelReport);
+	        this.totalBeacons = source["totalBeacons"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

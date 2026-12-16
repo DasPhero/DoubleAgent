@@ -254,6 +254,10 @@ export function DetectWinrmTools() {
   return window['go']['main']['App']['DetectWinrmTools']();
 }
 
+export function DetectWirelessHostTools() {
+  return window['go']['main']['App']['DetectWirelessHostTools']();
+}
+
 export function DiffApiResponses(arg1, arg2) {
   return window['go']['main']['App']['DiffApiResponses'](arg1, arg2);
 }
@@ -372,6 +376,10 @@ export function FindCyclicOffset(arg1) {
 
 export function FlashCyberdeckFirmware(arg1) {
   return window['go']['main']['App']['FlashCyberdeckFirmware'](arg1);
+}
+
+export function FormatCyberdeckWifiReport(arg1) {
+  return window['go']['main']['App']['FormatCyberdeckWifiReport'](arg1);
 }
 
 export function GenerateApiCodeSnippet(arg1, arg2, arg3) {
@@ -624,6 +632,10 @@ export function InjectTotpCode(arg1, arg2) {
 
 export function InspectApiPayload(arg1, arg2) {
   return window['go']['main']['App']['InspectApiPayload'](arg1, arg2);
+}
+
+export function InspectCyberdeckBleGatt(arg1) {
+  return window['go']['main']['App']['InspectCyberdeckBleGatt'](arg1);
 }
 
 export function InvokeRemoteDaemonRPC(arg1, arg2) {
@@ -942,6 +954,10 @@ export function RevealPathInExplorer(arg1) {
   return window['go']['main']['App']['RevealPathInExplorer'](arg1);
 }
 
+export function RunCyberdeckBleScan(arg1, arg2) {
+  return window['go']['main']['App']['RunCyberdeckBleScan'](arg1, arg2);
+}
+
 export function RunCyberdeckI2CScan() {
   return window['go']['main']['App']['RunCyberdeckI2CScan']();
 }
@@ -952,6 +968,14 @@ export function RunCyberdeckLogicCapture(arg1) {
 
 export function RunCyberdeckSpiTransfer(arg1) {
   return window['go']['main']['App']['RunCyberdeckSpiTransfer'](arg1);
+}
+
+export function RunCyberdeckWifiAudit(arg1, arg2) {
+  return window['go']['main']['App']['RunCyberdeckWifiAudit'](arg1, arg2);
+}
+
+export function RunCyberdeckZigbeeScan() {
+  return window['go']['main']['App']['RunCyberdeckZigbeeScan']();
 }
 
 export function RunRouteHealthCheck(arg1) {
@@ -1320,6 +1344,10 @@ export function UploadWinrmFile(arg1, arg2, arg3) {
 
 export function ValidateCyberdeckPinout(arg1, arg2) {
   return window['go']['main']['App']['ValidateCyberdeckPinout'](arg1, arg2);
+}
+
+export function WriteCyberdeckBleGatt(arg1) {
+  return window['go']['main']['App']['WriteCyberdeckBleGatt'](arg1);
 }
 
 export function WriteCyberdeckNfcNdef(arg1) {

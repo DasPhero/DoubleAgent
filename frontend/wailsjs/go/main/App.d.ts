@@ -129,6 +129,8 @@ export function DetectSdrTools():Promise<core.SdrToolStatus>;
 
 export function DetectWinrmTools():Promise<Array<core.WinrmToolStatus>>;
 
+export function DetectWirelessHostTools():Promise<core.WirelessHostStatus>;
+
 export function DiffApiResponses(arg1:core.ApiResponse,arg2:core.ApiResponse):Promise<core.ApiResponseDiff>;
 
 export function DiffCyberdeckCaptures(arg1:core.SignalCapture,arg2:core.SignalCapture):Promise<core.PulseDiffResult>;
@@ -188,6 +190,8 @@ export function ExtractSdrChannelOOK(arg1:core.SdrExtractRequest):Promise<core.S
 export function FindCyclicOffset(arg1:string):Promise<number>;
 
 export function FlashCyberdeckFirmware(arg1:core.FlashRequest):Promise<void>;
+
+export function FormatCyberdeckWifiReport(arg1:core.WifiAuditSummary):Promise<string>;
 
 export function GenerateApiCodeSnippet(arg1:core.ApiRequestItem,arg2:string,arg3:boolean):Promise<string>;
 
@@ -314,6 +318,8 @@ export function InjectSessionPassword(arg1:string):Promise<void>;
 export function InjectTotpCode(arg1:string,arg2:string):Promise<void>;
 
 export function InspectApiPayload(arg1:string,arg2:string):Promise<core.ApiDecodedPayload>;
+
+export function InspectCyberdeckBleGatt(arg1:string):Promise<Array<core.BleGattCharacteristic>>;
 
 export function InvokeRemoteDaemonRPC(arg1:string,arg2:string):Promise<string>;
 
@@ -473,11 +479,17 @@ export function ResolveVaultConflicts(arg1:Record<string, string>,arg2:boolean):
 
 export function RevealPathInExplorer(arg1:string):Promise<void>;
 
+export function RunCyberdeckBleScan(arg1:string,arg2:number):Promise<Array<core.BleDeviceEntry>>;
+
 export function RunCyberdeckI2CScan():Promise<core.BusI2CScanResult>;
 
 export function RunCyberdeckLogicCapture(arg1:core.LogicCaptureRequest):Promise<core.LogicCaptureResult>;
 
 export function RunCyberdeckSpiTransfer(arg1:core.BusSpiTransferRequest):Promise<core.BusSpiTransferResult>;
+
+export function RunCyberdeckWifiAudit(arg1:string,arg2:string):Promise<core.WifiAuditSummary>;
+
+export function RunCyberdeckZigbeeScan():Promise<core.ZigbeeScanResult>;
 
 export function RunRouteHealthCheck(arg1:core.RouteCheckRequest):Promise<core.RouteHealthReport>;
 
@@ -662,6 +674,8 @@ export function UploadDroppedFileChunkToSession(arg1:string,arg2:string,arg3:str
 export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
 
 export function ValidateCyberdeckPinout(arg1:string,arg2:Record<string, number>):Promise<Array<core.PinValidationIssue>>;
+
+export function WriteCyberdeckBleGatt(arg1:core.BleGattWriteRequest):Promise<void>;
 
 export function WriteCyberdeckNfcNdef(arg1:core.NfcWriteNdefRequest):Promise<core.RfidNfcTag>;
 

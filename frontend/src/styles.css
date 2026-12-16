@@ -13134,3 +13134,100 @@ body.perf-low-latency .terminal-bg-layer {
   line-height: 1.4;
   color: var(--accent-text);
 }
+
+/* Cyberdeck Phase 5: Wireless Posture Audit, BLE GATT & 802.15.4 Recon */
+.cyberdeck-wireless-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 0.65rem;
+  gap: 0.65rem;
+}
+
+.cyberdeck-wireless-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.cyberdeck-wifi-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.cyberdeck-wifi-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding: 0.45rem 0.55rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
+.cyberdeck-wifi-row .wifi-ssid {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--accent-bright);
+}
+
+.cyberdeck-wifi-row .wifi-bssid {
+  color: var(--text-muted);
+  font-size: 0.62rem;
+}
+
+.cyberdeck-wifi-row .wifi-meta,
+.cyberdeck-wifi-row .wifi-sec {
+  color: var(--accent-text);
+  font-size: 0.65rem;
+}
+
+.cyberdeck-wifi-row .wifi-note {
+  font-family: var(--font-sans);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.cyberdeck-zigbee-grid {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+  height: 110px;
+  padding: 0.4rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  align-items: end;
+}
+
+.cyberdeck-zb-bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  gap: 2px;
+}
+
+.cyberdeck-zb-bar .zb-fill {
+  width: 100%;
+  background: color-mix(in srgb, var(--accent-bright) 38%, transparent);
+  border-top: 2px solid var(--accent-bright);
+}
+
+.cyberdeck-zb-bar.active .zb-fill {
+  background: rgba(245, 158, 11, 0.55);
+  border-top-color: #f59e0b;
+}
+
+.cyberdeck-zb-bar .zb-ch {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  color: var(--text-muted);
+}

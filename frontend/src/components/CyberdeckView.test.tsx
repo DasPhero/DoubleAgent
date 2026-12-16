@@ -208,6 +208,56 @@ describe('CyberdeckView (F-50)', () => {
             ndefPayload: 'https://doubleagent.local/lab',
             pagesHex: ['P04: 03 18 D1 01'],
           }),
+          DetectWirelessHostTools: vi.fn().mockResolvedValue({
+            linuxHost: true,
+            iwFound: true,
+            bluetoothctlFound: true,
+            wirelessInterfaces: ['wlan1'],
+            bluetoothAdapters: ['hci0'],
+            setupHint: 'Linux host detected.',
+          }),
+          RunCyberdeckWifiAudit: vi.fn().mockResolvedValue({
+            scannedAt: '2026-12-16T16:10:00Z',
+            source: 'deck-esp32',
+            totalAps: 1,
+            band24Count: 0,
+            band5Count: 1,
+            weakSecurityCount: 0,
+            pmfProtectedCount: 1,
+            accessPoints: [
+              {
+                bssid: 'C0:A8:01:10:22:01',
+                ssid: 'LabCorp-5G',
+                hidden: false,
+                channel: 36,
+                band: '5 GHz',
+                freqMHz: 5180,
+                rssi: -44,
+                security: 'WPA3-SAE',
+                pmf: 'Required',
+                wpsEnabled: false,
+                riskLevel: 'low',
+                auditNotes: ['Modern WPA3-SAE with 802.11w PMF management frame protection.'],
+              },
+            ],
+          }),
+          RunCyberdeckBleScan: vi.fn().mockResolvedValue([
+            {
+              address: 'D4:8A:FC:11:22:33',
+              name: 'BLE-EnvSensor-01',
+              rssi: -52,
+              connectable: true,
+            },
+          ]),
+          InspectCyberdeckBleGatt: vi.fn().mockResolvedValue([
+            {
+              serviceUuid: '180F',
+              charUuid: '2A19',
+              knownName: 'Battery Level',
+              properties: ['read', 'notify'],
+              valueHex: '5C',
+            },
+          ]),
         },
       },
     };
@@ -337,6 +387,36 @@ describe('CyberdeckView (F-50)', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/04 A1 B2 C3 D4 E5 80/i).length).toBeGreaterThan(0);
       expect(screen.getByText(/URI: https:\/\/doubleagent\.local\/lab/i)).toBeTruthy();
+    });
+  });
+
+  it('runs Wi-Fi security posture audit and BLE GATT inspection in Wireless / BLE tab', async () => {
+    render(<CyberdeckView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SIMULATE/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /SIMULATE/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /WIRELESS \/ BLE/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /RUN WI-FI AUDIT/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /RUN WI-FI AUDIT/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/LabCorp-5G/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /SCAN BLE/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/BLE-EnvSensor-01/i)).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /INSPECT GATT/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Battery Level/i)).toBeTruthy();
     });
   });
 });

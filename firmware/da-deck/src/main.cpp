@@ -6,12 +6,14 @@
 #include "mod_ir.h"
 #include "mod_rfid_nfc.h"
 #include "mod_subghz.h"
+#include "mod_wireless.h"
 
 static DeckConfigStore gStore;
 static DeckIrModule gIr;
 static DeckSubGhzModule gSubGhz;
 static DeckEspBusModule gBus;
 static DeckRfidNfcModule gRfidNfc;
+static DeckWirelessModule gWireless;
 static String gLineBuf;
 static uint32_t gLastBtnMs = 0;
 
@@ -46,6 +48,7 @@ static void handleCaps(uint64_t id) {
   mods.add("bus");
   mods.add("rfid");
   mods.add("nfc");
+  mods.add("wifi");
   if (gSubGhz.isReady()) {
     mods.add("subghz");
   }
@@ -303,6 +306,17 @@ static void processLine(const String& line) {
       return;
     }
     sendOk(id);
+    return;
+  }
+
+  if (cmd == "wifi.scan") {
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    JsonArray aps = resp["aps"].to<JsonArray>();
+    gWireless.scanWifi(aps);
+    serializeJson(resp, Serial);
+    Serial.println();
     return;
   }
 

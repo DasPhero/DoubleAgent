@@ -259,3 +259,42 @@ func TestApp_CyberdeckPhase4RfidAndNfcReadWrite_F50(t *testing.T) {
 		t.Fatalf("WriteCyberdeckNfcNdef failed: %v %+v", err, writtenNfc)
 	}
 }
+
+func TestApp_CyberdeckPhase5WirelessBleAndZigbee_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+
+	tools := app.DetectWirelessHostTools()
+	if tools.SetupHint == "" {
+		t.Fatal("expected non-empty wireless host setup hint")
+	}
+
+	if _, err := app.ConnectCyberdeckSimulator("esp32c6"); err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator esp32c6: %v", err)
+	}
+	defer func() { _ = app.DisconnectCyberdeck() }()
+
+	audit, err := app.RunCyberdeckWifiAudit("deck", "")
+	if err != nil || audit.TotalAPs == 0 {
+		t.Fatalf("RunCyberdeckWifiAudit failed: %v %+v", err, audit)
+	}
+	md := app.FormatCyberdeckWifiReport(audit)
+	if !strings.Contains(md, "Wireless Security Posture Audit") {
+		t.Fatalf("unexpected audit markdown: %s", md)
+	}
+
+	devs, err := app.RunCyberdeckBleScan("deck", 5)
+	if err != nil || len(devs) == 0 {
+		t.Fatalf("RunCyberdeckBleScan failed: %v %+v", err, devs)
+	}
+	chars, err := app.InspectCyberdeckBleGatt(devs[0].Address)
+	if err != nil || len(chars) == 0 {
+		t.Fatalf("InspectCyberdeckBleGatt failed: %v %+v", err, chars)
+	}
+
+	zb, err := app.RunCyberdeckZigbeeScan()
+	if err != nil || len(zb.Channels) != 16 {
+		t.Fatalf("RunCyberdeckZigbeeScan failed: %v %+v", err, zb)
+	}
+}

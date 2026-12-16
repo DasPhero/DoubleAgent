@@ -343,3 +343,85 @@ export interface NfcWriteNdefRequest {
   language?: string;
   confirmWrite: boolean;
 }
+
+export interface BleDeviceEntry {
+  address: string;
+  name: string;
+  rssi: number;
+  addressType?: string;
+  connectable: boolean;
+  manufacturer?: string;
+  serviceUuids?: string[];
+  lastSeen?: string;
+  source?: string;
+}
+
+export interface BleGattCharacteristic {
+  serviceUuid: string;
+  charUuid: string;
+  knownName?: string;
+  properties: string[];
+  valueHex?: string;
+  valueAscii?: string;
+}
+
+export interface BleGattWriteRequest {
+  address: string;
+  serviceUuid: string;
+  charUuid: string;
+  valueHex: string;
+  confirmWrite: boolean;
+}
+
+export interface ZigbeeChannelReport {
+  channel: number;
+  freqMHz: number;
+  energyDbm: number;
+  panIds?: string[];
+  beaconCount: number;
+  protocolHint: string;
+}
+
+export interface ZigbeeScanResult {
+  boardId?: string;
+  scannedAt: string;
+  channels: ZigbeeChannelReport[];
+  totalBeacons: number;
+}
+
+export interface WifiAccessPoint {
+  bssid: string;
+  ssid: string;
+  hidden: boolean;
+  channel: number;
+  band: string;
+  freqMHz: number;
+  rssi: number;
+  security: string;
+  pmf: string;
+  wpsEnabled: boolean;
+  riskLevel: 'critical' | 'high' | 'medium' | 'low' | 'info' | string;
+  auditNotes?: string[];
+  source?: string;
+}
+
+export interface WifiAuditSummary {
+  scannedAt: string;
+  source: string;
+  interface?: string;
+  totalAps: number;
+  band24Count: number;
+  band5Count: number;
+  weakSecurityCount: number;
+  pmfProtectedCount: number;
+  accessPoints: WifiAccessPoint[];
+}
+
+export interface WirelessHostStatus {
+  linuxHost: boolean;
+  iwFound: boolean;
+  bluetoothctlFound: boolean;
+  wirelessInterfaces: string[];
+  bluetoothAdapters: string[];
+  setupHint: string;
+}

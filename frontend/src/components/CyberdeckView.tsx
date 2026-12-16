@@ -4,6 +4,7 @@ import { SignalAnalyzerView } from './SignalAnalyzerView';
 import { SdrSpectrumView } from './SdrSpectrumView';
 import { LogicAndBusView } from './LogicAndBusView';
 import { RfidNfcView } from './RfidNfcView';
+import { WirelessAuditView } from './WirelessAuditView';
 import { CyberdeckFlashModal } from './CyberdeckFlashModal';
 import type {
   BoardPinoutProfile,
@@ -139,7 +140,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [diffResult, setDiffResult] = useState<PulseDiffResult | null>(null);
 
   const [rightTab, setRightTab] = useState<'briefing' | 'code' | 'pins'>('briefing');
-  const [viewportMode, setViewportMode] = useState<'pulse' | 'sdr' | 'logic' | 'rfid'>('pulse');
+  const [viewportMode, setViewportMode] = useState<'pulse' | 'sdr' | 'logic' | 'rfid' | 'wireless'>('pulse');
   const [showFlashModal, setShowFlashModal] = useState<boolean>(false);
   const [showSubImport, setShowSubImport] = useState<boolean>(false);
   const [subImportText, setSubImportText] = useState<string>('');
@@ -883,6 +884,15 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               >
                 <CyberIcon name="key" size={12} /> RFID / NFC
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewportMode === 'wireless'}
+                className={`cyber-tab-btn ${viewportMode === 'wireless' ? 'active' : ''}`}
+                onClick={() => setViewportMode('wireless')}
+              >
+                <CyberIcon name="broadcast" size={12} /> WIRELESS / BLE
+              </button>
             </div>
             <div className="cyberdeck-viewport-meta">
               {displayedCapture ? (
@@ -923,6 +933,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               }}
               onSaveToEvidence={onSaveToEvidence}
             />
+          ) : viewportMode === 'wireless' ? (
+            <WirelessAuditView deckStatus={deckStatus} onSaveToEvidence={onSaveToEvidence} />
           ) : (
             <>
               <div className="cyberdeck-analyzer-wrap">

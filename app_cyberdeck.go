@@ -16,6 +16,7 @@ import (
 	"doubleagent/backend/cyberdeck"
 	"doubleagent/backend/flasher"
 	"doubleagent/backend/sdr"
+	"doubleagent/backend/wireless"
 )
 
 func (a *App) ensureCyberdeck() *cyberdeck.Manager {
@@ -713,4 +714,71 @@ func (a *App) WriteCyberdeckNfcNdef(req core.NfcWriteNdefRequest) (core.RfidNfcT
 // ParseRdm6300RawFrame parses and checksum-validates a raw RDM6300 125 kHz frame string (F-50).
 func (a *App) ParseRdm6300RawFrame(raw string) (core.RfidNfcTag, error) {
 	return core.ParseRdm6300Frame(raw)
+}
+
+// --- Phase 5: Bluetooth/BLE GATT, ESP32-C6 802.15.4 & Dual-Band Wi-Fi Posture Audit (F-50) ---
+
+// DetectWirelessHostTools lists available Linux wireless/Bluetooth interfaces locally or over F-49 (F-50).
+func (a *App) DetectWirelessHostTools() core.WirelessHostStatus {
+	return wireless.DetectHostTools()
+}
+
+// RunCyberdeckWifiAudit executes a read-only Wi-Fi security posture survey via "deck", "host" (Linux/F-49), or "sim" (F-50).
+func (a *App) RunCyberdeckWifiAudit(source string, iface string) (core.WifiAuditSummary, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	switch strings.ToLower(strings.TrimSpace(source)) {
+	case "host", "linux", "linux-iw":
+		return wireless.ScanHostWifi(ctx, iface)
+	case "sim":
+		return cyberdeck.SimulatedWifiAudit("host"), nil
+	default:
+		return a.ensureCyberdeck().ScanDeckWifi(ctx)
+	}
+}
+
+// FormatCyberdeckWifiReport renders a Wi-Fi posture audit summary as Markdown for Evidence/Notes export (F-50).
+func (a *App) FormatCyberdeckWifiReport(summary core.WifiAuditSummary) string {
+	return core.FormatWifiAuditReportMarkdown(summary)
+}
+
+// RunCyberdeckBleScan scans nearby BLE peripherals via connected ESP32/C6 deck or host Linux HCI (F-50).
+func (a *App) RunCyberdeckBleScan(source string, durationS int) ([]core.BleDeviceEntry, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if strings.EqualFold(strings.TrimSpace(source), "host") {
+		return wireless.ScanHostBluetooth(ctx)
+	}
+	return a.ensureCyberdeck().ScanDeckBle(ctx, durationS)
+}
+
+// InspectCyberdeckBleGatt enumerates GATT services/characteristics on an authorized BLE device (F-50).
+func (a *App) InspectCyberdeckBleGatt(address string) ([]core.BleGattCharacteristic, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().InspectDeckBleGatt(ctx, address)
+}
+
+// WriteCyberdeckBleGatt writes verified hex bytes to a writable BLE GATT characteristic (F-50).
+func (a *App) WriteCyberdeckBleGatt(req core.BleGattWriteRequest) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().WriteDeckBleGatt(ctx, req)
+}
+
+// RunCyberdeckZigbeeScan sweeps IEEE 802.15.4 channels 11..26 on a connected ESP32-C6 deck (F-50).
+func (a *App) RunCyberdeckZigbeeScan() (core.ZigbeeScanResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ScanDeckZigbee(ctx)
 }

@@ -71,6 +71,11 @@ type bridgeResponse struct {
 	ATQAHex  string   `json:"atqa_hex,omitempty"`
 	SAKHex   string   `json:"sak_hex,omitempty"`
 	PagesHex []string `json:"pages_hex,omitempty"`
+	// Phase 5: Wireless / BLE / 802.15.4 fields
+	WifiAPs  []core.WifiAccessPoint      `json:"aps,omitempty"`
+	BleDevs  []core.BleDeviceEntry       `json:"ble_devs,omitempty"`
+	BleChars []core.BleGattCharacteristic `json:"gatt,omitempty"`
+	ZigbeeCh []core.ZigbeeChannelReport  `json:"zigbee_ch,omitempty"`
 }
 
 // Manager implements core.SignalBackend over DA-BRIDGE v1 NDJSON-over-Serial (F-50, ADR-0011).
