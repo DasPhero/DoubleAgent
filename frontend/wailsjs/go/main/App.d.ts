@@ -19,6 +19,8 @@ export function AutoDetectSerial(arg1:string):Promise<core.SerialAutoDetectResul
 
 export function BroadcastInput(arg1:Array<string>,arg2:string):Promise<void>;
 
+export function BrowseFirmwareFile():Promise<string>;
+
 export function BuildPivotCommands(arg1:core.NetworkRoute,arg2:string):Promise<core.PivotCommandSet>;
 
 export function BuildWinrmCLICommand(arg1:core.WinrmProfile):Promise<string>;
@@ -117,7 +119,11 @@ export function DeleteWinrmProfile(arg1:string):Promise<void>;
 
 export function DetachRemoteDaemon():Promise<core.RemoteDaemonStatus>;
 
+export function DetectFlashTargets():Promise<Array<core.FlashTargetInfo>>;
+
 export function DetectPivotBinaries():Promise<Array<core.PivotBinaryStatus>>;
+
+export function DetectSdrTools():Promise<core.SdrToolStatus>;
 
 export function DetectWinrmTools():Promise<Array<core.WinrmToolStatus>>;
 
@@ -173,7 +179,11 @@ export function ExportSprayList(arg1:core.SprayExportOptions):Promise<core.Spray
 
 export function ExportTotpTokens(arg1:string):Promise<string>;
 
+export function ExtractSdrChannelOOK(arg1:core.SdrExtractRequest):Promise<core.SignalCapture>;
+
 export function FindCyclicOffset(arg1:string):Promise<number>;
+
+export function FlashCyberdeckFirmware(arg1:core.FlashRequest):Promise<void>;
 
 export function GenerateApiCodeSnippet(arg1:core.ApiRequestItem,arg2:string,arg3:boolean):Promise<string>;
 
@@ -241,6 +251,8 @@ export function GetRemoteDaemonStatus():Promise<core.RemoteDaemonStatus>;
 
 export function GetRemoteEditContent(arg1:string):Promise<string>;
 
+export function GetSdrStatus():Promise<core.SdrStatus>;
+
 export function GetSessionLogStatus(arg1:string):Promise<core.SessionLogStatus>;
 
 export function GetSessionWorkingDir(arg1:string,arg2:string):Promise<core.SessionWorkingDirInfo>;
@@ -274,6 +286,8 @@ export function HealthCheck():Promise<core.AppStatus>;
 export function ImportEngagementFile(arg1:string,arg2:string):Promise<core.EngagementPackage>;
 
 export function ImportEngagementPackage(arg1:string,arg2:string):Promise<core.EngagementPackage>;
+
+export function ImportFlipperSubFile(arg1:string):Promise<core.SignalCapture>;
 
 export function ImportNmapXML(arg1:core.NmapImportRequest):Promise<core.NmapImportSummary>;
 
@@ -335,6 +349,8 @@ export function ListFileTransferServers():Promise<Array<core.FileTransferServerI
 
 export function ListFindings(arg1:string,arg2:string):Promise<Array<core.FindingItem>>;
 
+export function ListFirmwareImages():Promise<Array<core.FirmwareImageInfo>>;
+
 export function ListForwardRules():Promise<Array<core.ForwardRule>>;
 
 export function ListHostedTransferFiles(arg1:string):Promise<Array<core.HostedFileEntry>>;
@@ -366,6 +382,8 @@ export function ListRemoteDaemonTunnels():Promise<Array<core.DaemonTunnelInfo>>;
 export function ListRemoteDir(arg1:string,arg2:string):Promise<Array<core.FileItem>>;
 
 export function ListReportTemplates():Promise<Array<core.ReportTemplate>>;
+
+export function ListSdrDecodedPackets():Promise<Array<core.SdrDecodedPacket>>;
 
 export function ListSerialPorts():Promise<Array<core.SerialPortInfo>>;
 
@@ -575,6 +593,10 @@ export function StartRemoteEdit(arg1:string,arg2:string):Promise<core.RemoteEdit
 
 export function StartRemoteEditWithSudo(arg1:string,arg2:string,arg3:string):Promise<core.RemoteEditSession>;
 
+export function StartSdrRtl433(arg1:number):Promise<void>;
+
+export function StartSdrSpectrum(arg1:core.SdrSpectrumConfig):Promise<void>;
+
 export function StartSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
 
 export function StartSftpDownload(arg1:string,arg2:string,arg3:string):Promise<string>;
@@ -598,6 +620,10 @@ export function StopRawTcpListener(arg1:string):Promise<void>;
 export function StopRemoteDaemon():Promise<core.RemoteDaemonStatus>;
 
 export function StopRemoteDaemonTunnel(arg1:string):Promise<void>;
+
+export function StopSdrRtl433():Promise<void>;
+
+export function StopSdrSpectrum():Promise<void>;
 
 export function StopSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
 

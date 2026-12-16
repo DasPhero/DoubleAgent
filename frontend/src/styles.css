@@ -12939,3 +12939,145 @@ body.perf-low-latency .terminal-bg-layer {
   flex-wrap: wrap;
   gap: 0.3rem;
 }
+
+/* Cyberdeck Phase 2: SDR Spectrum/Waterfall & Built-in Firmware Flasher */
+.cyberdeck-viewport-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.cyberdeck-sdr-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.cyberdeck-sdr-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--bg-glass);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cyberdeck-sdr-presets,
+.cyberdeck-sdr-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sdr-freq-input {
+  width: 96px;
+}
+
+.cyberdeck-sdr-canvas-box {
+  padding: 0.5rem 0.65rem;
+  background: #050811;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cyberdeck-sdr-canvas-box canvas {
+  width: 100%;
+  height: 230px;
+  display: block;
+  cursor: crosshair;
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 24%, transparent);
+}
+
+.cyberdeck-sdr-extract-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--bg-glass);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cyberdeck-sdr-telemetry,
+.cyberdeck-sdr-extract-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cyberdeck-sdr-packets {
+  flex: 1;
+  min-height: 0;
+  padding: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.cyberdeck-sdr-packet-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) auto minmax(120px, 1.4fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.32rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
+.cyberdeck-sdr-packet-row .pkt-model {
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+.cyberdeck-sdr-packet-row .pkt-freq {
+  color: var(--accent-text);
+}
+
+.cyberdeck-sdr-packet-row .pkt-summary {
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cyberdeck-flash-modal {
+  width: min(680px, 94vw);
+  max-height: 86vh;
+}
+
+.cyberdeck-flash-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.cyberdeck-flash-file-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cyberdeck-flash-file-row input {
+  flex: 1;
+}
+
+.cyberdeck-flash-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  align-self: end;
+  padding-bottom: 0.45rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}

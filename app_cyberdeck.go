@@ -14,6 +14,8 @@ import (
 
 	"doubleagent/backend/core"
 	"doubleagent/backend/cyberdeck"
+	"doubleagent/backend/flasher"
+	"doubleagent/backend/sdr"
 )
 
 func (a *App) ensureCyberdeck() *cyberdeck.Manager {
@@ -463,4 +465,139 @@ func (a *App) ExportQuickhackCodeToFile(defaultName, content string) (string, er
 		return "", fmt.Errorf("write exported file: %w", err)
 	}
 	return targetPath, nil
+}
+
+// --- Phase 2: Pure-Go Flasher & Host/F-49 RTL-SDR Engine (F-50) ---
+
+func (a *App) ensureFlasher() *flasher.Manager {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.flasherMgr == nil {
+		a.flasherMgr = flasher.NewManager()
+	}
+	return a.flasherMgr
+}
+
+func (a *App) ensureSdrEngine() *sdr.Engine {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.sdrEngine == nil {
+		a.sdrEngine = sdr.NewEngine(sdr.Callbacks{
+			OnSpectrum: func(frame core.SdrSpectrumFrame) {
+				a.emit(a.ctx, "cyberdeck:sdr-spectrum", frame)
+			},
+			OnPacket: func(pkt core.SdrDecodedPacket) {
+				a.emit(a.ctx, "cyberdeck:sdr-packet", pkt)
+			},
+			OnStatus: func(st core.SdrStatus) {
+				a.emit(a.ctx, "cyberdeck:sdr-status", st)
+			},
+		})
+	}
+	return a.sdrEngine
+}
+
+// DetectFlashTargets lists mounted RP2040 UF2 drives (RPI-RP2) and serial COM/TTY ports for flashing (F-50).
+func (a *App) DetectFlashTargets() ([]core.FlashTargetInfo, error) {
+	return a.ensureFlasher().DetectTargets()
+}
+
+// ListFirmwareImages lists local .bin and .uf2 firmware images from the managed firmware folder and build outputs (F-50).
+func (a *App) ListFirmwareImages() ([]core.FirmwareImageInfo, error) {
+	return a.ensureFlasher().ListFirmwareImages("")
+}
+
+// BrowseFirmwareFile opens a native file picker for .bin or .uf2 microcontroller firmware images (F-50).
+func (a *App) BrowseFirmwareFile() (string, error) {
+	return a.getUIHost().OpenFileDialog(a.ctx, "Select Microcontroller Firmware (.bin / .uf2)", []UIFileFilter{
+		{DisplayName: "Microcontroller Firmware (*.bin;*.uf2)", Pattern: "*.bin;*.uf2"},
+		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+	})
+}
+
+// FlashCyberdeckFirmware flashes a .uf2 (RP2040) or .bin (ESP32/ESP32-C6/ESP8266) image and streams progress events (F-50).
+func (a *App) FlashCyberdeckFirmware(req core.FlashRequest) error {
+	// Release active deck serial connection if flashing the same port
+	st := a.ensureCyberdeck().Status()
+	if st.Connected && !st.Simulated && strings.EqualFold(st.Port, strings.TrimSpace(req.PortOrMount)) {
+		_ = a.ensureCyberdeck().Disconnect()
+	}
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureFlasher().Flash(ctx, req, func(ev core.FlashProgressEvent) {
+		a.emit(a.ctx, "cyberdeck:flash-progress", ev)
+	})
+}
+
+// DetectSdrTools checks for rtl_433, rtl_sdr, and rtl_tcp on the local host or F-49 Remote Daemon (F-50).
+func (a *App) DetectSdrTools() core.SdrToolStatus {
+	return a.ensureSdrEngine().DetectTools()
+}
+
+// GetSdrStatus returns current spectrum and rtl_433 streaming state (F-50).
+func (a *App) GetSdrStatus() core.SdrStatus {
+	return a.ensureSdrEngine().Status()
+}
+
+// StartSdrSpectrum starts live wideband IQ FFT spectrum/waterfall streaming (rtl_sdr, rtl_tcp, or sim) (F-50).
+func (a *App) StartSdrSpectrum(cfg core.SdrSpectrumConfig) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureSdrEngine().StartSpectrum(ctx, cfg)
+}
+
+// StopSdrSpectrum stops any running SDR spectrum stream (F-50).
+func (a *App) StopSdrSpectrum() error {
+	return a.ensureSdrEngine().StopSpectrum()
+}
+
+// ExtractSdrChannelOOK isolates a specific frequency from the wideband IQ stream, extracts OOK pulses,
+// and forwards the normalized Sub-GHz capture into Cyberdeck's Pulse Analyzer (F-50).
+func (a *App) ExtractSdrChannelOOK(req core.SdrExtractRequest) (core.SignalCapture, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cap, err := a.ensureSdrEngine().ExtractChannelOOK(ctx, req)
+	if err != nil {
+		return core.SignalCapture{}, err
+	}
+	a.ensureCyberdeck().InjectSimulatedCapture(cap)
+	return cap, nil
+}
+
+// StartSdrRtl433 launches a supervised rtl_433 JSON auto-decoder on the requested frequency (F-50).
+func (a *App) StartSdrRtl433(freqMHz float64) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureSdrEngine().StartRtl433(ctx, freqMHz)
+}
+
+// StopSdrRtl433 stops the running rtl_433 auto-decoder subprocess (F-50).
+func (a *App) StopSdrRtl433() error {
+	return a.ensureSdrEngine().StopRtl433()
+}
+
+// ListSdrDecodedPackets returns recent packets decoded by rtl_433 (F-50).
+func (a *App) ListSdrDecodedPackets() []core.SdrDecodedPacket {
+	return a.ensureSdrEngine().ListDecodedPackets()
+}
+
+// ImportFlipperSubFile parses a Flipper SubGhz RAW (.sub) string and loads it into Cyberdeck captures (F-50).
+func (a *App) ImportFlipperSubFile(raw string) (core.SignalCapture, error) {
+	cap, err := core.ParseFlipperSubFile(raw)
+	if err != nil {
+		return core.SignalCapture{}, err
+	}
+	cap.ID = randomQuickhackID("cap")
+	cap.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+	a.ensureCyberdeck().InjectSimulatedCapture(cap)
+	return cap, nil
 }

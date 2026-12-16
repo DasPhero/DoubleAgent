@@ -120,6 +120,43 @@ describe('CyberdeckView (F-50)', () => {
             ...connectedSim,
             slots: [{ slot: 1, occupied: true, name: 'IR: NEC STANDARD REPLAY', triggerMode: 'button' }],
           }),
+          DetectFlashTargets: vi.fn().mockResolvedValue([
+            {
+              boardId: 'pico',
+              method: 'uf2',
+              portOrMount: '/media/user/RPI-RP2',
+              label: 'RP2040 UF2 Drive (/media/user/RPI-RP2)',
+              ready: true,
+              hint: 'Ready for instant UF2 copy flash.',
+            },
+          ]),
+          ListFirmwareImages: vi.fn().mockResolvedValue([]),
+          DetectSdrTools: vi.fn().mockResolvedValue({
+            rtl433Found: false,
+            rtlSdrFound: false,
+            rtlTcpFound: false,
+            setupHint: 'SIM mode works offline.',
+          }),
+          GetSdrStatus: vi.fn().mockResolvedValue({
+            spectrumRunning: false,
+            rtl433Running: false,
+            activeConfig: { centerFreqMHz: 433.92, sampleRateHz: 2048000, gainDb: 0, fftSize: 512, source: 'sim' },
+          }),
+          ListSdrDecodedPackets: vi.fn().mockResolvedValue([]),
+          StartSdrSpectrum: vi.fn().mockResolvedValue(undefined),
+          StopSdrSpectrum: vi.fn().mockResolvedValue(undefined),
+          ExtractSdrChannelOOK: vi.fn().mockResolvedValue({
+            id: 'cap-sdr-1',
+            kind: 'subghz',
+            name: 'SDR OOK 434.0000 MHz',
+            capturedAt: '2026-12-16T15:30:00Z',
+            protocol: 'RAW',
+            frequencyMHz: 434.0,
+            modulation: 'OOK',
+            rawTimingsUs: [600, -600, 1200, -600],
+            durationMs: 3.0,
+            pulseCount: 4,
+          }),
         },
       },
     };
@@ -165,6 +202,32 @@ describe('CyberdeckView (F-50)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^LOAD$/i }));
     await waitFor(() => {
       expect(screen.getByText(/Loaded .* into Deck Flash Slot #1/i)).toBeTruthy();
+    });
+  });
+
+  it('opens built-in flasher modal and switches to RF Spectrum / SDR mode for OOK extraction', async () => {
+    render(<CyberdeckView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /FLASH/i })).toBeTruthy();
+    });
+
+    // Open built-in Flash modal and verify detected RP2040 target
+    fireEvent.click(screen.getByRole('button', { name: /FLASH/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: /Cyberdeck Firmware Flasher/i })).toBeTruthy();
+      expect(screen.getByText(/RP2040 UF2 Drive/i)).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^CLOSE$/i }));
+
+    // Switch viewport to RF Spectrum / SDR and run targeted OOK pulse extraction
+    fireEvent.click(screen.getByRole('tab', { name: /RF SPECTRUM \/ SDR/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /EXTRACT OOK PULSES/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /EXTRACT OOK PULSES/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Loaded SDR OOK 434\.0000 MHz/i)).toBeTruthy();
     });
   });
 });

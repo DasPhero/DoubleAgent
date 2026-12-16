@@ -20,6 +20,8 @@ import (
 	"doubleagent/backend/apiclient"
 	"doubleagent/backend/core"
 	"doubleagent/backend/cyberdeck"
+	"doubleagent/backend/flasher"
+	"doubleagent/backend/sdr"
 	"doubleagent/backend/data"
 	"doubleagent/backend/health"
 	"doubleagent/backend/hexrunner"
@@ -90,6 +92,8 @@ type App struct {
 	apiClient                   *apiclient.Client
 	hexRunner                   *hexrunner.Runner
 	cyberdeckMgr                *cyberdeck.Manager
+	flasherMgr                  *flasher.Manager
+	sdrEngine                   *sdr.Engine
 
 	remoteDaemonMu       sync.Mutex
 	remoteDaemonClient   *remotedaemon.Client
@@ -524,6 +528,9 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	if a.cyberdeckMgr != nil {
 		_ = a.cyberdeckMgr.Disconnect()
+	}
+	if a.sdrEngine != nil {
+		a.sdrEngine.Close()
 	}
 	if a.pivotMgr != nil {
 		a.pivotMgr.StopAll()

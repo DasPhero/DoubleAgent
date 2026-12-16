@@ -153,6 +153,8 @@ DoubleAgent supports local USB-attached hardware as well as hardware connected t
 │   ├── transfer/               # File staging servers & hash/one-liner generator
 │   ├── serial/                 # Serial/UART port discovery & terminal engine (Windows Win32 + Linux termios)
 │   ├── cyberdeck/              # F-50 DA-BRIDGE v1 NDJSON hardware bridge, quickhack store & session manager
+│   ├── flasher/                # F-50 Pure-Go ESP32/C6/8266 SLIP & RP2040 UF2 firmware flasher
+│   ├── sdr/                    # F-50 Pure-Go RTL-SDR spectrum/waterfall FFT, OOK extractor & rtl_433 engine
 │   ├── winrm/                  # Pure-Go NTLMv2/PtH WS-Man WinRM & PowerShell remoting client
 │   ├── report/                 # Deterministic .docx, Markdown & HTML5 report exporter
 │   ├── remoteagent/            # F-46 NDJSON-RPC client/server & SCM_RIGHTS port elevation

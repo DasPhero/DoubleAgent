@@ -34,6 +34,10 @@ export function BroadcastInput(arg1, arg2) {
   return window['go']['main']['App']['BroadcastInput'](arg1, arg2);
 }
 
+export function BrowseFirmwareFile() {
+  return window['go']['main']['App']['BrowseFirmwareFile']();
+}
+
 export function BuildPivotCommands(arg1, arg2) {
   return window['go']['main']['App']['BuildPivotCommands'](arg1, arg2);
 }
@@ -230,8 +234,16 @@ export function DetachRemoteDaemon() {
   return window['go']['main']['App']['DetachRemoteDaemon']();
 }
 
+export function DetectFlashTargets() {
+  return window['go']['main']['App']['DetectFlashTargets']();
+}
+
 export function DetectPivotBinaries() {
   return window['go']['main']['App']['DetectPivotBinaries']();
+}
+
+export function DetectSdrTools() {
+  return window['go']['main']['App']['DetectSdrTools']();
 }
 
 export function DetectWinrmTools() {
@@ -342,8 +354,16 @@ export function ExportTotpTokens(arg1) {
   return window['go']['main']['App']['ExportTotpTokens'](arg1);
 }
 
+export function ExtractSdrChannelOOK(arg1) {
+  return window['go']['main']['App']['ExtractSdrChannelOOK'](arg1);
+}
+
 export function FindCyclicOffset(arg1) {
   return window['go']['main']['App']['FindCyclicOffset'](arg1);
+}
+
+export function FlashCyberdeckFirmware(arg1) {
+  return window['go']['main']['App']['FlashCyberdeckFirmware'](arg1);
 }
 
 export function GenerateApiCodeSnippet(arg1, arg2, arg3) {
@@ -478,6 +498,10 @@ export function GetRemoteEditContent(arg1) {
   return window['go']['main']['App']['GetRemoteEditContent'](arg1);
 }
 
+export function GetSdrStatus() {
+  return window['go']['main']['App']['GetSdrStatus']();
+}
+
 export function GetSessionLogStatus(arg1) {
   return window['go']['main']['App']['GetSessionLogStatus'](arg1);
 }
@@ -544,6 +568,10 @@ export function ImportEngagementFile(arg1, arg2) {
 
 export function ImportEngagementPackage(arg1, arg2) {
   return window['go']['main']['App']['ImportEngagementPackage'](arg1, arg2);
+}
+
+export function ImportFlipperSubFile(arg1) {
+  return window['go']['main']['App']['ImportFlipperSubFile'](arg1);
 }
 
 export function ImportNmapXML(arg1) {
@@ -666,6 +694,10 @@ export function ListFindings(arg1, arg2) {
   return window['go']['main']['App']['ListFindings'](arg1, arg2);
 }
 
+export function ListFirmwareImages() {
+  return window['go']['main']['App']['ListFirmwareImages']();
+}
+
 export function ListForwardRules() {
   return window['go']['main']['App']['ListForwardRules']();
 }
@@ -728,6 +760,10 @@ export function ListRemoteDir(arg1, arg2) {
 
 export function ListReportTemplates() {
   return window['go']['main']['App']['ListReportTemplates']();
+}
+
+export function ListSdrDecodedPackets() {
+  return window['go']['main']['App']['ListSdrDecodedPackets']();
 }
 
 export function ListSerialPorts() {
@@ -1146,6 +1182,14 @@ export function StartRemoteEditWithSudo(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartRemoteEditWithSudo'](arg1, arg2, arg3);
 }
 
+export function StartSdrRtl433(arg1) {
+  return window['go']['main']['App']['StartSdrRtl433'](arg1);
+}
+
+export function StartSdrSpectrum(arg1) {
+  return window['go']['main']['App']['StartSdrSpectrum'](arg1);
+}
+
 export function StartSessionLogging(arg1) {
   return window['go']['main']['App']['StartSessionLogging'](arg1);
 }
@@ -1192,6 +1236,14 @@ export function StopRemoteDaemon() {
 
 export function StopRemoteDaemonTunnel(arg1) {
   return window['go']['main']['App']['StopRemoteDaemonTunnel'](arg1);
+}
+
+export function StopSdrRtl433() {
+  return window['go']['main']['App']['StopSdrRtl433']();
+}
+
+export function StopSdrSpectrum() {
+  return window['go']['main']['App']['StopSdrSpectrum']();
 }
 
 export function StopSessionLogging(arg1) {

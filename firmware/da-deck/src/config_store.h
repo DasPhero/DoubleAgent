@@ -12,6 +12,11 @@
 struct DeckPinConfig {
   int irRx = DA_DEFAULT_IR_RX;
   int irTx = DA_DEFAULT_IR_TX;
+  int cc1101Cs = DA_DEFAULT_CC1101_CS;
+  int cc1101Gdo0 = DA_DEFAULT_CC1101_GDO0;
+  int spiSck = DA_DEFAULT_SPI_SCK;
+  int spiMiso = DA_DEFAULT_SPI_MISO;
+  int spiMosi = DA_DEFAULT_SPI_MOSI;
   int button = DA_DEFAULT_BTN;
 };
 
@@ -41,6 +46,11 @@ public:
 #if defined(ESP32)
     pins_.irRx = prefs_.getInt("pin_ir_rx", DA_DEFAULT_IR_RX);
     pins_.irTx = prefs_.getInt("pin_ir_tx", DA_DEFAULT_IR_TX);
+    pins_.cc1101Cs = prefs_.getInt("pin_cc_cs", DA_DEFAULT_CC1101_CS);
+    pins_.cc1101Gdo0 = prefs_.getInt("pin_cc_gdo0", DA_DEFAULT_CC1101_GDO0);
+    pins_.spiSck = prefs_.getInt("pin_spi_sck", DA_DEFAULT_SPI_SCK);
+    pins_.spiMiso = prefs_.getInt("pin_spi_miso", DA_DEFAULT_SPI_MISO);
+    pins_.spiMosi = prefs_.getInt("pin_spi_mosi", DA_DEFAULT_SPI_MOSI);
     pins_.button = prefs_.getInt("pin_btn", DA_DEFAULT_BTN);
 #else
     if (LittleFS.exists("/pins.json")) {
@@ -50,6 +60,11 @@ public:
         if (!deserializeJson(doc, f)) {
           pins_.irRx = doc["ir_rx"] | DA_DEFAULT_IR_RX;
           pins_.irTx = doc["ir_tx"] | DA_DEFAULT_IR_TX;
+          pins_.cc1101Cs = doc["cc1101_cs"] | DA_DEFAULT_CC1101_CS;
+          pins_.cc1101Gdo0 = doc["cc1101_gdo0"] | DA_DEFAULT_CC1101_GDO0;
+          pins_.spiSck = doc["spi_sck"] | DA_DEFAULT_SPI_SCK;
+          pins_.spiMiso = doc["spi_miso"] | DA_DEFAULT_SPI_MISO;
+          pins_.spiMosi = doc["spi_mosi"] | DA_DEFAULT_SPI_MOSI;
           pins_.button = doc["button"] | DA_DEFAULT_BTN;
         }
         f.close();
@@ -63,11 +78,21 @@ public:
 #if defined(ESP32)
     prefs_.putInt("pin_ir_rx", pins_.irRx);
     prefs_.putInt("pin_ir_tx", pins_.irTx);
+    prefs_.putInt("pin_cc_cs", pins_.cc1101Cs);
+    prefs_.putInt("pin_cc_gdo0", pins_.cc1101Gdo0);
+    prefs_.putInt("pin_spi_sck", pins_.spiSck);
+    prefs_.putInt("pin_spi_miso", pins_.spiMiso);
+    prefs_.putInt("pin_spi_mosi", pins_.spiMosi);
     prefs_.putInt("pin_btn", pins_.button);
 #else
     JsonDocument doc;
     doc["ir_rx"] = pins_.irRx;
     doc["ir_tx"] = pins_.irTx;
+    doc["cc1101_cs"] = pins_.cc1101Cs;
+    doc["cc1101_gdo0"] = pins_.cc1101Gdo0;
+    doc["spi_sck"] = pins_.spiSck;
+    doc["spi_miso"] = pins_.spiMiso;
+    doc["spi_mosi"] = pins_.spiMosi;
     doc["button"] = pins_.button;
     File f = LittleFS.open("/pins.json", "w");
     if (f) {

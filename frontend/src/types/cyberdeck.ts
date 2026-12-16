@@ -130,3 +130,104 @@ export interface QuickhackCodeBundle {
   flipperExt: string;
   rawSummary: string;
 }
+
+export interface FirmwareImageInfo {
+  id: string;
+  name: string;
+  boardId: string;
+  format: 'bin' | 'uf2' | string;
+  filePath: string;
+  sizeBytes: number;
+  exists: boolean;
+  version?: string;
+  description?: string;
+  offsetHex?: string;
+}
+
+export interface FlashTargetInfo {
+  boardId: string;
+  method: 'uf2' | 'slip' | string;
+  portOrMount: string;
+  label: string;
+  ready: boolean;
+  hint?: string;
+}
+
+export interface FlashRequest {
+  boardId: string;
+  method: string;
+  portOrMount: string;
+  firmwarePath: string;
+  baudRate?: number;
+  offset?: number;
+  useEsptoolFallback?: boolean;
+}
+
+export interface FlashProgressEvent {
+  stage: string;
+  percent: number;
+  message: string;
+  done: boolean;
+  error?: string;
+}
+
+export interface SdrToolStatus {
+  rtl433Found: boolean;
+  rtl433Path?: string;
+  rtlSdrFound: boolean;
+  rtlSdrPath?: string;
+  rtlTcpFound: boolean;
+  rtlTcpPath?: string;
+  setupHint: string;
+}
+
+export interface SdrSpectrumConfig {
+  centerFreqMHz: number;
+  sampleRateHz: number;
+  gainDb: number;
+  fftSize: number;
+  source: 'rtl_sdr' | 'rtl_tcp' | 'sim' | string;
+  tcpAddr?: string;
+}
+
+export interface SdrStatus {
+  spectrumRunning: boolean;
+  rtl433Running: boolean;
+  activeConfig: SdrSpectrumConfig;
+  rtl433FreqMHz?: number;
+  lastError?: string;
+}
+
+export interface SdrSpectrumFrame {
+  timestamp: string;
+  centerFreqMHz: number;
+  sampleRateHz: number;
+  binsDb: number[];
+  peakFreqMHz: number;
+  peakDb: number;
+  noiseFloorDb: number;
+}
+
+export interface SdrExtractRequest {
+  centerFreqMHz: number;
+  targetFreqMHz: number;
+  sampleRateHz: number;
+  bandwidthHz?: number;
+  durationMs?: number;
+  source: string;
+  tcpAddr?: string;
+}
+
+export interface SdrDecodedPacket {
+  id: string;
+  timestamp: string;
+  model: string;
+  protocol?: string;
+  frequencyMHz: number;
+  modulation?: string;
+  rssi?: number;
+  summary: string;
+  fields?: Record<string, string>;
+  rawJson?: string;
+  capture?: SignalCapture | null;
+}

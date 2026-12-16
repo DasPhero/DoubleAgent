@@ -7,12 +7,12 @@ Lightweight, modular microcontroller firmware for DoubleAgent **Cyberdeck — Si
 - **Runtime-Configurable Pinouts:** GPIO pin mappings (`ir_rx`, `ir_tx`, `button`, etc.) are persisted in onboard flash (NVS / LittleFS) via `config.set` without recompiling.
 - **Live & Standalone Quickhack Slots:** Signals can be captured and replayed live over USB-Serial, or saved into onboard flash slots (`1..8` on ESP32/ESP32-C6, `1..4` on ESP8266) and triggered autonomously via the configured hardware button (or on boot).
 
-## Supported Targets (Phase 1)
-- `esp32` — ESP32 Classic (`ir` module + 8 flash slots)
-- `esp32c6` — ESP32-C6 (`ir` module + 8 flash slots, native USB CDC)
-- `esp8266` — ESP8266 (`ir` module + 4 flash slots)
+## Supported Targets (Phases 1–2)
+- `esp32` — ESP32 Classic (`ir` + `subghz` CC1101 modules + 8 flash slots)
+- `esp32c6` — ESP32-C6 (`ir` + `subghz` CC1101 modules + 8 flash slots, native USB CDC)
+- `esp8266` — ESP8266 (`ir` + `subghz` CC1101 modules + 4 flash slots)
 
-*(Phase 2 adds `mod_subghz_cc1101`; Phase 3 adds `rp2040-pico` UF2 firmware with PIO Logic Analyzer, bus tools, and USB-HID; Phase 4 adds RFID/NFC; Phase 5 adds BLE/Wi-Fi/802.15.4.)*
+*(Phase 3 adds `rp2040-pico` UF2 firmware with PIO Logic Analyzer, bus tools, and USB-HID; Phase 4 adds RFID/NFC; Phase 5 adds BLE/Wi-Fi/802.15.4.)*
 
 ## Build & Flash (PlatformIO)
 

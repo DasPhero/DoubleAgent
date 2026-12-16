@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CyberIcon, type CyberIconName } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
+import { SdrSpectrumView } from './SdrSpectrumView';
+import { CyberdeckFlashModal } from './CyberdeckFlashModal';
 import type {
   BoardPinoutProfile,
   BoardSpec,
@@ -53,6 +55,7 @@ interface CyberdeckWailsApi {
   SaveDeckPinoutProfile?: (profile: BoardPinoutProfile) => Promise<BoardPinoutProfile>;
   DeleteDeckPinoutProfile?: (id: string) => Promise<void>;
   ExportQuickhackCodeToFile?: (defaultName: string, content: string) => Promise<string>;
+  ImportFlipperSubFile?: (raw: string) => Promise<SignalCapture>;
 }
 
 interface WailsRuntimeEvents {
@@ -134,6 +137,10 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [diffResult, setDiffResult] = useState<PulseDiffResult | null>(null);
 
   const [rightTab, setRightTab] = useState<'briefing' | 'code' | 'pins'>('briefing');
+  const [viewportMode, setViewportMode] = useState<'pulse' | 'sdr'>('pulse');
+  const [showFlashModal, setShowFlashModal] = useState<boolean>(false);
+  const [showSubImport, setShowSubImport] = useState<boolean>(false);
+  const [subImportText, setSubImportText] = useState<string>('');
   const [codeFormat, setCodeFormat] = useState<'bridge' | 'arduino' | 'flipper' | 'raw'>('bridge');
   const [codeBundle, setCodeBundle] = useState<QuickhackCodeBundle | null>(null);
 
@@ -716,6 +723,14 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               <CyberIcon name="stop" size={12} /> DISCONNECT DECK
             </button>
           )}
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm"
+            onClick={() => setShowFlashModal(true)}
+            title="Flash DA-Deck or custom firmware (.bin / .uf2)"
+          >
+            <CyberIcon name="upload" size={12} /> FLASH
+          </button>
         </div>
       </div>
 
@@ -826,12 +841,29 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
           </div>
         </section>
 
-        {/* CENTER COLUMN: LIVE VIEWPORT & SIGNAL ANALYZER */}
+        {/* CENTER COLUMN: LIVE VIEWPORT & SIGNAL ANALYZER / SDR SPECTRUM */}
         <section className="cyberdeck-panel cyberdeck-viewport" aria-label="Signal Viewport">
           <div className="cyberdeck-panel-header">
-            <span className="cyberdeck-panel-title">
-              <CyberIcon name="wave" size={13} /> LIVE SIGNAL VIEWPORT
-            </span>
+            <div className="cyberdeck-viewport-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewportMode === 'pulse'}
+                className={`cyber-tab-btn ${viewportMode === 'pulse' ? 'active' : ''}`}
+                onClick={() => setViewportMode('pulse')}
+              >
+                <CyberIcon name="wave" size={12} /> PULSE ANALYZER
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewportMode === 'sdr'}
+                className={`cyber-tab-btn ${viewportMode === 'sdr' ? 'active' : ''}`}
+                onClick={() => setViewportMode('sdr')}
+              >
+                <CyberIcon name="radar" size={12} /> RF SPECTRUM / SDR
+              </button>
+            </div>
             <div className="cyberdeck-viewport-meta">
               {displayedCapture ? (
                 <>
@@ -849,78 +881,142 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
             </div>
           </div>
 
-          <div className="cyberdeck-analyzer-wrap">
-            <SignalAnalyzerView
-              mode="pulse"
-              pulseCapture={displayedCapture}
-              compareCapture={compareCapture}
-            />
-          </div>
-
-          {/* Primary Tactical Actions */}
-          <div className="cyberdeck-action-bar">
-            <button
-              type="button"
-              className={`cyber-btn cyber-btn-sm ${deckStatus.captureActive ? 'cyber-btn-danger' : 'cyber-btn-secondary'}`}
-              disabled={!deckStatus.connected}
-              onClick={() => void handleToggleCapture()}
-            >
-              <CyberIcon name={deckStatus.captureActive ? 'stop' : 'record'} size={13} />
-              {deckStatus.captureActive ? 'STOP CAPTURE' : 'ARM CAPTURE'}
-            </button>
-
-            {deckStatus.connected && deckStatus.simulated && (
-              <button
-                type="button"
-                className="cyber-btn cyber-btn-sm cyber-btn-accent"
-                onClick={() => void handleSimulateIRCapture()}
-              >
-                <CyberIcon name="bolt" size={13} /> SIMULATE IR PULSE
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="cyber-btn cyber-btn-sm cyber-btn-primary"
-              disabled={!deckStatus.connected || !selectedQuickhack}
-              onClick={() => void handleExecuteQuickhack()}
-            >
-              <CyberIcon name="play" size={13} />
-              {selectedQuickhack?.action === 'replay' ? 'EXECUTE / REPLAY' : 'RUN QUICKHACK'}
-            </button>
-
-            <button
-              type="button"
-              className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-              disabled={!displayedCapture}
-              onClick={() => {
-                setSaveNameDraft(
-                  displayedCapture?.name
-                    ? `${displayedCapture.kind.toUpperCase()}: ${displayedCapture.name}`
-                    : 'CUSTOM SIGNAL'
-                );
-                setShowSaveForm((prev) => !prev);
+          {viewportMode === 'sdr' ? (
+            <SdrSpectrumView
+              onExtractedCapture={(cap) => {
+                setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
+                setActiveCapture(cap);
+                setViewportMode('pulse');
+                setBanner({
+                  kind: 'success',
+                  text: `Loaded ${cap.name} (${cap.pulseCount ?? 0} pulses) into Pulse Analyzer.`,
+                });
               }}
-            >
-              <CyberIcon name="save" size={13} /> SAVE QUICKHACK
-            </button>
+            />
+          ) : (
+            <>
+              <div className="cyberdeck-analyzer-wrap">
+                <SignalAnalyzerView
+                  mode="pulse"
+                  pulseCapture={displayedCapture}
+                  compareCapture={compareCapture}
+                />
+              </div>
 
-            {onSaveToEvidence && displayedCapture && (
-              <button
-                type="button"
-                className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-                onClick={() =>
-                  onSaveToEvidence(
-                    `Signal Capture: ${displayedCapture.name}`,
-                    'Hardware & Signals',
-                    codeBundle?.rawSummary || JSON.stringify(displayedCapture, null, 2)
-                  )
-                }
-              >
-                <CyberIcon name="shield" size={13} /> EVIDENCE
-              </button>
-            )}
-          </div>
+              {/* Primary Tactical Actions */}
+              <div className="cyberdeck-action-bar">
+                <button
+                  type="button"
+                  className={`cyber-btn cyber-btn-sm ${deckStatus.captureActive ? 'cyber-btn-danger' : 'cyber-btn-secondary'}`}
+                  disabled={!deckStatus.connected}
+                  onClick={() => void handleToggleCapture()}
+                >
+                  <CyberIcon name={deckStatus.captureActive ? 'stop' : 'record'} size={13} />
+                  {deckStatus.captureActive ? 'STOP CAPTURE' : 'ARM CAPTURE'}
+                </button>
+
+                {deckStatus.connected && deckStatus.simulated && (
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn-sm cyber-btn-accent"
+                    onClick={() => void handleSimulateIRCapture()}
+                  >
+                    <CyberIcon name="bolt" size={13} /> SIMULATE IR PULSE
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="cyber-btn cyber-btn-sm cyber-btn-primary"
+                  disabled={!deckStatus.connected || !selectedQuickhack}
+                  onClick={() => void handleExecuteQuickhack()}
+                >
+                  <CyberIcon name="play" size={13} />
+                  {selectedQuickhack?.action === 'replay' ? 'EXECUTE / REPLAY' : 'RUN QUICKHACK'}
+                </button>
+
+                <button
+                  type="button"
+                  className="cyber-btn cyber-btn-sm cyber-btn-secondary"
+                  disabled={!displayedCapture}
+                  onClick={() => {
+                    setSaveNameDraft(
+                      displayedCapture?.name
+                        ? `${displayedCapture.kind.toUpperCase()}: ${displayedCapture.name}`
+                        : 'CUSTOM SIGNAL'
+                    );
+                    setShowSaveForm((prev) => !prev);
+                  }}
+                >
+                  <CyberIcon name="save" size={13} /> SAVE QUICKHACK
+                </button>
+
+                <button
+                  type="button"
+                  className="cyber-btn cyber-btn-sm cyber-btn-secondary"
+                  onClick={() => setShowSubImport((prev) => !prev)}
+                >
+                  <CyberIcon name="download" size={13} /> IMPORT .SUB
+                </button>
+
+                {onSaveToEvidence && displayedCapture && (
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn-sm cyber-btn-secondary"
+                    onClick={() =>
+                      onSaveToEvidence(
+                        `Signal Capture: ${displayedCapture.name}`,
+                        'Hardware & Signals',
+                        codeBundle?.rawSummary || JSON.stringify(displayedCapture, null, 2)
+                      )
+                    }
+                  >
+                    <CyberIcon name="shield" size={13} /> EVIDENCE
+                  </button>
+                )}
+              </div>
+
+              {showSubImport && (
+                <form
+                  className="cyberdeck-inline-form"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const api = getCyberdeckApi();
+                    if (!api?.ImportFlipperSubFile || !subImportText.trim()) return;
+                    try {
+                      const imported = await api.ImportFlipperSubFile(subImportText);
+                      setRecentCaptures((prev) => [imported, ...prev].slice(0, 64));
+                      setActiveCapture(imported);
+                      setShowSubImport(false);
+                      setSubImportText('');
+                      setBanner({
+                        kind: 'success',
+                        text: `Imported ${imported.name} (${imported.pulseCount ?? 0} pulses).`,
+                      });
+                    } catch (err: unknown) {
+                      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+                    }
+                  }}
+                >
+                  <textarea
+                    className="cyber-textarea"
+                    rows={3}
+                    placeholder="Paste Flipper SubGhz RAW (.sub) content here..."
+                    value={subImportText}
+                    onChange={(e) => setSubImportText(e.target.value)}
+                  />
+                  <button type="submit" className="cyber-hud-btn btn-sm btn-primary">
+                    IMPORT
+                  </button>
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm btn-cancel"
+                    onClick={() => setShowSubImport(false)}
+                  >
+                    CANCEL
+                  </button>
+                </form>
+              )}
 
           {showSaveForm && displayedCapture && (
             <form className="cyberdeck-inline-form" onSubmit={(e) => void handleSaveCaptureAsQuickhack(e)}>
@@ -1054,6 +1150,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               </div>
             </div>
           </div>
+          </>
+          )}
         </section>
 
         {/* RIGHT COLUMN: KIROSHI-STYLE BRIEFING / CODE / PINS INSPECTOR */}
@@ -1354,6 +1452,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
           </div>
         </section>
       </div>
+
+      {showFlashModal && <CyberdeckFlashModal onClose={() => setShowFlashModal(false)} />}
     </div>
   );
 }

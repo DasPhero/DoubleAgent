@@ -2250,6 +2250,82 @@ export namespace core {
 		}
 	}
 	
+	export class FirmwareImageInfo {
+	    id: string;
+	    name: string;
+	    boardId: string;
+	    format: string;
+	    filePath: string;
+	    sizeBytes: number;
+	    exists: boolean;
+	    version?: string;
+	    description?: string;
+	    offsetHex?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FirmwareImageInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.boardId = source["boardId"];
+	        this.format = source["format"];
+	        this.filePath = source["filePath"];
+	        this.sizeBytes = source["sizeBytes"];
+	        this.exists = source["exists"];
+	        this.version = source["version"];
+	        this.description = source["description"];
+	        this.offsetHex = source["offsetHex"];
+	    }
+	}
+	export class FlashRequest {
+	    boardId: string;
+	    method: string;
+	    portOrMount: string;
+	    firmwarePath: string;
+	    baudRate?: number;
+	    offset?: number;
+	    useEsptoolFallback?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FlashRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.method = source["method"];
+	        this.portOrMount = source["portOrMount"];
+	        this.firmwarePath = source["firmwarePath"];
+	        this.baudRate = source["baudRate"];
+	        this.offset = source["offset"];
+	        this.useEsptoolFallback = source["useEsptoolFallback"];
+	    }
+	}
+	export class FlashTargetInfo {
+	    boardId: string;
+	    method: string;
+	    portOrMount: string;
+	    label: string;
+	    ready: boolean;
+	    hint?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FlashTargetInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.method = source["method"];
+	        this.portOrMount = source["portOrMount"];
+	        this.label = source["label"];
+	        this.ready = source["ready"];
+	        this.hint = source["hint"];
+	    }
+	}
 	
 	export class ForwardTunnelStatus {
 	    id: string;
@@ -4549,6 +4625,164 @@ export namespace core {
 		    }
 		    return a;
 		}
+	}
+	export class SdrDecodedPacket {
+	    id: string;
+	    timestamp: string;
+	    model: string;
+	    protocol?: string;
+	    frequencyMHz: number;
+	    modulation?: string;
+	    rssi?: number;
+	    summary: string;
+	    fields?: Record<string, string>;
+	    rawJson?: string;
+	    capture?: SignalCapture;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrDecodedPacket(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.timestamp = source["timestamp"];
+	        this.model = source["model"];
+	        this.protocol = source["protocol"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.modulation = source["modulation"];
+	        this.rssi = source["rssi"];
+	        this.summary = source["summary"];
+	        this.fields = source["fields"];
+	        this.rawJson = source["rawJson"];
+	        this.capture = this.convertValues(source["capture"], SignalCapture);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SdrExtractRequest {
+	    centerFreqMHz: number;
+	    targetFreqMHz: number;
+	    sampleRateHz: number;
+	    bandwidthHz?: number;
+	    durationMs?: number;
+	    source: string;
+	    tcpAddr?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrExtractRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.centerFreqMHz = source["centerFreqMHz"];
+	        this.targetFreqMHz = source["targetFreqMHz"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.bandwidthHz = source["bandwidthHz"];
+	        this.durationMs = source["durationMs"];
+	        this.source = source["source"];
+	        this.tcpAddr = source["tcpAddr"];
+	    }
+	}
+	export class SdrSpectrumConfig {
+	    centerFreqMHz: number;
+	    sampleRateHz: number;
+	    gainDb: number;
+	    fftSize: number;
+	    source: string;
+	    tcpAddr?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrSpectrumConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.centerFreqMHz = source["centerFreqMHz"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.gainDb = source["gainDb"];
+	        this.fftSize = source["fftSize"];
+	        this.source = source["source"];
+	        this.tcpAddr = source["tcpAddr"];
+	    }
+	}
+	export class SdrStatus {
+	    spectrumRunning: boolean;
+	    rtl433Running: boolean;
+	    activeConfig: SdrSpectrumConfig;
+	    rtl433FreqMHz?: number;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.spectrumRunning = source["spectrumRunning"];
+	        this.rtl433Running = source["rtl433Running"];
+	        this.activeConfig = this.convertValues(source["activeConfig"], SdrSpectrumConfig);
+	        this.rtl433FreqMHz = source["rtl433FreqMHz"];
+	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SdrToolStatus {
+	    rtl433Found: boolean;
+	    rtl433Path?: string;
+	    rtlSdrFound: boolean;
+	    rtlSdrPath?: string;
+	    rtlTcpFound: boolean;
+	    rtlTcpPath?: string;
+	    setupHint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrToolStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rtl433Found = source["rtl433Found"];
+	        this.rtl433Path = source["rtl433Path"];
+	        this.rtlSdrFound = source["rtlSdrFound"];
+	        this.rtlSdrPath = source["rtlSdrPath"];
+	        this.rtlTcpFound = source["rtlTcpFound"];
+	        this.rtlTcpPath = source["rtlTcpPath"];
+	        this.setupHint = source["setupHint"];
+	    }
 	}
 	export class SerialAutoDetectResult {
 	    port: string;

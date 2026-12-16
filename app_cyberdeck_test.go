@@ -121,3 +121,57 @@ func TestApp_CyberdeckWorkflowAndVaultPersistence_F50(t *testing.T) {
 		t.Fatal("expected cyberdeck events to be emitted during workflow")
 	}
 }
+
+func TestApp_CyberdeckPhase2FlasherSdrAndSubImport_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+	defer func() {
+		if app.sdrEngine != nil {
+			app.sdrEngine.Close()
+		}
+	}()
+
+	if _, err := app.DetectFlashTargets(); err != nil {
+		t.Fatalf("DetectFlashTargets: %v", err)
+	}
+	tools := app.DetectSdrTools()
+	if tools.SetupHint == "" {
+		t.Fatal("expected OS-aware SDR setup hint")
+	}
+
+	// Start simulated spectrum, extract targeted OOK channel at +80 kHz (434.00 MHz), and stop
+	if err := app.StartSdrSpectrum(core.SdrSpectrumConfig{
+		CenterFreqMHz: 433.92,
+		SampleRateHz:  2048000,
+		FFTSize:       512,
+		Source:        "sim",
+	}); err != nil {
+		t.Fatalf("StartSdrSpectrum sim: %v", err)
+	}
+	extracted, err := app.ExtractSdrChannelOOK(core.SdrExtractRequest{
+		CenterFreqMHz: 433.92,
+		TargetFreqMHz: 434.00,
+		SampleRateHz:  2048000,
+		BandwidthHz:   35000,
+		Source:        "sim",
+	})
+	if err != nil {
+		t.Fatalf("ExtractSdrChannelOOK: %v", err)
+	}
+	if extracted.Kind != core.SignalSubGHz || extracted.PulseCount == 0 {
+		t.Fatalf("unexpected extracted capture: %+v", extracted)
+	}
+	if err := app.StopSdrSpectrum(); err != nil {
+		t.Fatalf("StopSdrSpectrum: %v", err)
+	}
+
+	// Import Flipper .sub RAW capture
+	imported, err := app.ImportFlipperSubFile("Filetype: Flipper SubGhz RAW File\nFrequency: 433920000\nProtocol: RAW\nRAW_Data: 500 -500 1000 -500\n")
+	if err != nil {
+		t.Fatalf("ImportFlipperSubFile: %v", err)
+	}
+	if imported.Kind != core.SignalSubGHz || imported.PulseCount != 4 {
+		t.Fatalf("unexpected imported .sub capture: %+v", imported)
+	}
+}

@@ -3,9 +3,11 @@
 
 #include "config_store.h"
 #include "mod_ir.h"
+#include "mod_subghz.h"
 
 static DeckConfigStore gStore;
 static DeckIrModule gIr;
+static DeckSubGhzModule gSubGhz;
 static String gLineBuf;
 static uint32_t gLastBtnMs = 0;
 
@@ -37,10 +39,18 @@ static void handleCaps(uint64_t id) {
 
   JsonArray mods = resp["mods"].to<JsonArray>();
   mods.add("ir");
+  if (gSubGhz.isReady()) {
+    mods.add("subghz");
+  }
 
   JsonObject pins = resp["pins"].to<JsonObject>();
   pins["ir_rx"] = gStore.pins().irRx;
   pins["ir_tx"] = gStore.pins().irTx;
+  pins["cc1101_cs"] = gStore.pins().cc1101Cs;
+  pins["cc1101_gdo0"] = gStore.pins().cc1101Gdo0;
+  pins["spi_sck"] = gStore.pins().spiSck;
+  pins["spi_miso"] = gStore.pins().spiMiso;
+  pins["spi_mosi"] = gStore.pins().spiMosi;
   pins["button"] = gStore.pins().button;
 
   JsonArray slots = resp["slots"].to<JsonArray>();
@@ -77,6 +87,10 @@ static bool executeSlot(int slot) {
     uint32_t carrier = doc["carrier_hz"] | 38000;
     return gIr.transmitRaw(doc["raw_us"].as<JsonArrayConst>(), carrier, 1);
   }
+  if (kind == "subghz") {
+    float freq = doc["freq_mhz"] | 433.92f;
+    return gSubGhz.transmitRaw(doc["raw_us"].as<JsonArrayConst>(), freq, 1);
+  }
   return false;
 }
 
@@ -104,10 +118,16 @@ static void processLine(const String& line) {
     if (!pins.isNull()) {
       if (pins["ir_rx"].is<int>()) next.irRx = pins["ir_rx"].as<int>();
       if (pins["ir_tx"].is<int>()) next.irTx = pins["ir_tx"].as<int>();
+      if (pins["cc1101_cs"].is<int>()) next.cc1101Cs = pins["cc1101_cs"].as<int>();
+      if (pins["cc1101_gdo0"].is<int>()) next.cc1101Gdo0 = pins["cc1101_gdo0"].as<int>();
+      if (pins["spi_sck"].is<int>()) next.spiSck = pins["spi_sck"].as<int>();
+      if (pins["spi_miso"].is<int>()) next.spiMiso = pins["spi_miso"].as<int>();
+      if (pins["spi_mosi"].is<int>()) next.spiMosi = pins["spi_mosi"].as<int>();
       if (pins["button"].is<int>()) next.button = pins["button"].as<int>();
     }
     gStore.savePins(next);
     gIr.begin(next.irRx, next.irTx);
+    gSubGhz.begin(next.cc1101Cs, next.cc1101Gdo0, next.spiSck, next.spiMiso, next.spiMosi);
     if (next.button >= 0) {
       pinMode(next.button, INPUT_PULLUP);
     }
@@ -134,6 +154,38 @@ static void processLine(const String& line) {
       sendOk(id);
     } else {
       sendErr(id, "IR transmit failed (check IR_TX pin and raw_us payload)");
+    }
+    return;
+  }
+
+  if (cmd == "subghz.rx.start") {
+    if (!gSubGhz.isReady()) {
+      sendErr(id, "CC1101 transceiver not detected on configured SPI pins");
+      return;
+    }
+    float freq = req["freq_mhz"] | 433.92f;
+    gSubGhz.startCapture(freq);
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "subghz.rx.stop") {
+    gSubGhz.stopCapture();
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "subghz.tx") {
+    if (!gSubGhz.isReady()) {
+      sendErr(id, "CC1101 transceiver not detected on configured SPI pins");
+      return;
+    }
+    float freq = req["freq_mhz"] | 433.92f;
+    int repeats = req["repeats"] | 1;
+    if (gSubGhz.transmitRaw(req["raw_us"].as<JsonArrayConst>(), freq, repeats)) {
+      sendOk(id);
+    } else {
+      sendErr(id, "Sub-GHz transmit failed (check GDO0 pin and raw_us payload)");
     }
     return;
   }
@@ -178,6 +230,13 @@ void setup() {
   delay(150);
   gStore.begin();
   gIr.begin(gStore.pins().irRx, gStore.pins().irTx);
+  gSubGhz.begin(
+    gStore.pins().cc1101Cs,
+    gStore.pins().cc1101Gdo0,
+    gStore.pins().spiSck,
+    gStore.pins().spiMiso,
+    gStore.pins().spiMosi
+  );
   if (gStore.pins().button >= 0) {
     pinMode(gStore.pins().button, INPUT_PULLUP);
   }
@@ -208,6 +267,7 @@ void loop() {
   }
 
   gIr.pollCapture();
+  gSubGhz.pollCapture();
 
   // Standalone button trigger for slot #1 (active-low BOOT/user button with 350ms debounce)
   int btnPin = gStore.pins().button;
