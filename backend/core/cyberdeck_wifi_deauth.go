@@ -14,7 +14,7 @@ import (
 // capability gated by an explicit ConfirmDeauth flag validated in Go, mirroring the other
 // destructive deck operations (T5577 / NDEF / MIFARE Block 0 / BLE GATT write / USB-HID macro).
 // Note that 802.11w PMF (Protected Management Frames) renders deauth ineffective — the Wi-Fi
-// posture audit (cyberdeck_phase5.go) already surfaces which APs enforce PMF.
+// posture audit (cyberdeck_wireless.go) already surfaces which APs enforce PMF.
 
 // BroadcastMAC is the layer-2 broadcast address used to deauthenticate every client of an AP.
 const BroadcastMAC = "FF:FF:FF:FF:FF:FF"
