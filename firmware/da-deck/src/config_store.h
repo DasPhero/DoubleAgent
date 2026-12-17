@@ -17,6 +17,14 @@ struct DeckPinConfig {
   int spiSck = DA_DEFAULT_SPI_SCK;
   int spiMiso = DA_DEFAULT_SPI_MISO;
   int spiMosi = DA_DEFAULT_SPI_MOSI;
+  int loraCs = DA_DEFAULT_LORA_CS;
+  int loraRst = DA_DEFAULT_LORA_RST;
+  int loraDio0 = DA_DEFAULT_LORA_DIO0;
+  int nrf24Ce = DA_DEFAULT_NRF24_CE;
+  int nrf24Csn = DA_DEFAULT_NRF24_CSN;
+  int wiegandD0 = DA_DEFAULT_WIEGAND_D0;
+  int wiegandD1 = DA_DEFAULT_WIEGAND_D1;
+  int sdCs = DA_DEFAULT_SD_CS;
   int button = DA_DEFAULT_BTN;
 };
 
@@ -51,6 +59,14 @@ public:
     pins_.spiSck = prefs_.getInt("pin_spi_sck", DA_DEFAULT_SPI_SCK);
     pins_.spiMiso = prefs_.getInt("pin_spi_miso", DA_DEFAULT_SPI_MISO);
     pins_.spiMosi = prefs_.getInt("pin_spi_mosi", DA_DEFAULT_SPI_MOSI);
+    pins_.loraCs = prefs_.getInt("pin_lora_cs", DA_DEFAULT_LORA_CS);
+    pins_.loraRst = prefs_.getInt("pin_lora_rst", DA_DEFAULT_LORA_RST);
+    pins_.loraDio0 = prefs_.getInt("pin_lora_dio0", DA_DEFAULT_LORA_DIO0);
+    pins_.nrf24Ce = prefs_.getInt("pin_nrf_ce", DA_DEFAULT_NRF24_CE);
+    pins_.nrf24Csn = prefs_.getInt("pin_nrf_csn", DA_DEFAULT_NRF24_CSN);
+    pins_.wiegandD0 = prefs_.getInt("pin_wg_d0", DA_DEFAULT_WIEGAND_D0);
+    pins_.wiegandD1 = prefs_.getInt("pin_wg_d1", DA_DEFAULT_WIEGAND_D1);
+    pins_.sdCs = prefs_.getInt("pin_sd_cs", DA_DEFAULT_SD_CS);
     pins_.button = prefs_.getInt("pin_btn", DA_DEFAULT_BTN);
 #else
     if (LittleFS.exists("/pins.json")) {
@@ -65,6 +81,14 @@ public:
           pins_.spiSck = doc["spi_sck"] | DA_DEFAULT_SPI_SCK;
           pins_.spiMiso = doc["spi_miso"] | DA_DEFAULT_SPI_MISO;
           pins_.spiMosi = doc["spi_mosi"] | DA_DEFAULT_SPI_MOSI;
+          pins_.loraCs = doc["lora_cs"] | DA_DEFAULT_LORA_CS;
+          pins_.loraRst = doc["lora_rst"] | DA_DEFAULT_LORA_RST;
+          pins_.loraDio0 = doc["lora_dio0"] | DA_DEFAULT_LORA_DIO0;
+          pins_.nrf24Ce = doc["nrf24_ce"] | DA_DEFAULT_NRF24_CE;
+          pins_.nrf24Csn = doc["nrf24_csn"] | DA_DEFAULT_NRF24_CSN;
+          pins_.wiegandD0 = doc["wiegand_d0"] | DA_DEFAULT_WIEGAND_D0;
+          pins_.wiegandD1 = doc["wiegand_d1"] | DA_DEFAULT_WIEGAND_D1;
+          pins_.sdCs = doc["sd_cs"] | DA_DEFAULT_SD_CS;
           pins_.button = doc["button"] | DA_DEFAULT_BTN;
         }
         f.close();
@@ -83,6 +107,14 @@ public:
     prefs_.putInt("pin_spi_sck", pins_.spiSck);
     prefs_.putInt("pin_spi_miso", pins_.spiMiso);
     prefs_.putInt("pin_spi_mosi", pins_.spiMosi);
+    prefs_.putInt("pin_lora_cs", pins_.loraCs);
+    prefs_.putInt("pin_lora_rst", pins_.loraRst);
+    prefs_.putInt("pin_lora_dio0", pins_.loraDio0);
+    prefs_.putInt("pin_nrf_ce", pins_.nrf24Ce);
+    prefs_.putInt("pin_nrf_csn", pins_.nrf24Csn);
+    prefs_.putInt("pin_wg_d0", pins_.wiegandD0);
+    prefs_.putInt("pin_wg_d1", pins_.wiegandD1);
+    prefs_.putInt("pin_sd_cs", pins_.sdCs);
     prefs_.putInt("pin_btn", pins_.button);
 #else
     JsonDocument doc;
@@ -93,6 +125,14 @@ public:
     doc["spi_sck"] = pins_.spiSck;
     doc["spi_miso"] = pins_.spiMiso;
     doc["spi_mosi"] = pins_.spiMosi;
+    doc["lora_cs"] = pins_.loraCs;
+    doc["lora_rst"] = pins_.loraRst;
+    doc["lora_dio0"] = pins_.loraDio0;
+    doc["nrf24_ce"] = pins_.nrf24Ce;
+    doc["nrf24_csn"] = pins_.nrf24Csn;
+    doc["wiegand_d0"] = pins_.wiegandD0;
+    doc["wiegand_d1"] = pins_.wiegandD1;
+    doc["sd_cs"] = pins_.sdCs;
     doc["button"] = pins_.button;
     File f = LittleFS.open("/pins.json", "w");
     if (f) {

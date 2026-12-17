@@ -4,6 +4,7 @@
 #include "config_store.h"
 #include "mod_bus.h"
 #include "mod_ir.h"
+#include "mod_rf_ext.h"
 #include "mod_rfid_nfc.h"
 #include "mod_subghz.h"
 #include "mod_wireless.h"
@@ -13,6 +14,7 @@ static DeckIrModule gIr;
 static DeckSubGhzModule gSubGhz;
 static DeckEspBusModule gBus;
 static DeckRfidNfcModule gRfidNfc;
+static DeckRfExtModule gRfExt;
 static DeckWirelessModule gWireless;
 static String gLineBuf;
 static uint32_t gLastBtnMs = 0;
@@ -52,6 +54,11 @@ static void handleCaps(uint64_t id) {
   mods.add("rfid");
   mods.add("nfc");
   mods.add("wifi");
+#if defined(ESP32)
+  mods.add("lora");
+  mods.add("nrf24");
+  mods.add("wiegand");
+#endif
   if (gSubGhz.isReady()) {
     mods.add("subghz");
   }
@@ -64,6 +71,14 @@ static void handleCaps(uint64_t id) {
   pins["spi_sck"] = gStore.pins().spiSck;
   pins["spi_miso"] = gStore.pins().spiMiso;
   pins["spi_mosi"] = gStore.pins().spiMosi;
+  pins["lora_cs"] = gStore.pins().loraCs;
+  pins["lora_rst"] = gStore.pins().loraRst;
+  pins["lora_dio0"] = gStore.pins().loraDio0;
+  pins["nrf24_ce"] = gStore.pins().nrf24Ce;
+  pins["nrf24_csn"] = gStore.pins().nrf24Csn;
+  pins["wiegand_d0"] = gStore.pins().wiegandD0;
+  pins["wiegand_d1"] = gStore.pins().wiegandD1;
+  pins["sd_cs"] = gStore.pins().sdCs;
   pins["button"] = gStore.pins().button;
 
   JsonArray slots = resp["slots"].to<JsonArray>();
@@ -137,9 +152,22 @@ static void processLine(const String& line) {
       if (pins["spi_sck"].is<int>()) next.spiSck = pins["spi_sck"].as<int>();
       if (pins["spi_miso"].is<int>()) next.spiMiso = pins["spi_miso"].as<int>();
       if (pins["spi_mosi"].is<int>()) next.spiMosi = pins["spi_mosi"].as<int>();
+      if (pins["lora_cs"].is<int>()) next.loraCs = pins["lora_cs"].as<int>();
+      if (pins["lora_rst"].is<int>()) next.loraRst = pins["lora_rst"].as<int>();
+      if (pins["lora_dio0"].is<int>()) next.loraDio0 = pins["lora_dio0"].as<int>();
+      if (pins["nrf24_ce"].is<int>()) next.nrf24Ce = pins["nrf24_ce"].as<int>();
+      if (pins["nrf24_csn"].is<int>()) next.nrf24Csn = pins["nrf24_csn"].as<int>();
+      if (pins["wiegand_d0"].is<int>()) next.wiegandD0 = pins["wiegand_d0"].as<int>();
+      if (pins["wiegand_d1"].is<int>()) next.wiegandD1 = pins["wiegand_d1"].as<int>();
+      if (pins["sd_cs"].is<int>()) next.sdCs = pins["sd_cs"].as<int>();
       if (pins["button"].is<int>()) next.button = pins["button"].as<int>();
     }
     gStore.savePins(next);
+    if (next.sdCs >= 0) {
+      pinMode(next.sdCs, OUTPUT);
+      digitalWrite(next.sdCs, HIGH);
+    }
+    gRfExt.begin(next.loraCs, next.loraRst, next.loraDio0, next.nrf24Ce, next.nrf24Csn, next.wiegandD0, next.wiegandD1);
     gIr.begin(next.irRx, next.irTx);
     gSubGhz.begin(next.cc1101Cs, next.cc1101Gdo0, next.spiSck, next.spiMiso, next.spiMosi);
     if (next.button >= 0) {
@@ -374,22 +402,100 @@ static void processLine(const String& line) {
   }
 
   if (cmd == "wifi.deauth") {
-    String bssid = req["bssid"] | "";
-    String client = req["client"] | "FF:FF:FF:FF:FF:FF";
-    int channel = req["channel"] | 0;
-    int count = req["count"] | 1;
-    int reason = req["reason"] | 7;
-    int sent = gWireless.deauth(bssid, client, channel, count, reason);
-    if (sent < 0) {
-      sendErr(id, "wifi.deauth failed (check BSSID, channel 1..14 and Wi-Fi radio)");
+    sendErr(id, "wifi.deauth is disabled in standard DA-Deck firmware");
+    return;
+  }
+
+  if (cmd == "wiegand.tx") {
+    String bits = req["bits"] | "";
+    int pulseUs = req["pulse_us"] | 50;
+    int intervalUs = req["interval_us"] | 2000;
+    if (!gRfExt.sendWiegand(bits, pulseUs, intervalUs)) {
+      sendErr(id, "wiegand.tx failed: invalid bits or pins");
       return;
     }
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "lora.rx") {
+    float freq = req["freq_mhz"] | 868.1f;
+    int sf = req["sf"] | 7;
+    float bw = req["bw_khz"] | 125.0f;
+    int cr = req["cr"] | 5;
+    String swStr = req["sync_word"] | "0x34";
+    uint8_t sw = (uint8_t)strtoul(swStr.c_str(), nullptr, 16);
     JsonDocument resp;
     resp["id"] = id;
     resp["ok"] = true;
-    resp["deauth_sent"] = sent;
+    JsonArray pkts = resp["packets"].to<JsonArray>();
+    if (!gRfExt.loraRxWindow(freq, sf, bw, cr, sw, pkts, 1200)) {
+      sendErr(id, "SX1276/RFM95 LoRa module not detected on SPI");
+      return;
+    }
     serializeJson(resp, Serial);
     Serial.println();
+    return;
+  }
+
+  if (cmd == "lora.tx") {
+    float freq = req["freq_mhz"] | 868.1f;
+    int sf = req["sf"] | 7;
+    float bw = req["bw_khz"] | 125.0f;
+    int cr = req["cr"] | 5;
+    int dbm = req["tx_dbm"] | 14;
+    String swStr = req["sync_word"] | "0x34";
+    uint8_t sw = (uint8_t)strtoul(swStr.c_str(), nullptr, 16);
+    String hexStr = req["hex"] | "";
+    uint8_t buf[250];
+    size_t n = 0;
+    for (unsigned int i = 0; i + 1 < hexStr.length() && n < sizeof(buf); i += 2) {
+      char pair[3] = {hexStr[i], hexStr[i + 1], 0};
+      buf[n++] = (uint8_t)strtoul(pair, nullptr, 16);
+    }
+    if (!gRfExt.loraTx(freq, sf, bw, cr, sw, dbm, buf, n)) {
+      sendErr(id, "SX1276/RFM95 LoRa TX failed (module not connected?)");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "nrf24.scan") {
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    JsonArray chs = resp["channels"].to<JsonArray>();
+    resp["packets"].to<JsonArray>();
+    if (!gRfExt.nrf24Scan(chs)) {
+      sendErr(id, "nRF24L01+ module not detected on SPI");
+      return;
+    }
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "nrf24.tx") {
+    int ch = req["ch"] | 76;
+    String addrHex = req["addr"] | "";
+    String payHex = req["hex"] | "";
+    String rate = req["rate"] | "2M";
+    uint8_t addr[5], pay[32];
+    size_t aLen = 0, pLen = 0;
+    for (unsigned int i = 0; i + 1 < addrHex.length() && aLen < 5; i += 2) {
+      char pair[3] = {addrHex[i], addrHex[i + 1], 0};
+      addr[aLen++] = (uint8_t)strtoul(pair, nullptr, 16);
+    }
+    for (unsigned int i = 0; i + 1 < payHex.length() && pLen < 32; i += 2) {
+      char pair[3] = {payHex[i], payHex[i + 1], 0};
+      pay[pLen++] = (uint8_t)strtoul(pair, nullptr, 16);
+    }
+    if (!gRfExt.nrf24Tx(ch, addr, aLen, pay, pLen, rate)) {
+      sendErr(id, "nRF24L01+ TX failed (module not connected?)");
+      return;
+    }
+    sendOk(id);
     return;
   }
 
@@ -432,6 +538,20 @@ void setup() {
   Serial.begin(115200);
   delay(150);
   gStore.begin();
+  // De-assert every shared SPI CS pin HIGH before initializing any SPI slave.
+  if (gStore.pins().sdCs >= 0) {
+    pinMode(gStore.pins().sdCs, OUTPUT);
+    digitalWrite(gStore.pins().sdCs, HIGH);
+  }
+  gRfExt.begin(
+    gStore.pins().loraCs,
+    gStore.pins().loraRst,
+    gStore.pins().loraDio0,
+    gStore.pins().nrf24Ce,
+    gStore.pins().nrf24Csn,
+    gStore.pins().wiegandD0,
+    gStore.pins().wiegandD1
+  );
   gIr.begin(gStore.pins().irRx, gStore.pins().irTx);
   gSubGhz.begin(
     gStore.pins().cc1101Cs,
