@@ -54,10 +54,11 @@ This guide walks through every workflow in **Cyberdeck — Signal & Hardware Ops
      - **`Manual Only`:** Only fires when triggered from DoubleAgent's Play button (`▶`).
    - Use each slot's **`▶`** button to fire immediately (with status confirmation) or **`🗑`** to clear the slot.
 
-### Tab 3 — `LOGIC & BUS` (Pi Pico Logic Analyzer, I2C, SPI, GPIO & USB-HID)
+### Stage `1 · DISCOVER` — `BLIND PIN PROBE` & `BUS TOOLS` (Logic Analyzer, Auto-Fingerprinting & Channel-to-TX Extract)
 1. Choose channels (`8 CH GP2..GP9` or `16 CH`), sample rate (`100 kHz` – `10 MHz`), and edge trigger, then click **`CAPTURE LOGIC`**.
-2. Click on the digital waveform to set cursor **`T1`**, `Shift+Click` for **`T2`** (`Δt` & frequency), and overlay pure-Go **UART**, **I2C**, or **SPI** protocol decoders.
-3. Below the waveform, use **`SCAN I2C`** (with automatic chip identification like SSD1306/BME280/PN532), **`SPI TRANSFER`** (e.g., `9F 00 00 00` for SPI Flash JEDEC ID), **`GPIO CONTROL`**, and (on RP2040 Pico) armed **`USB-HID MACROS`**.
+2. **Auto Channel Fingerprinting:** Immediately after capture, DoubleAgent inspects every channel and flags active vs. idle pins (`UART_CANDIDATE` with estimated baud, `CARRIER_38KHZ` for direct wired IR LED tapping, `CLOCK_OR_PWM`, `IR_OR_OOK_BURST`). Click **`SOLO`** to zoom a single channel to full canvas height or **`HIDE`/`SHOW`** to declutter noisy lines.
+3. **Interactive Drag-Select (`T1..T2`), Logic Crop & Wired Channel → TX Extraction:** Switch the canvas toolbar between **`Select`** (drag directly to shade a `T1..T2` window) and **`Pan`**. Click **`CROP LOGIC`** to trim all channels to the selected span, or pick a channel + target (`IR (38 kHz)` / `Sub-GHz (OOK)`), optionally tick **`Demod 38 kHz IR LED`** (strips 38 kHz carrier gaps when probing an IR LED anode directly), and click **`EXTRACT CH → TX SIGNAL`** to jump straight into **`2 · ANALYZE`** with an auto-decoded, replay-ready signal.
+4. **Protocol Decoders & Bus Deck:** Overlay pure-Go **UART**, **I2C**, or **SPI** protocol decoders (with a copyable **`DECODED FRAMES`** table), and use **`SCAN I2C`** (automatic chip IDs), **`SPI TRANSFER`**, **`GPIO CONTROL`**, and (on RP2040 Pico) armed **`USB-HID MACROS`**.
 
 ### Tab 4 — `RFID / NFC` (125 kHz LF, 13.56 MHz NTAG/NDEF & MIFARE Classic)
 1. **125 kHz LF-RFID:** Read EM4100 badges with RDM6300 (strict XOR checksum check) or write 5-byte IDs to writable **T5577** blank tags (requires a 125 kHz R/W module and explicit confirmation).

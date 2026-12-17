@@ -5,6 +5,8 @@ import {data} from '../models';
 
 export function AddEvidenceCategory(arg1:string,arg2:string):Promise<void>;
 
+export function AnalyzeCyberdeckLogicChannels(arg1:core.LogicCaptureResult):Promise<Array<core.LogicChannelFingerprint>>;
+
 export function AnswerSessionSudoPrompt(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function ApplyCyberdeckPinout(arg1:Record<string, number>):Promise<core.DeckDeviceInfo>;
@@ -62,6 +64,8 @@ export function ConnectSerial(arg1:core.SerialConfig):Promise<string>;
 export function ConnectWinrmSession(arg1:core.WinrmConnectRequest):Promise<core.WinrmSessionInfo>;
 
 export function CreateRemoteDir(arg1:string,arg2:string):Promise<void>;
+
+export function CropCyberdeckLogicCapture(arg1:core.LogicCaptureResult,arg2:number,arg3:number):Promise<core.LogicCaptureResult>;
 
 export function DecodeCyberdeckLogic(arg1:core.LogicCaptureResult,arg2:string,arg3:number,arg4:number,arg5:number,arg6:number):Promise<Array<core.DecodedBusFrame>>;
 
@@ -186,6 +190,8 @@ export function ExportSessionLog(arg1:string,arg2:string):Promise<void>;
 export function ExportSprayList(arg1:core.SprayExportOptions):Promise<core.SprayExportResult>;
 
 export function ExportTotpTokens(arg1:string):Promise<string>;
+
+export function ExtractCyberdeckLogicChannelToSignal(arg1:core.LogicCaptureResult,arg2:number,arg3:number,arg4:number,arg5:string,arg6:boolean,arg7:string):Promise<core.SignalCapture>;
 
 export function ExtractSdrChannelOOK(arg1:core.SdrExtractRequest):Promise<core.SignalCapture>;
 

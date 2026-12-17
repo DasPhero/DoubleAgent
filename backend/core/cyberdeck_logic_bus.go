@@ -532,3 +532,324 @@ func SynthesizeDemoLogicCapture(sampleRateHz int, sampleCount int) LogicCaptureR
 		DecodedFrames: allFrames,
 	}
 }
+
+// LogicChannelFingerprint summarizes signal activity and probable protocol/role for one digital channel (F-50).
+type LogicChannelFingerprint struct {
+	Channel     int     `json:"channel"`
+	Name        string  `json:"name"`
+	Active      bool    `json:"active"`
+	Transitions int     `json:"transitions"`
+	DutyPercent float64 `json:"dutyPercent"`
+	MinPulseUS  float64 `json:"minPulseUs"`
+	MaxPulseUS  float64 `json:"maxPulseUs"`
+	EstFreqHz   float64 `json:"estFreqHz"`
+	LikelyType  string  `json:"likelyType"` // "IDLE_HIGH" | "IDLE_LOW" | "CLOCK_OR_PWM" | "CARRIER_38KHZ" | "UART_CANDIDATE" | "IR_OR_OOK_BURST" | "DIGITAL_ACTIVITY"
+	Hint        string  `json:"hint"`
+}
+
+// AnalyzeLogicChannels inspects every captured digital channel and classifies probable clocks, UARTs, 38 kHz carriers, and pulse bursts (F-50).
+func AnalyzeLogicChannels(res LogicCaptureResult) []LogicChannelFingerprint {
+	n := len(res.Samples)
+	chCount := res.ChannelCount
+	if chCount <= 0 || chCount > MaxLogicChannels {
+		chCount = 8
+	}
+	if n == 0 || res.SampleRateHz <= 0 {
+		return nil
+	}
+
+	usPerSample := 1_000_000.0 / float64(res.SampleRateHz)
+	out := make([]LogicChannelFingerprint, 0, chCount)
+
+	for ch := 0; ch < chCount; ch++ {
+		name := fmt.Sprintf("CH%d", ch)
+		if ch < len(res.ChannelNames) && strings.TrimSpace(res.ChannelNames[ch]) != "" {
+			name = res.ChannelNames[ch]
+		}
+		mask := uint16(1 << uint(ch))
+		highCount := 0
+		transitions := 0
+		prev := (res.Samples[0] & mask) != 0
+		if prev {
+			highCount++
+		}
+		runLen := 1
+		var pulseWidthsUS []float64
+
+		for i := 1; i < n; i++ {
+			cur := (res.Samples[i] & mask) != 0
+			if cur {
+				highCount++
+			}
+			if cur != prev {
+				transitions++
+				pulseWidthsUS = append(pulseWidthsUS, float64(runLen)*usPerSample)
+				runLen = 1
+				prev = cur
+			} else {
+				runLen++
+			}
+		}
+
+		duty := math.Round((float64(highCount)*100.0/float64(n))*10) / 10
+		fp := LogicChannelFingerprint{
+			Channel:     ch,
+			Name:        name,
+			Active:      transitions > 0,
+			Transitions: transitions,
+			DutyPercent: duty,
+		}
+
+		if transitions == 0 {
+			if highCount == n {
+				fp.LikelyType = "IDLE_HIGH"
+				fp.Hint = "Static HIGH (idle UART / I2C / pull-up)"
+			} else {
+				fp.LikelyType = "IDLE_LOW"
+				fp.Hint = "Static LOW (grounded / inactive)"
+			}
+			out = append(out, fp)
+			continue
+		}
+
+		// Compute min/max/avg pulse widths (skip first leading idle run when >2 pulses)
+		widths := pulseWidthsUS
+		if len(widths) > 2 {
+			widths = widths[1:]
+		}
+		minW, maxW, sumW := widths[0], widths[0], 0.0
+		for _, w := range widths {
+			if w < minW {
+				minW = w
+			}
+			if w > maxW {
+				maxW = w
+			}
+			sumW += w
+		}
+		avgW := sumW / float64(len(widths))
+		var sqDiff float64
+		for _, w := range widths {
+			d := w - avgW
+			sqDiff += d * d
+		}
+		stdW := math.Sqrt(sqDiff / float64(len(widths)))
+		cv := 0.0
+		if avgW > 0 {
+			cv = stdW / avgW
+		}
+
+		fp.MinPulseUS = math.Round(minW*10) / 10
+		fp.MaxPulseUS = math.Round(maxW*10) / 10
+
+		// Estimate dominant toggle frequency from minimum pulse (half-period for clock/carrier)
+		if avgW > 0 {
+			fp.EstFreqHz = math.Round(500_000.0 / avgW)
+		}
+
+		switch {
+		case transitions >= 10 && minW >= 9.0 && minW <= 18.0 && fp.EstFreqHz >= 33000 && fp.EstFreqHz <= 43000:
+			fp.LikelyType = "CARRIER_38KHZ"
+			fp.Hint = fmt.Sprintf("~%.1f kHz modulated IR LED carrier (use Envelope Demodulate to extract TX)", fp.EstFreqHz/1000.0)
+		case transitions >= 8 && cv < 0.18:
+			fp.LikelyType = "CLOCK_OR_PWM"
+			fp.Hint = fmt.Sprintf("Periodic clock/PWM ~%.1f kHz (%d edges, duty %.0f%%)", fp.EstFreqHz/1000.0, transitions, duty)
+		case transitions >= 6 && minW >= 5.0 && minW <= 130.0 && maxW <= 1200.0:
+			baudEst := 1_000_000.0 / minW
+			stdBaud := snapStandardBaud(baudEst)
+			fp.LikelyType = "UART_CANDIDATE"
+			fp.Hint = fmt.Sprintf("Fast serial bursts ~%d baud candidate (min %.1f us)", stdBaud, minW)
+		case transitions >= 6 && minW >= 180.0 && maxW >= 900.0:
+			fp.LikelyType = "IR_OR_OOK_BURST"
+			fp.Hint = fmt.Sprintf("Baseband pulse burst %.0f..%.0f us (IR / Sub-GHz OOK candidate — extractable to TX)", minW, maxW)
+		default:
+			fp.LikelyType = "DIGITAL_ACTIVITY"
+			fp.Hint = fmt.Sprintf("Active digital signal (%d edges, %.1f..%.1f us)", transitions, minW, maxW)
+		}
+
+		out = append(out, fp)
+	}
+	return out
+}
+
+func snapStandardBaud(est float64) int {
+	standards := []int{9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600}
+	best := standards[0]
+	bestDiff := math.Abs(est - float64(best))
+	for _, b := range standards[1:] {
+		d := math.Abs(est - float64(b))
+		if d < bestDiff {
+			bestDiff = d
+			best = b
+		}
+	}
+	return best
+}
+
+// CropLogicCapture slices a multi-channel logic capture to inclusive sample indices [startSample..endSample] (F-50).
+func CropLogicCapture(res LogicCaptureResult, startSample, endSample int) (LogicCaptureResult, error) {
+	n := len(res.Samples)
+	if n < 4 {
+		return LogicCaptureResult{}, errors.New("logic capture has too few samples to crop")
+	}
+	if startSample < 0 {
+		startSample = 0
+	}
+	if endSample < 0 || endSample >= n {
+		endSample = n - 1
+	}
+	if endSample-startSample < 3 {
+		return LogicCaptureResult{}, fmt.Errorf("crop range [%d..%d] must include at least 4 samples", startSample, endSample)
+	}
+
+	sliced := make([]uint16, endSample-startSample+1)
+	copy(sliced, res.Samples[startSample:endSample+1])
+
+	cropped := res
+	cropped.Samples = sliced
+	cropped.DurationUS = math.Round((float64(len(sliced))*1_000_000.0/float64(res.SampleRateHz))*10) / 10
+	cropped.TriggerIndex = res.TriggerIndex - startSample
+	if cropped.TriggerIndex < 0 || cropped.TriggerIndex >= len(sliced) {
+		cropped.TriggerIndex = 0
+	}
+
+	var keptFrames []DecodedBusFrame
+	for _, f := range res.DecodedFrames {
+		if f.EndSample < startSample || f.StartSample > endSample {
+			continue
+		}
+		nf := f
+		nf.StartSample = f.StartSample - startSample
+		if nf.StartSample < 0 {
+			nf.StartSample = 0
+		}
+		nf.EndSample = f.EndSample - startSample
+		if nf.EndSample >= len(sliced) {
+			nf.EndSample = len(sliced) - 1
+		}
+		keptFrames = append(keptFrames, nf)
+	}
+	cropped.DecodedFrames = keptFrames
+	return cropped, nil
+}
+
+// ExtractLogicChannelToPulseCapture converts a single Logic Analyzer channel within [startSample..endSample]
+// into a normalized microsecond SignalCapture ready for IR/Sub-GHz analysis & replay (F-50).
+// When demodulate38kHz is true, rapid <= 45 us carrier gaps (from tapping an IR LED directly) are merged into solid baseband marks.
+func ExtractLogicChannelToPulseCapture(
+	res LogicCaptureResult,
+	channel int,
+	startSample, endSample int,
+	targetKind SignalKind,
+	demodulate38kHz bool,
+	name string,
+) (SignalCapture, error) {
+	n := len(res.Samples)
+	if n < 4 || res.SampleRateHz <= 0 {
+		return SignalCapture{}, errors.New("logic capture is empty or missing sample rate")
+	}
+	if channel < 0 || channel >= res.ChannelCount || channel >= MaxLogicChannels {
+		return SignalCapture{}, fmt.Errorf("channel %d out of range (0..%d)", channel, res.ChannelCount-1)
+	}
+	if startSample < 0 {
+		startSample = 0
+	}
+	if endSample <= 0 || endSample >= n {
+		endSample = n - 1
+	}
+	if endSample-startSample < 3 {
+		return SignalCapture{}, errors.New("selected sample range is too narrow to extract pulses")
+	}
+
+	mask := uint16(1 << uint(channel))
+	usPerSample := 1_000_000.0 / float64(res.SampleRateHz)
+
+	// Build raw alternating signed microsecond runs (+HIGH, -LOW)
+	type run struct {
+		high bool
+		us   float64
+	}
+	var runs []run
+	curHigh := (res.Samples[startSample] & mask) != 0
+	count := 1
+	for i := startSample + 1; i <= endSample; i++ {
+		h := (res.Samples[i] & mask) != 0
+		if h == curHigh {
+			count++
+		} else {
+			runs = append(runs, run{high: curHigh, us: float64(count) * usPerSample})
+			curHigh = h
+			count = 1
+		}
+	}
+	runs = append(runs, run{high: curHigh, us: float64(count) * usPerSample})
+
+	// Optional 38 kHz carrier envelope demodulation: bridge short LOW gaps <= 45 us between HIGH carrier pulses
+	if demodulate38kHz && len(runs) >= 3 {
+		var merged []run
+		for _, r := range runs {
+			if len(merged) >= 2 && r.high && !merged[len(merged)-1].high && merged[len(merged)-1].us <= 45.0 && merged[len(merged)-2].high {
+				merged[len(merged)-2].us += merged[len(merged)-1].us + r.us
+				merged = merged[:len(merged)-1]
+				continue
+			}
+			if len(merged) > 0 && merged[len(merged)-1].high == r.high {
+				merged[len(merged)-1].us += r.us
+			} else {
+				merged = append(merged, r)
+			}
+		}
+		runs = merged
+	}
+
+	// Trim leading LOW idle run and trailing LOW idle run so pulses start on a positive mark
+	for len(runs) > 0 && !runs[0].high {
+		runs = runs[1:]
+	}
+	for len(runs) > 0 && !runs[len(runs)-1].high && runs[len(runs)-1].us > 20000 {
+		runs = runs[:len(runs)-1]
+	}
+
+	if len(runs) < 2 {
+		return SignalCapture{}, fmt.Errorf("channel CH%d has no extractable pulse transitions in selected range", channel)
+	}
+
+	rawUS := make([]int, 0, len(runs))
+	for _, r := range runs {
+		dur := int(math.Round(r.us))
+		if dur < 1 {
+			dur = 1
+		}
+		if r.high {
+			rawUS = append(rawUS, dur)
+		} else {
+			rawUS = append(rawUS, -dur)
+		}
+		if len(rawUS) >= MaxSignalRawPulses {
+			break
+		}
+	}
+
+	if targetKind != SignalSubGHz {
+		targetKind = SignalIR
+	}
+	cleanName := strings.TrimSpace(name)
+	if cleanName == "" {
+		cleanName = fmt.Sprintf("Logic CH%d Extracted (%s)", channel, strings.ToUpper(string(targetKind)))
+	}
+
+	cap := SignalCapture{
+		Kind:         targetKind,
+		Name:         cleanName,
+		BoardID:      res.BoardID,
+		Source:       "logic-extract",
+		RawTimingsUS: rawUS,
+	}
+	if targetKind == SignalIR {
+		cap.CarrierHz = 38000
+	} else {
+		cap.FrequencyMHz = 433.92
+		cap.Modulation = "OOK"
+	}
+	return NormalizeSignalCapture(cap), nil
+}

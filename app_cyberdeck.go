@@ -852,3 +852,42 @@ func (a *App) WriteCyberdeckMifareMagic(req core.MifareWriteMagicRequest) error 
 func (a *App) FormatCyberdeckMifareDump(dump core.MifareDumpResult) string {
 	return core.FormatMifareDumpHex(dump)
 }
+
+// --- Phase V2-2: Blind Pin Probe Fingerprinting, Logic Crop & Channel-to-TX Extraction (F-50) ---
+
+// AnalyzeCyberdeckLogicChannels classifies every digital channel in a logic capture (clocks, UART, 38 kHz carriers, OOK/IR bursts) (F-50).
+func (a *App) AnalyzeCyberdeckLogicChannels(res core.LogicCaptureResult) []core.LogicChannelFingerprint {
+	return core.AnalyzeLogicChannels(res)
+}
+
+// CropCyberdeckLogicCapture slices a multi-channel logic capture to [startSample..endSample] and adjusts decoded frame offsets (F-50).
+func (a *App) CropCyberdeckLogicCapture(res core.LogicCaptureResult, startSample, endSample int) (core.LogicCaptureResult, error) {
+	return core.CropLogicCapture(res, startSample, endSample)
+}
+
+// ExtractCyberdeckLogicChannelToSignal converts one logic analyzer channel (with optional 38 kHz wired-IR demodulation) into a TX-ready SignalCapture (F-50).
+func (a *App) ExtractCyberdeckLogicChannelToSignal(
+	res core.LogicCaptureResult,
+	channel int,
+	startSample, endSample int,
+	targetKind string,
+	demodulate38kHz bool,
+	name string,
+) (core.SignalCapture, error) {
+	cap, err := core.ExtractLogicChannelToPulseCapture(
+		res,
+		channel,
+		startSample,
+		endSample,
+		core.SignalKind(strings.ToLower(strings.TrimSpace(targetKind))),
+		demodulate38kHz,
+		name,
+	)
+	if err != nil {
+		return core.SignalCapture{}, err
+	}
+	cap.ID = randomQuickhackID("cap")
+	cap.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+	a.ensureCyberdeck().InjectSimulatedCapture(cap)
+	return cap, nil
+}

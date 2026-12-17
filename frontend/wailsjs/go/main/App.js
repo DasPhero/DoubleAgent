@@ -6,6 +6,10 @@ export function AddEvidenceCategory(arg1, arg2) {
   return window['go']['main']['App']['AddEvidenceCategory'](arg1, arg2);
 }
 
+export function AnalyzeCyberdeckLogicChannels(arg1) {
+  return window['go']['main']['App']['AnalyzeCyberdeckLogicChannels'](arg1);
+}
+
 export function AnswerSessionSudoPrompt(arg1, arg2, arg3) {
   return window['go']['main']['App']['AnswerSessionSudoPrompt'](arg1, arg2, arg3);
 }
@@ -120,6 +124,10 @@ export function ConnectWinrmSession(arg1) {
 
 export function CreateRemoteDir(arg1, arg2) {
   return window['go']['main']['App']['CreateRemoteDir'](arg1, arg2);
+}
+
+export function CropCyberdeckLogicCapture(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CropCyberdeckLogicCapture'](arg1, arg2, arg3);
 }
 
 export function DecodeCyberdeckLogic(arg1, arg2, arg3, arg4, arg5, arg6) {
@@ -368,6 +376,10 @@ export function ExportSprayList(arg1) {
 
 export function ExportTotpTokens(arg1) {
   return window['go']['main']['App']['ExportTotpTokens'](arg1);
+}
+
+export function ExtractCyberdeckLogicChannelToSignal(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
+  return window['go']['main']['App']['ExtractCyberdeckLogicChannelToSignal'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
 }
 
 export function ExtractSdrChannelOOK(arg1) {

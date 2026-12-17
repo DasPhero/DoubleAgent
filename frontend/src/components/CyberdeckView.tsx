@@ -2080,7 +2080,18 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   }}
                 />
               ) : discoverScenario === 'blind-probe' || discoverScenario === 'bus-tools' ? (
-                <LogicAndBusView deckStatus={deckStatus} />
+                <LogicAndBusView
+                  deckStatus={deckStatus}
+                  onExtractedSignal={(cap) => {
+                    setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
+                    setActiveCapture(cap);
+                    setMainMode('analyze');
+                    setBanner({
+                      kind: 'success',
+                      text: `Extracted "${cap.name}" (${cap.protocol || 'RAW'} · ${cap.pulseCount ?? 0} pulses) into 2 · ANALYZE.`,
+                    });
+                  }}
+                />
               ) : discoverScenario === 'rfid-nfc' ? (
                 <RfidNfcView
                   deckStatus={deckStatus}
@@ -2294,6 +2305,10 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   mode="pulse"
                   pulseCapture={displayedCapture}
                   compareCapture={compareCapture}
+                  onPulseRangeSelect={(s, e) => {
+                    setTrimStartIdx(s);
+                    setTrimEndIdx(e);
+                  }}
                 />
               </div>
 

@@ -26,6 +26,10 @@ export interface SignalAnalyzerProps {
   pulseCapture?: SignalCapture | null;
   compareCapture?: SignalCapture | null;
   logicCapture?: LogicCaptureResult | null;
+  visibleChannels?: number[];
+  soloChannel?: number | null;
+  onLogicRangeSelect?: (startSample: number, endSample: number) => void;
+  onPulseRangeSelect?: (startPulseIdx: number, endPulseIdx: number) => void;
   onClose?: () => void;
 }
 
@@ -52,6 +56,10 @@ export function SignalAnalyzerView({
   pulseCapture,
   compareCapture,
   logicCapture,
+  visibleChannels,
+  soloChannel = null,
+  onLogicRangeSelect,
+  onPulseRangeSelect,
   onClose,
 }: SignalAnalyzerProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -82,9 +90,53 @@ export function SignalAnalyzerView({
   });
 
   const [packetCount, setPacketCount] = useState<number>(0);
+  const [interactionMode, setInteractionMode] = useState<'pan' | 'select'>('select');
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const dragStartXRef = useRef<number>(0);
   const dragStartOffsetRef = useRef<number>(0);
+  const dragMovedRef = useRef<boolean>(false);
+
+  const emitRangeCallbacks = useCallback(
+    (aUs: number | null, bUs: number | null) => {
+      if (aUs === null || bUs === null) return;
+      const loUs = Math.min(aUs, bUs);
+      const hiUs = Math.max(aUs, bUs);
+
+      if (mode === 'logic' && logicCapture && logicCapture.samples.length > 0 && onLogicRangeSelect) {
+        const rateHz = logicCapture.sampleRateHz || 1000000;
+        const maxIdx = logicCapture.samples.length - 1;
+        const s0 = Math.max(0, Math.min(maxIdx, Math.floor((loUs * rateHz) / 1_000_000)));
+        const s1 = Math.max(s0, Math.min(maxIdx, Math.ceil((hiUs * rateHz) / 1_000_000)));
+        onLogicRangeSelect(s0, s1);
+      } else if (
+        mode === 'pulse' &&
+        pulseCapture?.rawTimingsUs &&
+        pulseCapture.rawTimingsUs.length > 0 &&
+        onPulseRangeSelect
+      ) {
+        const timings = pulseCapture.rawTimingsUs;
+        let acc = 0;
+        let startIdx = 0;
+        let endIdx = timings.length - 1;
+        let foundStart = false;
+        for (let i = 0; i < timings.length; i++) {
+          const dur = Math.abs(timings[i]);
+          const nextAcc = acc + dur;
+          if (!foundStart && nextAcc >= loUs) {
+            startIdx = i;
+            foundStart = true;
+          }
+          if (acc <= hiUs) {
+            endIdx = i;
+          }
+          acc = nextAcc;
+        }
+        if (endIdx < startIdx) endIdx = startIdx;
+        onPulseRangeSelect(startIdx, endIdx);
+      }
+    },
+    [mode, logicCapture, pulseCapture, onLogicRangeSelect, onPulseRangeSelect]
+  );
 
   // Reset pan when a new pulse or logic capture is selected
   useEffect(() => {
@@ -94,7 +146,7 @@ export function SignalAnalyzerView({
       setCursorAUs(null);
       setCursorBUs(null);
     }
-  }, [mode, pulseCapture?.id, logicCapture?.id]);
+  }, [mode, pulseCapture?.id, logicCapture?.id, logicCapture?.samples.length]);
 
   // Ingest incoming RX data feed (UART mode)
   useEffect(() => {
@@ -292,8 +344,41 @@ export function SignalAnalyzerView({
           trackHeight
         );
       }
+
+      // Draw translucent T1..T2 crop selection band and vertical cursors
+      const startUs = startMs * 1000;
+      const endUs = endMs * 1000;
+      const pxPerUs = pxPerMs / 1000;
+      if (cursorAUs !== null && cursorBUs !== null) {
+        const loUs = Math.min(cursorAUs, cursorBUs);
+        const hiUs = Math.max(cursorAUs, cursorBUs);
+        if (hiUs >= startUs && loUs <= endUs) {
+          const sx0 = Math.max(LABEL_WIDTH, LABEL_WIDTH + (loUs - startUs) * pxPerUs);
+          const sx1 = Math.min(width, LABEL_WIDTH + (hiUs - startUs) * pxPerUs);
+          ctx.save();
+          ctx.fillStyle = accentBright;
+          ctx.globalAlpha = 0.16;
+          ctx.fillRect(sx0, 16, Math.max(1, sx1 - sx0), height - 16);
+          ctx.restore();
+        }
+      }
+      const drawPulseCursor = (tUs: number | null, label: string, color: string) => {
+        if (tUs === null || tUs < startUs || tUs > endUs) return;
+        const cx = LABEL_WIDTH + (tUs - startUs) * pxPerUs;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx, 16);
+        ctx.lineTo(cx, height);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.font = 'bold 9px Consolas, monospace';
+        ctx.fillText(label, cx + 3, height - 4);
+      };
+      drawPulseCursor(cursorAUs, 'T1', '#f59e0b');
+      drawPulseCursor(cursorBUs, 'T2', '#10b981');
     },
-    [pulseCapture, compareCapture, zoom, scrollOffsetMs]
+    [pulseCapture, compareCapture, zoom, scrollOffsetMs, cursorAUs, cursorBUs]
   );
 
   const drawLogicWaveform = useCallback(
@@ -321,6 +406,19 @@ export function SignalAnalyzerView({
       const endUs = startUs + visibleUs;
       const pxPerUs = plotWidth / visibleUs;
 
+      // Determine displayed channels (Solo overrides visibleChannels; defaults to all channels)
+      let displayChannels: number[];
+      if (soloChannel !== null && soloChannel >= 0 && soloChannel < chCount) {
+        displayChannels = [soloChannel];
+      } else if (visibleChannels && visibleChannels.length > 0) {
+        displayChannels = visibleChannels.filter((ch) => ch >= 0 && ch < chCount);
+        if (displayChannels.length === 0) {
+          displayChannels = Array.from({ length: chCount }, (_, i) => i);
+        }
+      } else {
+        displayChannels = Array.from({ length: chCount }, (_, i) => i);
+      }
+
       // Grid ticks in microseconds
       const rawStep = visibleUs / 6;
       const tickUs = Math.max(1, Math.pow(10, Math.floor(Math.log10(Math.max(rawStep, 1)))));
@@ -341,13 +439,15 @@ export function SignalAnalyzerView({
         ctx.fillText(`${t.toFixed(0)}us`, x + 3, 11);
       }
 
-      const rowH = Math.max(22, Math.floor((height - 22) / chCount));
+      const rowH = Math.max(22, Math.floor((height - 22) / displayChannels.length));
       const palette = [accentBright, '#10b981', '#f59e0b', accentText, '#a855f7', '#38bdf8', '#fb7185', '#bef264'];
+      const rowIndexByCh = new Map<number, number>();
+      displayChannels.forEach((ch, idx) => rowIndexByCh.set(ch, idx));
 
-      for (let ch = 0; ch < chCount; ch++) {
-        const topY = 18 + ch * rowH;
-        const hiY = topY + 4;
-        const loY = topY + rowH - 5;
+      displayChannels.forEach((ch, rowIdx) => {
+        const topY = 18 + rowIdx * rowH;
+        const hiY = topY + Math.min(12, Math.max(4, Math.floor(rowH * 0.14)));
+        const loY = topY + rowH - Math.min(14, Math.max(5, Math.floor(rowH * 0.16)));
         const color = palette[ch % palette.length];
 
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
@@ -363,13 +463,18 @@ export function SignalAnalyzerView({
         ctx.font = 'bold 9px Consolas, monospace';
         const chName = logicCapture.channelNames?.[ch] || `CH${ch}`;
         ctx.fillText(chName.slice(0, 12), 6, topY + rowH / 2 + 3);
+        if (soloChannel === ch) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '8px Consolas, monospace';
+          ctx.fillText('SOLO', 6, topY + rowH / 2 + 14);
+        }
 
         const startIdx = Math.max(0, Math.floor((startUs * rateHz) / 1_000_000));
         const endIdx = Math.min(samples.length - 1, Math.ceil((endUs * rateHz) / 1_000_000));
 
         ctx.beginPath();
         ctx.strokeStyle = color;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = soloChannel === ch ? 2.0 : 1.4;
 
         let lastBit = (samples[startIdx] >> ch) & 1;
         const firstX = LABEL_WIDTH + ((startIdx * 1_000_000) / rateHz - startUs) * pxPerUs;
@@ -387,28 +492,30 @@ export function SignalAnalyzerView({
         const finalX = LABEL_WIDTH + ((endIdx * 1_000_000) / rateHz - startUs) * pxPerUs;
         ctx.lineTo(Math.min(width, finalX), lastBit ? hiY : loY);
         ctx.stroke();
-      }
+      });
 
-      // Draw protocol decoder overlay bubbles
+      // Draw protocol decoder overlay bubbles on visible channels
       (logicCapture.decodedFrames || []).forEach((fr) => {
-        if (fr.channel < 0 || fr.channel >= chCount) return;
+        const rowIdx = rowIndexByCh.get(fr.channel);
+        if (rowIdx === undefined) return;
         const t0 = (fr.startSample * 1_000_000) / rateHz;
         const t1 = (Math.max(fr.endSample, fr.startSample + 2) * 1_000_000) / rateHz;
         if (t1 < startUs || t0 > endUs) return;
         const x0 = Math.max(LABEL_WIDTH + 2, LABEL_WIDTH + (t0 - startUs) * pxPerUs);
         const x1 = Math.min(width - 2, LABEL_WIDTH + (t1 - startUs) * pxPerUs);
         const bw = Math.max(36, x1 - x0);
-        const by = 18 + fr.channel * rowH + 2;
+        const by = 18 + rowIdx * rowH + 2;
 
         ctx.fillStyle = fr.kind === 'err' ? 'rgba(239, 68, 68, 0.35)' : 'rgba(8, 14, 26, 0.88)';
         ctx.strokeStyle = fr.kind === 'err' ? '#ef4444' : accentBright;
         ctx.lineWidth = 1;
-        ctx.fillRect(x0, by, bw, Math.max(13, rowH - 5));
-        ctx.strokeRect(x0, by, bw, Math.max(13, rowH - 5));
+        const bh = Math.min(22, Math.max(13, rowH - 5));
+        ctx.fillRect(x0, by, bw, bh);
+        ctx.strokeRect(x0, by, bw, bh);
 
         ctx.fillStyle = '#f8fafc';
         ctx.font = 'bold 9px Consolas, monospace';
-        ctx.fillText(fr.label, x0 + 3, by + Math.min(12, rowH - 8));
+        ctx.fillText(fr.label, x0 + 3, by + Math.min(13, bh - 4));
       });
 
       // Trigger marker
@@ -424,6 +531,21 @@ export function SignalAnalyzerView({
           ctx.lineTo(tx, height);
           ctx.stroke();
           ctx.setLineDash([]);
+        }
+      }
+
+      // Shaded selection band between T1 & T2
+      if (cursorAUs !== null && cursorBUs !== null) {
+        const loUs = Math.min(cursorAUs, cursorBUs);
+        const hiUs = Math.max(cursorAUs, cursorBUs);
+        if (hiUs >= startUs && loUs <= endUs) {
+          const sx0 = Math.max(LABEL_WIDTH, LABEL_WIDTH + (loUs - startUs) * pxPerUs);
+          const sx1 = Math.min(width, LABEL_WIDTH + (hiUs - startUs) * pxPerUs);
+          ctx.save();
+          ctx.fillStyle = accentBright;
+          ctx.globalAlpha = 0.16;
+          ctx.fillRect(sx0, 14, Math.max(1, sx1 - sx0), height - 14);
+          ctx.restore();
         }
       }
 
@@ -444,7 +566,7 @@ export function SignalAnalyzerView({
       drawCursor(cursorAUs, 'T1', '#f59e0b');
       drawCursor(cursorBUs, 'T2', '#10b981');
     },
-    [logicCapture, zoom, scrollOffsetMs, cursorAUs, cursorBUs]
+    [logicCapture, zoom, scrollOffsetMs, cursorAUs, cursorBUs, visibleChannels, soloChannel]
   );
 
   // Main Canvas Rendering Loop
@@ -651,23 +773,61 @@ export function SignalAnalyzerView({
     return () => window.removeEventListener('resize', handleResize);
   }, [renderCanvas, mode, logicCapture?.channelCount]);
 
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (mode === 'logic' && logicCapture && canvasRef.current) {
-      const rect = canvasRef.current.getBoundingClientRect();
-      const relX = e.clientX - rect.left - LABEL_WIDTH;
-      const plotWidth = Math.max(100, canvasRef.current.width - LABEL_WIDTH);
-      if (relX >= 0) {
+  const getTimeUsFromClientX = useCallback(
+    (clientX: number): number | null => {
+      const canvas = canvasRef.current;
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      const relX = clientX - rect.left - LABEL_WIDTH;
+      const plotWidth = Math.max(100, canvas.width - LABEL_WIDTH);
+      if (relX < 0) return null;
+      const frac = Math.max(0, Math.min(1, relX / plotWidth));
+
+      if (mode === 'logic' && logicCapture && logicCapture.samples.length > 0) {
         const rateHz = logicCapture.sampleRateHz || 1000000;
         const totalUs = (logicCapture.samples.length * 1_000_000) / rateHz;
         const visibleUs = Math.max(5, totalUs / zoom);
-        const tUs = scrollOffsetMs * 1000 + (relX / plotWidth) * visibleUs;
-        if (e.shiftKey) {
+        const startUs = Math.max(0, Math.min(scrollOffsetMs * 1000, Math.max(0, totalUs - visibleUs * 0.2)));
+        return startUs + frac * visibleUs;
+      }
+      if (mode === 'pulse' && pulseCapture?.rawTimingsUs && pulseCapture.rawTimingsUs.length > 0) {
+        const totalUs = Math.max(
+          pulseCapture.rawTimingsUs.reduce((s, v) => s + Math.abs(v), 0),
+          10000
+        );
+        const totalMs = totalUs / 1000;
+        const visibleMs = Math.max(0.5, totalMs / zoom);
+        const startMs = Math.max(0, Math.min(scrollOffsetMs, Math.max(0, totalMs - visibleMs * 0.2)));
+        return (startMs + frac * visibleMs) * 1000;
+      }
+      return null;
+    },
+    [mode, logicCapture, pulseCapture, zoom, scrollOffsetMs]
+  );
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    dragMovedRef.current = false;
+    const isRangeMode = (mode === 'logic' || mode === 'pulse') && (interactionMode === 'select' || e.shiftKey);
+
+    if (isRangeMode) {
+      const tUs = getTimeUsFromClientX(e.clientX);
+      if (tUs !== null) {
+        if (e.shiftKey && cursorAUs !== null) {
           setCursorBUs(tUs);
+          emitRangeCallbacks(cursorAUs, tUs);
         } else {
           setCursorAUs(tUs);
+          setCursorBUs(tUs);
         }
       }
+    } else if (mode === 'logic' || mode === 'pulse') {
+      const tUs = getTimeUsFromClientX(e.clientX);
+      if (tUs !== null && e.shiftKey && cursorAUs !== null) {
+        setCursorBUs(tUs);
+        emitRangeCallbacks(cursorAUs, tUs);
+      }
     }
+
     setIsDragging(true);
     if (mode === 'uart') {
       setIsLive(false);
@@ -682,15 +842,8 @@ export function SignalAnalyzerView({
     const plotWidth = Math.max(100, canvas.width - LABEL_WIDTH);
 
     if (mode === 'pulse' && pulseCapture?.rawTimingsUs && pulseCapture.rawTimingsUs.length > 0) {
-      const rect = canvas.getBoundingClientRect();
-      const relX = e.clientX - rect.left - LABEL_WIDTH;
-      const totalUs = Math.max(
-        pulseCapture.rawTimingsUs.reduce((s, v) => s + Math.abs(v), 0),
-        10000
-      );
-      const visibleMs = Math.max(0.5, totalUs / 1000 / zoom);
-      if (relX >= 0) {
-        const cursorUs = (scrollOffsetMs + (relX / plotWidth) * visibleMs) * 1000;
+      const cursorUs = getTimeUsFromClientX(e.clientX);
+      if (cursorUs !== null) {
         let acc = 0;
         for (let i = 0; i < pulseCapture.rawTimingsUs.length; i++) {
           const val = pulseCapture.rawTimingsUs[i];
@@ -706,6 +859,18 @@ export function SignalAnalyzerView({
 
     if (!isDragging) return;
     const deltaX = e.clientX - dragStartXRef.current;
+    if (Math.abs(deltaX) > 3) {
+      dragMovedRef.current = true;
+    }
+
+    if ((mode === 'logic' || mode === 'pulse') && interactionMode === 'select') {
+      const tUs = getTimeUsFromClientX(e.clientX);
+      if (tUs !== null) {
+        setCursorBUs(tUs);
+      }
+      return;
+    }
+
     if (mode === 'logic' && logicCapture) {
       const rateHz = logicCapture.sampleRateHz || 1000000;
       const totalMs = (logicCapture.samples.length * 1000) / rateHz;
@@ -731,6 +896,11 @@ export function SignalAnalyzerView({
   };
 
   const handleMouseUp = () => {
+    if (isDragging && (mode === 'logic' || mode === 'pulse') && interactionMode === 'select') {
+      if (cursorAUs !== null && cursorBUs !== null && Math.abs(cursorBUs - cursorAUs) > 0.1) {
+        emitRangeCallbacks(cursorAUs, cursorBUs);
+      }
+    }
     setIsDragging(false);
   };
 
@@ -762,6 +932,11 @@ export function SignalAnalyzerView({
                   : 'NO SIGNAL LOADED'}
               </span>
               {hoverInfo && <span className="analyzer-stats">{hoverInfo}</span>}
+              {cursorAUs !== null && cursorBUs !== null && Math.abs(cursorBUs - cursorAUs) > 0.1 && (
+                <span className="analyzer-stats">
+                  dt={Math.abs(cursorBUs - cursorAUs).toFixed(0)} us
+                </span>
+              )}
             </>
           ) : mode === 'logic' ? (
             <>
@@ -836,6 +1011,39 @@ export function SignalAnalyzerView({
         )}
 
         <div className="analyzer-controls">
+          {(mode === 'pulse' || mode === 'logic') && (
+            <>
+              <button
+                type="button"
+                className={`analyzer-btn ${interactionMode === 'select' ? 'active-live' : ''}`}
+                onClick={() => setInteractionMode('select')}
+                title="Drag across waveform to select T1..T2 range"
+              >
+                <CyberIcon name="target" size={12} /> Select
+              </button>
+              <button
+                type="button"
+                className={`analyzer-btn ${interactionMode === 'pan' ? 'active-live' : ''}`}
+                onClick={() => setInteractionMode('pan')}
+                title="Drag horizontally to pan timeline"
+              >
+                <CyberIcon name="wave" size={12} /> Pan
+              </button>
+              {(cursorAUs !== null || cursorBUs !== null) && (
+                <button
+                  type="button"
+                  className="analyzer-btn"
+                  onClick={() => {
+                    setCursorAUs(null);
+                    setCursorBUs(null);
+                  }}
+                  title="Clear T1/T2 range cursors"
+                >
+                  Clear T1/T2
+                </button>
+              )}
+            </>
+          )}
           {mode === 'uart' && (
             <button
               type="button"
@@ -920,7 +1128,19 @@ export function SignalAnalyzerView({
             handleMouseUp();
             setHoverInfo('');
           }}
-          title="Drag horizontally to pan signal timeline"
+          title={
+            mode === 'pulse' || mode === 'logic'
+              ? interactionMode === 'select'
+                ? 'Drag to select T1..T2 range for crop/extract (switch to Pan to scroll)'
+                : 'Drag horizontally to pan signal timeline (Shift+Click to place T2)'
+              : 'Drag horizontally to pan signal timeline'
+          }
+          style={{
+            cursor:
+              (mode === 'pulse' || mode === 'logic') && interactionMode === 'select'
+                ? 'crosshair'
+                : 'grab',
+          }}
         />
       </div>
     </div>

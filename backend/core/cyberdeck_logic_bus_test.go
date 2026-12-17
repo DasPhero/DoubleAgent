@@ -72,3 +72,62 @@ func TestCyberdeck_LogicAndHidValidation_F50(t *testing.T) {
 		t.Errorf("expected PN532 label for 0x24, got %q", KnownI2CAddressLabel(0x24))
 	}
 }
+
+func TestCyberdeck_LogicFingerprintCropAndChannelToTxExtract_F50(t *testing.T) {
+	demo := SynthesizeDemoLogicCapture(1000000, 1024)
+	fps := AnalyzeLogicChannels(demo)
+	if len(fps) != 8 {
+		t.Fatalf("expected 8 channel fingerprints, got %d", len(fps))
+	}
+	if fps[0].LikelyType != "UART_CANDIDATE" {
+		t.Fatalf("expected CH0 UART_CANDIDATE, got %+v", fps[0])
+	}
+	if fps[6].LikelyType != "CLOCK_OR_PWM" {
+		t.Fatalf("expected CH6 CLOCK_OR_PWM, got %+v", fps[6])
+	}
+
+	// Test Logic Crop
+	cropped, err := CropLogicCapture(demo, 40, 240)
+	if err != nil || len(cropped.Samples) != 201 {
+		t.Fatalf("CropLogicCapture failed: err=%v len=%d", err, len(cropped.Samples))
+	}
+
+	// Test direct-wire 38 kHz modulated NEC IR LED extraction with demodulate38kHz = true
+	// Sample rate = 1 MHz (1 us/sample); synthesize modulated NEC (0x00 / 0x45) on CH1
+	nec := EncodeNECPulseTimings(0x00, 0x45)
+	samples := make([]uint16, 0, 80000)
+	// Leading 200 us idle LOW
+	for i := 0; i < 200; i++ {
+		samples = append(samples, 0)
+	}
+	for _, us := range nec {
+		if us > 0 {
+			// Modulate at ~38.46 kHz (13 us HIGH, 13 us LOW)
+			for t := 0; t < us; t++ {
+				if (t%26) < 13 {
+					samples = append(samples, 1<<1)
+				} else {
+					samples = append(samples, 0)
+				}
+			}
+		} else {
+			for t := 0; t < -us; t++ {
+				samples = append(samples, 0)
+			}
+		}
+	}
+
+	wiredCap := LogicCaptureResult{
+		BoardID:      "pico",
+		SampleRateHz: 1000000,
+		ChannelCount: 8,
+		Samples:      samples,
+	}
+	extracted, err := ExtractLogicChannelToPulseCapture(wiredCap, 1, 0, len(samples)-1, SignalIR, true, "Wired IR Tap")
+	if err != nil {
+		t.Fatalf("ExtractLogicChannelToPulseCapture failed: %v", err)
+	}
+	if extracted.Protocol != "NEC" || extracted.Address != "0x00" || extracted.Command != "0x45" {
+		t.Fatalf("expected extracted wired IR tap to auto-decode as NEC 0x00/0x45, got %+v", extracted)
+	}
+}

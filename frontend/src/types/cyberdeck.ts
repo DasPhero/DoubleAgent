@@ -502,3 +502,24 @@ export interface MifareWriteMagicRequest {
   sectorBlocks?: string[];
   confirmWrite: boolean;
 }
+
+export interface LogicChannelFingerprint {
+  channel: number;
+  name: string;
+  active: boolean;
+  transitions: number;
+  dutyPercent: number;
+  minPulseUs: number;
+  maxPulseUs: number;
+  estFreqHz: number;
+  likelyType:
+    | 'IDLE_HIGH'
+    | 'IDLE_LOW'
+    | 'CLOCK_OR_PWM'
+    | 'CARRIER_38KHZ'
+    | 'UART_CANDIDATE'
+    | 'IR_OR_OOK_BURST'
+    | 'DIGITAL_ACTIVITY'
+    | string;
+  hint: string;
+}

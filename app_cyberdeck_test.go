@@ -364,3 +364,43 @@ func TestApp_CyberdeckUxPolishSweepCropAndMifare_F50(t *testing.T) {
 		t.Fatalf("WriteCyberdeckMifareMagic failed: %v", err)
 	}
 }
+
+func TestApp_CyberdeckPhaseV2_2LogicFingerprintCropAndExtract_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+	if _, err := app.ConnectCyberdeckSimulator("pico"); err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator failed: %v", err)
+	}
+	defer func() { _ = app.DisconnectCyberdeck() }()
+
+	cap, err := app.RunCyberdeckLogicCapture(core.LogicCaptureRequest{
+		Channels:     8,
+		SampleRateHz: 1000000,
+		SampleCount:  1024,
+	})
+	if err != nil || len(cap.Samples) == 0 {
+		t.Fatalf("RunCyberdeckLogicCapture failed: %v", err)
+	}
+
+	fps := app.AnalyzeCyberdeckLogicChannels(cap)
+	if len(fps) != 8 {
+		t.Fatalf("expected 8 fingerprints, got %d", len(fps))
+	}
+	if !fps[0].Active || !fps[6].Active {
+		t.Fatalf("expected CH0 and CH6 active in demo capture: %+v", fps)
+	}
+
+	cropped, err := app.CropCyberdeckLogicCapture(cap, 40, 260)
+	if err != nil || len(cropped.Samples) != 221 {
+		t.Fatalf("CropCyberdeckLogicCapture failed: %v (len=%d)", err, len(cropped.Samples))
+	}
+
+	extracted, err := app.ExtractCyberdeckLogicChannelToSignal(cropped, 6, 0, len(cropped.Samples)-1, "subghz", false, "Wired CH6 Clock")
+	if err != nil || extracted.ID == "" || extracted.Kind != core.SignalSubGHz || len(extracted.RawTimingsUS) < 4 {
+		t.Fatalf("ExtractCyberdeckLogicChannelToSignal failed: %v %+v", err, extracted)
+	}
+	if extracted.Name != "Wired CH6 Clock" {
+		t.Fatalf("expected extracted name preserved, got %q", extracted.Name)
+	}
+}

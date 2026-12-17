@@ -13483,3 +13483,105 @@ body.perf-low-latency .terminal-bg-layer {
   border-color: var(--accent-bright);
   background: color-mix(in srgb, var(--accent-bright) 12%, var(--bg-base));
 }
+
+/* Phase V2-2: Blind Pin Probe Fingerprint, Logic Extract & Decoded Frames */
+.cyberdeck-logic-extract-bar {
+  margin-top: 0.35rem;
+}
+
+.cyberdeck-logic-extract-bar .cyber-hud-select {
+  width: auto;
+  min-width: 0;
+}
+
+.cyberdeck-fingerprint-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 0.4rem;
+}
+
+.cyberdeck-fp-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.4rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
+.cyberdeck-fp-row.active {
+  border-color: color-mix(in srgb, var(--accent-bright) 35%, var(--border-subtle));
+}
+
+.cyberdeck-fp-row.idle {
+  opacity: 0.7;
+}
+
+.cyberdeck-fp-row.is-solo {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-base));
+}
+
+.cyberdeck-fp-head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.cyberdeck-fp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.cyberdeck-fp-dot.on {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
+}
+
+.cyberdeck-fp-name {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.cyberdeck-fp-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 0.22rem;
+}
+
+.cyberdeck-fp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  color: var(--text-muted);
+  font-size: 0.65rem;
+}
+
+.cyberdeck-fp-hint {
+  color: var(--accent-text);
+}
+
+.cyberdeck-decoded-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  max-height: 150px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
+.cyberdeck-decoded-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0.4rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+}

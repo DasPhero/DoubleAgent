@@ -11,7 +11,9 @@ import type {
   HidMacroRequest,
   LogicCaptureRequest,
   LogicCaptureResult,
+  LogicChannelFingerprint,
   PwmConfig,
+  SignalCapture,
 } from '../types/cyberdeck';
 
 interface LogicBusWailsApi {
@@ -24,6 +26,21 @@ interface LogicBusWailsApi {
     chC: number,
     baudRate: number
   ) => Promise<DecodedBusFrame[]>;
+  AnalyzeCyberdeckLogicChannels?: (res: LogicCaptureResult) => Promise<LogicChannelFingerprint[]>;
+  CropCyberdeckLogicCapture?: (
+    res: LogicCaptureResult,
+    startSample: number,
+    endSample: number
+  ) => Promise<LogicCaptureResult>;
+  ExtractCyberdeckLogicChannelToSignal?: (
+    res: LogicCaptureResult,
+    channel: number,
+    startSample: number,
+    endSample: number,
+    targetKind: string,
+    demodulate38kHz: boolean,
+    name: string
+  ) => Promise<SignalCapture>;
   RunCyberdeckI2CScan?: () => Promise<BusI2CScanResult>;
   RunCyberdeckSpiTransfer?: (req: BusSpiTransferRequest) => Promise<BusSpiTransferResult>;
   SetCyberdeckGpio?: (pin: number, mode: string, value: number) => Promise<GpioPinState>;
@@ -38,14 +55,26 @@ function getLogicBusApi(): LogicBusWailsApi | undefined {
 
 export interface LogicAndBusViewProps {
   deckStatus: DeckDeviceInfo;
+  onExtractedSignal?: (cap: SignalCapture) => void;
 }
 
-export function LogicAndBusView({ deckStatus }: LogicAndBusViewProps): React.JSX.Element {
+export function LogicAndBusView({
+  deckStatus,
+  onExtractedSignal,
+}: LogicAndBusViewProps): React.JSX.Element {
   const [channels, setChannels] = useState<number>(8);
   const [sampleRateHz, setSampleRateHz] = useState<number>(1000000);
   const [triggerCh, setTriggerCh] = useState<number>(0);
   const [triggerEdge, setTriggerEdge] = useState<'none' | 'rising' | 'falling' | 'any'>('falling');
   const [logicCapture, setLogicCapture] = useState<LogicCaptureResult | null>(null);
+  const [fingerprints, setFingerprints] = useState<LogicChannelFingerprint[]>([]);
+  const [hiddenChannels, setHiddenChannels] = useState<number[]>([]);
+  const [soloChannel, setSoloChannel] = useState<number | null>(null);
+  const [selectedRange, setSelectedRange] = useState<{ start: number; end: number } | null>(null);
+  const [extractCh, setExtractCh] = useState<number>(0);
+  const [extractKind, setExtractKind] = useState<'ir' | 'subghz'>('ir');
+  const [demod38kHz, setDemod38kHz] = useState<boolean>(false);
+  const [copiedFrames, setCopiedFrames] = useState<boolean>(false);
 
   const [decodeProto, setDecodeProto] = useState<'UART' | 'I2C' | 'SPI'>('UART');
   const [decodeChA, setDecodeChA] = useState<number>(0);
@@ -70,6 +99,26 @@ export function LogicAndBusView({ deckStatus }: LogicAndBusViewProps): React.JSX
 
   const hasHid = (deckStatus.modules || []).includes('hid');
 
+  const runChannelFingerprints = async (cap: LogicCaptureResult) => {
+    const api = getLogicBusApi();
+    if (!api?.AnalyzeCyberdeckLogicChannels) {
+      setFingerprints([]);
+      return;
+    }
+    try {
+      const fps = await api.AnalyzeCyberdeckLogicChannels(cap);
+      setFingerprints(fps || []);
+      const carrier = (fps || []).find((f) => f.likelyType === 'CARRIER_38KHZ');
+      if (carrier) {
+        setExtractCh(carrier.channel);
+        setExtractKind('ir');
+        setDemod38kHz(true);
+      }
+    } catch {
+      setFingerprints([]);
+    }
+  };
+
   const handleCaptureLogic = async () => {
     const api = getLogicBusApi();
     if (!api?.RunCyberdeckLogicCapture) return;
@@ -84,14 +133,102 @@ export function LogicAndBusView({ deckStatus }: LogicAndBusViewProps): React.JSX
         triggerEdge,
       });
       setLogicCapture(cap);
+      setSelectedRange(null);
+      setSoloChannel(null);
+      setHiddenChannels([]);
+      await runChannelFingerprints(cap);
       setMsg({
         kind: 'success',
-        text: `Captured ${cap.channelCount}ch (${cap.samples.length} samples @ ${cap.sampleRateHz / 1000} kHz). Click to place T1, Shift+Click for T2.`,
+        text: `Captured ${cap.channelCount}ch (${cap.samples.length} samples @ ${cap.sampleRateHz / 1000} kHz). Drag on canvas to select T1..T2 for crop or channel extraction.`,
       });
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleCropLogic = async () => {
+    const api = getLogicBusApi();
+    if (!api?.CropCyberdeckLogicCapture || !logicCapture || !selectedRange) return;
+    setMsg(null);
+    try {
+      const cropped = await api.CropCyberdeckLogicCapture(
+        logicCapture,
+        selectedRange.start,
+        selectedRange.end
+      );
+      setLogicCapture(cropped);
+      setSelectedRange(null);
+      await runChannelFingerprints(cropped);
+      setMsg({
+        kind: 'success',
+        text: `Cropped logic capture to ${cropped.samples.length} samples (${cropped.durationUs} us).`,
+      });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleExtractChannelToTx = async () => {
+    const api = getLogicBusApi();
+    if (!api?.ExtractCyberdeckLogicChannelToSignal || !logicCapture) return;
+    setMsg(null);
+    const startSample = selectedRange ? selectedRange.start : 0;
+    const endSample = selectedRange ? selectedRange.end : logicCapture.samples.length - 1;
+    const chLabel = logicCapture.channelNames?.[extractCh] || `CH${extractCh}`;
+    try {
+      const extracted = await api.ExtractCyberdeckLogicChannelToSignal(
+        logicCapture,
+        extractCh,
+        startSample,
+        endSample,
+        extractKind,
+        demod38kHz,
+        `${chLabel} (${extractKind.toUpperCase()})`
+      );
+      setMsg({
+        kind: 'success',
+        text: `Extracted ${chLabel} -> ${extracted.protocol || 'RAW'} (${extracted.pulseCount ?? extracted.rawTimingsUs?.length ?? 0} pulses). Ready in 2 · ANALYZE.`,
+      });
+      onExtractedSignal?.(extracted);
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const toggleChannelVisible = (ch: number) => {
+    setHiddenChannels((prev) =>
+      prev.includes(ch) ? prev.filter((c) => c !== ch) : [...prev, ch]
+    );
+  };
+
+  const handleSelectSolo = (ch: number) => {
+    if (soloChannel === ch) {
+      setSoloChannel(null);
+      return;
+    }
+    setSoloChannel(ch);
+    setExtractCh(ch);
+    const fp = fingerprints.find((f) => f.channel === ch);
+    if (fp?.likelyType === 'CARRIER_38KHZ') {
+      setExtractKind('ir');
+      setDemod38kHz(true);
+    }
+  };
+
+  const handleCopyDecodedFrames = async () => {
+    const frames = logicCapture?.decodedFrames || [];
+    if (frames.length === 0) return;
+    const text = frames
+      .map((f) => `[${f.protocol} CH${f.channel} S${f.startSample}..${f.endSample}] ${f.label}${f.hexValue ? ` (${f.hexValue})` : ''}`)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedFrames(true);
+      setTimeout(() => setCopiedFrames(false), 1400);
+    } catch {
+      setMsg({ kind: 'error', text: 'Clipboard write unavailable.' });
     }
   };
 
@@ -329,8 +466,190 @@ export function LogicAndBusView({ deckStatus }: LogicAndBusViewProps): React.JSX
 
       {/* Multi-Channel Digital Waveform Canvas */}
       <div className="cyberdeck-logic-canvas-wrap">
-        <SignalAnalyzerView mode="logic" logicCapture={logicCapture} />
+        <SignalAnalyzerView
+          mode="logic"
+          logicCapture={logicCapture}
+          soloChannel={soloChannel}
+          visibleChannels={
+            logicCapture
+              ? Array.from({ length: logicCapture.channelCount || 8 }, (_, idx) => idx).filter(
+                  (idx) => !hiddenChannels.includes(idx)
+                )
+              : undefined
+          }
+          onLogicRangeSelect={(start, end) => setSelectedRange({ start, end })}
+        />
       </div>
+
+      {/* Logic Selection Crop + Wired Channel -> TX Signal Extraction Bar */}
+      {logicCapture && logicCapture.samples.length > 0 && (
+        <div className="cyberdeck-trim-row cyberdeck-logic-extract-bar">
+          <span className="cyberdeck-labeled-field">
+            <CyberIcon name="target" size={11} />
+            {selectedRange
+              ? `RANGE: S${selectedRange.start}..S${selectedRange.end} (${selectedRange.end - selectedRange.start + 1} pts)`
+              : `RANGE: ALL (${logicCapture.samples.length} pts)`}
+          </span>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm"
+            disabled={!selectedRange || selectedRange.end - selectedRange.start < 3}
+            onClick={() => void handleCropLogic()}
+            title="Crop all logic channels to the selected T1..T2 sample window"
+          >
+            CROP LOGIC
+          </button>
+          {selectedRange && (
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm"
+              onClick={() => setSelectedRange(null)}
+            >
+              FULL SPAN
+            </button>
+          )}
+          <label className="cyberdeck-labeled-field">
+            <span>CH</span>
+            <select
+              className="cyber-hud-select"
+              aria-label="Extract Channel"
+              value={extractCh}
+              onChange={(e) => {
+                const nextCh = Number(e.target.value);
+                setExtractCh(nextCh);
+                const fp = fingerprints.find((f) => f.channel === nextCh);
+                if (fp?.likelyType === 'CARRIER_38KHZ') {
+                  setExtractKind('ir');
+                  setDemod38kHz(true);
+                }
+              }}
+            >
+              {Array.from({ length: logicCapture.channelCount || 8 }, (_, idx) => (
+                <option key={idx} value={idx}>
+                  {logicCapture.channelNames?.[idx] || `CH${idx}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <select
+            className="cyber-hud-select"
+            aria-label="Extract Target Carrier"
+            value={extractKind}
+            onChange={(e) => setExtractKind(e.target.value as 'ir' | 'subghz')}
+          >
+            <option value="ir">Target: IR (38 kHz)</option>
+            <option value="subghz">Target: Sub-GHz (OOK)</option>
+          </select>
+          <label className="cyberdeck-flash-checkbox">
+            <input
+              type="checkbox"
+              checked={demod38kHz}
+              onChange={(e) => setDemod38kHz(e.target.checked)}
+            />
+            <span>Demod 38 kHz IR LED</span>
+          </label>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm btn-primary"
+            onClick={() => void handleExtractChannelToTx()}
+          >
+            <CyberIcon name="bolt" size={12} /> EXTRACT CH → TX SIGNAL
+          </button>
+        </div>
+      )}
+
+      {/* Auto Channel Fingerprinting (Blind Pin Probe) */}
+      {fingerprints.length > 0 && (
+        <div className="cyber-hud-card cyberdeck-subcard">
+          <div className="cyberdeck-subcard-title">
+            <CyberIcon name="radar" size={12} /> AUTO CHANNEL FINGERPRINT ({fingerprints.filter((f) => f.active).length}/{fingerprints.length} ACTIVE)
+            {soloChannel !== null && (
+              <button
+                type="button"
+                className="cyber-pill-btn active"
+                onClick={() => setSoloChannel(null)}
+              >
+                EXIT SOLO (CH{soloChannel})
+              </button>
+            )}
+          </div>
+          <div className="cyberdeck-fingerprint-grid">
+            {fingerprints.map((fp) => {
+              const isHidden = hiddenChannels.includes(fp.channel);
+              const isSolo = soloChannel === fp.channel;
+              return (
+                <div
+                  key={fp.channel}
+                  className={`cyberdeck-fp-row ${fp.active ? 'active' : 'idle'} ${isSolo ? 'is-solo' : ''}`}
+                >
+                  <div className="cyberdeck-fp-head">
+                    <span className={`cyberdeck-fp-dot ${fp.active ? 'on' : ''}`} />
+                    <span className="cyberdeck-fp-name">{fp.name}</span>
+                    <span className="cyberdeck-kv-badge">{fp.likelyType}</span>
+                    <div className="cyberdeck-fp-actions">
+                      <button
+                        type="button"
+                        className={`cyber-pill-btn ${isSolo ? 'active' : ''}`}
+                        onClick={() => handleSelectSolo(fp.channel)}
+                        title={`Solo ${fp.name} at full waveform height`}
+                      >
+                        SOLO
+                      </button>
+                      <button
+                        type="button"
+                        className="cyber-pill-btn"
+                        onClick={() => toggleChannelVisible(fp.channel)}
+                        title={isHidden ? 'Show channel' : 'Hide channel'}
+                      >
+                        {isHidden ? 'SHOW' : 'HIDE'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="cyberdeck-fp-meta">
+                    <span>{fp.transitions} edges · {fp.dutyPercent}% high</span>
+                    {fp.estFreqHz > 0 && (
+                      <span>
+                        ~{fp.estFreqHz >= 1000 ? `${(fp.estFreqHz / 1000).toFixed(1)} kHz` : `${fp.estFreqHz.toFixed(0)} Hz`}
+                      </span>
+                    )}
+                    <span className="cyberdeck-fp-hint">{fp.hint}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Copyable Decoded Protocol Frames Table */}
+      {logicCapture && (logicCapture.decodedFrames || []).length > 0 && (
+        <div className="cyber-hud-card cyberdeck-subcard">
+          <div className="cyberdeck-subcard-title">
+            <CyberIcon name="terminal" size={12} /> DECODED FRAMES ({(logicCapture.decodedFrames || []).length})
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm"
+              onClick={() => void handleCopyDecodedFrames()}
+            >
+              <CyberIcon name={copiedFrames ? 'check' : 'copy'} size={11} />{' '}
+              {copiedFrames ? 'COPIED' : 'COPY FRAMES'}
+            </button>
+          </div>
+          <div className="cyberdeck-decoded-table">
+            {(logicCapture.decodedFrames || []).slice(0, 64).map((fr, idx) => (
+              <div key={`${fr.protocol}-${fr.startSample}-${idx}`} className="cyberdeck-decoded-row">
+                <span className="cyberdeck-kv-badge">{fr.protocol}</span>
+                <span>CH{fr.channel}</span>
+                <span className="cyberdeck-muted-note">
+                  S{fr.startSample}..{fr.endSample}
+                </span>
+                <strong>{fr.label}</strong>
+                {fr.hexValue && <span className="cyberdeck-muted-note">{fr.hexValue}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Hardware Bus & USB-HID Deck */}
       <div className="cyberdeck-subgrid">

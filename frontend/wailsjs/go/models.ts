@@ -3360,6 +3360,36 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class LogicChannelFingerprint {
+	    channel: number;
+	    name: string;
+	    active: boolean;
+	    transitions: number;
+	    dutyPercent: number;
+	    minPulseUs: number;
+	    maxPulseUs: number;
+	    estFreqHz: number;
+	    likelyType: string;
+	    hint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LogicChannelFingerprint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.name = source["name"];
+	        this.active = source["active"];
+	        this.transitions = source["transitions"];
+	        this.dutyPercent = source["dutyPercent"];
+	        this.minPulseUs = source["minPulseUs"];
+	        this.maxPulseUs = source["maxPulseUs"];
+	        this.estFreqHz = source["estFreqHz"];
+	        this.likelyType = source["likelyType"];
+	        this.hint = source["hint"];
+	    }
+	}
 	
 	export class MifareSectorDump {
 	    sector: number;

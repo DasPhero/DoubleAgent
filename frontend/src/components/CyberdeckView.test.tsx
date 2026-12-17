@@ -206,6 +206,57 @@ describe('CyberdeckView (F-50)', () => {
             samples: [1, 0, 1, 0],
             decodedFrames: [{ protocol: 'UART', channel: 0, startSample: 1, endSample: 3, label: "'D' 0x44" }],
           }),
+          AnalyzeCyberdeckLogicChannels: vi.fn().mockResolvedValue([
+            {
+              channel: 0,
+              name: 'CH0: UART',
+              active: true,
+              transitions: 18,
+              dutyPercent: 52.5,
+              minPulseUs: 8.5,
+              maxPulseUs: 26.0,
+              estFreqHz: 0,
+              likelyType: 'UART_CANDIDATE',
+              hint: 'Probable UART ~115200 baud (8.5 us bit)',
+            },
+            {
+              channel: 1,
+              name: 'CH1: IR LED',
+              active: true,
+              transitions: 48,
+              dutyPercent: 34.0,
+              minPulseUs: 13.0,
+              maxPulseUs: 13.5,
+              estFreqHz: 38000,
+              likelyType: 'CARRIER_38KHZ',
+              hint: '38 kHz modulated IR carrier — enable Demodulate 38 kHz to extract NEC/IR signal',
+            },
+          ]),
+          CropCyberdeckLogicCapture: vi.fn().mockResolvedValue({
+            id: 'logic-1-crop',
+            capturedAt: '2026-12-16T15:55:00Z',
+            boardId: 'pico',
+            sampleRateHz: 1000000,
+            channelCount: 8,
+            channelNames: ['CH0: UART', 'CH1: IR LED'],
+            triggerIndex: 0,
+            durationUs: 100,
+            samples: [1, 0, 1, 0],
+            decodedFrames: [],
+          }),
+          ExtractCyberdeckLogicChannelToSignal: vi.fn().mockResolvedValue({
+            id: 'cap-logic-ir-1',
+            kind: 'ir',
+            name: 'CH1: IR LED (IR)',
+            capturedAt: '2026-12-16T15:56:00Z',
+            protocol: 'NEC',
+            address: '0x00',
+            command: '0x45',
+            carrierHz: 38000,
+            rawTimingsUs: [9000, -4500, 562, -562],
+            durationMs: 14.62,
+            pulseCount: 4,
+          }),
           RunCyberdeckI2CScan: vi.fn().mockResolvedValue({
             boardId: 'pico',
             sdaPin: 4,
@@ -511,6 +562,45 @@ describe('CyberdeckView (F-50)', () => {
     fireEvent.click(screen.getByRole('button', { name: /DUMP MIFARE 1K\/4K/i }));
     await waitFor(() => {
       expect(screen.getAllByText(/MIFARE Classic 1K/i).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('auto-fingerprints logic channels, supports SOLO, and extracts a wired channel into 2 · ANALYZE (V2-2)', async () => {
+    render(<CyberdeckView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SIMULATE/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /SIMULATE/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /BLIND PROBE/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /CAPTURE LOGIC/i })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /CAPTURE LOGIC/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/AUTO CHANNEL FINGERPRINT/i)).toBeTruthy();
+      expect(screen.getByText(/UART_CANDIDATE/i)).toBeTruthy();
+      expect(screen.getByText(/CARRIER_38KHZ/i)).toBeTruthy();
+    });
+
+    // Solo channel 0
+    const soloButtons = screen.getAllByRole('button', { name: /^SOLO$/i });
+    fireEvent.click(soloButtons[0]);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /EXIT SOLO \(CH0\)/i })).toBeTruthy();
+    });
+
+    // Extract channel -> jumps directly into 2 · ANALYZE with decoded NEC signal
+    fireEvent.click(screen.getByRole('button', { name: /EXTRACT CH → TX SIGNAL/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Extracted "CH1: IR LED \(IR\)"/i)).toBeTruthy();
+      expect(screen.getByRole('tab', { name: /2 · ANALYZE/i }).getAttribute('aria-selected')).toBe('true');
     });
   });
 });
