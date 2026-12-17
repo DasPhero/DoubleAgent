@@ -3716,6 +3716,103 @@ export namespace core {
 	        this.confirmWrite = source["confirmWrite"];
 	    }
 	}
+	export class SignalBitRange {
+	    startBit: number;
+	    endBit: number;
+	    length: number;
+	    changed: boolean;
+	    bitsA: string;
+	    bitsB?: string;
+	    hexA?: string;
+	    hexB?: string;
+	    hint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalBitRange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startBit = source["startBit"];
+	        this.endBit = source["endBit"];
+	        this.length = source["length"];
+	        this.changed = source["changed"];
+	        this.bitsA = source["bitsA"];
+	        this.bitsB = source["bitsB"];
+	        this.hexA = source["hexA"];
+	        this.hexB = source["hexB"];
+	        this.hint = source["hint"];
+	    }
+	}
+	export class MultiSignalBitRow {
+	    captureId: string;
+	    name: string;
+	    protocol: string;
+	    bitCount: number;
+	    bits: string;
+	    hexBytes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MultiSignalBitRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.captureId = source["captureId"];
+	        this.name = source["name"];
+	        this.protocol = source["protocol"];
+	        this.bitCount = source["bitCount"];
+	        this.bits = source["bits"];
+	        this.hexBytes = source["hexBytes"];
+	    }
+	}
+	export class MultiSignalBitMatrix {
+	    bitCount: number;
+	    changedColumns: string;
+	    staticCount: number;
+	    dynamicCount: number;
+	    staticMaskHex: string;
+	    dynamicMaskHex: string;
+	    rows: MultiSignalBitRow[];
+	    ranges: SignalBitRange[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MultiSignalBitMatrix(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bitCount = source["bitCount"];
+	        this.changedColumns = source["changedColumns"];
+	        this.staticCount = source["staticCount"];
+	        this.dynamicCount = source["dynamicCount"];
+	        this.staticMaskHex = source["staticMaskHex"];
+	        this.dynamicMaskHex = source["dynamicMaskHex"];
+	        this.rows = this.convertValues(source["rows"], MultiSignalBitRow);
+	        this.ranges = this.convertValues(source["ranges"], SignalBitRange);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class NetworkInterfaceIP {
 	    interface: string;
 	    ip: string;
@@ -5755,6 +5852,67 @@ export namespace core {
 	        this.resetTerminal = source["resetTerminal"];
 	    }
 	}
+	export class SignalBitDiffResult {
+	    labelA: string;
+	    labelB: string;
+	    bitCountA: number;
+	    bitCountB: number;
+	    comparedBits: number;
+	    changedBitCount: number;
+	    staticBitCount: number;
+	    similarityPct: number;
+	    bitsA: string;
+	    bitsB: string;
+	    diffMask: string;
+	    hexA: string;
+	    hexB: string;
+	    xorHex: string;
+	    ranges: SignalBitRange[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalBitDiffResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.labelA = source["labelA"];
+	        this.labelB = source["labelB"];
+	        this.bitCountA = source["bitCountA"];
+	        this.bitCountB = source["bitCountB"];
+	        this.comparedBits = source["comparedBits"];
+	        this.changedBitCount = source["changedBitCount"];
+	        this.staticBitCount = source["staticBitCount"];
+	        this.similarityPct = source["similarityPct"];
+	        this.bitsA = source["bitsA"];
+	        this.bitsB = source["bitsB"];
+	        this.diffMask = source["diffMask"];
+	        this.hexA = source["hexA"];
+	        this.hexB = source["hexB"];
+	        this.xorHex = source["xorHex"];
+	        this.ranges = this.convertValues(source["ranges"], SignalBitRange);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	
 	export class SignalDecodedData {
 	    protocol: string;
@@ -5787,6 +5945,170 @@ export namespace core {
 	        this.thresholdUs = source["thresholdUs"];
 	        this.note = source["note"];
 	    }
+	}
+	export class SignalFrameSummary {
+	    index: number;
+	    burstIndex: number;
+	    startPulse: number;
+	    endPulse: number;
+	    pulseCount: number;
+	    repeatCount: number;
+	    durationMs: number;
+	    bitCount: number;
+	    protocol: string;
+	    encoding: string;
+	    address?: string;
+	    command?: string;
+	    hexBytes: string;
+	    bits: string;
+	    preambleInfo: string;
+	    syncGapUs: number;
+	    unitTimeUs: number;
+	    isRepeatStub?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalFrameSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.burstIndex = source["burstIndex"];
+	        this.startPulse = source["startPulse"];
+	        this.endPulse = source["endPulse"];
+	        this.pulseCount = source["pulseCount"];
+	        this.repeatCount = source["repeatCount"];
+	        this.durationMs = source["durationMs"];
+	        this.bitCount = source["bitCount"];
+	        this.protocol = source["protocol"];
+	        this.encoding = source["encoding"];
+	        this.address = source["address"];
+	        this.command = source["command"];
+	        this.hexBytes = source["hexBytes"];
+	        this.bits = source["bits"];
+	        this.preambleInfo = source["preambleInfo"];
+	        this.syncGapUs = source["syncGapUs"];
+	        this.unitTimeUs = source["unitTimeUs"];
+	        this.isRepeatStub = source["isRepeatStub"];
+	    }
+	}
+	export class SignalImportOptions {
+	    name: string;
+	    kind: string;
+	    frequencyMHz: number;
+	    modulation: string;
+	    channelIndex: number;
+	    invert: boolean;
+	    autoSplit: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalImportOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.modulation = source["modulation"];
+	        this.channelIndex = source["channelIndex"];
+	        this.invert = source["invert"];
+	        this.autoSplit = source["autoSplit"];
+	    }
+	}
+	export class SignalImportResult {
+	    detectedFormat: string;
+	    detectedChannels?: string[];
+	    selectedChannel?: string;
+	    totalEdges: number;
+	    burstCount: number;
+	    primaryCapture: SignalCapture;
+	    captures: SignalCapture[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.detectedFormat = source["detectedFormat"];
+	        this.detectedChannels = source["detectedChannels"];
+	        this.selectedChannel = source["selectedChannel"];
+	        this.totalEdges = source["totalEdges"];
+	        this.burstCount = source["burstCount"];
+	        this.primaryCapture = this.convertValues(source["primaryCapture"], SignalCapture);
+	        this.captures = this.convertValues(source["captures"], SignalCapture);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SignalStructureAnalysis {
+	    totalPulses: number;
+	    totalBursts: number;
+	    totalFrames: number;
+	    uniqueFrameCount: number;
+	    unitTimeUs: number;
+	    encodingHint: string;
+	    preambleSummary: string;
+	    syncGapUs: number;
+	    bestFrameIndex: number;
+	    frames: SignalFrameSummary[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalStructureAnalysis(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.totalPulses = source["totalPulses"];
+	        this.totalBursts = source["totalBursts"];
+	        this.totalFrames = source["totalFrames"];
+	        this.uniqueFrameCount = source["uniqueFrameCount"];
+	        this.unitTimeUs = source["unitTimeUs"];
+	        this.encodingHint = source["encodingHint"];
+	        this.preambleSummary = source["preambleSummary"];
+	        this.syncGapUs = source["syncGapUs"];
+	        this.bestFrameIndex = source["bestFrameIndex"];
+	        this.frames = this.convertValues(source["frames"], SignalFrameSummary);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class SignalTimingStats {
 	    pulseCount: number;

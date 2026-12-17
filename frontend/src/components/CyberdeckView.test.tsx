@@ -354,6 +354,189 @@ describe('CyberdeckView (F-50)', () => {
             commandSummary: "0x45 (dec 69, 'E')",
             note: 'Decoded NEC protocol fields directly from pulse timings.',
           }),
+          AnalyzeCyberdeckSignalStructure: vi.fn().mockResolvedValue({
+            totalPulses: 56,
+            totalBursts: 1,
+            totalFrames: 6,
+            uniqueFrameCount: 1,
+            unitTimeUs: 400,
+            encodingHint: 'EV1527 (EV1527 structured frame)',
+            preambleSummary: '3 preamble pulse(s) + 3980 us sync',
+            syncGapUs: 3980,
+            bestFrameIndex: 0,
+            frames: [
+              {
+                index: 0,
+                burstIndex: 0,
+                startPulse: 0,
+                endPulse: 54,
+                pulseCount: 55,
+                repeatCount: 6,
+                durationMs: 42.5,
+                bitCount: 24,
+                protocol: 'EV1527',
+                encoding: 'EV1527 structured frame',
+                hexBytes: 'A5 C3 01',
+                bits: '10100101 11000011 00000001',
+                preambleInfo: '3 preamble pulse(s) + 3980 us sync',
+                syncGapUs: 3980,
+                unitTimeUs: 400,
+              },
+            ],
+            summary: '6 frames (1 unique) across 1 burst(s) · Te ~400 us · Preamble: 3 preamble pulse(s) + 3980 us sync',
+          }),
+          IsolateCyberdeckSignalFrame: vi.fn().mockResolvedValue({
+            id: 'cap-iso-1',
+            kind: 'subghz',
+            name: 'Demo 433 MHz · Frame #1 [A5C301]',
+            capturedAt: '2026-12-17T15:10:00Z',
+            protocol: 'EV1527',
+            address: '0xA5C30',
+            command: '0x1',
+            frequencyMHz: 433.92,
+            modulation: 'OOK',
+            rawTimingsUs: [400, -400, 400, -3980, 1200, -400],
+            durationMs: 6.78,
+            pulseCount: 6,
+          }),
+          ExtractCyberdeckUniqueFrames: vi.fn().mockResolvedValue([]),
+          DiffCyberdeckSignalBits: vi.fn().mockResolvedValue({
+            labelA: 'Demo Burst #1 [A5C301]',
+            labelB: 'Demo Burst #2 [A5C302]',
+            bitCountA: 24,
+            bitCountB: 24,
+            comparedBits: 24,
+            changedBitCount: 2,
+            staticBitCount: 22,
+            similarityPct: 91.7,
+            bitsA: '101001011100001100000001',
+            bitsB: '101001011100001100000010',
+            diffMask: '======================^^',
+            hexA: 'A5 C3 01',
+            hexB: 'A5 C3 02',
+            xorHex: '00 00 03',
+            ranges: [
+              {
+                startBit: 0,
+                endBit: 21,
+                length: 22,
+                changed: false,
+                bitsA: '1010010111000011000000',
+                bitsB: '1010010111000011000000',
+                hexA: '0x2970C0',
+                hint: 'Static (likely Device ID / Header)',
+              },
+              {
+                startBit: 22,
+                endBit: 23,
+                length: 2,
+                changed: true,
+                bitsA: '01',
+                bitsB: '10',
+                hexA: '0x1',
+                hexB: '0x2',
+                hint: 'Dynamic (likely Button / Key / Flag)',
+              },
+            ],
+            summary: '22/24 bits identical (91.7%) · 2 bits changed · XOR 00 00 03',
+          }),
+          BuildCyberdeckBitMatrix: vi.fn().mockResolvedValue({
+            bitCount: 24,
+            changedColumns: '=====================^^^',
+            staticCount: 21,
+            dynamicCount: 3,
+            staticMaskHex: 'FF FF F8',
+            dynamicMaskHex: '00 00 07',
+            rows: [
+              {
+                captureId: 'demo-b1',
+                name: 'Demo Burst #1 [A5C301]',
+                protocol: 'EV1527',
+                bitCount: 24,
+                bits: '101001011100001100000001',
+                hexBytes: 'A5 C3 01',
+              },
+              {
+                captureId: 'demo-b2',
+                name: 'Demo Burst #2 [A5C302]',
+                protocol: 'EV1527',
+                bitCount: 24,
+                bits: '101001011100001100000010',
+                hexBytes: 'A5 C3 02',
+              },
+            ],
+            ranges: [
+              {
+                startBit: 0,
+                endBit: 20,
+                length: 21,
+                changed: false,
+                bitsA: '101001011100001100000',
+                hexA: '0x14B860',
+                hint: 'Static (likely Device ID / Header)',
+              },
+              {
+                startBit: 21,
+                endBit: 23,
+                length: 3,
+                changed: true,
+                bitsA: '001',
+                hint: 'Dynamic (likely Button / Key / Flag)',
+              },
+            ],
+            summary: 'Aligned 2 captures (24 bits) · 21 static bits · 3 dynamic bits',
+          }),
+          LoadCyberdeckDemoSignal: vi.fn().mockResolvedValue({
+            detectedFormat: 'Saleae / Digital CSV',
+            selectedChannel: 'Channel 0',
+            totalEdges: 1200,
+            burstCount: 2,
+            primaryCapture: {
+              id: 'demo-b1',
+              kind: 'subghz',
+              name: 'Demo Burst #1 [A5C301]',
+              capturedAt: '2026-12-17T15:10:00Z',
+              protocol: 'EV1527',
+              address: '0xA5C30',
+              command: '0x1',
+              frequencyMHz: 433.92,
+              modulation: 'OOK',
+              rawTimingsUs: [400, -400, 400, -3980, 1200, -400],
+              durationMs: 6.78,
+              pulseCount: 6,
+            },
+            captures: [
+              {
+                id: 'demo-b1',
+                kind: 'subghz',
+                name: 'Demo Burst #1 [A5C301]',
+                capturedAt: '2026-12-17T15:10:00Z',
+                protocol: 'EV1527',
+                address: '0xA5C30',
+                command: '0x1',
+                frequencyMHz: 433.92,
+                modulation: 'OOK',
+                rawTimingsUs: [400, -400, 400, -3980, 1200, -400],
+                durationMs: 6.78,
+                pulseCount: 6,
+              },
+              {
+                id: 'demo-b2',
+                kind: 'subghz',
+                name: 'Demo Burst #2 [A5C302]',
+                capturedAt: '2026-12-17T15:10:00Z',
+                protocol: 'EV1527',
+                address: '0xA5C30',
+                command: '0x2',
+                frequencyMHz: 433.92,
+                modulation: 'OOK',
+                rawTimingsUs: [400, -400, 400, -3980, 400, -1200],
+                durationMs: 6.78,
+                pulseCount: 6,
+              },
+            ],
+            summary: 'Imported Saleae / Digital CSV (Channel 0, 1200 edges) · 2 burst(s) · 2 capture(s) ready',
+          }),
           TransformCyberdeckSignal: vi.fn().mockResolvedValue({
             ...mockCapture,
             id: 'cap-inv-1',
@@ -759,6 +942,27 @@ describe('CyberdeckView (F-50)', () => {
     fireEvent.click(screen.getByRole('button', { name: /UART XFER/i }));
     await waitFor(() => {
       expect(screen.getByText(/UART RX: OK: AT/i)).toBeTruthy();
+    });
+  });
+
+  it('loads a multi-button demo signal in 2 · ANALYZE and displays Frame Structure, Bit-Level Diff, and Multi-Signal Bit Matrix', async () => {
+    render(<CyberdeckView />);
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /2 · ANALYZE/i })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /2 · ANALYZE/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /LOAD DEMO/i })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /LOAD DEMO/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/FRAME STRUCTURE & PREAMBLE/i)).toBeTruthy();
+      expect(screen.getByText(/BIT-LEVEL DIFF/i)).toBeTruthy();
+      expect(screen.getByText(/MULTI-SIGNAL BIT MATRIX/i)).toBeTruthy();
+      expect(screen.getAllByText(/XOR 00 00 03/i).length).toBeGreaterThan(0);
     });
   });
 });

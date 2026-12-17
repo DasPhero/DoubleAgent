@@ -169,23 +169,61 @@ func DecodeRC5IR(rawUS []int) (protocol, address, command string) {
 
 // DecodeEV1527SubGHz decodes common 24-bit EV1527 / PT2262 / Princeton OOK Sub-GHz fixed-code frames (F-50).
 // Each bit is encoded as short-mark + long-space (0) or long-mark + short-space (1) with ~1:3 ratio.
+// Tolerates arbitrary leading gaps, multi-pulse preambles + sync gaps, and repeated multi-frame bursts.
 func DecodeEV1527SubGHz(rawUS []int) (protocol, address, command string) {
 	if len(rawUS) < 48 {
 		return "RAW", "", ""
 	}
-	// Try starting offsets to tolerate a leading sync pulse or noise mark/space pair.
-	maxStart := len(rawUS) - 48
-	if maxStart > 6 {
-		maxStart = 6
+
+	// Build candidate start indices:
+	// 1) Immediately after any long sync gap (negative space >= 2000 us) — handles multi-pulse preambles of any length.
+	// 2) Early offsets 0..32 where rawUS[start] is a positive mark (or unsigned fallback).
+	candidates := make([]int, 0, 48)
+	seen := make(map[int]bool, 48)
+	addCand := func(idx int) {
+		if idx < 0 || idx+48 > len(rawUS) || seen[idx] {
+			return
+		}
+		if rawUS[idx] < 0 {
+			return
+		}
+		seen[idx] = true
+		candidates = append(candidates, idx)
 	}
-	for start := 0; start <= maxStart; start++ {
+
+	for i := 0; i < len(rawUS)-48; i++ {
+		if rawUS[i] < 0 && absInt(rawUS[i]) >= 2000 {
+			addCand(i + 1)
+			if len(candidates) >= 16 {
+				break
+			}
+		}
+	}
+	maxEarly := len(rawUS) - 48
+	if maxEarly > 32 {
+		maxEarly = 32
+	}
+	for start := 0; start <= maxEarly; start++ {
+		addCand(start)
+	}
+
+	for _, start := range candidates {
 		// Estimate unit pulse time T from the first 24 pairs: short ~1T, long ~3T.
 		var shorts []int
 		validWindow := true
 		for i := 0; i < 24; i++ {
-			m := absInt(rawUS[start+i*2])
-			s := absInt(rawUS[start+i*2+1])
-			if m < 120 || m > 2500 || s < 120 || s > 2500 {
+			mRaw := rawUS[start+i*2]
+			sRaw := rawUS[start+i*2+1]
+			if mRaw < 0 || sRaw > 0 {
+				// Enforce alternating mark (+), space (-) when signed values are present
+				if mRaw < 0 {
+					validWindow = false
+					break
+				}
+			}
+			m := absInt(mRaw)
+			s := absInt(sRaw)
+			if m < 100 || m > 2800 || s < 100 || s > 2800 {
 				validWindow = false
 				break
 			}
@@ -203,7 +241,7 @@ func DecodeEV1527SubGHz(rawUS []int) (protocol, address, command string) {
 			sum += v
 		}
 		unitT := float64(sum) / float64(len(shorts))
-		if unitT < 150 || unitT > 750 {
+		if unitT < 120 || unitT > 800 {
 			continue
 		}
 
@@ -214,8 +252,8 @@ func DecodeEV1527SubGHz(rawUS []int) (protocol, address, command string) {
 			s := float64(absInt(rawUS[start+i*2+1]))
 			mShort := math.Abs(m-unitT) <= unitT*0.45
 			sShort := math.Abs(s-unitT) <= unitT*0.45
-			mLong := m >= unitT*2.0 && m <= unitT*4.2
-			sLong := s >= unitT*2.0 && s <= unitT*4.2
+			mLong := m >= unitT*2.0 && m <= unitT*4.4
+			sLong := s >= unitT*2.0 && s <= unitT*4.4
 
 			if mShort && sLong {
 				code = code << 1 // bit 0
@@ -227,6 +265,27 @@ func DecodeEV1527SubGHz(rawUS []int) (protocol, address, command string) {
 			}
 		}
 		if !ok {
+			continue
+		}
+		// EV1527/PT2262 is strictly 24 bits: reject if this 24-bit window is a slice inside a longer
+		// 32-bit / 64-bit / 66-bit OOK PWM payload (either preceded OR followed by valid 1:3 data pairs).
+		isDataPair := func(idx int) bool {
+			if idx < 0 || idx+1 >= len(rawUS) {
+				return false
+			}
+			m := float64(absInt(rawUS[idx]))
+			s := float64(absInt(rawUS[idx+1]))
+			mShort := math.Abs(m-unitT) <= unitT*0.45
+			sShort := math.Abs(s-unitT) <= unitT*0.45
+			mLong := m >= unitT*2.0 && m <= unitT*4.4
+			sLong := s >= unitT*2.0 && s <= unitT*4.4
+			return (mShort && sLong) || (mLong && sShort)
+		}
+		if start >= 2 && isDataPair(start-2) {
+			continue
+		}
+		afterIdx := start + 48
+		if isDataPair(afterIdx) && isDataPair(afterIdx+2) {
 			continue
 		}
 		addr := (code >> 4) & 0xFFFFF

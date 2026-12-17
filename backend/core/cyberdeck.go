@@ -17,7 +17,7 @@ const (
 	QuickhacksFileName = "quickhacks.json"
 
 	// MaxSignalRawPulses caps raw microsecond pulse arrays to prevent unbounded memory/UI growth.
-	MaxSignalRawPulses = 2048
+	MaxSignalRawPulses = 4096
 )
 
 // SignalKind enumerates hardware & RF signal categories handled by Cyberdeck (F-50).

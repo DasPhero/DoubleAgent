@@ -312,8 +312,16 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 		}
 	}
 
-	// 2. Arbitrary RAW pulse train: auto-detect OOK PWM, Pulse-Distance (space-coded), or Pulse-Width (mark-coded)
-	raw := norm.RawTimingsUS
+	// 2. Arbitrary RAW pulse train: auto-detect OOK PWM, Manchester, Pulse-Distance, or Pulse-Width
+	return decodeRawTimingsToData(norm.RawTimingsUS, lsbFirst, invertBits)
+}
+
+type pulsePair struct {
+	m int
+	s int
+}
+
+func decodeRawTimingsToData(raw []int, lsbFirst bool, invertBits bool) SignalDecodedData {
 	if len(raw) < 4 {
 		return SignalDecodedData{
 			Protocol: "RAW",
@@ -322,12 +330,8 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 		}
 	}
 
-	// Build (mark, space) pairs, skipping any leading sync/preamble header before a long sync gap
-	type pair struct {
-		m int
-		s int
-	}
-	var allPairs []pair
+	// Build (mark, space) pairs, skipping any leading negative idle gap
+	var allPairs []pulsePair
 	for i := 0; i < len(raw); i++ {
 		if raw[i] < 0 {
 			continue
@@ -339,7 +343,7 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 			i++
 		}
 		if m > 0 {
-			allPairs = append(allPairs, pair{m: m, s: s})
+			allPairs = append(allPairs, pulsePair{m: m, s: s})
 		}
 	}
 	if len(allPairs) < 2 {
@@ -361,42 +365,61 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 	medM := medianInt(marks)
 	medS := medianInt(spaces)
 
-	// Skip preamble before a long sync gap (e.g., OOK preamble + 8*Te sync gap, which is >= 2.4x even the longest 3*Te data space)
+	// Skip preamble before a long sync gap (e.g., OOK preamble + 8*Te sync gap, >= 2.4x even longest 3*Te data space)
 	startIdx := 0
 	syncGapThresh := maxInt(int(float64(medS)*2.4), 1500)
 	if len(allPairs) >= 10 {
 		limit := len(allPairs) / 3
-		if limit > 12 {
-			limit = 12
+		if limit > 16 {
+			limit = 16
 		}
 		for i := 0; i < limit; i++ {
 			if medS > 0 && allPairs[i].s >= syncGapThresh {
 				startIdx = i + 1
 				break
 			}
-			// Classic IR AGC header (e.g. 9000/4500 or 4500/4500)
-			if i == 0 && medM > 0 && allPairs[0].m >= medM*3 && allPairs[0].m >= 2000 {
+			// Classic IR AGC header (e.g. 9000/4500 or 4500/4500 or Sony 2400/600)
+			if i == 0 && medM > 0 && allPairs[0].m >= int(float64(medM)*2.5) && allPairs[0].m >= 1800 {
 				startIdx = 1
 			}
 		}
 	}
 
 	dataPairs := allPairs[startIdx:]
-	// Drop trailing sync/inter-frame stop pulse if its space exceeds syncGapThresh
-	if len(dataPairs) > 4 && medS > 0 && dataPairs[len(dataPairs)-1].s >= syncGapThresh {
-		dataPairs = dataPairs[:len(dataPairs)-1]
+	// Drop trailing sync/inter-frame stop pulse ONLY when it has an oversized sync gap or cropped glitch tail
+	// (keep trailing mark with s==0 because Pulse-Width and Manchester use the final mark as data,
+	// while OOK PWM and Pulse-Distance already skip p.s==0).
+	p20Space := percentileInt(spaces, 20)
+	for len(dataPairs) > 4 {
+		last := dataPairs[len(dataPairs)-1]
+		if last.s > 0 && medS > 0 && last.s >= syncGapThresh {
+			dataPairs = dataPairs[:len(dataPairs)-1]
+			continue
+		}
+		if last.s > 0 && p20Space >= 150 && last.s < int(float64(p20Space)*0.72) {
+			dataPairs = dataPairs[:len(dataPairs)-1]
+			continue
+		}
+		break
 	}
 	if len(dataPairs) == 0 {
 		dataPairs = allPairs
 	}
 
-	// Measure spread of marks vs spaces in dataPairs
+	// Measure spread of marks vs spaces in dataPairs (ignoring any embedded sync gaps)
 	dMarks := make([]int, 0, len(dataPairs))
 	dSpaces := make([]int, 0, len(dataPairs))
 	for _, p := range dataPairs {
 		dMarks = append(dMarks, p.m)
-		if p.s > 0 {
+		if p.s > 0 && p.s < syncGapThresh {
 			dSpaces = append(dSpaces, p.s)
+		}
+	}
+	if len(dSpaces) == 0 {
+		for _, p := range dataPairs {
+			if p.s > 0 {
+				dSpaces = append(dSpaces, p.s)
+			}
 		}
 	}
 	minM, maxM := minMaxInt(dMarks)
@@ -409,18 +432,82 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 	thresh := 0
 
 	switch {
-	case markSpread >= 1.75 && spaceSpread >= 1.75:
-		// Both marks and spaces alternate between short & long -> OOK PWM (e.g. 3T/-1T = 1, 1T/-3T = 0)
-		encoding = "Auto OOK PWM (Mark > Space = 1)"
-		thresh = (minM + maxM) / 2
+	case markSpread >= 1.65 && spaceSpread >= 1.65:
+		// Distinguish OOK PWM (anti-correlated: short+long / long+short, constant m+s period)
+		// vs Manchester / Biphase (1T & 2T marks AND spaces with symmetric 1T/1T or 2T/2T pairs).
+		asymCount := 0
+		validPairs := 0
 		for _, p := range dataPairs {
-			if p.s == 0 {
+			if p.s == 0 || p.s >= syncGapThresh {
 				continue
 			}
-			if p.m > p.s {
-				bits = append(bits, 1)
-			} else {
-				bits = append(bits, 0)
+			validPairs++
+			hi, lo := p.m, p.s
+			if lo > hi {
+				hi, lo = lo, hi
+			}
+			if float64(hi)/float64(maxInt(lo, 1)) >= 1.65 {
+				asymCount++
+			}
+		}
+		asymRatio := float64(asymCount) / float64(maxInt(validPairs, 1))
+
+		if asymRatio >= 0.72 {
+			// OOK PWM (e.g. 3T/-1T = 1, 1T/-3T = 0)
+			encoding = "Auto OOK PWM (Mark > Space = 1)"
+			thresh = (minM + maxM) / 2
+			// Trim leading/trailing symmetric 1T/1T preamble or stop pulses
+			trimmed := dataPairs
+			for len(trimmed) > 4 {
+				p := trimmed[0]
+				hi, lo := p.m, p.s
+				if lo > hi {
+					hi, lo = lo, hi
+				}
+				if p.s > 0 && float64(hi)/float64(maxInt(lo, 1)) < 1.45 {
+					trimmed = trimmed[1:]
+					continue
+				}
+				break
+			}
+			for len(trimmed) > 4 {
+				p := trimmed[len(trimmed)-1]
+				hi, lo := p.m, p.s
+				if lo > hi {
+					hi, lo = lo, hi
+				}
+				if p.s == 0 || float64(hi)/float64(maxInt(lo, 1)) < 1.45 {
+					trimmed = trimmed[:len(trimmed)-1]
+					continue
+				}
+				break
+			}
+			for _, p := range trimmed {
+				if p.s == 0 || p.s >= syncGapThresh {
+					continue
+				}
+				if p.m > p.s {
+					bits = append(bits, 1)
+				} else {
+					bits = append(bits, 0)
+				}
+			}
+		} else if manBits, te, ok := decodeManchesterFromPairs(dataPairs, syncGapThresh); ok {
+			bits = manBits
+			thresh = te
+			encoding = fmt.Sprintf("Auto Manchester / Biphase (Te ~%d us)", te)
+		} else {
+			encoding = "Auto OOK PWM (Mark > Space = 1)"
+			thresh = (minM + maxM) / 2
+			for _, p := range dataPairs {
+				if p.s == 0 || p.s >= syncGapThresh {
+					continue
+				}
+				if p.m > p.s {
+					bits = append(bits, 1)
+				} else {
+					bits = append(bits, 0)
+				}
 			}
 		}
 	case spaceSpread >= 1.65:
@@ -428,7 +515,7 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 		thresh = (minS + maxS) / 2
 		encoding = fmt.Sprintf("Auto Pulse-Distance (Space > %d us = 1)", thresh)
 		for _, p := range dataPairs {
-			if p.s == 0 {
+			if p.s == 0 || p.s >= syncGapThresh {
 				continue
 			}
 			if p.s >= thresh {
@@ -449,7 +536,7 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 			}
 		}
 	default:
-		// Uniform clock / square wave
+		// Uniform clock / square wave (could also be all-same-bit Manchester!)
 		encoding = "Uniform Square Wave / Clock (no data modulation)"
 		for _, p := range dataPairs {
 			if p.m >= p.s {
@@ -476,8 +563,119 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 		DecimalValues: formatDecimalList(packed),
 		AsciiText:     formatAsciiSafe(packed),
 		ThresholdUS:   thresh,
-		Note:          "Heuristic pulse-to-bit extraction — toggle LSB-FIRST or INVERT BITS if vendor bit order differs.",
+		Note:          "Heuristic pulse-to-bit extraction · toggle LSB-first or Invert (0/1) if vendor bit order differs.",
 	}
+}
+
+// decodeManchesterFromPairs decodes IEEE 802.3 / G.E. Thomas Manchester biphase timings (1T & 2T half-bits).
+func decodeManchesterFromPairs(pairs []pulsePair, syncGapThresh int) ([]int, int, bool) {
+	var allDur []int
+	for _, p := range pairs {
+		if p.m >= 40 {
+			allDur = append(allDur, p.m)
+		}
+		if p.s >= 40 && p.s < syncGapThresh {
+			allDur = append(allDur, p.s)
+		}
+	}
+	if len(allDur) < 8 {
+		return nil, 0, false
+	}
+	sort.Ints(allDur)
+	// Elementary half-bit time Te is the median of the lower half (1T cluster)
+	te := allDur[len(allDur)/4]
+	if te < 50 || te > 2500 {
+		return nil, 0, false
+	}
+	// Verify bimodal 1T / 2T structure: upper quartile should be ~1.6x..2.6x Te
+	upper := allDur[(len(allDur)*7)/8]
+	ratio := float64(upper) / float64(te)
+	if ratio < 1.55 || ratio > 2.65 {
+		return nil, 0, false
+	}
+
+	// Quantize marks and spaces into 1 or 2 half-bits
+	halfBits := make([]int, 0, len(allDur)*2)
+	splitThresh := int(float64(te) * 1.5)
+	maxAllowed := int(float64(te) * 2.65)
+	for _, p := range pairs {
+		if p.m > maxAllowed {
+			continue
+		}
+		nM := 1
+		if p.m >= splitThresh {
+			nM = 2
+		}
+		for k := 0; k < nM; k++ {
+			halfBits = append(halfBits, 1)
+		}
+		if p.s > 0 && p.s < syncGapThresh && p.s <= maxAllowed {
+			nS := 1
+			if p.s >= splitThresh {
+				nS = 2
+			}
+			for k := 0; k < nS; k++ {
+				halfBits = append(halfBits, 0)
+			}
+		}
+	}
+	// If the final falling edge returns to idle LOW without a subsequent rising edge, close the trailing half-bit.
+	if len(halfBits)%2 == 1 && len(halfBits) > 0 && halfBits[len(halfBits)-1] == 1 {
+		halfBits = append(halfBits, 0)
+	}
+	if len(halfBits) < 8 {
+		return nil, 0, false
+	}
+
+	// Pick phase offset (0 or 1) that minimizes invalid (0,0)/(1,1) Manchester pairs
+	bestOffset := 0
+	bestErrors := math.MaxInt
+	for off := 0; off <= 1; off++ {
+		errs := 0
+		for i := off; i+1 < len(halfBits); i += 2 {
+			if halfBits[i] == halfBits[i+1] {
+				errs++
+			}
+		}
+		if errs < bestErrors {
+			bestErrors = errs
+			bestOffset = off
+		}
+	}
+	totalPairs := (len(halfBits) - bestOffset) / 2
+	if totalPairs < 4 || float64(bestErrors)/float64(totalPairs) > 0.15 {
+		return nil, 0, false
+	}
+
+	bits := make([]int, 0, totalPairs)
+	for i := bestOffset; i+1 < len(halfBits); i += 2 {
+		if halfBits[i] == 1 && halfBits[i+1] == 0 {
+			bits = append(bits, 1) // Falling edge = 1 (IEEE 802.3; Invert gives G.E. Thomas)
+		} else if halfBits[i] == 0 && halfBits[i+1] == 1 {
+			bits = append(bits, 0) // Rising edge = 0
+		}
+	}
+	if len(bits) < 4 {
+		return nil, 0, false
+	}
+	return bits, te, true
+}
+
+func percentileInt(vals []int, pct int) int {
+	if len(vals) == 0 {
+		return 0
+	}
+	cp := make([]int, len(vals))
+	copy(cp, vals)
+	sort.Ints(cp)
+	idx := (len(cp) - 1) * pct / 100
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= len(cp) {
+		idx = len(cp) - 1
+	}
+	return cp[idx]
 }
 
 func parseHexFlexible(raw string) (uint32, bool) {

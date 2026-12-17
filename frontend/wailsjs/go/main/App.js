@@ -14,6 +14,10 @@ export function AnalyzeCyberdeckSignalStats(arg1) {
   return window['go']['main']['App']['AnalyzeCyberdeckSignalStats'](arg1);
 }
 
+export function AnalyzeCyberdeckSignalStructure(arg1, arg2, arg3) {
+  return window['go']['main']['App']['AnalyzeCyberdeckSignalStructure'](arg1, arg2, arg3);
+}
+
 export function AnswerSessionSudoPrompt(arg1, arg2, arg3) {
   return window['go']['main']['App']['AnswerSessionSudoPrompt'](arg1, arg2, arg3);
 }
@@ -48,6 +52,10 @@ export function BroadcastInput(arg1, arg2) {
 
 export function BrowseFirmwareFile() {
   return window['go']['main']['App']['BrowseFirmwareFile']();
+}
+
+export function BuildCyberdeckBitMatrix(arg1, arg2, arg3) {
+  return window['go']['main']['App']['BuildCyberdeckBitMatrix'](arg1, arg2, arg3);
 }
 
 export function BuildCyberdeckMifareBlock0(arg1, arg2, arg3, arg4) {
@@ -290,6 +298,10 @@ export function DiffCyberdeckCaptures(arg1, arg2) {
   return window['go']['main']['App']['DiffCyberdeckCaptures'](arg1, arg2);
 }
 
+export function DiffCyberdeckSignalBits(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['DiffCyberdeckSignalBits'](arg1, arg2, arg3, arg4);
+}
+
 export function DisconnectApiWebSocket(arg1) {
   return window['go']['main']['App']['DisconnectApiWebSocket'](arg1);
 }
@@ -396,6 +408,10 @@ export function ExportTotpTokens(arg1) {
 
 export function ExtractCyberdeckLogicChannelToSignal(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
   return window['go']['main']['App']['ExtractCyberdeckLogicChannelToSignal'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
+}
+
+export function ExtractCyberdeckUniqueFrames(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ExtractCyberdeckUniqueFrames'](arg1, arg2, arg3);
 }
 
 export function ExtractSdrChannelOOK(arg1) {
@@ -618,6 +634,10 @@ export function HealthCheck() {
   return window['go']['main']['App']['HealthCheck']();
 }
 
+export function ImportCyberdeckSignalFile(arg1, arg2) {
+  return window['go']['main']['App']['ImportCyberdeckSignalFile'](arg1, arg2);
+}
+
 export function ImportEngagementFile(arg1, arg2) {
   return window['go']['main']['App']['ImportEngagementFile'](arg1, arg2);
 }
@@ -684,6 +704,10 @@ export function InvokeRemoteDaemonRPC(arg1, arg2) {
 
 export function IsRemoteDisplayEnvironment() {
   return window['go']['main']['App']['IsRemoteDisplayEnvironment']();
+}
+
+export function IsolateCyberdeckSignalFrame(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['IsolateCyberdeckSignalFrame'](arg1, arg2, arg3, arg4);
 }
 
 export function LaunchTwoStepSshPivot(arg1) {
@@ -856,6 +880,10 @@ export function ListTotpRecords() {
 
 export function ListWinrmProfileSummaries() {
   return window['go']['main']['App']['ListWinrmProfileSummaries']();
+}
+
+export function LoadCyberdeckDemoSignal(arg1) {
+  return window['go']['main']['App']['LoadCyberdeckDemoSignal'](arg1);
 }
 
 export function LoadWorkspace() {

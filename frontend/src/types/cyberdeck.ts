@@ -624,3 +624,111 @@ export interface SignalDecodedData {
   thresholdUs?: number;
   note?: string;
 }
+
+export interface SignalFrameSummary {
+  index: number;
+  burstIndex: number;
+  startPulse: number;
+  endPulse: number;
+  pulseCount: number;
+  repeatCount: number;
+  durationMs: number;
+  bitCount: number;
+  protocol: string;
+  encoding: string;
+  address?: string;
+  command?: string;
+  hexBytes: string;
+  bits: string;
+  preambleInfo: string;
+  syncGapUs: number;
+  unitTimeUs: number;
+  isRepeatStub?: boolean;
+}
+
+export interface SignalStructureAnalysis {
+  totalPulses: number;
+  totalBursts: number;
+  totalFrames: number;
+  uniqueFrameCount: number;
+  unitTimeUs: number;
+  encodingHint: string;
+  preambleSummary: string;
+  syncGapUs: number;
+  bestFrameIndex: number;
+  frames: SignalFrameSummary[];
+  summary: string;
+}
+
+export interface SignalBitRange {
+  startBit: number;
+  endBit: number;
+  length: number;
+  changed: boolean;
+  bitsA: string;
+  bitsB?: string;
+  hexA?: string;
+  hexB?: string;
+  hint: string;
+}
+
+export interface SignalBitDiffResult {
+  labelA: string;
+  labelB: string;
+  bitCountA: number;
+  bitCountB: number;
+  comparedBits: number;
+  changedBitCount: number;
+  staticBitCount: number;
+  similarityPct: number;
+  bitsA: string;
+  bitsB: string;
+  diffMask: string;
+  hexA: string;
+  hexB: string;
+  xorHex: string;
+  ranges: SignalBitRange[];
+  summary: string;
+}
+
+export interface MultiSignalBitRow {
+  captureId: string;
+  name: string;
+  protocol: string;
+  bitCount: number;
+  bits: string;
+  hexBytes: string;
+}
+
+export interface MultiSignalBitMatrix {
+  bitCount: number;
+  changedColumns: string;
+  staticCount: number;
+  dynamicCount: number;
+  staticMaskHex: string;
+  dynamicMaskHex: string;
+  rows: MultiSignalBitRow[];
+  ranges: SignalBitRange[];
+  summary: string;
+}
+
+export interface SignalImportOptions {
+  name?: string;
+  kind?: SignalKind;
+  frequencyMHz?: number;
+  modulation?: string;
+  channelIndex?: number;
+  invert?: boolean;
+  autoSplit?: boolean;
+}
+
+export interface SignalImportResult {
+  detectedFormat: string;
+  detectedChannels?: string[];
+  selectedChannel?: string;
+  totalEdges: number;
+  burstCount: number;
+  primaryCapture: SignalCapture;
+  captures: SignalCapture[];
+  summary: string;
+}

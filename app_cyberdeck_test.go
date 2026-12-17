@@ -459,3 +459,44 @@ func TestApp_CyberdeckPhaseV2_3ForgeEncoderAndBusXfer_F50(t *testing.T) {
 		t.Fatalf("RunCyberdeckUartXfer failed: %v %+v", err, uartRes)
 	}
 }
+
+func TestApp_CyberdeckSignalReverseEngineeringWorkflow_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+
+	// 1. Load built-in 433 MHz multi-button demo bundle
+	demo, err := app.LoadCyberdeckDemoSignal("433-multibutton")
+	if err != nil || len(demo.Captures) != 4 {
+		t.Fatalf("LoadCyberdeckDemoSignal failed: %v %+v", err, demo)
+	}
+
+	// 2. Analyze structure & isolate best frame
+	st := app.AnalyzeCyberdeckSignalStructure(demo.PrimaryCapture, false, false)
+	if st.UniqueFrameCount < 1 || st.UnitTimeUS < 300 || st.UnitTimeUS > 500 {
+		t.Fatalf("unexpected structure analysis: %+v", st)
+	}
+	iso, err := app.IsolateCyberdeckSignalFrame(demo.PrimaryCapture, -1, false, false)
+	if err != nil || iso.ID == "" || iso.Protocol != "EV1527" {
+		t.Fatalf("IsolateCyberdeckSignalFrame failed: %v %+v", err, iso)
+	}
+
+	// 3. Bit-level diff & multi-capture bit matrix
+	diff := app.DiffCyberdeckSignalBits(demo.Captures[0], demo.Captures[1], false, false)
+	if diff.ComparedBits != 24 || diff.ChangedBitCount != 2 {
+		t.Fatalf("DiffCyberdeckSignalBits failed: %+v", diff)
+	}
+	mat := app.BuildCyberdeckBitMatrix(demo.Captures, false, false)
+	if mat.BitCount != 24 || len(mat.Rows) != 4 || mat.DynamicCount != 3 {
+		t.Fatalf("BuildCyberdeckBitMatrix failed: %+v", mat)
+	}
+
+	// 4. Universal file importer (raw microsecond list)
+	rawImp, err := app.ImportCyberdeckSignalFile("562 -562 562 -1687 562 -562 562 -1687", core.SignalImportOptions{
+		Name: "Raw Test",
+		Kind: core.SignalIR,
+	})
+	if err != nil || rawImp.PrimaryCapture.PulseCount != 8 {
+		t.Fatalf("ImportCyberdeckSignalFile raw failed: %v %+v", err, rawImp)
+	}
+}

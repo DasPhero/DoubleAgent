@@ -78,3 +78,24 @@ This guide walks through every workflow in **Cyberdeck — Signal & Hardware Ops
 2. **Active Wi-Fi Deauthentication (Authorized Engagements Only):** In the **`ACTIVE WI-FI DEAUTHENTICATION`** card, pick a surveyed AP from the dropdown (or type a BSSID), optionally set a specific client MAC (leave blank to deauthenticate **all** clients, Pwnagotchi-style), set the 2.4 GHz channel (`1..14`) and frame count, tick **`I am authorized to deauthenticate clients of this AP`**, then click **`RUN DEAUTH`**. Requires a connected ESP32/ESP32-C6/ESP8266 board in range of the target; it works over `F-49` against a remote deck too. **Note:** deauth has no effect on APs that enforce **802.11w PMF** — the audit above marks which ones do. Click **`SAVE AS QUICKHACK`** to store the deauth command in your Quickhack library.
 3. **BLE GATT Explorer:** Scan nearby BLE peripherals, enumerate GATT services/characteristics, write confirmed hex payloads, or click **`SAVE AS QUICKHACK`** to store a BLE GATT write command in your left Quickhack library.
 4. **IEEE 802.15.4 / Zigbee / Thread (ESP32-C6):** Connect a physical **ESP32-C6** (or switch the simulator dropdown to `SIM: ESP32C6`) and click **`SCAN CHANNELS 11..26`** to visualize channel energy and detected PAN beacons.
+
+---
+
+## Signal Reverse-Engineering Workflow (`2 · ANALYZE`)
+
+Unknown RF (Sub-GHz OOK/FSK), IR, and wired digital pulse trains can be analyzed end-to-end without manual timing math:
+
+1. **Import or Load a Demo:**
+   - Click **`IMPORT CSV / .SUB`** in `1 · DISCOVER`, `2 · ANALYZE`, or `3 · FORGE` to pick or paste **Saleae Logic 1/2 Digital CSV** (`Time [s],Channel 0[,...]`), **PulseView/sigrok CSV**, **Flipper Zero `.sub`**, or raw signed microsecond timings (`+400 -1200 ...`). Multi-channel CSVs auto-select the active channel, and multi-button recordings (> 180 ms between bursts) are automatically split into separate captures when **`Auto-split bursts`** is checked.
+   - To try the entire workflow immediately without hardware, pick one of the built-in presets in `2 · ANALYZE` (`Demo: 433 MHz 4-Button OOK`, `Demo: 38 kHz NEC IR 3-Key`, or `Demo: 433 MHz Manchester Sensor`) and click **`LOAD DEMO`** — or upload the matching `.csv` files from `docs/samples/`.
+2. **Frame Structure, Preamble & Auto-Isolate:**
+   - The **`FRAME STRUCTURE & PREAMBLE`** card automatically estimates the elementary unit time **`Te`**, identifies leading preambles/AGC headers and inter-frame sync gaps, deduplicates repeating frames (`xN`), and flags repeat stubs (such as NEC `9000/-2250/+562`).
+   - Click **`AUTO-ISOLATE FRAME`** to crop down to 1 clean replayable frame, or **`EXTRACT ALL UNIQUE`** to split multi-frame captures into separate signals.
+3. **Automatic Decoding (`DECODED DATA`):**
+   - Known protocols (`NEC`, `NEC_EXT`, `SAMSUNG32`, `SONY_SIRC12`, `RC5`, `EV1527`) decode directly into `ADDRESS` and `COMMAND / KEY`.
+   - Unknown raw signals automatically classify into **OOK PWM** (`1T/3T`, `3T/1T`), **Manchester / Biphase** (`1T`/`2T` IEEE 802.3), **Pulse-Distance**, or **Pulse-Width** with live **`LSB-first`** and **`Invert (0/1)`** toggles and one-click `COPY HEX` / `COPY ASCII`.
+4. **Bit-Level Diff & Multi-Signal Bit Matrix:**
+   - Pick a second capture in **`Compare Diff`** to see side-by-side color-coded bit strips (`A` vs `B`), **XOR hex**, and grouped **STATIC** (Device ID / Header) vs **CHANGED** (Button / Counter / Checksum) bit ranges.
+   - Whenever 2 or more captures in Recent Signals share the same bit width, the **`MULTI-SIGNAL BIT MATRIX`** aligns all of them automatically so fixed ID columns stay muted while changing button/sensor columns light up.
+5. **Replay & Forge:**
+   - Click **`TX VIA CC1101 (...)`** or **`TX VIA IR_TX (...)`** to transmit the isolated frame directly, **`SAVE AS QUICKHACK`** to store it in your Vault, or move to **`3 · FORGE`** to synthesize additional button codes and load standalone RP2040/ESP Flash Slots.

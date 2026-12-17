@@ -9,6 +9,8 @@ export function AnalyzeCyberdeckLogicChannels(arg1:core.LogicCaptureResult):Prom
 
 export function AnalyzeCyberdeckSignalStats(arg1:core.SignalCapture):Promise<core.SignalTimingStats>;
 
+export function AnalyzeCyberdeckSignalStructure(arg1:core.SignalCapture,arg2:boolean,arg3:boolean):Promise<core.SignalStructureAnalysis>;
+
 export function AnswerSessionSudoPrompt(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function ApplyCyberdeckPinout(arg1:Record<string, number>):Promise<core.DeckDeviceInfo>;
@@ -26,6 +28,8 @@ export function AutoTrimCyberdeckCapture(arg1:core.SignalCapture):Promise<core.S
 export function BroadcastInput(arg1:Array<string>,arg2:string):Promise<void>;
 
 export function BrowseFirmwareFile():Promise<string>;
+
+export function BuildCyberdeckBitMatrix(arg1:Array<core.SignalCapture>,arg2:boolean,arg3:boolean):Promise<core.MultiSignalBitMatrix>;
 
 export function BuildCyberdeckMifareBlock0(arg1:string,arg2:string,arg3:string,arg4:string):Promise<core.MifareBlock0Result>;
 
@@ -147,6 +151,8 @@ export function DiffApiResponses(arg1:core.ApiResponse,arg2:core.ApiResponse):Pr
 
 export function DiffCyberdeckCaptures(arg1:core.SignalCapture,arg2:core.SignalCapture):Promise<core.PulseDiffResult>;
 
+export function DiffCyberdeckSignalBits(arg1:core.SignalCapture,arg2:core.SignalCapture,arg3:boolean,arg4:boolean):Promise<core.SignalBitDiffResult>;
+
 export function DisconnectApiWebSocket(arg1:string):Promise<boolean>;
 
 export function DisconnectCyberdeck():Promise<void>;
@@ -200,6 +206,8 @@ export function ExportSprayList(arg1:core.SprayExportOptions):Promise<core.Spray
 export function ExportTotpTokens(arg1:string):Promise<string>;
 
 export function ExtractCyberdeckLogicChannelToSignal(arg1:core.LogicCaptureResult,arg2:number,arg3:number,arg4:number,arg5:string,arg6:boolean,arg7:string):Promise<core.SignalCapture>;
+
+export function ExtractCyberdeckUniqueFrames(arg1:core.SignalCapture,arg2:boolean,arg3:boolean):Promise<Array<core.SignalCapture>>;
 
 export function ExtractSdrChannelOOK(arg1:core.SdrExtractRequest):Promise<core.SignalCapture>;
 
@@ -311,6 +319,8 @@ export function HashHostedTransferFile(arg1:string,arg2:string):Promise<core.Hos
 
 export function HealthCheck():Promise<core.AppStatus>;
 
+export function ImportCyberdeckSignalFile(arg1:string,arg2:core.SignalImportOptions):Promise<core.SignalImportResult>;
+
 export function ImportEngagementFile(arg1:string,arg2:string):Promise<core.EngagementPackage>;
 
 export function ImportEngagementPackage(arg1:string,arg2:string):Promise<core.EngagementPackage>;
@@ -344,6 +354,8 @@ export function InspectCyberdeckBleGatt(arg1:string):Promise<Array<core.BleGattC
 export function InvokeRemoteDaemonRPC(arg1:string,arg2:string):Promise<string>;
 
 export function IsRemoteDisplayEnvironment():Promise<boolean>;
+
+export function IsolateCyberdeckSignalFrame(arg1:core.SignalCapture,arg2:number,arg3:boolean,arg4:boolean):Promise<core.SignalCapture>;
 
 export function LaunchTwoStepSshPivot(arg1:core.TwoStepSshPivotRequest):Promise<core.ForwardTunnelStatus>;
 
@@ -430,6 +442,8 @@ export function ListSnippetsFromFile():Promise<Array<core.Snippet>>;
 export function ListTotpRecords():Promise<Array<core.TotpSummary>>;
 
 export function ListWinrmProfileSummaries():Promise<Array<core.WinrmProfileSummary>>;
+
+export function LoadCyberdeckDemoSignal(arg1:string):Promise<core.SignalImportResult>;
 
 export function LoadWorkspace():Promise<core.WorkspaceState>;
 

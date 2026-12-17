@@ -13733,3 +13733,161 @@ body.perf-low-latency .terminal-bg-layer {
   color: var(--accent-text);
   margin-right: auto;
 }
+
+/* Universal Signal Import, Frame Structure, Bit-Level Diff & Multi-Signal Bit Matrix (F-50) */
+.cyberdeck-import-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  background: var(--bg-base);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 32%, var(--border-subtle));
+}
+
+.cyberdeck-import-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cyberdeck-file-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+}
+
+.cyberdeck-bitdiff-rows,
+.cyberdeck-bitmatrix-table,
+.cyberdeck-frame-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.cyberdeck-bitdiff-row,
+.cyberdeck-bitmatrix-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.32rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.cyberdeck-bitmatrix-row.active {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 9%, var(--bg-base));
+}
+
+.cyberdeck-bitdiff-label {
+  min-width: 118px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.cyberdeck-bitmatrix-name {
+  min-width: 140px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.cyberdeck-bitmatrix-name:hover {
+  color: var(--accent-bright);
+  text-decoration: underline;
+}
+
+.cyberdeck-bitmatrix-hex {
+  min-width: 82px;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.cyberdeck-bit-strip {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  white-space: pre-wrap;
+  word-break: break-all;
+  flex: 1;
+}
+
+.cyberdeck-bit-gap {
+  white-space: pre;
+}
+
+.cyberdeck-bit-static {
+  color: var(--text-muted);
+}
+
+.cyberdeck-bit-changed {
+  color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 22%, transparent);
+  border-bottom: 1px solid var(--accent-bright);
+  font-weight: 700;
+  padding: 0 1px;
+}
+
+.cyberdeck-bitrange-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.cyberdeck-bitrange-chip {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  color: var(--text-muted);
+}
+
+.cyberdeck-bitrange-chip.changed {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 14%, var(--bg-base));
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.cyberdeck-frame-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.45rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
+.cyberdeck-frame-row.best {
+  border-color: color-mix(in srgb, var(--accent-bright) 55%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-bright) 7%, var(--bg-base));
+}
+
+.cyberdeck-frame-hex {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.cyberdeck-frame-pre {
+  color: var(--text-muted);
+  margin-right: auto;
+}

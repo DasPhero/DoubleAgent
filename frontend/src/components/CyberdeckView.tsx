@@ -17,13 +17,18 @@ import type {
   BoardSpec,
   DeckDeviceInfo,
   ForgeProtocolRequest,
+  MultiSignalBitMatrix,
   PinValidationIssue,
   PulseDiffResult,
   QuickhackCodeBundle,
   QuickhackItem,
+  SignalBitDiffResult,
   SignalCapture,
   SignalDecodedData,
+  SignalImportOptions,
+  SignalImportResult,
   SignalKind,
+  SignalStructureAnalysis,
   SignalTimingStats,
 } from '../types/cyberdeck';
 
@@ -84,6 +89,38 @@ interface CyberdeckWailsApi {
     freqMHz: number,
     modulation: string
   ) => Promise<SignalCapture>;
+  AnalyzeCyberdeckSignalStructure?: (
+    cap: SignalCapture,
+    lsbFirst: boolean,
+    invertBits: boolean
+  ) => Promise<SignalStructureAnalysis>;
+  IsolateCyberdeckSignalFrame?: (
+    cap: SignalCapture,
+    frameIdx: number,
+    lsbFirst: boolean,
+    invertBits: boolean
+  ) => Promise<SignalCapture>;
+  ExtractCyberdeckUniqueFrames?: (
+    cap: SignalCapture,
+    lsbFirst: boolean,
+    invertBits: boolean
+  ) => Promise<SignalCapture[]>;
+  DiffCyberdeckSignalBits?: (
+    capA: SignalCapture,
+    capB: SignalCapture,
+    lsbFirst: boolean,
+    invertBits: boolean
+  ) => Promise<SignalBitDiffResult>;
+  BuildCyberdeckBitMatrix?: (
+    captures: SignalCapture[],
+    lsbFirst: boolean,
+    invertBits: boolean
+  ) => Promise<MultiSignalBitMatrix>;
+  ImportCyberdeckSignalFile?: (
+    raw: string,
+    opts: SignalImportOptions
+  ) => Promise<SignalImportResult>;
+  LoadCyberdeckDemoSignal?: (preset: string) => Promise<SignalImportResult>;
 }
 
 interface WailsRuntimeEvents {
@@ -255,10 +292,20 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [subGhzFreqMHz, setSubGhzFreqMHz] = useState<number>(433.92);
   const [subGhzModulation, setSubGhzModulation] = useState<'OOK' | '2-FSK'>('OOK');
 
-  // Flash modal, .sub import, codegen
+  // Flash modal, universal CSV/.sub import, demo loader, codegen
   const [showFlashModal, setShowFlashModal] = useState<boolean>(false);
   const [showSubImport, setShowSubImport] = useState<boolean>(false);
   const [subImportText, setSubImportText] = useState<string>('');
+  const [importFileName, setImportFileName] = useState<string>('');
+  const [importKind, setImportKind] = useState<'subghz' | 'ir'>('subghz');
+  const [importFreqMHz, setImportFreqMHz] = useState<number>(433.92);
+  const [importMod, setImportMod] = useState<'OOK' | '2-FSK'>('OOK');
+  const [importInvert, setImportInvert] = useState<boolean>(false);
+  const [importAutoSplit, setImportAutoSplit] = useState<boolean>(true);
+  const [demoPreset, setDemoPreset] = useState<string>('433-multibutton');
+  const [signalStructure, setSignalStructure] = useState<SignalStructureAnalysis | null>(null);
+  const [bitDiffResult, setBitDiffResult] = useState<SignalBitDiffResult | null>(null);
+  const [bitMatrix, setBitMatrix] = useState<MultiSignalBitMatrix | null>(null);
   const [codeFormat, setCodeFormat] = useState<'bridge' | 'arduino' | 'flipper' | 'raw'>('bridge');
   const [codeBundle, setCodeBundle] = useState<QuickhackCodeBundle | null>(null);
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
@@ -430,6 +477,22 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       .catch(() => setDecodedData(null));
   }, [displayedCapture, decodeLsbFirst, decodeInvertBits]);
 
+  useEffect(() => {
+    const api = getCyberdeckApi();
+    if (
+      !displayedCapture ||
+      !api?.AnalyzeCyberdeckSignalStructure ||
+      (displayedCapture.rawTimingsUs?.length || 0) < 4
+    ) {
+      setSignalStructure(null);
+      return;
+    }
+    void api
+      .AnalyzeCyberdeckSignalStructure(displayedCapture, decodeLsbFirst, decodeInvertBits)
+      .then((res) => setSignalStructure(res))
+      .catch(() => setSignalStructure(null));
+  }, [displayedCapture, decodeLsbFirst, decodeInvertBits]);
+
   const compareCapture = useMemo(() => {
     if (!compareCaptureId) return null;
     return recentCaptures.find((c) => c.id === compareCaptureId) || null;
@@ -437,14 +500,42 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
 
   useEffect(() => {
     const api = getCyberdeckApi();
-    if (!api?.DiffCyberdeckCaptures || !displayedCapture || !compareCapture) {
+    if (!displayedCapture || !compareCapture) {
       setDiffResult(null);
+      setBitDiffResult(null);
       return;
     }
-    void api.DiffCyberdeckCaptures(displayedCapture, compareCapture).then(setDiffResult).catch(() => {
+    if (api?.DiffCyberdeckCaptures) {
+      void api.DiffCyberdeckCaptures(displayedCapture, compareCapture).then(setDiffResult).catch(() => {
+        setDiffResult(null);
+      });
+    } else {
       setDiffResult(null);
-    });
-  }, [displayedCapture, compareCapture]);
+    }
+    if (api?.DiffCyberdeckSignalBits) {
+      void api
+        .DiffCyberdeckSignalBits(displayedCapture, compareCapture, decodeLsbFirst, decodeInvertBits)
+        .then(setBitDiffResult)
+        .catch(() => setBitDiffResult(null));
+    } else {
+      setBitDiffResult(null);
+    }
+  }, [displayedCapture, compareCapture, decodeLsbFirst, decodeInvertBits]);
+
+  useEffect(() => {
+    const api = getCyberdeckApi();
+    if (!api?.BuildCyberdeckBitMatrix || recentCaptures.length < 2) {
+      setBitMatrix(null);
+      return;
+    }
+    const ordered = displayedCapture
+      ? [displayedCapture, ...recentCaptures.filter((c) => c.id !== displayedCapture.id)]
+      : recentCaptures;
+    void api
+      .BuildCyberdeckBitMatrix(ordered.slice(0, 12), decodeLsbFirst, decodeInvertBits)
+      .then((mat) => setBitMatrix(mat && mat.rows && mat.rows.length >= 2 ? mat : null))
+      .catch(() => setBitMatrix(null));
+  }, [recentCaptures, displayedCapture, decodeLsbFirst, decodeInvertBits]);
 
   useEffect(() => {
     const api = getCyberdeckApi();
@@ -944,11 +1035,40 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
     }
   };
 
+  const applyImportedResult = (res: SignalImportResult) => {
+    const list = res.captures && res.captures.length > 0 ? res.captures : [res.primaryCapture];
+    const ids = new Set(list.map((c) => c.id));
+    setRecentCaptures((prev) => [...list, ...prev.filter((c) => !ids.has(c.id))].slice(0, 64));
+    setActiveCapture(list[0]);
+    if (list.length >= 2) {
+      setCompareCaptureId(list[1].id);
+    }
+    setShowSubImport(false);
+    setSubImportText('');
+    setImportFileName('');
+    setMainMode('analyze');
+    setBanner({ kind: 'success', text: res.summary });
+  };
+
   const handleImportSubSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const api = getCyberdeckApi();
-    if (!api?.ImportFlipperSubFile || !subImportText.trim()) return;
+    if (!subImportText.trim()) return;
     try {
+      if (api?.ImportCyberdeckSignalFile) {
+        const res = await api.ImportCyberdeckSignalFile(subImportText, {
+          name: importFileName ? importFileName.replace(/\.[^.]+$/, '') : '',
+          kind: importKind,
+          frequencyMHz: importFreqMHz,
+          modulation: importMod,
+          channelIndex: -1,
+          invert: importInvert,
+          autoSplit: importAutoSplit,
+        });
+        applyImportedResult(res);
+        return;
+      }
+      if (!api?.ImportFlipperSubFile) return;
       const imported = await api.ImportFlipperSubFile(subImportText);
       setRecentCaptures((prev) => [imported, ...prev.filter((c) => c.id !== imported.id)].slice(0, 64));
       setActiveCapture(imported);
@@ -956,6 +1076,91 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       setSubImportText('');
       setMainMode('analyze');
       setBanner({ kind: 'success', text: `Imported ${imported.name} (${imported.pulseCount ?? 0} pulses).` });
+    } catch (err: unknown) {
+      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleSignalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setImportFileName(file.name);
+      setSubImportText(text);
+      const api = getCyberdeckApi();
+      if (api?.ImportCyberdeckSignalFile) {
+        const res = await api.ImportCyberdeckSignalFile(text, {
+          name: file.name.replace(/\.[^.]+$/, ''),
+          kind: importKind,
+          frequencyMHz: importFreqMHz,
+          modulation: importMod,
+          channelIndex: -1,
+          invert: importInvert,
+          autoSplit: importAutoSplit,
+        });
+        applyImportedResult(res);
+      }
+    } catch (err: unknown) {
+      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleLoadDemoSignal = async (preset: string) => {
+    const api = getCyberdeckApi();
+    if (!api?.LoadCyberdeckDemoSignal) return;
+    try {
+      const res = await api.LoadCyberdeckDemoSignal(preset);
+      applyImportedResult(res);
+    } catch (err: unknown) {
+      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleIsolateFrame = async (frameIdx: number) => {
+    const api = getCyberdeckApi();
+    if (!api?.IsolateCyberdeckSignalFrame || !displayedCapture) return;
+    try {
+      const iso = await api.IsolateCyberdeckSignalFrame(
+        displayedCapture,
+        frameIdx,
+        decodeLsbFirst,
+        decodeInvertBits
+      );
+      setRecentCaptures((prev) => [iso, ...prev.filter((c) => c.id !== iso.id)].slice(0, 64));
+      setActiveCapture(iso);
+      setBanner({
+        kind: 'success',
+        text: `Isolated ${iso.name} (${iso.pulseCount ?? 0} pulses · ${iso.protocol || 'RAW'}).`,
+      });
+    } catch (err: unknown) {
+      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleExtractAllUniqueFrames = async () => {
+    const api = getCyberdeckApi();
+    if (!api?.ExtractCyberdeckUniqueFrames || !displayedCapture) return;
+    try {
+      const extracted = await api.ExtractCyberdeckUniqueFrames(
+        displayedCapture,
+        decodeLsbFirst,
+        decodeInvertBits
+      );
+      if (extracted && extracted.length > 0) {
+        const ids = new Set(extracted.map((c) => c.id));
+        setRecentCaptures((prev) => [...extracted, ...prev.filter((c) => !ids.has(c.id))].slice(0, 64));
+        setActiveCapture(extracted[0]);
+        if (extracted.length >= 2) {
+          setCompareCaptureId(extracted[1].id);
+        }
+        setBanner({
+          kind: 'success',
+          text: `Extracted ${extracted.length} unique frame(s) into Recent Signals for Bit Diff & replay.`,
+        });
+      }
     } catch (err: unknown) {
       setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     }
@@ -1010,6 +1215,113 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
     const khz = Math.round((displayedCapture.carrierHz || 38000) / 1000);
     return `TX VIA IR_TX (GPIO ${pin} · ${khz} KHZ)`;
   }, [displayedCapture, pinDraft.ir_tx, deckStatus.pins?.ir_tx]);
+
+  const renderColoredBitStrip = (bits: string, mask: string) => {
+    const elements: React.ReactNode[] = [];
+    for (let i = 0; i < bits.length; i++) {
+      if (i > 0 && i % 4 === 0) {
+        elements.push(
+          <span key={`sp-${i}`} className="cyberdeck-bit-gap">
+            {i % 8 === 0 ? '  ' : ' '}
+          </span>
+        );
+      }
+      const changed = i < mask.length && mask[i] === '^';
+      elements.push(
+        <span
+          key={`b-${i}`}
+          className={changed ? 'cyberdeck-bit-changed' : 'cyberdeck-bit-static'}
+          title={`Bit ${i}${changed ? ' (CHANGED)' : ' (STATIC)'}`}
+        >
+          {bits[i]}
+        </span>
+      );
+    }
+    return <span className="cyberdeck-bit-strip">{elements}</span>;
+  };
+
+  const renderUniversalImportPanel = () => (
+    <form className="cyberdeck-import-card" onSubmit={(e) => void handleImportSubSubmit(e)}>
+      <div className="cyberdeck-import-row">
+        <label className="cyber-hud-btn btn-sm btn-primary cyberdeck-file-label">
+          <CyberIcon name="upload" size={12} /> CHOOSE FILE (.CSV / .SUB)
+          <input
+            type="file"
+            accept=".csv,.sub,.txt"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleSignalFileUpload(e)}
+          />
+        </label>
+        <select
+          className="cyber-hud-select"
+          aria-label="Import Signal Carrier"
+          value={importKind}
+          onChange={(e) => setImportKind(e.target.value as 'subghz' | 'ir')}
+        >
+          <option value="subghz">Sub-GHz (CC1101)</option>
+          <option value="ir">IR (38 kHz)</option>
+        </select>
+        {importKind === 'subghz' && (
+          <>
+            <input
+              type="number"
+              step="0.01"
+              min="300"
+              max="928"
+              className="cyber-hud-input sdr-freq-input"
+              aria-label="Import Frequency MHz"
+              value={importFreqMHz}
+              onChange={(e) => setImportFreqMHz(Number(e.target.value))}
+            />
+            <select
+              className="cyber-hud-select"
+              aria-label="Import Modulation"
+              value={importMod}
+              onChange={(e) => setImportMod(e.target.value as 'OOK' | '2-FSK')}
+            >
+              <option value="OOK">OOK</option>
+              <option value="2-FSK">2-FSK</option>
+            </select>
+          </>
+        )}
+        <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
+          <input
+            type="checkbox"
+            checked={importAutoSplit}
+            onChange={(e) => setImportAutoSplit(e.target.checked)}
+          />
+          <span>Auto-split bursts</span>
+        </label>
+        <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
+          <input
+            type="checkbox"
+            checked={importInvert}
+            onChange={(e) => setImportInvert(e.target.checked)}
+          />
+          <span>Invert</span>
+        </label>
+      </div>
+      <div className="cyberdeck-inline-form">
+        <textarea
+          className="cyber-textarea"
+          rows={3}
+          placeholder="Paste Saleae CSV (Time [s],Channel 0), PulseView CSV, Flipper .sub, or signed us timings (+400 -1200 ...)"
+          value={subImportText}
+          onChange={(e) => setSubImportText(e.target.value)}
+        />
+        <button type="submit" className="cyber-hud-btn btn-sm btn-primary">
+          IMPORT
+        </button>
+        <button
+          type="button"
+          className="cyber-hud-btn btn-sm btn-cancel"
+          onClick={() => setShowSubImport(false)}
+        >
+          CANCEL
+        </button>
+      </div>
+    </form>
+  );
 
   // Reusable Flash Slots Section (used in Quickhacks -> Slots tab and Forge)
   const renderFlashSlotsPanel = () => (
@@ -2429,7 +2741,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                       className="cyber-btn cyber-btn-sm cyber-btn-secondary"
                       onClick={() => setShowSubImport((prev) => !prev)}
                     >
-                      <CyberIcon name="download" size={13} /> IMPORT .SUB
+                      <CyberIcon name="download" size={13} /> IMPORT CSV / .SUB
                     </button>
 
                     {displayedCapture && (
@@ -2452,27 +2764,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                     )}
                   </div>
 
-                  {showSubImport && (
-                    <form className="cyberdeck-inline-form" onSubmit={(e) => void handleImportSubSubmit(e)}>
-                      <textarea
-                        className="cyber-textarea"
-                        rows={3}
-                        placeholder="Paste Flipper SubGhz RAW (.sub) content here..."
-                        value={subImportText}
-                        onChange={(e) => setSubImportText(e.target.value)}
-                      />
-                      <button type="submit" className="cyber-hud-btn btn-sm btn-primary">
-                        IMPORT
-                      </button>
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm btn-cancel"
-                        onClick={() => setShowSubImport(false)}
-                      >
-                        CANCEL
-                      </button>
-                    </form>
-                  )}
+                  {showSubImport && renderUniversalImportPanel()}
 
                   <div className="cyberdeck-analyzer-wrap">
                     <SignalAnalyzerView
@@ -2585,6 +2877,32 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                       ))}
                     </select>
                   </label>
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm"
+                    onClick={() => setShowSubImport((prev) => !prev)}
+                    title="Import Saleae CSV, PulseView CSV, Flipper .sub, or raw microsecond pulse list"
+                  >
+                    <CyberIcon name="download" size={12} /> IMPORT CSV / .SUB
+                  </button>
+                  <select
+                    className="cyber-hud-select"
+                    aria-label="Demo Signal Preset"
+                    value={demoPreset}
+                    onChange={(e) => setDemoPreset(e.target.value)}
+                  >
+                    <option value="433-multibutton">Demo: 433 MHz 4-Button OOK</option>
+                    <option value="ir-nec-multikey">Demo: 38 kHz NEC IR 3-Key</option>
+                    <option value="rf-manchester">Demo: 433 MHz Manchester Sensor</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm btn-primary"
+                    onClick={() => void handleLoadDemoSignal(demoPreset)}
+                    title="Load a synthetic multi-button Saleae CSV bundle to test Auto-Isolate, Decoding, and Bit Diff"
+                  >
+                    <CyberIcon name="bolt" size={12} /> LOAD DEMO
+                  </button>
                   {displayedCapture && (
                     <>
                       <span className="file-backed-badge">{displayedCapture.protocol || 'RAW'}</span>
@@ -2598,6 +2916,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   )}
                 </div>
               </div>
+
+              {showSubImport && <div style={{ padding: '0 0.65rem 0.5rem' }}>{renderUniversalImportPanel()}</div>}
 
               <div className="cyberdeck-analyzer-wrap">
                 <SignalAnalyzerView
@@ -2655,6 +2975,16 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                     >
                       AUTO-TRIM NOISE
                     </button>
+                    {signalStructure && signalStructure.frames.length > 0 && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm btn-primary"
+                        onClick={() => void handleIsolateFrame(-1)}
+                        title="Automatically detect preamble, sync gap, and repeating bursts to crop 1 clean frame"
+                      >
+                        <CyberIcon name="target" size={11} /> AUTO-ISOLATE FRAME
+                      </button>
+                    )}
                   </div>
 
                   {/* Signal Post-Processors & Carrier Retargeting */}
@@ -2764,6 +3094,185 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               </div>
 
               {diffResult && <div className="cyberdeck-diff-summary">{diffResult.summary}</div>}
+
+              {/* Bit-Level Diff (A vs B) */}
+              {bitDiffResult && bitDiffResult.comparedBits > 0 && (
+                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
+                  <div className="cyberdeck-subcard-title">
+                    <CyberIcon name="radar" size={12} /> BIT-LEVEL DIFF ({bitDiffResult.comparedBits} BITS ·{' '}
+                    {bitDiffResult.changedBitCount} CHANGED)
+                    <span className="cyberdeck-kv-badge" style={{ marginLeft: 'auto' }}>
+                      XOR {bitDiffResult.xorHex}
+                    </span>
+                  </div>
+                  <div className="cyberdeck-muted-note">{bitDiffResult.summary}</div>
+                  <div className="cyberdeck-bitdiff-rows">
+                    <div className="cyberdeck-bitdiff-row">
+                      <span className="cyberdeck-bitdiff-label" title={bitDiffResult.labelA}>
+                        A · {bitDiffResult.hexA}
+                      </span>
+                      {renderColoredBitStrip(bitDiffResult.bitsA, bitDiffResult.diffMask)}
+                    </div>
+                    <div className="cyberdeck-bitdiff-row">
+                      <span className="cyberdeck-bitdiff-label" title={bitDiffResult.labelB}>
+                        B · {bitDiffResult.hexB}
+                      </span>
+                      {renderColoredBitStrip(bitDiffResult.bitsB, bitDiffResult.diffMask)}
+                    </div>
+                  </div>
+                  {bitDiffResult.ranges && bitDiffResult.ranges.length > 0 && (
+                    <div className="cyberdeck-bitrange-list">
+                      {bitDiffResult.ranges.map((r, idx) => (
+                        <span
+                          key={`rg-${idx}`}
+                          className={`cyberdeck-bitrange-chip ${r.changed ? 'changed' : 'static'}`}
+                          title={r.hint}
+                        >
+                          Bits {r.startBit}..{r.endBit} {r.changed ? 'CHANGED' : 'STATIC'}:{' '}
+                          {r.changed ? `${r.hexA || r.bitsA} -> ${r.hexB || r.bitsB}` : r.hexA || r.bitsA}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Multi-Signal Aligned Bit Matrix (2+ equal-width captures) */}
+              {bitMatrix && bitMatrix.rows.length >= 2 && (
+                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
+                  <div className="cyberdeck-subcard-title">
+                    <CyberIcon name="chart" size={12} /> MULTI-SIGNAL BIT MATRIX ({bitMatrix.rows.length} CAPTURES ·{' '}
+                    {bitMatrix.bitCount} BITS)
+                    <span className="cyberdeck-kv-badge" style={{ marginLeft: 'auto' }}>
+                      {bitMatrix.staticCount} STATIC · {bitMatrix.dynamicCount} DYNAMIC
+                    </span>
+                  </div>
+                  <div className="cyberdeck-muted-note">
+                    {bitMatrix.summary} · Highlighted bits vary across captures (Button / Key / Counter); muted bits are constant (Device ID / Header).
+                  </div>
+                  <div className="cyberdeck-bitmatrix-table">
+                    {bitMatrix.rows.map((row) => {
+                      const isActive = displayedCapture?.id === row.captureId;
+                      const isComp = compareCaptureId === row.captureId;
+                      return (
+                        <div
+                          key={row.captureId}
+                          className={`cyberdeck-bitmatrix-row ${isActive ? 'active' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            className="cyberdeck-bitmatrix-name"
+                            onClick={() => {
+                              const found = recentCaptures.find((c) => c.id === row.captureId);
+                              if (found) setActiveCapture(found);
+                            }}
+                            title={`Select ${row.name}`}
+                          >
+                            {row.name}
+                          </button>
+                          <span className="cyberdeck-bitmatrix-hex">{row.hexBytes}</span>
+                          {renderColoredBitStrip(row.bits, bitMatrix.changedColumns)}
+                          <button
+                            type="button"
+                            className={`cyber-hud-btn btn-sm ${isComp ? 'btn-primary' : ''}`}
+                            onClick={() => setCompareCaptureId(isComp ? '' : row.captureId)}
+                            title="Use this capture in Compare Diff"
+                          >
+                            {isComp ? 'DIFFING' : 'DIFF'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {bitMatrix.ranges && bitMatrix.ranges.length > 0 && (
+                    <div className="cyberdeck-bitrange-list">
+                      {bitMatrix.ranges.map((r, idx) => (
+                        <span
+                          key={`mrg-${idx}`}
+                          className={`cyberdeck-bitrange-chip ${r.changed ? 'changed' : 'static'}`}
+                          title={r.hint}
+                        >
+                          Bits {r.startBit}..{r.endBit} {r.changed ? 'DYNAMIC' : 'STATIC'}:{' '}
+                          {r.changed ? r.hint : r.hexA || r.bitsA}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Frame Structure, Preamble & Repeat Auto-Splitter */}
+              {signalStructure && displayedCapture && signalStructure.frames.length > 0 && (
+                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
+                  <div className="cyberdeck-subcard-title">
+                    <CyberIcon name="wave" size={12} /> FRAME STRUCTURE &amp; PREAMBLE ({signalStructure.totalFrames}{' '}
+                    FRAMES · {signalStructure.uniqueFrameCount} UNIQUE)
+                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.35rem' }}>
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm btn-primary"
+                        onClick={() => void handleIsolateFrame(-1)}
+                      >
+                        <CyberIcon name="target" size={11} /> AUTO-ISOLATE BEST
+                      </button>
+                      {signalStructure.uniqueFrameCount > 1 && (
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm"
+                          onClick={() => void handleExtractAllUniqueFrames()}
+                        >
+                          <CyberIcon name="download" size={11} /> EXTRACT ALL UNIQUE ({signalStructure.uniqueFrameCount})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="cyberdeck-telemetry-grid">
+                    <div className="cyberdeck-telem-cell">
+                      <span>UNIT TIME (Te)</span>
+                      <strong>{signalStructure.unitTimeUs > 0 ? `~${signalStructure.unitTimeUs} us` : '-'}</strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>PREAMBLE / HEADER</span>
+                      <strong>{signalStructure.preambleSummary || 'None'}</strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>SYNC / FRAME GAP</span>
+                      <strong>{signalStructure.syncGapUs > 0 ? `${signalStructure.syncGapUs} us` : 'None'}</strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>BURSTS / ENCODING</span>
+                      <strong>
+                        {signalStructure.totalBursts} burst(s) · {signalStructure.encodingHint}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="cyberdeck-frame-table">
+                    {signalStructure.frames.slice(0, 8).map((fr) => (
+                      <div
+                        key={`fr-${fr.index}`}
+                        className={`cyberdeck-frame-row ${fr.index === signalStructure.bestFrameIndex ? 'best' : ''}`}
+                      >
+                        <span className="cyberdeck-kv-badge">#{fr.index + 1}</span>
+                        <span className="cyberdeck-kv-badge">x{fr.repeatCount}</span>
+                        <span className="file-backed-badge">
+                          {fr.isRepeatStub ? 'REPEAT STUB' : fr.protocol || 'RAW'}
+                        </span>
+                        <span className="cyberdeck-frame-hex">
+                          {fr.hexBytes || `${fr.pulseCount} pulses`} ({fr.bitCount}b · {fr.pulseCount}p)
+                        </span>
+                        <span className="cyberdeck-frame-pre">{fr.preambleInfo}</span>
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm"
+                          onClick={() => void handleIsolateFrame(fr.index)}
+                        >
+                          ISOLATE
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Decoded Data: Bits / Hex / Decimal / ASCII */}
               {decodedData && displayedCapture && (
@@ -2960,7 +3469,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                     className="cyber-btn cyber-btn-sm cyber-btn-secondary"
                     onClick={() => setShowSubImport((prev) => !prev)}
                   >
-                    <CyberIcon name="download" size={12} /> IMPORT FLIPPER .SUB
+                    <CyberIcon name="download" size={12} /> IMPORT CSV / .SUB
                   </button>
                   <button
                     type="button"
@@ -2984,27 +3493,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   </button>
                 </div>
 
-                {showSubImport && (
-                  <form className="cyberdeck-inline-form" onSubmit={(e) => void handleImportSubSubmit(e)}>
-                    <textarea
-                      className="cyber-textarea"
-                      rows={3}
-                      placeholder="Paste Flipper SubGhz RAW (.sub) content here..."
-                      value={subImportText}
-                      onChange={(e) => setSubImportText(e.target.value)}
-                    />
-                    <button type="submit" className="cyber-hud-btn btn-sm btn-primary">
-                      IMPORT
-                    </button>
-                    <button
-                      type="button"
-                      className="cyber-hud-btn btn-sm btn-cancel"
-                      onClick={() => setShowSubImport(false)}
-                    >
-                      CANCEL
-                    </button>
-                  </form>
-                )}
+                {showSubImport && renderUniversalImportPanel()}
               </div>
 
               {renderFlashSlotsPanel()}

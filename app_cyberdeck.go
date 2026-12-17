@@ -985,3 +985,81 @@ func (a *App) TransformCyberdeckSignal(
 	a.ensureCyberdeck().InjectSimulatedCapture(res)
 	return res, nil
 }
+
+// AnalyzeCyberdeckSignalStructure detects bursts, repeating frames, preambles, sync gaps, and Te (F-50).
+func (a *App) AnalyzeCyberdeckSignalStructure(cap core.SignalCapture, lsbFirst bool, invertBits bool) core.SignalStructureAnalysis {
+	return core.AnalyzeSignalStructure(cap, lsbFirst, invertBits)
+}
+
+// IsolateCyberdeckSignalFrame crops a capture down to a single clean detected frame and stores it in recent captures (F-50).
+func (a *App) IsolateCyberdeckSignalFrame(cap core.SignalCapture, frameIdx int, lsbFirst bool, invertBits bool) (core.SignalCapture, error) {
+	iso, err := core.IsolateSignalFrame(cap, frameIdx, lsbFirst, invertBits)
+	if err != nil {
+		return core.SignalCapture{}, err
+	}
+	iso.ID = randomQuickhackID("cap")
+	iso.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+	a.ensureCyberdeck().InjectSimulatedCapture(iso)
+	return iso, nil
+}
+
+// ExtractCyberdeckUniqueFrames splits a multi-frame or multi-button capture into one capture per unique frame (F-50).
+func (a *App) ExtractCyberdeckUniqueFrames(cap core.SignalCapture, lsbFirst bool, invertBits bool) ([]core.SignalCapture, error) {
+	frames, err := core.ExtractUniqueSignalFrames(cap, lsbFirst, invertBits)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	for i := range frames {
+		frames[i].ID = randomQuickhackID("cap")
+		frames[i].CapturedAt = now
+		a.ensureCyberdeck().InjectSimulatedCapture(frames[i])
+	}
+	return frames, nil
+}
+
+// DiffCyberdeckSignalBits compares two captures at the bit level, highlighting constant ID bits vs changing key/counter bits (F-50).
+func (a *App) DiffCyberdeckSignalBits(capA, capB core.SignalCapture, lsbFirst bool, invertBits bool) core.SignalBitDiffResult {
+	return core.ComputeSignalBitDiff(capA, capB, lsbFirst, invertBits)
+}
+
+// BuildCyberdeckBitMatrix aligns multiple equal-width captures to show constant columns vs dynamic columns (F-50).
+func (a *App) BuildCyberdeckBitMatrix(captures []core.SignalCapture, lsbFirst bool, invertBits bool) core.MultiSignalBitMatrix {
+	return core.ComputeMultiSignalBitMatrix(captures, lsbFirst, invertBits)
+}
+
+// ImportCyberdeckSignalFile imports Saleae CSV, PulseView CSV, Flipper .sub, or raw microsecond pulse text (F-50).
+func (a *App) ImportCyberdeckSignalFile(raw string, opts core.SignalImportOptions) (core.SignalImportResult, error) {
+	res, err := core.ParseUniversalSignalFile(raw, opts)
+	if err != nil {
+		return core.SignalImportResult{}, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	for i := range res.Captures {
+		res.Captures[i].ID = randomQuickhackID("cap")
+		res.Captures[i].CapturedAt = now
+		a.ensureCyberdeck().InjectSimulatedCapture(res.Captures[i])
+	}
+	if len(res.Captures) > 0 {
+		res.PrimaryCapture = res.Captures[0]
+	}
+	return res, nil
+}
+
+// LoadCyberdeckDemoSignal loads a built-in synthetic multi-variant Saleae CSV demo bundle for workflow testing (F-50).
+func (a *App) LoadCyberdeckDemoSignal(preset string) (core.SignalImportResult, error) {
+	res, _, err := core.GenerateDemoSignalBundle(preset)
+	if err != nil {
+		return core.SignalImportResult{}, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	for i := range res.Captures {
+		res.Captures[i].ID = randomQuickhackID("cap")
+		res.Captures[i].CapturedAt = now
+		a.ensureCyberdeck().InjectSimulatedCapture(res.Captures[i])
+	}
+	if len(res.Captures) > 0 {
+		res.PrimaryCapture = res.Captures[0]
+	}
+	return res, nil
+}
