@@ -13640,3 +13640,73 @@ body.perf-low-latency .terminal-bg-layer {
 .cyberdeck-clickable-chip:hover {
   border-color: var(--accent-bright);
 }
+
+/* Floating zero-layout-shift toast popups + 2 · ANALYZE Telemetry & Post-Processor Polish */
+.cyberdeck-workspace {
+  position: relative;
+}
+
+.cyberdeck-toast-overlay,
+.cyberdeck-subview-toast {
+  position: fixed;
+  top: 4.1rem;
+  right: 1.15rem;
+  z-index: 90;
+  max-width: min(460px, 72vw);
+  margin: 0 !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 14px color-mix(in srgb, var(--accent-bright) 28%, transparent);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.74rem;
+}
+
+.cyberdeck-logic-extract-bar {
+  flex-wrap: wrap;
+}
+
+.cyberdeck-trim-row .cyber-hud-select {
+  width: auto;
+  min-width: 0;
+}
+
+.cyberdeck-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.4rem;
+}
+
+.cyberdeck-telem-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+}
+
+.cyberdeck-telem-cell span {
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.cyberdeck-telem-cell strong {
+  font-size: 0.74rem;
+  color: var(--accent-text);
+}
+
+.cyberdeck-raw-box {
+  padding: 0.4rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  word-break: break-word;
+  max-height: 76px;
+  overflow-y: auto;
+}

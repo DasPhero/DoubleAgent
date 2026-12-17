@@ -326,6 +326,27 @@ describe('CyberdeckView (F-50)', () => {
             block0Hex: '04A23F11880804006263646566676869',
             summary: 'Valid Block 0: UID 04 A2 3F 11 · BCC 0x88 · SAK 0x08 · ATQA 0400',
           }),
+          AnalyzeCyberdeckSignalStats: vi.fn().mockResolvedValue({
+            pulseCount: 6,
+            durationMs: 16.87,
+            markCount: 3,
+            spaceCount: 3,
+            markMinUs: 562,
+            markAvgUs: 3375,
+            markMaxUs: 9000,
+            spaceMinUs: 562,
+            spaceAvgUs: 2250,
+            spaceMaxUs: 4500,
+            dutyPercent: 60.0,
+            estBitrateBps: 1779,
+            has38kHzCarrier: false,
+            rawPreview: '+9000 -4500 +562 -562 +562 -1687',
+          }),
+          TransformCyberdeckSignal: vi.fn().mockResolvedValue({
+            ...mockCapture,
+            id: 'cap-inv-1',
+            name: 'IR NEC 0x00/0x45 (inverted)',
+          }),
           ReadCyberdeckRfid125k: vi.fn().mockResolvedValue({
             id: 'rfid-1',
             band: 'lf_125k',
@@ -655,11 +676,18 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByRole('button', { name: /EXIT SOLO \(CH0\)/i })).toBeTruthy();
     });
 
-    // Extract channel -> jumps directly into 2 · ANALYZE with decoded NEC signal
+    // Extract channel -> jumps directly into 2 · ANALYZE with decoded NEC signal + telemetry & explicit TX label
     fireEvent.click(screen.getByRole('button', { name: /EXTRACT CH → TX SIGNAL/i }));
     await waitFor(() => {
       expect(screen.getByText(/Extracted "CH1: IR LED \(IR\)"/i)).toBeTruthy();
       expect(screen.getByRole('tab', { name: /2 · ANALYZE/i }).getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByRole('button', { name: /TX VIA IR_TX \(GPIO 4 · 38 KHZ\)/i })).toBeTruthy();
+      expect(screen.getByText(/TIMING TELEMETRY & RAW PULSES/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /INVERT POLARITY/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Inverted polarity -> NEC/i)).toBeTruthy();
     });
   });
 

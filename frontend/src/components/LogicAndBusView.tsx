@@ -257,6 +257,26 @@ export function LogicAndBusView({
     }
   };
 
+  const handleDecodeUartFromFingerprint = async (ch: number, hint: string) => {
+    const api = getLogicBusApi();
+    if (!api?.DecodeCyberdeckLogic || !logicCapture) return;
+    const m = hint.match(/~(\d+)\s*baud/i);
+    const baud = m ? Number(m[1]) : 115200;
+    setDecodeProto('UART');
+    setDecodeChA(ch);
+    setDecodeBaud(baud);
+    try {
+      const frames = await api.DecodeCyberdeckLogic(logicCapture, 'UART', ch, decodeChB, decodeChC, baud);
+      setLogicCapture((prev) => (prev ? { ...prev, decodedFrames: frames || [] } : prev));
+      setMsg({
+        kind: 'success',
+        text: `Decoded ${(frames || []).length} UART frame(s) on CH${ch} @ ${baud} baud.`,
+      });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
   const handleDecodeProtocol = async () => {
     const api = getLogicBusApi();
     if (!api?.DecodeCyberdeckLogic || !logicCapture) return;
@@ -514,8 +534,16 @@ export function LogicAndBusView({
       )}
 
       {msg && (
-        <div className={`cyber-banner ${msg.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
+        <div className={`cyberdeck-subview-toast cyber-banner ${msg.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
           <span>{msg.text}</span>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm"
+            onClick={() => setMsg(null)}
+            aria-label="Dismiss message"
+          >
+            <CyberIcon name="close" size={11} />
+          </button>
         </div>
       )}
 
@@ -630,6 +658,9 @@ export function LogicAndBusView({
               </button>
             )}
           </div>
+          <div className="cyberdeck-muted-note">
+            Classifies every probed pin automatically (clocks, UART baud candidates, 38 kHz IR LED carriers, idle lines). Click SOLO to zoom one pin or HIDE to declutter noisy channels.
+          </div>
           <div className="cyberdeck-fingerprint-grid">
             {fingerprints.map((fp) => {
               const isHidden = hiddenChannels.includes(fp.channel);
@@ -644,6 +675,16 @@ export function LogicAndBusView({
                     <span className="cyberdeck-fp-name">{fp.name}</span>
                     <span className="cyberdeck-kv-badge">{fp.likelyType}</span>
                     <div className="cyberdeck-fp-actions">
+                      {fp.likelyType === 'UART_CANDIDATE' && (
+                        <button
+                          type="button"
+                          className="cyber-pill-btn"
+                          onClick={() => void handleDecodeUartFromFingerprint(fp.channel, fp.hint)}
+                          title="Run UART decoder on this channel using estimated baud"
+                        >
+                          DECODE UART
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={`cyber-pill-btn ${isSolo ? 'active' : ''}`}
@@ -691,6 +732,9 @@ export function LogicAndBusView({
               <CyberIcon name={copiedFrames ? 'check' : 'copy'} size={11} />{' '}
               {copiedFrames ? 'COPIED' : 'COPY FRAMES'}
             </button>
+          </div>
+          <div className="cyberdeck-muted-note">
+            Protocol bytes extracted by the UART / I2C / SPI decoders from the captured samples above.
           </div>
           <div className="cyberdeck-decoded-table">
             {(logicCapture.decodedFrames || []).slice(0, 64).map((fr, idx) => (

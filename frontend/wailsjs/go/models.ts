@@ -5756,6 +5756,44 @@ export namespace core {
 	    }
 	}
 	
+	export class SignalTimingStats {
+	    pulseCount: number;
+	    durationMs: number;
+	    markCount: number;
+	    spaceCount: number;
+	    markMinUs: number;
+	    markAvgUs: number;
+	    markMaxUs: number;
+	    spaceMinUs: number;
+	    spaceAvgUs: number;
+	    spaceMaxUs: number;
+	    dutyPercent: number;
+	    estBitrateBps: number;
+	    has38kHzCarrier: boolean;
+	    rawPreview: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalTimingStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pulseCount = source["pulseCount"];
+	        this.durationMs = source["durationMs"];
+	        this.markCount = source["markCount"];
+	        this.spaceCount = source["spaceCount"];
+	        this.markMinUs = source["markMinUs"];
+	        this.markAvgUs = source["markAvgUs"];
+	        this.markMaxUs = source["markMaxUs"];
+	        this.spaceMinUs = source["spaceMinUs"];
+	        this.spaceAvgUs = source["spaceAvgUs"];
+	        this.spaceMaxUs = source["spaceMaxUs"];
+	        this.dutyPercent = source["dutyPercent"];
+	        this.estBitrateBps = source["estBitrateBps"];
+	        this.has38kHzCarrier = source["has38kHzCarrier"];
+	        this.rawPreview = source["rawPreview"];
+	    }
+	}
 	
 	
 	

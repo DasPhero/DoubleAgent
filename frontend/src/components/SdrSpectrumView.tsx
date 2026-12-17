@@ -528,8 +528,16 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
       )}
 
       {message && (
-        <div className={`cyber-banner ${message.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
+        <div className={`cyberdeck-subview-toast cyber-banner ${message.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
           <span>{message.text}</span>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm"
+            onClick={() => setMessage(null)}
+            aria-label="Dismiss message"
+          >
+            <CyberIcon name="close" size={11} />
+          </button>
         </div>
       )}
 

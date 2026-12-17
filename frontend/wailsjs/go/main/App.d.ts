@@ -7,6 +7,8 @@ export function AddEvidenceCategory(arg1:string,arg2:string):Promise<void>;
 
 export function AnalyzeCyberdeckLogicChannels(arg1:core.LogicCaptureResult):Promise<Array<core.LogicChannelFingerprint>>;
 
+export function AnalyzeCyberdeckSignalStats(arg1:core.SignalCapture):Promise<core.SignalTimingStats>;
+
 export function AnswerSessionSudoPrompt(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function ApplyCyberdeckPinout(arg1:Record<string, number>):Promise<core.DeckDeviceInfo>;
@@ -688,6 +690,8 @@ export function StopSdrSpectrum():Promise<void>;
 export function StopSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
 
 export function SuggestFreeLocalPort(arg1:number):Promise<number>;
+
+export function TransformCyberdeckSignal(arg1:core.SignalCapture,arg2:string,arg3:string,arg4:number,arg5:string):Promise<core.SignalCapture>;
 
 export function TriggerCyberdeckSlot(arg1:number):Promise<void>;
 

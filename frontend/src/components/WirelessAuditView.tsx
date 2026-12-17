@@ -316,8 +316,16 @@ export function WirelessAuditView({
   return (
     <div className="cyberdeck-wireless-wrap" role="region" aria-label="Wireless Security Audit, BLE GATT and 802.15.4 Recon">
       {msg && (
-        <div className={`cyber-banner ${msg.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
+        <div className={`cyberdeck-subview-toast cyber-banner ${msg.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
           <span>{msg.text}</span>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm"
+            onClick={() => setMsg(null)}
+            aria-label="Dismiss message"
+          >
+            <CyberIcon name="close" size={11} />
+          </button>
         </div>
       )}
 

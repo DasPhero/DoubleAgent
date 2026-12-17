@@ -593,3 +593,20 @@ export interface BusUartXferResult {
   rxAscii: string;
   summary: string;
 }
+
+export interface SignalTimingStats {
+  pulseCount: number;
+  durationMs: number;
+  markCount: number;
+  spaceCount: number;
+  markMinUs: number;
+  markAvgUs: number;
+  markMaxUs: number;
+  spaceMinUs: number;
+  spaceAvgUs: number;
+  spaceMaxUs: number;
+  dutyPercent: number;
+  estBitrateBps: number;
+  has38kHzCarrier: boolean;
+  rawPreview: string;
+}

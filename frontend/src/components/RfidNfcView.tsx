@@ -262,8 +262,16 @@ export function RfidNfcView({
   return (
     <div className="cyberdeck-rfid-wrap" role="region" aria-label="RFID and NFC Card Inspector">
       {msg && (
-        <div className={`cyber-banner ${msg.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
+        <div className={`cyberdeck-subview-toast cyber-banner ${msg.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
           <span>{msg.text}</span>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm"
+            onClick={() => setMsg(null)}
+            aria-label="Dismiss message"
+          >
+            <CyberIcon name="close" size={11} />
+          </button>
         </div>
       )}
 

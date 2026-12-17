@@ -10,6 +10,10 @@ export function AnalyzeCyberdeckLogicChannels(arg1) {
   return window['go']['main']['App']['AnalyzeCyberdeckLogicChannels'](arg1);
 }
 
+export function AnalyzeCyberdeckSignalStats(arg1) {
+  return window['go']['main']['App']['AnalyzeCyberdeckSignalStats'](arg1);
+}
+
 export function AnswerSessionSudoPrompt(arg1, arg2, arg3) {
   return window['go']['main']['App']['AnswerSessionSudoPrompt'](arg1, arg2, arg3);
 }
@@ -1372,6 +1376,10 @@ export function StopSessionLogging(arg1) {
 
 export function SuggestFreeLocalPort(arg1) {
   return window['go']['main']['App']['SuggestFreeLocalPort'](arg1);
+}
+
+export function TransformCyberdeckSignal(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['TransformCyberdeckSignal'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function TriggerCyberdeckSlot(arg1) {

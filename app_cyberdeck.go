@@ -951,3 +951,32 @@ func (a *App) RunCyberdeckUartXfer(req core.BusUartXferRequest) (core.BusUartXfe
 	}
 	return a.ensureCyberdeck().RunBusUartXfer(ctx, req)
 }
+
+// AnalyzeCyberdeckSignalStats computes mark/space timing statistics, duty cycle, and carrier hints for 2 · ANALYZE (F-50).
+func (a *App) AnalyzeCyberdeckSignalStats(cap core.SignalCapture) core.SignalTimingStats {
+	return core.ComputeSignalTimingStats(cap)
+}
+
+// TransformCyberdeckSignal applies post-processing (invert, demod38k, retarget, redecode) and stores the updated capture (F-50).
+func (a *App) TransformCyberdeckSignal(
+	cap core.SignalCapture,
+	action string,
+	targetKind string,
+	freqMHz float64,
+	modulation string,
+) (core.SignalCapture, error) {
+	res, err := core.TransformSignalCapture(
+		cap,
+		action,
+		core.SignalKind(strings.ToLower(strings.TrimSpace(targetKind))),
+		freqMHz,
+		modulation,
+	)
+	if err != nil {
+		return core.SignalCapture{}, err
+	}
+	res.ID = randomQuickhackID("cap")
+	res.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+	a.ensureCyberdeck().InjectSimulatedCapture(res)
+	return res, nil
+}

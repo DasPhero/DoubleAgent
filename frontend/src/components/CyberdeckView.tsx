@@ -23,6 +23,7 @@ import type {
   QuickhackItem,
   SignalCapture,
   SignalKind,
+  SignalTimingStats,
 } from '../types/cyberdeck';
 
 interface SerialPortOption {
@@ -69,6 +70,14 @@ interface CyberdeckWailsApi {
   TrimCyberdeckCapture?: (cap: SignalCapture, startIdx: number, endIdx: number) => Promise<SignalCapture>;
   AutoTrimCyberdeckCapture?: (cap: SignalCapture) => Promise<SignalCapture>;
   ForgeCyberdeckProtocolSignal?: (req: ForgeProtocolRequest) => Promise<SignalCapture>;
+  AnalyzeCyberdeckSignalStats?: (cap: SignalCapture) => Promise<SignalTimingStats>;
+  TransformCyberdeckSignal?: (
+    cap: SignalCapture,
+    action: string,
+    targetKind: string,
+    freqMHz: number,
+    modulation: string
+  ) => Promise<SignalCapture>;
 }
 
 interface WailsRuntimeEvents {
@@ -225,6 +234,11 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [diffResult, setDiffResult] = useState<PulseDiffResult | null>(null);
   const [trimStartIdx, setTrimStartIdx] = useState<number>(0);
   const [trimEndIdx, setTrimEndIdx] = useState<number>(0);
+  const [signalStats, setSignalStats] = useState<SignalTimingStats | null>(null);
+  const [retargetKind, setRetargetKind] = useState<'ir' | 'subghz'>('ir');
+  const [retargetFreqMHz, setRetargetFreqMHz] = useState<number>(433.92);
+  const [retargetMod, setRetargetMod] = useState<'OOK' | '2-FSK'>('OOK');
+  const [copiedRawUs, setCopiedRawUs] = useState<boolean>(false);
 
   // Sub-GHz tuning
   const [subGhzFreqMHz, setSubGhzFreqMHz] = useState<number>(433.92);
@@ -375,6 +389,22 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
     const count = displayedCapture?.rawTimingsUs?.length || 0;
     setTrimStartIdx(0);
     setTrimEndIdx(count > 0 ? count - 1 : 0);
+    if (!displayedCapture) {
+      setSignalStats(null);
+      return;
+    }
+    setRetargetKind(displayedCapture.kind === 'subghz' ? 'subghz' : 'ir');
+    setRetargetFreqMHz(displayedCapture.frequencyMHz || 433.92);
+    setRetargetMod(displayedCapture.modulation === '2-FSK' ? '2-FSK' : 'OOK');
+    const api = getCyberdeckApi();
+    if (api?.AnalyzeCyberdeckSignalStats && count > 0) {
+      void api
+        .AnalyzeCyberdeckSignalStats(displayedCapture)
+        .then((st) => setSignalStats(st))
+        .catch(() => setSignalStats(null));
+    } else {
+      setSignalStats(null);
+    }
   }, [displayedCapture]);
 
   const compareCapture = useMemo(() => {
@@ -585,6 +615,37 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
           text: `Trimmed capture to ${next.pulseCount ?? 0} pulses (${next.protocol || 'RAW'}).`,
         });
       }
+    } catch (err: unknown) {
+      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleTransformSignal = async (action: 'invert' | 'demod38k' | 'retarget' | 'redecode') => {
+    const api = getCyberdeckApi();
+    if (!api?.TransformCyberdeckSignal || !displayedCapture) return;
+    setBanner(null);
+    try {
+      const updated = await api.TransformCyberdeckSignal(
+        displayedCapture,
+        action,
+        retargetKind,
+        retargetFreqMHz,
+        retargetMod
+      );
+      setRecentCaptures((prev) => [updated, ...prev.filter((c) => c.id !== updated.id)].slice(0, 64));
+      setActiveCapture(updated);
+      const label =
+        action === 'invert'
+          ? 'Inverted polarity'
+          : action === 'demod38k'
+            ? 'Demodulated 38 kHz carrier'
+            : action === 'retarget'
+              ? `Retargeted to ${updated.kind === 'subghz' ? `Sub-GHz ${updated.frequencyMHz} MHz ${updated.modulation}` : 'IR 38 kHz'}`
+              : 'Re-decoded signal';
+      setBanner({
+        kind: 'success',
+        text: `${label} -> ${updated.protocol || 'RAW'} (${updated.pulseCount ?? 0} pulses).`,
+      });
     } catch (err: unknown) {
       setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     }
@@ -900,9 +961,32 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   }, [deckStatus.connected, deckStatus.pins, pinDraft]);
 
   const activeScenarioDef = getDiscoverScenario(discoverScenario);
+  const analyzeTxPins = useMemo(() => {
+    if (!displayedCapture) return [];
+    return displayedCapture.kind === 'subghz'
+      ? ['cc1101_cs', 'cc1101_gdo0', 'spi_sck', 'spi_mosi', 'spi_miso']
+      : ['ir_tx'];
+  }, [displayedCapture]);
+
   const highlightedPins = new Set(
-    mainMode === 'quickhacks' ? selectedQuickhack?.requiredPins || [] : activeScenarioDef.requiredPins
+    mainMode === 'quickhacks'
+      ? selectedQuickhack?.requiredPins || []
+      : mainMode === 'analyze' && displayedCapture
+        ? analyzeTxPins
+        : activeScenarioDef.requiredPins
   );
+
+  const txButtonLabel = useMemo(() => {
+    if (!displayedCapture) return 'EXECUTE / REPLAY';
+    if (displayedCapture.kind === 'subghz') {
+      const f = displayedCapture.frequencyMHz || 433.92;
+      const m = displayedCapture.modulation || 'OOK';
+      return `TX VIA CC1101 (${f} MHZ ${m})`;
+    }
+    const pin = pinDraft.ir_tx ?? deckStatus.pins?.ir_tx ?? 4;
+    const khz = Math.round((displayedCapture.carrierHz || 38000) / 1000);
+    return `TX VIA IR_TX (GPIO ${pin} · ${khz} KHZ)`;
+  }, [displayedCapture, pinDraft.ir_tx, deckStatus.pins?.ir_tx]);
 
   // Reusable Flash Slots Section (used in Quickhacks -> Slots tab and Forge)
   const renderFlashSlotsPanel = () => (
@@ -1148,7 +1232,59 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   );
 
   // Collapsible Context-Sensitive Right Co-Pilot Drawer (Discover / Analyze / Forge)
-  const renderCopilotDrawer = () => (
+  const renderCopilotDrawer = () => {
+    const isAnalyzeSignalMode = mainMode === 'analyze' && Boolean(displayedCapture);
+    const sigIsSubGhz = displayedCapture?.kind === 'subghz';
+    const copilotTitle = isAnalyzeSignalMode
+      ? sigIsSubGhz
+        ? 'ANALYZE & SUB-GHZ TX TARGET'
+        : 'ANALYZE & IR TX TARGET'
+      : activeScenarioDef.label;
+    const copilotBadge = isAnalyzeSignalMode
+      ? `${(displayedCapture?.protocol || 'RAW').toUpperCase()} · ${(displayedCapture?.kind || 'ir').toUpperCase()}`
+      : activeScenarioDef.badge;
+    const copilotHardware = isAnalyzeSignalMode
+      ? sigIsSubGhz
+        ? 'ESP32 / ESP8266 + CC1101 SPI'
+        : 'ESP32 / ESP32-C6 / ESP8266 + 940 nm IR LED'
+      : activeScenarioDef.recommendedBoards;
+    const copilotWiring = isAnalyzeSignalMode
+      ? sigIsSubGhz
+        ? [
+            `CC1101 GDO0 (TX Data) -> GPIO ${pinDraft.cc1101_gdo0 ?? 2}`,
+            `CC1101 CSN -> GPIO ${pinDraft.cc1101_cs ?? 5} · SCK ${pinDraft.spi_sck ?? 18} · MOSI ${pinDraft.spi_mosi ?? 23}`,
+            `Target Carrier: ${displayedCapture?.frequencyMHz || 433.92} MHz (${displayedCapture?.modulation || 'OOK'})`,
+          ]
+        : [
+            `940 nm IR LED (+ 100-220 ohm / NPN transistor) -> IR_TX GPIO ${pinDraft.ir_tx ?? 4}`,
+            `Carrier Modulation: ${Math.round((displayedCapture?.carrierHz || 38000) / 1000)} kHz`,
+            'Pressing TX sends this exact signal via ir.tx — switch carrier in 2 ANALYZE to send via CC1101 instead',
+          ]
+      : activeScenarioDef.buildWiring(pinDraft, pinBoardId, subGhzFreqMHz);
+    const copilotCmdJson = isAnalyzeSignalMode && displayedCapture
+      ? JSON.stringify(
+          sigIsSubGhz
+            ? {
+                id: 1,
+                cmd: 'subghz.tx',
+                freq_mhz: displayedCapture.frequencyMHz || 433.92,
+                modulation: displayedCapture.modulation || 'OOK',
+                raw_us: (displayedCapture.rawTimingsUs || []).slice(0, 16),
+              }
+            : {
+                id: 1,
+                cmd: 'ir.tx',
+                carrier_hz: displayedCapture.carrierHz || 38000,
+                protocol: displayedCapture.protocol || 'RAW',
+                raw_us: (displayedCapture.rawTimingsUs || []).slice(0, 16),
+              },
+          null,
+          2
+        )
+      : activeScenarioDef.buildWireJson(pinDraft, subGhzFreqMHz, subGhzModulation);
+    const copilotPinCount = isAnalyzeSignalMode ? analyzeTxPins.length : activeScenarioDef.requiredPins.length;
+
+    return (
     <aside className="cyberdeck-panel cyberdeck-copilot" aria-label="Context Field Guide and Pins">
       <div className="cyberdeck-inspector-tabs" role="tablist">
         <button
@@ -1184,14 +1320,14 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         {copilotTab === 'guide' && (
           <div className="cyberdeck-briefing">
             <div className="cyberdeck-briefing-head">
-              <h3 className="cyberdeck-briefing-title">{activeScenarioDef.label}</h3>
-              <span className="cyberdeck-type-badge">{activeScenarioDef.badge}</span>
+              <h3 className="cyberdeck-briefing-title">{copilotTitle}</h3>
+              <span className="cyberdeck-type-badge">{copilotBadge}</span>
             </div>
 
             <div className="cyberdeck-spec-table">
               <div className="spec-row">
                 <span className="spec-key">Hardware</span>
-                <span className="spec-val">{activeScenarioDef.recommendedBoards}</span>
+                <span className="spec-val">{copilotHardware}</span>
               </div>
               <div className="spec-row">
                 <span className="spec-key">Active Board</span>
@@ -1202,44 +1338,59 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
             </div>
 
             <div className="cyberdeck-explain-box">
-              <div className="cyberdeck-section-kicker">WIRING (YOUR ACTIVE PINS)</div>
-              <ul className="cyberdeck-guide-list">
-                {activeScenarioDef
-                  .buildWiring(pinDraft, pinBoardId, subGhzFreqMHz)
-                  .map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-              </ul>
-            </div>
-
-            <div className="dialog-warning-banner cyberdeck-setup-box">
               <div className="cyberdeck-section-kicker">
-                <CyberIcon name="warning" size={12} /> SAFETY &amp; HARDWARE NOTE
+                {isAnalyzeSignalMode ? 'TX OUTPUT WIRING (ACTIVE SIGNAL)' : 'WIRING (YOUR ACTIVE PINS)'}
               </div>
-              <p>{activeScenarioDef.safetyWarning}</p>
-            </div>
-
-            <div className="cyberdeck-explain-box">
-              <div className="cyberdeck-section-kicker">WHAT TO EXPECT</div>
               <ul className="cyberdeck-guide-list">
-                {activeScenarioDef.whatToExpect.map((line, i) => (
+                {copilotWiring.map((line, i) => (
                   <li key={i}>{line}</li>
                 ))}
               </ul>
             </div>
 
-            <div className="cyberdeck-explain-box">
-              <div className="cyberdeck-section-kicker">NEXT STEP</div>
-              <p>{activeScenarioDef.nextStep}</p>
-            </div>
+            {!isAnalyzeSignalMode && (
+              <>
+                <div className="dialog-warning-banner cyberdeck-setup-box">
+                  <div className="cyberdeck-section-kicker">
+                    <CyberIcon name="warning" size={12} /> SAFETY &amp; HARDWARE NOTE
+                  </div>
+                  <p>{activeScenarioDef.safetyWarning}</p>
+                </div>
 
-            {activeScenarioDef.requiredPins.length > 0 && (
+                <div className="cyberdeck-explain-box">
+                  <div className="cyberdeck-section-kicker">WHAT TO EXPECT</div>
+                  <ul className="cyberdeck-guide-list">
+                    {activeScenarioDef.whatToExpect.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="cyberdeck-explain-box">
+                  <div className="cyberdeck-section-kicker">NEXT STEP</div>
+                  <p>{activeScenarioDef.nextStep}</p>
+                </div>
+              </>
+            )}
+
+            {isAnalyzeSignalMode && (
+              <div className="cyberdeck-explain-box">
+                <div className="cyberdeck-section-kicker">ANALYSIS WORKFLOW</div>
+                <ul className="cyberdeck-guide-list">
+                  <li>Drag across the pulse wave to select T1..T2 and press CROP RANGE to isolate one burst.</li>
+                  <li>Use INVERT POLARITY if captured from an active-low sensor, or DEMOD 38 KHZ for raw IR LED taps.</li>
+                  <li>Use APPLY CARRIER to retarget the pulses between IR 38 kHz and CC1101 Sub-GHz before transmitting.</li>
+                </ul>
+              </div>
+            )}
+
+            {copilotPinCount > 0 && (
               <button
                 type="button"
                 className="cyber-hud-btn btn-sm"
                 onClick={() => setCopilotTab('pins')}
               >
-                <CyberIcon name="gear" size={12} /> CONFIGURE PINS ({activeScenarioDef.requiredPins.length})
+                <CyberIcon name="gear" size={12} /> CONFIGURE PINS ({copilotPinCount})
               </button>
             )}
           </div>
@@ -1248,9 +1399,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         {copilotTab === 'wire' && (
           <div className="cyberdeck-code-panel">
             <div className="cyberdeck-section-kicker">DA-BRIDGE COMMAND JSON</div>
-            <pre className="cyberdeck-code-block">
-              {activeScenarioDef.buildWireJson(pinDraft, subGhzFreqMHz, subGhzModulation)}
-            </pre>
+            <pre className="cyberdeck-code-block">{copilotCmdJson}</pre>
             <div className="cyberdeck-muted-note">
               Sent over USB-Serial (115200 8N1 NDJSON) to the connected board or Remote Daemon.
             </div>
@@ -1260,7 +1409,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         {copilotTab === 'pins' && renderPinsPanel()}
       </div>
     </aside>
-  );
+    );
+  };
 
   return (
     <div className="cyberdeck-workspace" role="region" aria-label="Cyberdeck Signal and Hardware Ops">
@@ -1440,7 +1590,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
 
       {banner && (
         <div
-          className={`cyber-banner ${banner.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}
+          className={`cyberdeck-toast-overlay cyber-banner ${banner.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}
           role="status"
         >
           <span>{banner.text}</span>
@@ -2404,49 +2554,121 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               </div>
 
               {displayedCapture && (displayedCapture.rawTimingsUs?.length || 0) >= 4 && (
-                <div className="cyberdeck-trim-row">
-                  <span className="cyberdeck-labeled-field">
-                    <CyberIcon name="wave" size={11} /> TRIM PULSES:
-                  </span>
-                  <label className="cyberdeck-labeled-field">
-                    <span>Start</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={Math.max(0, (displayedCapture.rawTimingsUs?.length || 1) - 2)}
-                      className="cyber-hud-input pin-input"
-                      aria-label="Trim Start Pulse"
-                      value={trimStartIdx}
-                      onChange={(e) => setTrimStartIdx(Number(e.target.value))}
-                    />
-                  </label>
-                  <label className="cyberdeck-labeled-field">
-                    <span>End</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={Math.max(1, (displayedCapture.rawTimingsUs?.length || 1) - 1)}
-                      className="cyber-hud-input pin-input"
-                      aria-label="Trim End Pulse"
-                      value={trimEndIdx}
-                      onChange={(e) => setTrimEndIdx(Number(e.target.value))}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-sm"
-                    onClick={() => void handleTrimCapture(false)}
-                  >
-                    CROP RANGE
-                  </button>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-sm"
-                    onClick={() => void handleTrimCapture(true)}
-                  >
-                    AUTO-TRIM NOISE
-                  </button>
-                </div>
+                <>
+                  <div className="cyberdeck-trim-row">
+                    <span className="cyberdeck-labeled-field">
+                      <CyberIcon name="wave" size={11} /> TRIM PULSES:
+                    </span>
+                    <label className="cyberdeck-labeled-field">
+                      <span>Start</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={Math.max(0, (displayedCapture.rawTimingsUs?.length || 1) - 2)}
+                        className="cyber-hud-input pin-input"
+                        aria-label="Trim Start Pulse"
+                        value={trimStartIdx}
+                        onChange={(e) => setTrimStartIdx(Number(e.target.value))}
+                      />
+                    </label>
+                    <label className="cyberdeck-labeled-field">
+                      <span>End</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={Math.max(1, (displayedCapture.rawTimingsUs?.length || 1) - 1)}
+                        className="cyber-hud-input pin-input"
+                        aria-label="Trim End Pulse"
+                        value={trimEndIdx}
+                        onChange={(e) => setTrimEndIdx(Number(e.target.value))}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => void handleTrimCapture(false)}
+                    >
+                      CROP RANGE
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => void handleTrimCapture(true)}
+                    >
+                      AUTO-TRIM NOISE
+                    </button>
+                  </div>
+
+                  {/* Signal Post-Processors & Carrier Retargeting */}
+                  <div className="cyberdeck-trim-row">
+                    <span className="cyberdeck-labeled-field">
+                      <CyberIcon name="bolt" size={11} /> POST-PROCESS:
+                    </span>
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => void handleTransformSignal('invert')}
+                      title="Swap positive marks and negative spaces (useful for active-low sensors)"
+                    >
+                      INVERT POLARITY
+                    </button>
+                    <button
+                      type="button"
+                      className={`cyber-hud-btn btn-sm ${signalStats?.has38kHzCarrier ? 'btn-primary' : ''}`}
+                      onClick={() => void handleTransformSignal('demod38k')}
+                      title="Merge <= 45 us carrier gaps from a raw 38 kHz IR LED tap into baseband marks"
+                    >
+                      DEMOD 38 KHZ
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => void handleTransformSignal('redecode')}
+                      title="Re-run NEC / Samsung32 / Sony SIRC / RC5 / EV1527 protocol decoders"
+                    >
+                      RE-DECODE
+                    </button>
+                    <select
+                      className="cyber-hud-select"
+                      aria-label="Analyze Target Carrier"
+                      value={retargetKind}
+                      onChange={(e) => setRetargetKind(e.target.value as 'ir' | 'subghz')}
+                    >
+                      <option value="ir">Carrier: IR (38 kHz)</option>
+                      <option value="subghz">Carrier: Sub-GHz (CC1101)</option>
+                    </select>
+                    {retargetKind === 'subghz' && (
+                      <>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="300"
+                          max="928"
+                          className="cyber-hud-input sdr-freq-input"
+                          aria-label="Analyze Target Frequency MHz"
+                          value={retargetFreqMHz}
+                          onChange={(e) => setRetargetFreqMHz(Number(e.target.value))}
+                        />
+                        <select
+                          className="cyber-hud-select"
+                          aria-label="Analyze Target Modulation"
+                          value={retargetMod}
+                          onChange={(e) => setRetargetMod(e.target.value as 'OOK' | '2-FSK')}
+                        >
+                          <option value="OOK">OOK</option>
+                          <option value="2-FSK">2-FSK</option>
+                        </select>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => void handleTransformSignal('retarget')}
+                    >
+                      APPLY CARRIER
+                    </button>
+                  </div>
+                </>
               )}
 
               <div className="cyberdeck-action-bar">
@@ -2456,7 +2678,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   disabled={!deckStatus.connected || !displayedCapture}
                   onClick={() => void handleReplayCapture(displayedCapture)}
                 >
-                  <CyberIcon name="play" size={13} /> EXECUTE / REPLAY
+                  <CyberIcon name="play" size={13} /> {txButtonLabel}
                 </button>
                 <button
                   type="button"
@@ -2484,6 +2706,63 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               </div>
 
               {diffResult && <div className="cyberdeck-diff-summary">{diffResult.summary}</div>}
+
+              {/* Timing Telemetry & Raw Pulse Inspector */}
+              {signalStats && displayedCapture && (
+                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
+                  <div className="cyberdeck-subcard-title">
+                    <CyberIcon name="chart" size={12} /> TIMING TELEMETRY &amp; RAW PULSES
+                    {signalStats.has38kHzCarrier && (
+                      <span className="file-backed-badge">38 KHZ CARRIER DETECTED</span>
+                    )}
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      style={{ marginLeft: 'auto' }}
+                      onClick={() => {
+                        const rawText = (displayedCapture.rawTimingsUs || []).join(' ');
+                        void navigator.clipboard.writeText(rawText).then(() => {
+                          setCopiedRawUs(true);
+                          setTimeout(() => setCopiedRawUs(false), 1400);
+                        });
+                      }}
+                    >
+                      <CyberIcon name={copiedRawUs ? 'check' : 'copy'} size={11} />{' '}
+                      {copiedRawUs ? 'COPIED' : 'COPY RAW US'}
+                    </button>
+                  </div>
+                  <div className="cyberdeck-telemetry-grid">
+                    <div className="cyberdeck-telem-cell">
+                      <span>PULSES / DUR</span>
+                      <strong>
+                        {signalStats.pulseCount}p · {signalStats.durationMs} ms
+                      </strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>MARK (+HIGH) us</span>
+                      <strong>
+                        {signalStats.markMinUs} / {signalStats.markAvgUs} / {signalStats.markMaxUs}
+                      </strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>SPACE (-LOW) us</span>
+                      <strong>
+                        {signalStats.spaceMinUs} / {signalStats.spaceAvgUs} / {signalStats.spaceMaxUs}
+                      </strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>DUTY / EST RATE</span>
+                      <strong>
+                        {signalStats.dutyPercent}% ·{' '}
+                        {signalStats.estBitrateBps >= 1000
+                          ? `${(signalStats.estBitrateBps / 1000).toFixed(1)} kbps`
+                          : `${signalStats.estBitrateBps} bps`}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="cyberdeck-raw-box">{signalStats.rawPreview}</div>
+                </div>
+              )}
             </div>
           </section>
 

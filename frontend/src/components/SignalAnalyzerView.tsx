@@ -209,16 +209,17 @@ export function SignalAnalyzerView({
       const calcDurationUs = (arr: number[]) =>
         arr.reduce((sum, v) => sum + Math.abs(v), 0);
 
-      const totalUs = Math.max(calcDurationUs(primaryTimings), calcDurationUs(secondaryTimings), 10000);
+      const rawDurUs = Math.max(calcDurationUs(primaryTimings), calcDurationUs(secondaryTimings));
+      const totalUs = rawDurUs > 0 ? Math.max(rawDurUs, 50) : 10000;
       const totalMs = totalUs / 1000;
-      const visibleDurationMs = Math.max(0.5, totalMs / zoom);
+      const visibleDurationMs = Math.max(0.01, totalMs / zoom);
       const startMs = Math.max(0, Math.min(scrollOffsetMs, Math.max(0, totalMs - visibleDurationMs * 0.2)));
       const endMs = startMs + visibleDurationMs;
       const pxPerMs = plotWidth / visibleDurationMs;
 
       // Grid & microsecond/millisecond ticks
       const rawStep = visibleDurationMs / 6;
-      const tickIntervalMs = Math.max(0.1, Math.pow(10, Math.floor(Math.log10(Math.max(rawStep, 0.01)))));
+      const tickIntervalMs = Math.max(0.005, Math.pow(10, Math.floor(Math.log10(Math.max(rawStep, 0.001)))));
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
       ctx.lineWidth = 1;
       ctx.font = '10px Consolas, monospace';
@@ -799,18 +800,19 @@ export function SignalAnalyzerView({
         return startUs + frac * visibleUs;
       }
       if (mode === 'pulse' && pulseCapture?.rawTimingsUs && pulseCapture.rawTimingsUs.length > 0) {
-        const totalUs = Math.max(
+        const rawDurUs = Math.max(
           pulseCapture.rawTimingsUs.reduce((s, v) => s + Math.abs(v), 0),
-          10000
+          (compareCapture?.rawTimingsUs ?? []).reduce((s, v) => s + Math.abs(v), 0)
         );
+        const totalUs = Math.max(rawDurUs, 50);
         const totalMs = totalUs / 1000;
-        const visibleMs = Math.max(0.5, totalMs / zoom);
+        const visibleMs = Math.max(0.01, totalMs / zoom);
         const startMs = Math.max(0, Math.min(scrollOffsetMs, Math.max(0, totalMs - visibleMs * 0.2)));
         return (startMs + frac * visibleMs) * 1000;
       }
       return null;
     },
-    [mode, logicCapture, pulseCapture, zoom, scrollOffsetMs]
+    [mode, logicCapture, pulseCapture, compareCapture, zoom, scrollOffsetMs]
   );
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -888,11 +890,12 @@ export function SignalAnalyzerView({
       return;
     }
     if (mode === 'pulse') {
-      const totalUs = Math.max(
+      const rawDurUs = Math.max(
         (pulseCapture?.rawTimingsUs ?? []).reduce((s, v) => s + Math.abs(v), 0),
-        10000
+        (compareCapture?.rawTimingsUs ?? []).reduce((s, v) => s + Math.abs(v), 0)
       );
-      const visibleMs = Math.max(0.5, totalUs / 1000 / zoom);
+      const totalUs = rawDurUs > 0 ? Math.max(rawDurUs, 50) : 10000;
+      const visibleMs = Math.max(0.01, totalUs / 1000 / zoom);
       const pxPerMs = plotWidth / visibleMs;
       setScrollOffsetMs(Math.max(0, dragStartOffsetRef.current - deltaX / pxPerMs));
       return;
