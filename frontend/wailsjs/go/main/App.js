@@ -142,6 +142,10 @@ export function DecodeCyberdeckLogic(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['main']['App']['DecodeCyberdeckLogic'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
+export function DecodeCyberdeckSignalData(arg1, arg2, arg3) {
+  return window['go']['main']['App']['DecodeCyberdeckSignalData'](arg1, arg2, arg3);
+}
+
 export function DeleteApiEnvironment(arg1) {
   return window['go']['main']['App']['DeleteApiEnvironment'](arg1);
 }

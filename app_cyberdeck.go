@@ -957,6 +957,11 @@ func (a *App) AnalyzeCyberdeckSignalStats(cap core.SignalCapture) core.SignalTim
 	return core.ComputeSignalTimingStats(cap)
 }
 
+// DecodeCyberdeckSignalData translates known IR/Sub-GHz protocols or raw pulses into bits, hex, decimal, and ASCII (F-50).
+func (a *App) DecodeCyberdeckSignalData(cap core.SignalCapture, lsbFirst bool, invertBits bool) core.SignalDecodedData {
+	return core.DecodeSignalToData(cap, lsbFirst, invertBits)
+}
+
 // TransformCyberdeckSignal applies post-processing (invert, demod38k, retarget, redecode) and stores the updated capture (F-50).
 func (a *App) TransformCyberdeckSignal(
 	cap core.SignalCapture,

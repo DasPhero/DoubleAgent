@@ -52,4 +52,26 @@ func TestCyberdeck_AnalyzeStatsAndTransforms_F50(t *testing.T) {
 	if err != nil || retargeted.Kind != SignalSubGHz || retargeted.FrequencyMHz != 868.35 || retargeted.Modulation != "2-FSK" {
 		t.Fatalf("retarget transform failed: %v %+v", err, retargeted)
 	}
+
+	// Structured protocol decoding into Hex / Decimal / ASCII / Bits
+	necData := DecodeSignalToData(base, false, false)
+	if necData.Protocol != "NEC" || necData.CommandSummary != "0x45 (dec 69, 'E')" || necData.HexBytes != "00 45" {
+		t.Fatalf("unexpected NEC decoded data: %+v", necData)
+	}
+
+	// RAW Sub-GHz OOK PWM round-trip back to ASCII text "OPEN"
+	enc, err := EncodeMessageForCarrier(EncodeMessageRequest{
+		Carrier:      "subghz_ook",
+		Input:        "OPEN",
+		InputFormat:  "text",
+		FrequencyMHz: 433.92,
+		BitUs:        450,
+	})
+	if err != nil || enc.Capture == nil {
+		t.Fatalf("EncodeMessageForCarrier failed: %v", err)
+	}
+	rawDecoded := DecodeSignalToData(*enc.Capture, false, false)
+	if rawDecoded.AsciiText != "OPEN" || rawDecoded.HexBytes != "4F 50 45 4E" || rawDecoded.BitCount != 32 {
+		t.Fatalf("expected RAW OOK PWM to decode back to OPEN (4F 50 45 4E), got %+v", rawDecoded)
+	}
 }

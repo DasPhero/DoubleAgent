@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import type {
@@ -63,16 +63,31 @@ function getLogicBusApi(): LogicBusWailsApi | undefined {
   return win.go?.main?.App;
 }
 
+export interface BusFramePreset {
+  protocol: 'UART' | 'I2C' | 'SPI';
+  addressHex?: string;
+  hexBytes: string;
+  asciiText?: string;
+  baudRate?: number;
+  frameCount: number;
+}
+
 export interface LogicAndBusViewProps {
   deckStatus: DeckDeviceInfo;
   section?: 'probe' | 'bus' | 'all';
+  initialBusPreset?: BusFramePreset | null;
   onExtractedSignal?: (cap: SignalCapture) => void;
+  onSendBusPreset?: (preset: BusFramePreset) => void;
+  onSaveBusQuickhack?: (preset: BusFramePreset) => void;
 }
 
 export function LogicAndBusView({
   deckStatus,
   section = 'all',
+  initialBusPreset,
   onExtractedSignal,
+  onSendBusPreset,
+  onSaveBusQuickhack,
 }: LogicAndBusViewProps): React.JSX.Element {
   const showProbe = section === 'probe' || section === 'all';
   const showBus = section === 'bus' || section === 'all';
@@ -123,6 +138,93 @@ export function LogicAndBusView({
     const timer = window.setTimeout(() => setMsg(null), 4500);
     return () => window.clearTimeout(timer);
   }, [msg]);
+
+  // Apply incoming decoded bus preset when jumping from BLIND PROBE -> BUS TOOLS
+  useEffect(() => {
+    if (!initialBusPreset) return;
+    if (initialBusPreset.protocol === 'I2C') {
+      if (initialBusPreset.addressHex) setI2cAddrHex(initialBusPreset.addressHex);
+      if (initialBusPreset.hexBytes) setI2cWriteHex(initialBusPreset.hexBytes);
+    } else if (initialBusPreset.protocol === 'SPI') {
+      if (initialBusPreset.hexBytes) setSpiTxHex(initialBusPreset.hexBytes);
+    } else if (initialBusPreset.protocol === 'UART') {
+      if (initialBusPreset.baudRate) setUartBaud(initialBusPreset.baudRate);
+      if (initialBusPreset.asciiText && !initialBusPreset.asciiText.includes('.')) {
+        setUartAsHex(false);
+        setUartInput(initialBusPreset.asciiText);
+      } else if (initialBusPreset.hexBytes) {
+        setUartAsHex(true);
+        setUartInput(initialBusPreset.hexBytes);
+      }
+    }
+  }, [initialBusPreset]);
+
+  const decodedBusPresets = useMemo<BusFramePreset[]>(() => {
+    const frames = logicCapture?.decodedFrames || [];
+    if (frames.length === 0) return [];
+    const out: BusFramePreset[] = [];
+
+    const cleanByte = (fr: DecodedBusFrame): string => {
+      const h = (fr.hexValue || '').trim().replace(/^0x/i, '').toUpperCase();
+      if (/^[0-9A-F]{2}$/.test(h)) return h;
+      const m = fr.label.match(/0x([0-9A-Fa-f]{2})/);
+      return m ? m[1].toUpperCase() : '';
+    };
+
+    // UART
+    const uartFrames = frames.filter((f) => f.protocol.toUpperCase() === 'UART');
+    if (uartFrames.length > 0) {
+      const bytes = uartFrames.map(cleanByte).filter(Boolean);
+      const ascii = bytes
+        .map((hx) => {
+          const code = parseInt(hx, 16);
+          return code >= 32 && code <= 126 ? String.fromCharCode(code) : '.';
+        })
+        .join('');
+      if (bytes.length > 0) {
+        out.push({
+          protocol: 'UART',
+          hexBytes: bytes.join(' '),
+          asciiText: ascii,
+          baudRate: decodeBaud,
+          frameCount: uartFrames.length,
+        });
+      }
+    }
+
+    // I2C
+    const i2cFrames = frames.filter((f) => f.protocol.toUpperCase() === 'I2C');
+    if (i2cFrames.length > 0) {
+      const addrFrame = i2cFrames.find((f) => f.kind === 'addr' || /\b[WR]\s+(ACK|NACK)/i.test(f.label));
+      const addrByte = addrFrame ? cleanByte(addrFrame) : '';
+      const dataBytes = i2cFrames
+        .filter((f) => f !== addrFrame && f.kind !== 'start' && f.kind !== 'stop')
+        .map(cleanByte)
+        .filter(Boolean);
+      if (addrByte || dataBytes.length > 0) {
+        out.push({
+          protocol: 'I2C',
+          addressHex: addrByte ? `0x${addrByte}` : '0x3C',
+          hexBytes: dataBytes.join(' '),
+          frameCount: i2cFrames.length,
+        });
+      }
+    }
+
+    // SPI
+    const spiFrames = frames.filter((f) => f.protocol.toUpperCase() === 'SPI');
+    if (spiFrames.length > 0) {
+      const bytes = spiFrames.map(cleanByte).filter(Boolean);
+      if (bytes.length > 0) {
+        out.push({
+          protocol: 'SPI',
+          hexBytes: bytes.join(' '),
+          frameCount: spiFrames.length,
+        });
+      }
+    }
+    return out;
+  }, [logicCapture?.decodedFrames, decodeBaud]);
 
   const runChannelFingerprints = async (cap: LogicCaptureResult) => {
     const api = getLogicBusApi();
@@ -736,6 +838,40 @@ export function LogicAndBusView({
           <div className="cyberdeck-muted-note">
             Protocol bytes extracted by the UART / I2C / SPI decoders from the captured samples above.
           </div>
+          {decodedBusPresets.length > 0 && (
+            <div className="cyberdeck-bus-handoff-row">
+              {decodedBusPresets.map((p) => (
+                <div key={p.protocol} className="cyberdeck-bus-handoff-chip">
+                  <span className="cyberdeck-kv-badge">{p.protocol}</span>
+                  <span className="cyberdeck-mono-inline">
+                    {p.addressHex ? `${p.addressHex} -> ` : ''}
+                    {p.hexBytes || '(scan)'}
+                    {p.asciiText ? ` "${p.asciiText}"` : ''}
+                  </span>
+                  {onSendBusPreset && (
+                    <button
+                      type="button"
+                      className="cyber-pill-btn active"
+                      onClick={() => onSendBusPreset(p)}
+                      title={`Load ${p.protocol} bytes into BUS TOOLS console`}
+                    >
+                      SEND {p.protocol} TO BUS TOOLS
+                    </button>
+                  )}
+                  {onSaveBusQuickhack && (
+                    <button
+                      type="button"
+                      className="cyber-pill-btn"
+                      onClick={() => onSaveBusQuickhack(p)}
+                      title={`Save ${p.protocol} command as a Vault Quickhack`}
+                    >
+                      SAVE QUICKHACK
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="cyberdeck-decoded-table">
             {(logicCapture.decodedFrames || []).slice(0, 64).map((fr, idx) => (
               <div key={`${fr.protocol}-${fr.startSample}-${idx}`} className="cyberdeck-decoded-row">

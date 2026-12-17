@@ -5756,6 +5756,38 @@ export namespace core {
 	    }
 	}
 	
+	export class SignalDecodedData {
+	    protocol: string;
+	    encoding: string;
+	    bitCount: number;
+	    bits: string;
+	    hexBytes: string;
+	    decimalValues: string;
+	    asciiText: string;
+	    addressSummary?: string;
+	    commandSummary?: string;
+	    thresholdUs?: number;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalDecodedData(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.encoding = source["encoding"];
+	        this.bitCount = source["bitCount"];
+	        this.bits = source["bits"];
+	        this.hexBytes = source["hexBytes"];
+	        this.decimalValues = source["decimalValues"];
+	        this.asciiText = source["asciiText"];
+	        this.addressSummary = source["addressSummary"];
+	        this.commandSummary = source["commandSummary"];
+	        this.thresholdUs = source["thresholdUs"];
+	        this.note = source["note"];
+	    }
+	}
 	export class SignalTimingStats {
 	    pulseCount: number;
 	    durationMs: number;

@@ -342,6 +342,18 @@ describe('CyberdeckView (F-50)', () => {
             has38kHzCarrier: false,
             rawPreview: '+9000 -4500 +562 -562 +562 -1687',
           }),
+          DecodeCyberdeckSignalData: vi.fn().mockResolvedValue({
+            protocol: 'NEC',
+            encoding: 'NEC structured frame',
+            bitCount: 16,
+            bits: '00000000 01000101',
+            hexBytes: '00 45',
+            decimalValues: '0, 69',
+            asciiText: '.E',
+            addressSummary: '0x00 (dec 0)',
+            commandSummary: "0x45 (dec 69, 'E')",
+            note: 'Decoded NEC protocol fields directly from pulse timings.',
+          }),
           TransformCyberdeckSignal: vi.fn().mockResolvedValue({
             ...mockCapture,
             id: 'cap-inv-1',
@@ -676,12 +688,14 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByRole('button', { name: /EXIT SOLO \(CH0\)/i })).toBeTruthy();
     });
 
-    // Extract channel -> jumps directly into 2 · ANALYZE with decoded NEC signal + telemetry & explicit TX label
+    // Extract channel -> jumps directly into 2 · ANALYZE with decoded NEC signal + DECODED DATA + telemetry & explicit TX label
     fireEvent.click(screen.getByRole('button', { name: /EXTRACT CH → TX SIGNAL/i }));
     await waitFor(() => {
       expect(screen.getByText(/Extracted "CH1: IR LED \(IR\)"/i)).toBeTruthy();
       expect(screen.getByRole('tab', { name: /2 · ANALYZE/i }).getAttribute('aria-selected')).toBe('true');
       expect(screen.getByRole('button', { name: /TX VIA IR_TX \(GPIO 4 · 38 KHZ\)/i })).toBeTruthy();
+      expect(screen.getByText(/DECODED DATA \(16 BITS · NEC\)/i)).toBeTruthy();
+      expect(screen.getByText(/0x45 \(dec 69, 'E'\)/i)).toBeTruthy();
       expect(screen.getByText(/TIMING TELEMETRY & RAW PULSES/i)).toBeTruthy();
     });
 

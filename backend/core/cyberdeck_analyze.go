@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -237,4 +239,375 @@ func TransformSignalCapture(
 	}
 
 	return NormalizeSignalCapture(out), nil
+}
+
+// SignalDecodedData translates raw microsecond timings or known IR/Sub-GHz frames into human-readable bits, hex, decimal, and ASCII (F-50).
+type SignalDecodedData struct {
+	Protocol       string `json:"protocol"`
+	Encoding       string `json:"encoding"`
+	BitCount       int    `json:"bitCount"`
+	Bits           string `json:"bits"`
+	HexBytes       string `json:"hexBytes"`
+	DecimalValues  string `json:"decimalValues"`
+	AsciiText      string `json:"asciiText"`
+	AddressSummary string `json:"addressSummary,omitempty"`
+	CommandSummary string `json:"commandSummary,omitempty"`
+	ThresholdUS    int    `json:"thresholdUs,omitempty"`
+	Note           string `json:"note,omitempty"`
+}
+
+// DecodeSignalToData converts a known IR/Sub-GHz protocol capture OR arbitrary RAW pulse timings
+// into bits, hex bytes, decimal numbers, and printable ASCII (F-50).
+func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) SignalDecodedData {
+	norm := NormalizeSignalCapture(cap)
+	proto := strings.ToUpper(strings.TrimSpace(norm.Protocol))
+
+	// 1. Known decoded protocols: give exact structured Addr/Cmd + bit/byte breakdown
+	if proto != "" && proto != "RAW" {
+		addrVal, hasAddr := parseHexFlexible(norm.Address)
+		cmdVal, hasCmd := parseHexFlexible(norm.Command)
+
+		var addrSum, cmdSum string
+		if hasAddr {
+			addrSum = formatValueSummary(addrVal)
+		}
+		if hasCmd {
+			cmdSum = formatValueSummary(cmdVal)
+		}
+
+		var rawBytes []byte
+		switch {
+		case proto == "EV1527" && hasAddr && hasCmd:
+			code24 := ((addrVal & 0xFFFFF) << 4) | (cmdVal & 0xF)
+			rawBytes = []byte{byte((code24 >> 16) & 0xFF), byte((code24 >> 8) & 0xFF), byte(code24 & 0xFF)}
+		case hasAddr && hasCmd:
+			if addrVal > 0xFF {
+				rawBytes = append(rawBytes, byte((addrVal>>8)&0xFF), byte(addrVal&0xFF))
+			} else {
+				rawBytes = append(rawBytes, byte(addrVal&0xFF))
+			}
+			rawBytes = append(rawBytes, byte(cmdVal&0xFF))
+		case hasCmd:
+			rawBytes = []byte{byte(cmdVal & 0xFF)}
+		}
+
+		bits := bytesToBitSlice(rawBytes)
+		if invertBits {
+			for i := range bits {
+				bits[i] ^= 1
+			}
+		}
+		packed := packBitsToBytes(bits, lsbFirst)
+		return SignalDecodedData{
+			Protocol:       proto,
+			Encoding:       fmt.Sprintf("%s structured frame", proto),
+			BitCount:       len(bits),
+			Bits:           formatBitGroups(bits),
+			HexBytes:       formatCoreSpacedHex(packed),
+			DecimalValues:  formatDecimalList(packed),
+			AsciiText:      formatAsciiSafe(packed),
+			AddressSummary: addrSum,
+			CommandSummary: cmdSum,
+			Note:           fmt.Sprintf("Decoded %s protocol fields directly from pulse timings.", proto),
+		}
+	}
+
+	// 2. Arbitrary RAW pulse train: auto-detect OOK PWM, Pulse-Distance (space-coded), or Pulse-Width (mark-coded)
+	raw := norm.RawTimingsUS
+	if len(raw) < 4 {
+		return SignalDecodedData{
+			Protocol: "RAW",
+			Encoding: "Insufficient pulses (< 4)",
+			Note:     "Capture or crop at least 4 pulses to extract a bitstream.",
+		}
+	}
+
+	// Build (mark, space) pairs, skipping any leading sync/preamble header before a long sync gap
+	type pair struct {
+		m int
+		s int
+	}
+	var allPairs []pair
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < 0 {
+			continue
+		}
+		m := absInt(raw[i])
+		s := 0
+		if i+1 < len(raw) && raw[i+1] < 0 {
+			s = absInt(raw[i+1])
+			i++
+		}
+		if m > 0 {
+			allPairs = append(allPairs, pair{m: m, s: s})
+		}
+	}
+	if len(allPairs) < 2 {
+		return SignalDecodedData{
+			Protocol: "RAW",
+			Encoding: "No mark/space pairs",
+			Note:     "Try INVERT POLARITY if the line idles HIGH.",
+		}
+	}
+
+	// Find median non-zero mark & space to identify headers/sync gaps
+	var marks, spaces []int
+	for _, p := range allPairs {
+		marks = append(marks, p.m)
+		if p.s > 0 {
+			spaces = append(spaces, p.s)
+		}
+	}
+	medM := medianInt(marks)
+	medS := medianInt(spaces)
+
+	// Skip preamble before a long sync gap (e.g., OOK preamble + 8*Te sync gap, which is >= 2.4x even the longest 3*Te data space)
+	startIdx := 0
+	syncGapThresh := maxInt(int(float64(medS)*2.4), 1500)
+	if len(allPairs) >= 10 {
+		limit := len(allPairs) / 3
+		if limit > 12 {
+			limit = 12
+		}
+		for i := 0; i < limit; i++ {
+			if medS > 0 && allPairs[i].s >= syncGapThresh {
+				startIdx = i + 1
+				break
+			}
+			// Classic IR AGC header (e.g. 9000/4500 or 4500/4500)
+			if i == 0 && medM > 0 && allPairs[0].m >= medM*3 && allPairs[0].m >= 2000 {
+				startIdx = 1
+			}
+		}
+	}
+
+	dataPairs := allPairs[startIdx:]
+	// Drop trailing sync/inter-frame stop pulse if its space exceeds syncGapThresh
+	if len(dataPairs) > 4 && medS > 0 && dataPairs[len(dataPairs)-1].s >= syncGapThresh {
+		dataPairs = dataPairs[:len(dataPairs)-1]
+	}
+	if len(dataPairs) == 0 {
+		dataPairs = allPairs
+	}
+
+	// Measure spread of marks vs spaces in dataPairs
+	dMarks := make([]int, 0, len(dataPairs))
+	dSpaces := make([]int, 0, len(dataPairs))
+	for _, p := range dataPairs {
+		dMarks = append(dMarks, p.m)
+		if p.s > 0 {
+			dSpaces = append(dSpaces, p.s)
+		}
+	}
+	minM, maxM := minMaxInt(dMarks)
+	minS, maxS := minMaxInt(dSpaces)
+	markSpread := float64(maxM) / float64(maxInt(minM, 1))
+	spaceSpread := float64(maxS) / float64(maxInt(minS, 1))
+
+	var bits []int
+	var encoding string
+	thresh := 0
+
+	switch {
+	case markSpread >= 1.75 && spaceSpread >= 1.75:
+		// Both marks and spaces alternate between short & long -> OOK PWM (e.g. 3T/-1T = 1, 1T/-3T = 0)
+		encoding = "Auto OOK PWM (Mark > Space = 1)"
+		thresh = (minM + maxM) / 2
+		for _, p := range dataPairs {
+			if p.s == 0 {
+				continue
+			}
+			if p.m > p.s {
+				bits = append(bits, 1)
+			} else {
+				bits = append(bits, 0)
+			}
+		}
+	case spaceSpread >= 1.65:
+		// Constant marks, bimodal spaces -> Pulse-Distance (NEC/Samsung/AC-style)
+		thresh = (minS + maxS) / 2
+		encoding = fmt.Sprintf("Auto Pulse-Distance (Space > %d us = 1)", thresh)
+		for _, p := range dataPairs {
+			if p.s == 0 {
+				continue
+			}
+			if p.s >= thresh {
+				bits = append(bits, 1)
+			} else {
+				bits = append(bits, 0)
+			}
+		}
+	case markSpread >= 1.65:
+		// Constant spaces, bimodal marks -> Pulse-Width (Sony SIRC-style)
+		thresh = (minM + maxM) / 2
+		encoding = fmt.Sprintf("Auto Pulse-Width (Mark > %d us = 1)", thresh)
+		for _, p := range dataPairs {
+			if p.m >= thresh {
+				bits = append(bits, 1)
+			} else {
+				bits = append(bits, 0)
+			}
+		}
+	default:
+		// Uniform clock / square wave
+		encoding = "Uniform Square Wave / Clock (no data modulation)"
+		for _, p := range dataPairs {
+			if p.m >= p.s {
+				bits = append(bits, 1)
+			} else {
+				bits = append(bits, 0)
+			}
+		}
+	}
+
+	if invertBits {
+		for i := range bits {
+			bits[i] ^= 1
+		}
+	}
+
+	packed := packBitsToBytes(bits, lsbFirst)
+	return SignalDecodedData{
+		Protocol:      "RAW",
+		Encoding:      encoding,
+		BitCount:      len(bits),
+		Bits:          formatBitGroups(bits),
+		HexBytes:      formatCoreSpacedHex(packed),
+		DecimalValues: formatDecimalList(packed),
+		AsciiText:     formatAsciiSafe(packed),
+		ThresholdUS:   thresh,
+		Note:          "Heuristic pulse-to-bit extraction — toggle LSB-FIRST or INVERT BITS if vendor bit order differs.",
+	}
+}
+
+func parseHexFlexible(raw string) (uint32, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0, false
+	}
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "0x"), "0X")
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return 0, false
+	}
+	return uint32(v), true
+}
+
+func formatValueSummary(v uint32) string {
+	ascii := ""
+	if v >= 32 && v <= 126 {
+		ascii = fmt.Sprintf(", '%c'", rune(v))
+	}
+	if v > 0xFF {
+		return fmt.Sprintf("0x%X (dec %d%s)", v, v, ascii)
+	}
+	return fmt.Sprintf("0x%02X (dec %d%s)", v, v, ascii)
+}
+
+func bytesToBitSlice(b []byte) []int {
+	bits := make([]int, 0, len(b)*8)
+	for _, v := range b {
+		for i := 7; i >= 0; i-- {
+			bits = append(bits, int((v>>uint(i))&1))
+		}
+	}
+	return bits
+}
+
+func packBitsToBytes(bits []int, lsbFirst bool) []byte {
+	if len(bits) == 0 {
+		return nil
+	}
+	outLen := (len(bits) + 7) / 8
+	out := make([]byte, outLen)
+	for i, bit := range bits {
+		if bit == 0 {
+			continue
+		}
+		byteIdx := i / 8
+		bitPos := i % 8
+		if lsbFirst {
+			out[byteIdx] |= 1 << uint(bitPos)
+		} else {
+			out[byteIdx] |= 1 << uint(7-bitPos)
+		}
+	}
+	return out
+}
+
+func formatBitGroups(bits []int) string {
+	if len(bits) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	for i, b := range bits {
+		if i > 0 && i%8 == 0 {
+			sb.WriteByte(' ')
+		}
+		if b != 0 {
+			sb.WriteByte('1')
+		} else {
+			sb.WriteByte('0')
+		}
+	}
+	return sb.String()
+}
+
+func formatDecimalList(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	parts := make([]string, len(b))
+	for i, v := range b {
+		parts[i] = strconv.Itoa(int(v))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func formatAsciiSafe(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	for _, v := range b {
+		if v >= 32 && v <= 126 {
+			sb.WriteByte(v)
+		} else {
+			sb.WriteByte('.')
+		}
+	}
+	return sb.String()
+}
+
+func medianInt(vals []int) int {
+	if len(vals) == 0 {
+		return 0
+	}
+	cp := make([]int, len(vals))
+	copy(cp, vals)
+	sort.Ints(cp)
+	return cp[len(cp)/2]
+}
+
+func minMaxInt(vals []int) (int, int) {
+	if len(vals) == 0 {
+		return 0, 0
+	}
+	lo, hi := vals[0], vals[0]
+	for _, v := range vals[1:] {
+		if v < lo {
+			lo = v
+		}
+		if v > hi {
+			hi = v
+		}
+	}
+	return lo, hi
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }

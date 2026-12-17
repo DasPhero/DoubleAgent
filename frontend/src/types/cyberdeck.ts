@@ -610,3 +610,17 @@ export interface SignalTimingStats {
   has38kHzCarrier: boolean;
   rawPreview: string;
 }
+
+export interface SignalDecodedData {
+  protocol: string;
+  encoding: string;
+  bitCount: number;
+  bits: string;
+  hexBytes: string;
+  decimalValues: string;
+  asciiText: string;
+  addressSummary?: string;
+  commandSummary?: string;
+  thresholdUs?: number;
+  note?: string;
+}

@@ -13710,3 +13710,26 @@ body.perf-low-latency .terminal-bg-layer {
   max-height: 76px;
   overflow-y: auto;
 }
+
+.cyberdeck-bus-handoff-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.cyberdeck-bus-handoff-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.45rem;
+  background: color-mix(in srgb, var(--accent-bright) 6%, var(--bg-base));
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 28%, var(--border-subtle));
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
+.cyberdeck-mono-inline {
+  color: var(--accent-text);
+  margin-right: auto;
+}

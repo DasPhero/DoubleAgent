@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CyberIcon, type CyberIconName } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import { SdrSpectrumView } from './SdrSpectrumView';
-import { LogicAndBusView } from './LogicAndBusView';
+import { LogicAndBusView, type BusFramePreset } from './LogicAndBusView';
 import { RfidNfcView } from './RfidNfcView';
 import { WirelessAuditView } from './WirelessAuditView';
 import { SignalForgeView } from './SignalForgeView';
@@ -22,6 +22,7 @@ import type {
   QuickhackCodeBundle,
   QuickhackItem,
   SignalCapture,
+  SignalDecodedData,
   SignalKind,
   SignalTimingStats,
 } from '../types/cyberdeck';
@@ -71,6 +72,11 @@ interface CyberdeckWailsApi {
   AutoTrimCyberdeckCapture?: (cap: SignalCapture) => Promise<SignalCapture>;
   ForgeCyberdeckProtocolSignal?: (req: ForgeProtocolRequest) => Promise<SignalCapture>;
   AnalyzeCyberdeckSignalStats?: (cap: SignalCapture) => Promise<SignalTimingStats>;
+  DecodeCyberdeckSignalData?: (
+    cap: SignalCapture,
+    lsbFirst: boolean,
+    invertBits: boolean
+  ) => Promise<SignalDecodedData>;
   TransformCyberdeckSignal?: (
     cap: SignalCapture,
     action: string,
@@ -235,6 +241,11 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [trimStartIdx, setTrimStartIdx] = useState<number>(0);
   const [trimEndIdx, setTrimEndIdx] = useState<number>(0);
   const [signalStats, setSignalStats] = useState<SignalTimingStats | null>(null);
+  const [decodedData, setDecodedData] = useState<SignalDecodedData | null>(null);
+  const [decodeLsbFirst, setDecodeLsbFirst] = useState<boolean>(false);
+  const [decodeInvertBits, setDecodeInvertBits] = useState<boolean>(false);
+  const [copiedDecoded, setCopiedDecoded] = useState<string>('');
+  const [busPreset, setBusPreset] = useState<BusFramePreset | null>(null);
   const [retargetKind, setRetargetKind] = useState<'ir' | 'subghz'>('ir');
   const [retargetFreqMHz, setRetargetFreqMHz] = useState<number>(433.92);
   const [retargetMod, setRetargetMod] = useState<'OOK' | '2-FSK'>('OOK');
@@ -406,6 +417,18 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       setSignalStats(null);
     }
   }, [displayedCapture]);
+
+  useEffect(() => {
+    const api = getCyberdeckApi();
+    if (!displayedCapture || !api?.DecodeCyberdeckSignalData || (displayedCapture.rawTimingsUs?.length || 0) === 0) {
+      setDecodedData(null);
+      return;
+    }
+    void api
+      .DecodeCyberdeckSignalData(displayedCapture, decodeLsbFirst, decodeInvertBits)
+      .then((res) => setDecodedData(res))
+      .catch(() => setDecodedData(null));
+  }, [displayedCapture, decodeLsbFirst, decodeInvertBits]);
 
   const compareCapture = useMemo(() => {
     if (!compareCaptureId) return null;
@@ -2263,6 +2286,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                 <LogicAndBusView
                   deckStatus={deckStatus}
                   section={discoverScenario === 'bus-tools' ? 'bus' : 'probe'}
+                  initialBusPreset={busPreset}
                   onExtractedSignal={(cap) => {
                     setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
                     setActiveCapture(cap);
@@ -2271,6 +2295,40 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                       kind: 'success',
                       text: `Extracted "${cap.name}" (${cap.protocol || 'RAW'} · ${cap.pulseCount ?? 0} pulses) into 2 · ANALYZE.`,
                     });
+                  }}
+                  onSendBusPreset={(preset) => {
+                    setBusPreset({ ...preset });
+                    setDiscoverScenario('bus-tools');
+                    setBanner({
+                      kind: 'success',
+                      text: `Loaded decoded ${preset.protocol} bytes (${preset.addressHex ? `${preset.addressHex} -> ` : ''}${preset.hexBytes}) into BUS TOOLS.`,
+                    });
+                  }}
+                  onSaveBusQuickhack={(preset) => {
+                    setEditingDraft({
+                      id: '',
+                      name: `${preset.protocol}: ${preset.addressHex ? `${preset.addressHex} ` : ''}${preset.hexBytes || 'CMD'}`.slice(0, 48),
+                      kind: 'bus',
+                      direction: 'tx',
+                      freqMHz: '',
+                      modulation: '',
+                      description: `Captured ${preset.protocol} command (${preset.hexBytes}${preset.asciiText ? ` / "${preset.asciiText}"` : ''}).`,
+                      howItWorks: `Replays decoded ${preset.protocol} payload (${preset.addressHex ? `addr ${preset.addressHex}, ` : ''}hex: ${preset.hexBytes}${preset.baudRate ? ` @ ${preset.baudRate} baud` : ''}) over the connected deck hardware bus.`,
+                      setupNotes:
+                        preset.protocol === 'I2C'
+                          ? 'Wire SDA/SCL with 4.7k pull-ups and common GND (3.3V only).'
+                          : preset.protocol === 'SPI'
+                            ? 'Wire SCK, MOSI, MISO, CS and common GND (3.3V only).'
+                            : 'Wire Deck TX -> Target RX, Deck RX -> Target TX, and common GND (3.3V only).',
+                      requiredPinsCsv:
+                        preset.protocol === 'I2C'
+                          ? 'i2c_sda, i2c_scl'
+                          : preset.protocol === 'SPI'
+                            ? 'spi_sck, spi_miso, spi_mosi'
+                            : '',
+                      attachActiveCapture: false,
+                    });
+                    setMainMode('quickhacks');
                   }}
                 />
               ) : discoverScenario === 'rfid-nfc' ? (
@@ -2706,6 +2764,95 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               </div>
 
               {diffResult && <div className="cyberdeck-diff-summary">{diffResult.summary}</div>}
+
+              {/* Decoded Data: Bits / Hex / Decimal / ASCII */}
+              {decodedData && displayedCapture && (
+                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
+                  <div className="cyberdeck-subcard-title">
+                    <CyberIcon name="terminal" size={12} /> DECODED DATA ({decodedData.bitCount} BITS · {decodedData.protocol})
+                    <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={decodeLsbFirst}
+                        onChange={(e) => setDecodeLsbFirst(e.target.checked)}
+                      />
+                      <span>LSB-first</span>
+                    </label>
+                    <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={decodeInvertBits}
+                        onChange={(e) => setDecodeInvertBits(e.target.checked)}
+                      />
+                      <span>Invert (0/1)</span>
+                    </label>
+                    {decodedData.hexBytes && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        style={{ marginLeft: 'auto' }}
+                        onClick={() => {
+                          void navigator.clipboard.writeText(decodedData.hexBytes).then(() => {
+                            setCopiedDecoded('hex');
+                            setTimeout(() => setCopiedDecoded(''), 1400);
+                          });
+                        }}
+                      >
+                        <CyberIcon name={copiedDecoded === 'hex' ? 'check' : 'copy'} size={11} />{' '}
+                        {copiedDecoded === 'hex' ? 'COPIED' : 'COPY HEX'}
+                      </button>
+                    )}
+                    {decodedData.asciiText && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(decodedData.asciiText).then(() => {
+                            setCopiedDecoded('ascii');
+                            setTimeout(() => setCopiedDecoded(''), 1400);
+                          });
+                        }}
+                      >
+                        <CyberIcon name={copiedDecoded === 'ascii' ? 'check' : 'copy'} size={11} />{' '}
+                        {copiedDecoded === 'ascii' ? 'COPIED' : 'COPY ASCII'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="cyberdeck-muted-note">
+                    {decodedData.encoding}
+                    {decodedData.note ? ` · ${decodedData.note}` : ''}
+                  </div>
+                  <div className="cyberdeck-telemetry-grid">
+                    {decodedData.addressSummary && (
+                      <div className="cyberdeck-telem-cell">
+                        <span>ADDRESS</span>
+                        <strong>{decodedData.addressSummary}</strong>
+                      </div>
+                    )}
+                    {decodedData.commandSummary && (
+                      <div className="cyberdeck-telem-cell">
+                        <span>COMMAND / KEY</span>
+                        <strong>{decodedData.commandSummary}</strong>
+                      </div>
+                    )}
+                    <div className="cyberdeck-telem-cell">
+                      <span>HEX BYTES</span>
+                      <strong>{decodedData.hexBytes || '-'}</strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>DECIMAL</span>
+                      <strong>{decodedData.decimalValues || '-'}</strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>ASCII TEXT</span>
+                      <strong>{decodedData.asciiText || '-'}</strong>
+                    </div>
+                  </div>
+                  {decodedData.bits && (
+                    <div className="cyberdeck-raw-box">BITS: {decodedData.bits}</div>
+                  )}
+                </div>
+              )}
 
               {/* Timing Telemetry & Raw Pulse Inspector */}
               {signalStats && displayedCapture && (

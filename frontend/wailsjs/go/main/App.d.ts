@@ -73,6 +73,8 @@ export function CropCyberdeckLogicCapture(arg1:core.LogicCaptureResult,arg2:numb
 
 export function DecodeCyberdeckLogic(arg1:core.LogicCaptureResult,arg2:string,arg3:number,arg4:number,arg5:number,arg6:number):Promise<Array<core.DecodedBusFrame>>;
 
+export function DecodeCyberdeckSignalData(arg1:core.SignalCapture,arg2:boolean,arg3:boolean):Promise<core.SignalDecodedData>;
+
 export function DeleteApiEnvironment(arg1:string):Promise<void>;
 
 export function DeleteApiRequest(arg1:string):Promise<void>;
