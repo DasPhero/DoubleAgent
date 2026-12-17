@@ -252,6 +252,13 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [banner, setBanner] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
 
+  // Auto-dismiss green success banners after 4.5s; keep error banners visible until dismissed
+  useEffect(() => {
+    if (!banner || banner.kind !== 'success') return;
+    const timer = window.setTimeout(() => setBanner(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [banner]);
+
   const loadInitialState = useCallback(async () => {
     const api = getCyberdeckApi();
     if (!api) return;
@@ -867,7 +874,9 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   }, [deckStatus.connected, deckStatus.pins, pinDraft]);
 
   const activeScenarioDef = getDiscoverScenario(discoverScenario);
-  const highlightedPins = new Set(activeScenarioDef.requiredPins);
+  const highlightedPins = new Set(
+    mainMode === 'quickhacks' ? selectedQuickhack?.requiredPins || [] : activeScenarioDef.requiredPins
+  );
 
   // Reusable Flash Slots Section (used in Quickhacks -> Slots tab and Forge)
   const renderFlashSlotsPanel = () => (
@@ -1839,19 +1848,6 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   >
                     FLASH SLOTS ({occupiedSlots}/{deckStatus.slotCapacity || 8})
                   </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={false}
-                    className="cyber-tab-btn"
-                    onClick={() => {
-                      setMainMode('discover');
-                      setShowCopilot(true);
-                      setCopilotTab('pins');
-                    }}
-                  >
-                    PINS
-                  </button>
                 </div>
 
                 <div className="cyberdeck-inspector-body">
@@ -1991,6 +1987,13 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                           <p>{selectedQuickhack.setupNotes}</p>
                         </div>
                       )}
+
+                      <div className="cyber-hud-card cyberdeck-subcard">
+                        <div className="cyberdeck-subcard-title">
+                          <CyberIcon name="gear" size={12} /> BOARD PINOUT &amp; LIVE GPIO MAPPING
+                        </div>
+                        {renderPinsPanel()}
+                      </div>
                     </div>
                   )}
 
@@ -2083,6 +2086,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
               ) : discoverScenario === 'blind-probe' || discoverScenario === 'bus-tools' ? (
                 <LogicAndBusView
                   deckStatus={deckStatus}
+                  section={discoverScenario === 'bus-tools' ? 'bus' : 'probe'}
                   onExtractedSignal={(cap) => {
                     setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
                     setActiveCapture(cap);
@@ -2454,7 +2458,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                       setMainMode('discover');
                     }}
                   >
-                    <CyberIcon name="keyboard" size={12} /> BUS / DUCKYSCRIPT
+                    <CyberIcon name="serial" size={12} /> BUS TOOLS (I2C/SPI/UART)
                   </button>
                   <button
                     type="button"

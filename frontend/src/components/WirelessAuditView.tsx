@@ -84,6 +84,12 @@ export function WirelessAuditView({
   const [busy, setBusy] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!msg || msg.kind !== 'success') return;
+    const timer = window.setTimeout(() => setMsg(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [msg]);
+
+  useEffect(() => {
     const api = getWirelessApi();
     if (!api?.DetectWirelessHostTools) return;
     void api.DetectWirelessHostTools().then((st) => {

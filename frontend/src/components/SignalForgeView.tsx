@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import type {
@@ -6,7 +6,9 @@ import type {
   EncodeMessageRequest,
   EncodeMessageResult,
   ForgeProtocolRequest,
+  HidMacroRequest,
   MifareBlock0Result,
+  QuickhackItem,
   SignalCapture,
 } from '../types/cyberdeck';
 
@@ -19,7 +21,19 @@ interface ForgeWailsApi {
     atqaHex: string,
     mfgHex: string
   ) => Promise<MifareBlock0Result>;
+  ExecuteCyberdeckHidMacro?: (req: HidMacroRequest) => Promise<void>;
+  UploadCyberdeckSlot?: (slot: number, qh: QuickhackItem) => Promise<DeckDeviceInfo>;
 }
+
+const DUCKY_SNIPPETS = [
+  { label: 'STRING', text: 'STRING ' },
+  { label: 'ENTER', text: 'ENTER' },
+  { label: 'DELAY 500', text: 'DELAY 500' },
+  { label: 'GUI r', text: 'GUI r' },
+  { label: 'CTRL c', text: 'CTRL c' },
+  { label: 'ALT F4', text: 'ALT F4' },
+  { label: 'TAB', text: 'TAB' },
+];
 
 function getForgeApi(): ForgeWailsApi | undefined {
   const win = window as unknown as { go?: { main?: { App?: ForgeWailsApi } } };
@@ -41,8 +55,14 @@ export function SignalForgeView({
   onSaveAsQuickhack,
   onOpenRfidMagic,
 }: SignalForgeViewProps): React.JSX.Element {
-  const [forgeTab, setForgeTab] = useState<'protocol' | 'message' | 'mifare'>('protocol');
+  const [forgeTab, setForgeTab] = useState<'protocol' | 'message' | 'mifare' | 'hid'>('protocol');
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!msg || msg.kind !== 'success') return;
+    const timer = window.setTimeout(() => setMsg(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [msg]);
 
   // Tab A: Protocol Frame Builder
   const [proto, setProto] = useState<'NEC' | 'SAMSUNG32' | 'SONY_SIRC12' | 'RC5' | 'EV1527'>('NEC');
@@ -73,6 +93,64 @@ export function SignalForgeView({
   const [mfgHex, setMfgHex] = useState<string>('6263646566676869');
   const [block0Res, setBlock0Res] = useState<MifareBlock0Result | null>(null);
   const [copiedBlock0, setCopiedBlock0] = useState<boolean>(false);
+
+  // Tab D: USB-HID DuckyScript (RP2040)
+  const [hidScript, setHidScript] = useState<string>('STRING echo doubleagent\nENTER');
+  const [hidArmed, setHidArmed] = useState<boolean>(false);
+  const [hidSlotNum, setHidSlotNum] = useState<number>(1);
+  const [hidSlotTrigger, setHidSlotTrigger] = useState<'button' | 'boot' | 'interval'>('button');
+  const hasHid = (deckStatus.modules || []).includes('hid');
+
+  const appendDuckySnippet = (snippet: string) => {
+    setHidScript((prev) => (prev.trim() ? `${prev.trimEnd()}\n${snippet}` : snippet));
+  };
+
+  const handleRunHid = async () => {
+    const api = getForgeApi();
+    if (!api?.ExecuteCyberdeckHidMacro) return;
+    setMsg(null);
+    try {
+      await api.ExecuteCyberdeckHidMacro({
+        name: 'Cyberdeck HID Macro',
+        script: hidScript,
+        keyDelayMs: 15,
+        confirmArmed: hidArmed,
+      });
+      setMsg({ kind: 'success', text: 'USB-HID macro executed on Pi Pico.' });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleLoadHidToPicoSlot = async () => {
+    const api = getForgeApi();
+    if (!api?.UploadCyberdeckSlot) return;
+    setMsg(null);
+    try {
+      await api.UploadCyberdeckSlot(hidSlotNum, {
+        id: `qh-hid-slot-${hidSlotNum}`,
+        name: `HID Slot #${hidSlotNum}`,
+        kind: 'hid',
+        category: 'USB-HID',
+        description: 'Standalone RP2040 USB-HID DuckyScript macro.',
+        howItWorks: 'Persisted in RP2040 LittleFS and replayed over native USB-HID.',
+        requiredModules: ['hid'],
+        action: 'hid_run',
+        triggerMode: hidSlotTrigger,
+        intervalSec: hidSlotTrigger === 'interval' ? 60 : 0,
+        parameters: {
+          script: hidScript,
+          key_delay_ms: '15',
+        },
+      });
+      setMsg({
+        kind: 'success',
+        text: `Loaded USB-HID DuckyScript into Pico Flash Slot #${hidSlotNum} (${hidSlotTrigger}).`,
+      });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
 
   const handleBuildProtocol = async () => {
     const api = getForgeApi();
@@ -178,6 +256,15 @@ export function SignalForgeView({
             onClick={() => setForgeTab('mifare')}
           >
             MIFARE BLOCK 0 (BCC)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={forgeTab === 'hid'}
+            className={`cyber-pill-btn ${forgeTab === 'hid' ? 'active' : ''}`}
+            onClick={() => setForgeTab('hid')}
+          >
+            USB-HID DUCKYSCRIPT
           </button>
         </div>
       </div>
@@ -572,6 +659,87 @@ export function SignalForgeView({
                 </button>
               </div>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB D: USB-HID DUCKYSCRIPT (RP2040) */}
+      {forgeTab === 'hid' && (
+        <div className="cyberdeck-forge-section">
+          <div className="cyberdeck-muted-note">
+            Author DuckyScript keystroke payloads for a Raspberry Pi Pico (RP2040 native USB-HID). Test live or persist into a Pico Flash Slot (S1-S6) for standalone execution on another USB host.
+          </div>
+          <div className="cyberdeck-sdr-presets">
+            {DUCKY_SNIPPETS.map((sn) => (
+              <button
+                key={sn.label}
+                type="button"
+                className="cyber-pill-btn"
+                onClick={() => appendDuckySnippet(sn.text)}
+              >
+                + {sn.label}
+              </button>
+            ))}
+          </div>
+          <textarea
+            className="cyber-textarea"
+            rows={5}
+            aria-label="USB-HID Macro Script"
+            value={hidScript}
+            onChange={(e) => setHidScript(e.target.value)}
+          />
+          <label className="cyberdeck-flash-checkbox">
+            <input
+              type="checkbox"
+              checked={hidArmed}
+              onChange={(e) => setHidArmed(e.target.checked)}
+            />
+            <span>ARM USB-HID keystrokes</span>
+          </label>
+          <div className="cyberdeck-slot-upload-row">
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm btn-danger"
+              disabled={!deckStatus.connected || !hasHid || !hidArmed}
+              onClick={() => void handleRunHid()}
+            >
+              <CyberIcon name="play" size={12} /> RUN HID MACRO
+            </button>
+            <select
+              className="cyber-hud-select"
+              aria-label="Pico HID Flash Slot"
+              value={hidSlotNum}
+              onChange={(e) => setHidSlotNum(Number(e.target.value))}
+            >
+              {[1, 2, 3, 4, 5, 6].map((s) => (
+                <option key={s} value={s}>
+                  Slot #{s}
+                </option>
+              ))}
+            </select>
+            <select
+              className="cyber-hud-select"
+              aria-label="Pico HID Trigger Mode"
+              value={hidSlotTrigger}
+              onChange={(e) => setHidSlotTrigger(e.target.value as 'button' | 'boot' | 'interval')}
+            >
+              <option value="button">Trigger: Button</option>
+              <option value="boot">Trigger: On Boot</option>
+              <option value="interval">Trigger: Interval</option>
+            </select>
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm btn-primary"
+              disabled={!deckStatus.connected || !hasHid}
+              onClick={() => void handleLoadHidToPicoSlot()}
+            >
+              <CyberIcon name="upload" size={12} /> LOAD TO PICO FLASH SLOT
+            </button>
+          </div>
+          {!hasHid && deckStatus.connected && (
+            <span className="cyberdeck-muted-note">
+              Requires Raspberry Pi Pico (RP2040 native USB-HID).
+            </span>
           )}
         </div>
       )}

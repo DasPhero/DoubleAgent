@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import type {
@@ -12,12 +12,10 @@ import type {
   DecodedBusFrame,
   DeckDeviceInfo,
   GpioPinState,
-  HidMacroRequest,
   LogicCaptureRequest,
   LogicCaptureResult,
   LogicChannelFingerprint,
   PwmConfig,
-  QuickhackItem,
   SignalCapture,
 } from '../types/cyberdeck';
 
@@ -52,24 +50,12 @@ interface LogicBusWailsApi {
   RunCyberdeckUartXfer?: (req: BusUartXferRequest) => Promise<BusUartXferResult>;
   SetCyberdeckGpio?: (pin: number, mode: string, value: number) => Promise<GpioPinState>;
   SetCyberdeckPwm?: (cfg: PwmConfig) => Promise<void>;
-  ExecuteCyberdeckHidMacro?: (req: HidMacroRequest) => Promise<void>;
-  UploadCyberdeckSlot?: (slot: number, qh: QuickhackItem) => Promise<DeckDeviceInfo>;
 }
 
 const SPI_PRESETS = [
   { label: 'JEDEC ID (9F)', hex: '9F 00 00 00' },
   { label: 'STATUS (05)', hex: '05 00' },
   { label: 'READ 0x0000 (03)', hex: '03 00 00 00 00 00 00 00' },
-];
-
-const DUCKY_SNIPPETS = [
-  { label: 'STRING', text: 'STRING ' },
-  { label: 'ENTER', text: 'ENTER' },
-  { label: 'DELAY 500', text: 'DELAY 500' },
-  { label: 'GUI r', text: 'GUI r' },
-  { label: 'CTRL c', text: 'CTRL c' },
-  { label: 'ALT F4', text: 'ALT F4' },
-  { label: 'TAB', text: 'TAB' },
 ];
 
 function getLogicBusApi(): LogicBusWailsApi | undefined {
@@ -79,13 +65,17 @@ function getLogicBusApi(): LogicBusWailsApi | undefined {
 
 export interface LogicAndBusViewProps {
   deckStatus: DeckDeviceInfo;
+  section?: 'probe' | 'bus' | 'all';
   onExtractedSignal?: (cap: SignalCapture) => void;
 }
 
 export function LogicAndBusView({
   deckStatus,
+  section = 'all',
   onExtractedSignal,
 }: LogicAndBusViewProps): React.JSX.Element {
+  const showProbe = section === 'probe' || section === 'all';
+  const showBus = section === 'bus' || section === 'all';
   const [channels, setChannels] = useState<number>(8);
   const [sampleRateHz, setSampleRateHz] = useState<number>(1000000);
   const [triggerCh, setTriggerCh] = useState<number>(0);
@@ -125,15 +115,14 @@ export function LogicAndBusView({
   const [gpioVal, setGpioVal] = useState<number>(1);
   const [gpioLast, setGpioLast] = useState<GpioPinState | null>(null);
 
-  const [hidScript, setHidScript] = useState<string>('STRING echo doubleagent\nENTER');
-  const [hidArmed, setHidArmed] = useState<boolean>(false);
-  const [hidSlotNum, setHidSlotNum] = useState<number>(1);
-  const [hidSlotTrigger, setHidSlotTrigger] = useState<'button' | 'boot' | 'interval'>('button');
-
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
 
-  const hasHid = (deckStatus.modules || []).includes('hid');
+  useEffect(() => {
+    if (!msg || msg.kind !== 'success') return;
+    const timer = window.setTimeout(() => setMsg(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [msg]);
 
   const runChannelFingerprints = async (cap: LogicCaptureResult) => {
     const api = getLogicBusApi();
@@ -346,40 +335,6 @@ export function LogicAndBusView({
     }
   };
 
-  const handleLoadHidToPicoSlot = async () => {
-    const api = getLogicBusApi();
-    if (!api?.UploadCyberdeckSlot) return;
-    setMsg(null);
-    try {
-      await api.UploadCyberdeckSlot(hidSlotNum, {
-        id: `qh-hid-slot-${hidSlotNum}`,
-        name: `HID Slot #${hidSlotNum}`,
-        kind: 'hid',
-        category: 'USB-HID',
-        description: 'Standalone RP2040 USB-HID DuckyScript macro.',
-        howItWorks: 'Persisted in RP2040 LittleFS and replayed over native USB-HID.',
-        requiredModules: ['hid'],
-        action: 'hid_run',
-        triggerMode: hidSlotTrigger,
-        intervalSec: hidSlotTrigger === 'interval' ? 60 : 0,
-        parameters: {
-          script: hidScript,
-          key_delay_ms: '15',
-        },
-      });
-      setMsg({
-        kind: 'success',
-        text: `Loaded USB-HID DuckyScript into Pico Flash Slot #${hidSlotNum} (${hidSlotTrigger}).`,
-      });
-    } catch (err: unknown) {
-      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
-    }
-  };
-
-  const appendDuckySnippet = (snippet: string) => {
-    setHidScript((prev) => (prev.trim() ? `${prev.trimEnd()}\n${snippet}` : snippet));
-  };
-
   const handleSpiTransfer = async () => {
     const api = getLogicBusApi();
     if (!api?.RunCyberdeckSpiTransfer) return;
@@ -406,27 +361,12 @@ export function LogicAndBusView({
     }
   };
 
-  const handleRunHid = async () => {
-    const api = getLogicBusApi();
-    if (!api?.ExecuteCyberdeckHidMacro) return;
-    setMsg(null);
-    try {
-      await api.ExecuteCyberdeckHidMacro({
-        name: 'Cyberdeck HID Macro',
-        script: hidScript,
-        keyDelayMs: 15,
-        confirmArmed: hidArmed,
-      });
-      setMsg({ kind: 'success', text: 'USB-HID macro executed on Pi Pico.' });
-    } catch (err: unknown) {
-      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
-    }
-  };
-
   return (
     <div className="cyberdeck-logic-wrap" role="region" aria-label="Logic Analyzer and Hardware Bus Tools">
-      {/* Logic Capture Controls */}
-      <div className="cyberdeck-sdr-toolbar">
+      {showProbe && (
+        <>
+          {/* Logic Capture Controls */}
+          <div className="cyberdeck-sdr-toolbar">
         <div className="cyberdeck-sdr-inputs">
           <select
             className="cyber-hud-select"
@@ -570,6 +510,8 @@ export function LogicAndBusView({
           </button>
         </div>
       </div>
+        </>
+      )}
 
       {msg && (
         <div className={`cyber-banner ${msg.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
@@ -577,8 +519,10 @@ export function LogicAndBusView({
         </div>
       )}
 
-      {/* Multi-Channel Digital Waveform Canvas */}
-      <div className="cyberdeck-logic-canvas-wrap">
+      {showProbe && (
+        <>
+          {/* Multi-Channel Digital Waveform Canvas */}
+          <div className="cyberdeck-logic-canvas-wrap">
         <SignalAnalyzerView
           mode="logic"
           logicCapture={logicCapture}
@@ -763,8 +707,11 @@ export function LogicAndBusView({
           </div>
         </div>
       )}
+        </>
+      )}
 
-      {/* Hardware Bus & USB-HID Deck */}
+      {/* Hardware Bus Deck (I2C, SPI, UART, GPIO) */}
+      {showBus && (
       <div className="cyberdeck-subgrid">
         {/* I2C Scanner + Register Read/Write */}
         <div className="cyber-hud-card cyberdeck-subcard">
@@ -972,86 +919,8 @@ export function LogicAndBusView({
             </span>
           )}
         </div>
-
-        {/* USB-HID DuckyScript Macro Runner & Pico Flash Slot Loader */}
-        <div className="cyber-hud-card cyberdeck-subcard">
-          <div className="cyberdeck-subcard-title">
-            <CyberIcon name="keyboard" size={12} /> USB-HID DUCKYSCRIPT (RP2040)
-          </div>
-          <div className="cyberdeck-sdr-presets">
-            {DUCKY_SNIPPETS.map((sn) => (
-              <button
-                key={sn.label}
-                type="button"
-                className="cyber-pill-btn"
-                onClick={() => appendDuckySnippet(sn.text)}
-              >
-                + {sn.label}
-              </button>
-            ))}
-          </div>
-          <textarea
-            className="cyber-textarea"
-            rows={3}
-            aria-label="USB-HID Macro Script"
-            value={hidScript}
-            onChange={(e) => setHidScript(e.target.value)}
-          />
-          <label className="cyberdeck-flash-checkbox">
-            <input
-              type="checkbox"
-              checked={hidArmed}
-              onChange={(e) => setHidArmed(e.target.checked)}
-            />
-            <span>ARM USB-HID keystrokes</span>
-          </label>
-          <div className="cyberdeck-slot-upload-row">
-            <button
-              type="button"
-              className="cyber-hud-btn btn-sm btn-danger"
-              disabled={!deckStatus.connected || !hasHid || !hidArmed}
-              onClick={() => void handleRunHid()}
-            >
-              <CyberIcon name="play" size={12} /> RUN HID MACRO
-            </button>
-            <select
-              className="cyber-hud-select"
-              aria-label="Pico HID Flash Slot"
-              value={hidSlotNum}
-              onChange={(e) => setHidSlotNum(Number(e.target.value))}
-            >
-              {[1, 2, 3, 4, 5, 6].map((s) => (
-                <option key={s} value={s}>
-                  Slot #{s}
-                </option>
-              ))}
-            </select>
-            <select
-              className="cyber-hud-select"
-              aria-label="Pico HID Trigger Mode"
-              value={hidSlotTrigger}
-              onChange={(e) => setHidSlotTrigger(e.target.value as 'button' | 'boot' | 'interval')}
-            >
-              <option value="button">Button</option>
-              <option value="boot">On Boot</option>
-              <option value="interval">Interval</option>
-            </select>
-            <button
-              type="button"
-              className="cyber-hud-btn btn-sm btn-primary"
-              disabled={!deckStatus.connected || !hasHid}
-              onClick={() => void handleLoadHidToPicoSlot()}
-            >
-              <CyberIcon name="upload" size={12} /> LOAD TO PICO FLASH SLOT
-            </button>
-          </div>
-          {!hasHid && deckStatus.connected && (
-            <span className="cyberdeck-muted-note">
-              Requires Raspberry Pi Pico (RP2040 native USB-HID).
-            </span>
-          )}
-        </div>
       </div>
+      )}
     </div>
   );
 }

@@ -505,6 +505,10 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByText(/Captured 8ch/i)).toBeTruthy();
     });
 
+    fireEvent.click(screen.getByRole('tab', { name: /BUS TOOLS/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SCAN I2C/i })).toBeTruthy();
+    });
     fireEvent.click(screen.getByRole('button', { name: /SCAN I2C/i }));
     await waitFor(() => {
       expect(screen.getByText(/SSD1306 \/ SH1106 OLED Display/i)).toBeTruthy();
@@ -694,9 +698,15 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByText(/04A23F11880804006263646566676869/i)).toBeTruthy();
     });
 
-    // 4. Unified Bus R/W in 1 · DISCOVER -> BUS & HID
+    // 4. USB-HID DuckyScript dedicated tab in 3 · FORGE
+    fireEvent.click(screen.getByRole('tab', { name: /USB-HID DUCKYSCRIPT/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /LOAD TO PICO FLASH SLOT/i })).toBeTruthy();
+    });
+
+    // 5. Unified Bus R/W in 1 · DISCOVER -> BUS TOOLS
     fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
-    fireEvent.click(screen.getByRole('tab', { name: /BUS & HID/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /BUS TOOLS/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /I2C XFER/i })).toBeTruthy();
     });

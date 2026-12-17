@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import type {
   DeckDeviceInfo,
@@ -55,6 +55,12 @@ export function RfidNfcView({
 
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!msg || msg.kind !== 'success') return;
+    const timer = window.setTimeout(() => setMsg(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [msg]);
 
   const handleReadRfid = async () => {
     const api = getRfidNfcApi();

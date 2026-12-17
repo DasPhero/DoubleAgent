@@ -12686,12 +12686,20 @@ body.perf-low-latency .terminal-bg-layer {
 }
 
 .cyberdeck-inspector-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: nowrap;
   gap: 0.25rem;
   padding: 0.45rem 0.55rem;
   background: var(--bg-glass);
   border-bottom: 1px solid color-mix(in srgb, var(--accent-bright) 24%, transparent);
+}
+
+.cyberdeck-inspector-tabs .cyber-tab-btn {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cyberdeck-inspector-body {

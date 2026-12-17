@@ -84,6 +84,12 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
   const [extracting, setExtracting] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!message || message.kind !== 'success') return;
+    const timer = window.setTimeout(() => setMessage(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  useEffect(() => {
     const api = getSdrApi();
     if (!api) return;
     void Promise.all([
