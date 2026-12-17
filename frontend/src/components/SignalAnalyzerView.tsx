@@ -759,11 +759,19 @@ export function SignalAnalyzerView({
     const handleResize = () => {
       if (containerRef.current && canvasRef.current) {
         canvasRef.current.width = Math.max(320, containerRef.current.clientWidth);
+        const logicDisplayCount =
+          soloChannel !== null
+            ? 1
+            : visibleChannels && visibleChannels.length > 0
+              ? visibleChannels.length
+              : logicCapture?.channelCount || 8;
         canvasRef.current.height =
           mode === 'pulse'
             ? Math.max(180, Math.min(260, containerRef.current.clientHeight - 40))
             : mode === 'logic'
-              ? Math.max(240, Math.min(340, (logicCapture?.channelCount || 8) * 28 + 26))
+              ? soloChannel !== null
+                ? 210
+                : Math.max(220, logicDisplayCount * 28 + 26)
               : Math.max(260, containerRef.current.clientHeight - 40);
         renderCanvas();
       }
@@ -771,7 +779,7 @@ export function SignalAnalyzerView({
     handleResize();
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [renderCanvas, mode, logicCapture?.channelCount]);
+  }, [renderCanvas, mode, logicCapture?.channelCount, soloChannel, visibleChannels]);
 
   const getTimeUsFromClientX = useCallback(
     (clientX: number): number | null => {

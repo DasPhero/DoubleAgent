@@ -13101,10 +13101,17 @@ body.perf-low-latency .terminal-bg-layer {
 
 .cyberdeck-logic-canvas-wrap {
   flex-shrink: 0;
-  height: 265px;
-  min-height: 245px;
-  overflow: hidden;
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.cyberdeck-logic-canvas-wrap .signal-analyzer-container {
+  height: auto;
+  min-height: 250px;
+}
+
+.cyberdeck-logic-canvas-wrap .signal-analyzer-canvas-wrap {
+  flex: 0 0 auto;
+  overflow: hidden;
 }
 
 /* Cyberdeck Phase 4: LF-RFID (125 kHz) & HF-NFC (13.56 MHz) Inspector */
