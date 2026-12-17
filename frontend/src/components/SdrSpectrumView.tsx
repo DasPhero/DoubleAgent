@@ -20,6 +20,7 @@ interface SdrWailsApi {
   ExtractSdrChannelOOK?: (req: SdrExtractRequest) => Promise<SignalCapture>;
   RunSdrSweep?: (cfg: SdrSweepConfig) => Promise<SdrSweepResult>;
   StartSdrRtl433?: (freqMHz: number) => Promise<void>;
+  StartSdrRtl433WithSource?: (freqMHz: number, source: string, tcpAddr: string) => Promise<void>;
   StopSdrRtl433?: () => Promise<void>;
   ListSdrDecodedPackets?: () => Promise<SdrDecodedPacket[]>;
 }
@@ -365,8 +366,18 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
         await api.StopSdrRtl433?.();
         setStatus((prev) => ({ ...prev, rtl433Running: false }));
       } else {
-        await api.StartSdrRtl433?.(centerFreqMHz);
+        if (api.StartSdrRtl433WithSource) {
+          await api.StartSdrRtl433WithSource(centerFreqMHz, source, tcpAddr);
+        } else {
+          await api.StartSdrRtl433?.(centerFreqMHz);
+        }
         setStatus((prev) => ({ ...prev, rtl433Running: true, rtl433FreqMHz: centerFreqMHz }));
+        if (source === 'sim') {
+          setMessage({
+            kind: 'success',
+            text: `Started simulated rtl_433 auto-decoder on ${centerFreqMHz.toFixed(2)} MHz.`,
+          });
+        }
       }
     } catch (err: unknown) {
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : String(err) });

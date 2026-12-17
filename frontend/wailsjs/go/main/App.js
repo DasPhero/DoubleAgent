@@ -1302,6 +1302,10 @@ export function StartSdrRtl433(arg1) {
   return window['go']['main']['App']['StartSdrRtl433'](arg1);
 }
 
+export function StartSdrRtl433WithSource(arg1, arg2, arg3) {
+  return window['go']['main']['App']['StartSdrRtl433WithSource'](arg1, arg2, arg3);
+}
+
 export function StartSdrSpectrum(arg1) {
   return window['go']['main']['App']['StartSdrSpectrum'](arg1);
 }

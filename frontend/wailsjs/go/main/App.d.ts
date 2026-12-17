@@ -653,6 +653,8 @@ export function StartRemoteEditWithSudo(arg1:string,arg2:string,arg3:string):Pro
 
 export function StartSdrRtl433(arg1:number):Promise<void>;
 
+export function StartSdrRtl433WithSource(arg1:number,arg2:string,arg3:string):Promise<void>;
+
 export function StartSdrSpectrum(arg1:core.SdrSpectrumConfig):Promise<void>;
 
 export function StartSessionLogging(arg1:string):Promise<core.SessionLogStatus>;

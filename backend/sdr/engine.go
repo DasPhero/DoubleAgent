@@ -11,7 +11,9 @@ import (
 	"io"
 	"math"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -62,26 +64,63 @@ func randomPktID() string {
 	return "sdr-" + hex.EncodeToString(b)
 }
 
-// DetectTools checks PATH for rtl_433, rtl_sdr, and rtl_tcp and returns OS-appropriate setup guidance.
+// findSdrBinary searches portable app/daemon tool folders before falling back to system PATH (F-50).
+// Works locally on Windows/Linux and on F-49 Remote Daemon hosts (~/.doubleagent/tools/).
+func findSdrBinary(name string) (string, bool) {
+	fileName := name
+	if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(fileName), ".exe") {
+		fileName += ".exe"
+	}
+
+	var dirs []string
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exe)
+		dirs = append(dirs,
+			filepath.Join(exeDir, "tools"),
+			filepath.Join(exeDir, "tools", "rtl_433"),
+			exeDir,
+		)
+	}
+	if cfgDir, err := os.UserConfigDir(); err == nil {
+		dirs = append(dirs, filepath.Join(cfgDir, "DoubleAgent", "tools"))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".doubleagent", "tools"))
+	}
+	dirs = append(dirs, filepath.Join("build", "bin", "tools"), filepath.Join("build", "tools"))
+
+	for _, dir := range dirs {
+		cand := filepath.Join(dir, fileName)
+		if info, err := os.Stat(cand); err == nil && !info.IsDir() {
+			return cand, true
+		}
+	}
+	if p, err := exec.LookPath(name); err == nil {
+		return p, true
+	}
+	return "", false
+}
+
+// DetectTools checks bundled tools/ directories and PATH for rtl_433, rtl_sdr, and rtl_tcp.
 func (e *Engine) DetectTools() core.SdrToolStatus {
 	var st core.SdrToolStatus
-	if p, err := exec.LookPath("rtl_433"); err == nil {
+	if p, ok := findSdrBinary("rtl_433"); ok {
 		st.Rtl433Found = true
 		st.Rtl433Path = p
 	}
-	if p, err := exec.LookPath("rtl_sdr"); err == nil {
+	if p, ok := findSdrBinary("rtl_sdr"); ok {
 		st.RtlSdrFound = true
 		st.RtlSdrPath = p
 	}
-	if p, err := exec.LookPath("rtl_tcp"); err == nil {
+	if p, ok := findSdrBinary("rtl_tcp"); ok {
 		st.RtlTcpFound = true
 		st.RtlTcpPath = p
 	}
 
 	if runtime.GOOS == "windows" {
-		st.SetupHint = "Windows: install the WinUSB driver for RTL2832U via Zadig, and place rtl_sdr.exe / rtl_433.exe in PATH (or connect to a remote rtl_tcp server). SIM mode works offline."
+		st.SetupHint = "Windows: install WinUSB via Zadig and drop portable rtl_433.exe/rtl_sdr.exe into <AppDir>/tools/ (or PATH), connect via rtl_tcp / F-49 Remote Daemon, or use SIM mode offline."
 	} else {
-		st.SetupHint = "Linux: install packages via 'sudo apt install rtl-sdr rtl-433' (blacklist dvb_usb_rtl28xxu if busy). Works locally or over F-49 Remote Daemon."
+		st.SetupHint = "Linux: install via 'sudo apt install rtl-sdr rtl-433' or drop binaries in <AppDir>/tools/ or ~/.doubleagent/tools/ (works locally or on any F-49 Remote Daemon host)."
 	}
 	return st
 }
@@ -222,9 +261,9 @@ func dialRtlTcp(ctx context.Context, addr string, cfg core.SdrSpectrumConfig) (n
 }
 
 func startRtlSdrSubprocess(ctx context.Context, cfg core.SdrSpectrumConfig) (io.ReadCloser, error) {
-	bin, err := exec.LookPath("rtl_sdr")
-	if err != nil {
-		return nil, errors.New("rtl_sdr not found in PATH (install rtl-sdr or use rtl_tcp / SIM source)")
+	bin, ok := findSdrBinary("rtl_sdr")
+	if !ok {
+		return nil, errors.New("rtl_sdr not found in <AppDir>/tools/ or PATH (install rtl-sdr, attach a Linux Remote Daemon, or use rtl_tcp / SIM source)")
 	}
 	freqHz := strconv.FormatInt(int64(math.Round(cfg.CenterFreqMHz*1_000_000)), 10)
 	args := []string{"-f", freqHz, "-s", strconv.Itoa(cfg.SampleRateHz)}
@@ -487,26 +526,59 @@ func (e *Engine) ExtractChannelOOK(ctx context.Context, req core.SdrExtractReque
 	}), nil
 }
 
-// StartRtl433 launches a supervised `rtl_433 -F json` auto-decoder on freqMHz (F-50).
+// StartRtl433 launches a supervised `rtl_433 -F json` auto-decoder on freqMHz (or simulated packets when in SIM mode) (F-50).
 func (e *Engine) StartRtl433(ctx context.Context, freqMHz float64) error {
+	e.mu.Lock()
+	src := e.status.ActiveConfig.Source
+	tcpAddr := e.status.ActiveConfig.TcpAddr
+	e.mu.Unlock()
+	return e.StartRtl433WithSource(ctx, freqMHz, src, tcpAddr)
+}
+
+// StartRtl433WithSource starts rtl_433 on the selected source ("sim", "rtl_tcp", or "rtl_sdr") (F-50).
+func (e *Engine) StartRtl433WithSource(ctx context.Context, freqMHz float64, source string, tcpAddr string) error {
 	if freqMHz <= 0 {
 		freqMHz = 433.92
 	}
 	if freqMHz < 24.0 || freqMHz > 1766.0 {
 		return fmt.Errorf("frequency %.3f MHz outside RTL-SDR range", freqMHz)
 	}
-	bin, err := exec.LookPath("rtl_433")
-	if err != nil {
-		return errors.New("rtl_433 not found in PATH (install rtl-433 to enable automatic Sub-GHz protocol decoding)")
-	}
 
 	_ = e.StopRtl433()
-
 	if ctx == nil {
 		ctx = context.Background()
 	}
+
+	src := strings.ToLower(strings.TrimSpace(source))
+	if src == "sim" {
+		runCtx, cancel := context.WithCancel(ctx)
+		e.mu.Lock()
+		e.rtl433Cancel = cancel
+		e.status.Rtl433Running = true
+		e.status.Rtl433FreqMHz = freqMHz
+		e.status.LastError = ""
+		e.emitStatusLocked()
+		e.mu.Unlock()
+
+		go e.runSimulatedRtl433Loop(runCtx, freqMHz)
+		return nil
+	}
+
+	bin, ok := findSdrBinary("rtl_433")
+	if !ok {
+		return errors.New("rtl_433 not found in <AppDir>/tools/ or PATH (place portable rtl_433 in tools/, install 'rtl-433' locally or on your F-49 Remote Daemon host, or switch Source to SIM)")
+	}
+
 	runCtx, cancel := context.WithCancel(ctx)
-	cmd := exec.CommandContext(runCtx, bin, "-f", fmt.Sprintf("%.3fM", freqMHz), "-F", "json")
+	args := []string{"-f", fmt.Sprintf("%.3fM", freqMHz), "-F", "json"}
+	if src == "rtl_tcp" {
+		addr := strings.TrimSpace(tcpAddr)
+		if addr == "" {
+			addr = "127.0.0.1:1234"
+		}
+		args = append([]string{"-d", "rtl_tcp:" + addr}, args...)
+	}
+	cmd := exec.CommandContext(runCtx, bin, args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
@@ -536,28 +608,61 @@ func (e *Engine) StartRtl433(ctx context.Context, freqMHz float64) error {
 		sc := bufio.NewScanner(stdout)
 		sc.Buffer(make([]byte, 4096), 128*1024)
 		for sc.Scan() {
-			pkt, ok := core.ParseRtl433JSONLine(sc.Text())
-			if !ok {
-				continue
-			}
-			pkt.ID = randomPktID()
-			if pkt.Capture != nil {
-				pkt.Capture.ID = pkt.ID
-				pkt.Capture.CapturedAt = time.Now().UTC().Format(time.RFC3339)
-			}
-			e.mu.Lock()
-			e.decodedPackets = append([]core.SdrDecodedPacket{pkt}, e.decodedPackets...)
-			if len(e.decodedPackets) > maxDecodedPackets {
-				e.decodedPackets = e.decodedPackets[:maxDecodedPackets]
-			}
-			e.mu.Unlock()
-			if e.cb.OnPacket != nil {
-				e.cb.OnPacket(pkt)
-			}
+			e.ingestRtl433JSONLine(sc.Text())
 		}
 	}()
 
 	return nil
+}
+
+func (e *Engine) ingestRtl433JSONLine(line string) {
+	pkt, ok := core.ParseRtl433JSONLine(line)
+	if !ok {
+		return
+	}
+	pkt.ID = randomPktID()
+	if pkt.Capture != nil {
+		pkt.Capture.ID = pkt.ID
+		pkt.Capture.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	e.mu.Lock()
+	e.decodedPackets = append([]core.SdrDecodedPacket{pkt}, e.decodedPackets...)
+	if len(e.decodedPackets) > maxDecodedPackets {
+		e.decodedPackets = e.decodedPackets[:maxDecodedPackets]
+	}
+	e.mu.Unlock()
+	if e.cb.OnPacket != nil {
+		e.cb.OnPacket(pkt)
+	}
+}
+
+func (e *Engine) runSimulatedRtl433Loop(ctx context.Context, freqMHz float64) {
+	defer func() {
+		e.mu.Lock()
+		e.status.Rtl433Running = false
+		e.emitStatusLocked()
+		e.mu.Unlock()
+	}()
+
+	samples := []string{
+		fmt.Sprintf(`{"time":"%s","model":"Generic-Remote","id":10597059,"cmd":3,"tristate":"010101010101","freq":%.3f,"mod":"OOK","rssi":-28}`, time.Now().UTC().Format("2006-01-02 15:04:05"), freqMHz),
+		fmt.Sprintf(`{"time":"%s","model":"Acurite-Tower","id":4812,"channel":"A","temperature_C":21.6,"humidity":48,"battery_ok":1,"freq":%.3f,"mod":"OOK","rssi":-34}`, time.Now().UTC().Format("2006-01-02 15:04:05"), freqMHz),
+		fmt.Sprintf(`{"time":"%s","model":"Nexus-TH","id":119,"channel":2,"temperature_C":19.2,"humidity":55,"battery_ok":1,"freq":%.3f,"mod":"OOK","rssi":-41}`, time.Now().UTC().Format("2006-01-02 15:04:05"), freqMHz),
+	}
+
+	e.ingestRtl433JSONLine(samples[0])
+	ticker := time.NewTicker(2200 * time.Millisecond)
+	defer ticker.Stop()
+	idx := 1
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			e.ingestRtl433JSONLine(samples[idx%len(samples)])
+			idx++
+		}
+	}
 }
 
 // StopRtl433 stops the running rtl_433 decoder subprocess.

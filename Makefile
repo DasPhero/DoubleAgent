@@ -8,7 +8,7 @@ DIST    := $(HOME)/dist/$(PROJECT)
 IN_CONTAINER := $(wildcard /.dockerenv)
 RUN := $(if $(IN_CONTAINER),,devcontainer exec --workspace-folder . )
 
-.PHONY: up build build-linux build-windows build-daemon firmware firmware-pico frontend test dev publish
+.PHONY: up build build-linux build-windows build-daemon firmware firmware-pico tools-win frontend test dev publish
 
 up:
 > $(if $(IN_CONTAINER),@true,devcontainer up --workspace-folder . > /dev/null)
@@ -47,6 +47,16 @@ firmware-pico: up
 > $(RUN)bash -c 'set -euo pipefail; mkdir -p build/firmware; \
   pio run -d firmware/da-deck-pico -e pico; cp firmware/da-deck-pico/.pio/build/pico/firmware.uf2 build/firmware/da-deck-pico.uf2; \
   ls -lh build/firmware/da-deck-pico.uf2'
+
+# Fetch official portable Windows rtl_433 x64 release into build/bin/tools/ (auto-discovered beside DoubleAgent.exe)
+tools-win: up
+> $(RUN)bash -c 'set -euo pipefail; mkdir -p build/bin/tools; \
+  URL="$$(curl -fsSL https://api.github.com/repos/merbanan/rtl_433/releases/latest | grep -oE "https://[^\"]+win-x64[^\"]*\\.zip" | head -n1)"; \
+  echo "Downloading $$URL"; \
+  curl -fsSL "$$URL" -o /tmp/rtl_433-win-x64.zip; \
+  unzip -oqj /tmp/rtl_433-win-x64.zip -d build/bin/tools; \
+  rm -f /tmp/rtl_433-win-x64.zip; \
+  ls -lh build/bin/tools'
 
 # Frontend install + build; frontend/dist is needed by the Go embed in main.go
 frontend: up

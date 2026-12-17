@@ -581,6 +581,15 @@ func (a *App) StartSdrRtl433(freqMHz float64) error {
 	return a.ensureSdrEngine().StartRtl433(ctx, freqMHz)
 }
 
+// StartSdrRtl433WithSource launches rtl_433 on the selected source ("sim", "rtl_tcp", or "rtl_sdr") (F-50).
+func (a *App) StartSdrRtl433WithSource(freqMHz float64, source string, tcpAddr string) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureSdrEngine().StartRtl433WithSource(ctx, freqMHz, source, tcpAddr)
+}
+
 // StopSdrRtl433 stops the running rtl_433 auto-decoder subprocess (F-50).
 func (a *App) StopSdrRtl433() error {
 	return a.ensureSdrEngine().StopRtl433()

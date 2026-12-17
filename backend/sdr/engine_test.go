@@ -130,3 +130,31 @@ func TestSdrEngine_RtlTcpWireStreaming_F50(t *testing.T) {
 		t.Fatal("timed out waiting for rtl_tcp spectrum frame")
 	}
 }
+
+func TestSdrEngine_SimulatedRtl433AndPortableToolSearch_F50(t *testing.T) {
+	gotPkt := make(chan core.SdrDecodedPacket, 2)
+	eng := NewEngine(Callbacks{
+		OnPacket: func(pkt core.SdrDecodedPacket) {
+			select {
+			case gotPkt <- pkt:
+			default:
+			}
+		},
+	})
+	defer eng.Close()
+
+	if err := eng.StartRtl433WithSource(context.Background(), 868.35, "sim", ""); err != nil {
+		t.Fatalf("StartRtl433WithSource(sim) failed: %v", err)
+	}
+	select {
+	case pkt := <-gotPkt:
+		if pkt.Model == "" || math.Abs(pkt.FrequencyMHz-868.35) > 0.01 {
+			t.Fatalf("unexpected simulated rtl_433 packet: %+v", pkt)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for simulated rtl_433 packet")
+	}
+	if err := eng.StopRtl433(); err != nil {
+		t.Fatalf("StopRtl433 failed: %v", err)
+	}
+}
