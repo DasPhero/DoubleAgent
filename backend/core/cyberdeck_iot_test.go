@@ -125,3 +125,38 @@ func TestF50_LoRaWANMeshtasticAndNrf24ShockBurst(t *testing.T) {
 		t.Fatalf("unexpected nRF24 ESB decode: %v %+v", err, nrf)
 	}
 }
+
+func TestF50_CameAndNiceFlo12And24BitRoundTrip(t *testing.T) {
+	cases := []struct {
+		proto    string
+		codeHex  string
+		wantAddr string
+		wantCmd  string
+		wantHex  string
+	}{
+		{proto: "CAME12", codeHex: "0x5A3", wantAddr: "0x5A", wantCmd: "0x3", wantHex: "05 A3"},
+		{proto: "CAME24", codeHex: "0xA1B2C3", wantAddr: "0xA1B2C", wantCmd: "0x3", wantHex: "A1 B2 C3"},
+		{proto: "NICE_FLO12", codeHex: "0x7E9", wantAddr: "0x7E", wantCmd: "0x9", wantHex: "07 E9"},
+		{proto: "NICE_FLO24", codeHex: "0x3C6905", wantAddr: "0x3C690", wantCmd: "0x5", wantHex: "3C 69 05"},
+	}
+
+	for _, tc := range cases {
+		forged, err := ForgeProtocolSignal(ForgeProtocolRequest{
+			Protocol:     tc.proto,
+			CodeHex:      tc.codeHex,
+			FrequencyMHz: 433.92,
+		})
+		if err != nil {
+			t.Fatalf("ForgeProtocolSignal(%s) failed: %v", tc.proto, err)
+		}
+		if forged.Protocol != tc.proto || forged.Address != tc.wantAddr || forged.Command != tc.wantCmd {
+			t.Fatalf("%s round-trip mismatch: got proto=%q addr=%q cmd=%q, want %q %q %q",
+				tc.proto, forged.Protocol, forged.Address, forged.Command, tc.proto, tc.wantAddr, tc.wantCmd)
+		}
+		dec := DecodeSignalToData(forged, false, false)
+		if dec.Protocol != tc.proto || dec.HexBytes != tc.wantHex {
+			t.Fatalf("%s DecodeSignalToData mismatch: got proto=%q hex=%q, want %q %q",
+				tc.proto, dec.Protocol, dec.HexBytes, tc.proto, tc.wantHex)
+		}
+	}
+}

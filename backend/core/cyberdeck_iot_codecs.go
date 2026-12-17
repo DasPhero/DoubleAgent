@@ -735,3 +735,187 @@ func buildDemoKeeLoqRollingSaleaeCSV() string {
 	}
 	return pulsesToSaleaeCSV(bursts, 0.85)
 }
+
+// --- 4. CAME (12/24-bit) & NICE FLO (12/24-bit) European Gate/Shutter OOK Codecs (F-50) ---
+
+// EncodeCameSubGHz builds canonical CAME 12-bit or 24-bit OOK microsecond timings (default Te = 320 us, 1:2 ratio) (F-50).
+// Framing: Start pulse +1T, then MSB-first bits: bit 0 = -1T/+2T, bit 1 = -2T/+1T, trailing -36T sync gap.
+func EncodeCameSubGHz(code uint32, bitLen int, te int) []int {
+	if bitLen != 24 {
+		bitLen = 12
+	}
+	if te < 220 || te > 460 {
+		te = 320
+	}
+	pulses := make([]int, 0, bitLen*2+2)
+	pulses = append(pulses, te) // leading +1T start pulse
+	for i := bitLen - 1; i >= 0; i-- {
+		if (code>>uint(i))&1 == 1 {
+			pulses = append(pulses, -(te * 2), te) // bit 1 = long LOW (-2T), short HIGH (+1T)
+		} else {
+			pulses = append(pulses, -te, te*2) // bit 0 = short LOW (-1T), long HIGH (+2T)
+		}
+	}
+	pulses = append(pulses, -(te * 36))
+	return pulses
+}
+
+// EncodeNiceFloSubGHz builds canonical NICE FLO 12-bit or 24-bit OOK microsecond timings (default Te = 700 us, 1:2 ratio) (F-50).
+// Framing: Start pulse +1T, then MSB-first bits: bit 0 = -2T/+1T, bit 1 = -1T/+2T, trailing -36T sync gap.
+func EncodeNiceFloSubGHz(code uint32, bitLen int, te int) []int {
+	if bitLen != 24 {
+		bitLen = 12
+	}
+	if te < 500 || te > 950 {
+		te = 700
+	}
+	pulses := make([]int, 0, bitLen*2+2)
+	pulses = append(pulses, te) // leading +1T start pulse
+	for i := bitLen - 1; i >= 0; i-- {
+		if (code>>uint(i))&1 == 1 {
+			pulses = append(pulses, -te, te*2) // bit 1 = short LOW (-1T), long HIGH (+2T)
+		} else {
+			pulses = append(pulses, -(te * 2), te) // bit 0 = long LOW (-2T), short HIGH (+1T)
+		}
+	}
+	pulses = append(pulses, -(te * 36))
+	return pulses
+}
+
+// DecodeCameOrNiceFloSubGHz decodes CAME 12/24-bit (~320 us Te) and NICE FLO 12/24-bit (~700 us Te) OOK gate frames (F-50).
+func DecodeCameOrNiceFloSubGHz(rawUS []int) (protocol, address, command string) {
+	if len(rawUS) < 25 {
+		return "RAW", "", ""
+	}
+
+	candidates := make([]int, 0, 16)
+	seen := make(map[int]bool, 16)
+	addCand := func(idx int) {
+		if idx < 0 || idx+25 > len(rawUS) || seen[idx] || rawUS[idx] <= 0 {
+			return
+		}
+		seen[idx] = true
+		candidates = append(candidates, idx)
+	}
+	// Candidate after any long sync gap (>= 3500 us) or early start
+	for i := 0; i < len(rawUS)-25; i++ {
+		if rawUS[i] < 0 && absInt(rawUS[i]) >= 3500 {
+			addCand(i + 1)
+			if len(candidates) >= 8 {
+				break
+			}
+		}
+	}
+	for start := 0; start <= minInt(len(rawUS)-25, 6); start++ {
+		addCand(start)
+	}
+
+	// Try 24-bit before 12-bit so a 24-bit frame is never truncated to 12-bit
+	for _, bitLen := range []int{24, 12} {
+		needed := 1 + bitLen*2 // +1T start mark + bitLen*(space, mark)
+		for _, start := range candidates {
+			if start+needed > len(rawUS) {
+				continue
+			}
+			startMark := float64(rawUS[start])
+			if startMark < 220 || startMark > 960 {
+				continue
+			}
+
+			// Estimate Te from the start mark and the shorter element of each (space, mark) pair
+			shortsSum := startMark
+			valid := true
+			for i := 0; i < bitLen; i++ {
+				spRaw := rawUS[start+1+i*2]
+				mkRaw := rawUS[start+2+i*2]
+				if spRaw >= 0 || mkRaw <= 0 {
+					valid = false
+					break
+				}
+				sp := float64(-spRaw)
+				mk := float64(mkRaw)
+				lo, hi := sp, mk
+				if lo > hi {
+					lo, hi = hi, lo
+				}
+				ratio := hi / lo
+				// Strict 1:2 ratio (excludes 1:3 EV1527!)
+				if ratio < 1.55 || ratio > 2.48 {
+					valid = false
+					break
+				}
+				shortsSum += lo
+			}
+			if !valid {
+				continue
+			}
+
+			te := shortsSum / float64(bitLen+1)
+			isCame := te >= 230 && te <= 450
+			isNice := te >= 520 && te <= 920
+			if !isCame && !isNice {
+				continue
+			}
+			if math.Abs(startMark-te) > te*0.40 {
+				continue
+			}
+
+			// Verify the frame ends cleanly (end of capture OR trailing sync gap >= 4*Te, NOT more 1:2 data pairs!)
+			afterIdx := start + needed
+			if afterIdx < len(rawUS) {
+				nextGap := rawUS[afterIdx]
+				if nextGap >= 0 || float64(-nextGap) < te*4.0 {
+					continue
+				}
+			}
+
+			var code uint32
+			ok := true
+			for i := 0; i < bitLen; i++ {
+				sp := float64(-rawUS[start+1+i*2])
+				mk := float64(rawUS[start+2+i*2])
+				spShort := math.Abs(sp-te) <= te*0.42
+				mkShort := math.Abs(mk-te) <= te*0.42
+				spLong := sp >= te*1.55 && sp <= te*2.50
+				mkLong := mk >= te*1.55 && mk <= te*2.50
+
+				if isCame {
+					// CAME: bit 0 = -1T/+2T, bit 1 = -2T/+1T
+					if spShort && mkLong {
+						code = code << 1
+					} else if spLong && mkShort {
+						code = (code << 1) | 1
+					} else {
+						ok = false
+						break
+					}
+				} else {
+					// NICE FLO: bit 0 = -2T/+1T, bit 1 = -1T/+2T
+					if spLong && mkShort {
+						code = code << 1
+					} else if spShort && mkLong {
+						code = (code << 1) | 1
+					} else {
+						ok = false
+						break
+					}
+				}
+			}
+			if !ok {
+				continue
+			}
+
+			if isCame {
+				if bitLen == 24 {
+					return "CAME24", fmt.Sprintf("0x%05X", (code>>4)&0xFFFFF), fmt.Sprintf("0x%X", code&0xF)
+				}
+				return "CAME12", fmt.Sprintf("0x%02X", (code>>4)&0xFF), fmt.Sprintf("0x%X", code&0xF)
+			}
+			if bitLen == 24 {
+				return "NICE_FLO24", fmt.Sprintf("0x%05X", (code>>4)&0xFFFFF), fmt.Sprintf("0x%X", code&0xF)
+			}
+			return "NICE_FLO12", fmt.Sprintf("0x%02X", (code>>4)&0xFF), fmt.Sprintf("0x%X", code&0xF)
+		}
+	}
+	return "RAW", "", ""
+}

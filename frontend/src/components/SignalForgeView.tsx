@@ -69,7 +69,9 @@ export function SignalForgeView({
   }, [msg]);
 
   // Tab A: Protocol Frame Builder
-  const [proto, setProto] = useState<'NEC' | 'SAMSUNG32' | 'SONY_SIRC12' | 'RC5' | 'EV1527'>('NEC');
+  type ForgeProto = 'NEC' | 'SAMSUNG32' | 'SONY_SIRC12' | 'RC5' | 'EV1527' | 'CAME12' | 'CAME24' | 'NICE_FLO12' | 'NICE_FLO24';
+  const [proto, setProto] = useState<ForgeProto>('NEC');
+  const isSubGhzProto = proto === 'EV1527' || proto === 'CAME12' || proto === 'CAME24' || proto === 'NICE_FLO12' || proto === 'NICE_FLO24';
   const [addrHex, setAddrHex] = useState<string>('0x00');
   const [cmdHex, setCmdHex] = useState<string>('0x45');
   const [evCodeHex, setEvCodeHex] = useState<string>('0xA1B2C3');
@@ -203,9 +205,9 @@ export function SignalForgeView({
         protocol: proto,
         addressHex: addrHex,
         commandHex: cmdHex,
-        codeHex: proto === 'EV1527' ? evCodeHex : undefined,
-        frequencyMHz: proto === 'EV1527' ? evFreqMHz : undefined,
-        teUs: proto === 'EV1527' ? evTeUs : undefined,
+        codeHex: isSubGhzProto ? evCodeHex : undefined,
+        frequencyMHz: isSubGhzProto ? evFreqMHz : undefined,
+        teUs: isSubGhzProto ? evTeUs : undefined,
         toggleBit: rc5Toggle,
         name: forgeName.trim() || undefined,
       });
@@ -344,20 +346,43 @@ export function SignalForgeView({
                 className="cyber-hud-select"
                 aria-label="Forge Protocol"
                 value={proto}
-                onChange={(e) => setProto(e.target.value as 'NEC' | 'SAMSUNG32' | 'SONY_SIRC12' | 'RC5' | 'EV1527')}
+                onChange={(e) => {
+                  const next = e.target.value as ForgeProto;
+                  setProto(next);
+                  if (next === 'EV1527') {
+                    setEvTeUs(350);
+                    setEvCodeHex('0xA1B2C3');
+                  } else if (next === 'CAME12') {
+                    setEvTeUs(320);
+                    setEvCodeHex('0x5A3');
+                  } else if (next === 'CAME24') {
+                    setEvTeUs(320);
+                    setEvCodeHex('0xA1B2C3');
+                  } else if (next === 'NICE_FLO12') {
+                    setEvTeUs(700);
+                    setEvCodeHex('0x5A3');
+                  } else if (next === 'NICE_FLO24') {
+                    setEvTeUs(700);
+                    setEvCodeHex('0xA1B2C3');
+                  }
+                }}
               >
                 <option value="NEC">IR: NEC (38 kHz)</option>
                 <option value="SAMSUNG32">IR: Samsung 32-bit (38 kHz)</option>
                 <option value="SONY_SIRC12">IR: Sony SIRC 12-bit (40 kHz)</option>
                 <option value="RC5">IR: Philips RC5 (36 kHz)</option>
                 <option value="EV1527">Sub-GHz: EV1527 / PT2262 (OOK)</option>
+                <option value="CAME12">Sub-GHz: CAME 12-bit Gate (OOK, 320 us)</option>
+                <option value="CAME24">Sub-GHz: CAME 24-bit Gate (OOK, 320 us)</option>
+                <option value="NICE_FLO12">Sub-GHz: NICE FLO 12-bit Gate (OOK, 700 us)</option>
+                <option value="NICE_FLO24">Sub-GHz: NICE FLO 24-bit Gate (OOK, 700 us)</option>
               </select>
             </label>
 
-            {proto === 'EV1527' ? (
+            {isSubGhzProto ? (
               <>
                 <label className="cyberdeck-labeled-field">
-                  <span>24-bit Code</span>
+                  <span>{proto === 'CAME12' || proto === 'NICE_FLO12' ? '12-bit Code' : '24-bit Code'}</span>
                   <input
                     type="text"
                     className="cyber-hud-input sdr-freq-input"

@@ -271,8 +271,53 @@ func ForgeProtocolSignal(req ForgeProtocolRequest) (SignalCapture, error) {
 			Modulation:   "OOK",
 			RawTimingsUS: EncodeEV1527SubGHz((code>>4)&0xFFFFF, uint8(code&0x0F), te),
 		}
+	case "CAME12", "CAME24", "NICE_FLO12", "NICE_FLO24":
+		is24 := strings.HasSuffix(proto, "24")
+		isCame := strings.HasPrefix(proto, "CAME")
+		bitLen := 12
+		mask := uint32(0xFFF)
+		defCode := uint32(0x5A3)
+		if is24 {
+			bitLen = 24
+			mask = 0xFFFFFF
+			defCode = 0xA1B2C3
+		}
+		code, err := parseHexUint32(req.CodeHex, defCode)
+		if err != nil {
+			return SignalCapture{}, err
+		}
+		code &= mask
+		freq := req.FrequencyMHz
+		if freq <= 0 {
+			freq = 433.92
+		}
+		te := req.TeUS
+		var timings []int
+		if isCame {
+			if te <= 0 {
+				te = 320
+			}
+			timings = EncodeCameSubGHz(code, bitLen, te)
+		} else {
+			if te <= 0 {
+				te = 700
+			}
+			timings = EncodeNiceFloSubGHz(code, bitLen, te)
+		}
+		hexFmt := fmt.Sprintf("0x%03X", code)
+		if is24 {
+			hexFmt = fmt.Sprintf("0x%06X", code)
+		}
+		cap = SignalCapture{
+			Kind:         SignalSubGHz,
+			Name:         firstNonEmpty(req.Name, fmt.Sprintf("Forged %s %s (%.2f MHz)", proto, hexFmt, freq)),
+			Source:       "forge",
+			FrequencyMHz: freq,
+			Modulation:   "OOK",
+			RawTimingsUS: timings,
+		}
 	default:
-		return SignalCapture{}, fmt.Errorf("unsupported forge protocol %q (supported: NEC, SAMSUNG32, SONY_SIRC12, RC5, EV1527)", req.Protocol)
+		return SignalCapture{}, fmt.Errorf("unsupported forge protocol %q (supported: NEC, SAMSUNG32, SONY_SIRC12, RC5, EV1527, CAME12, CAME24, NICE_FLO12, NICE_FLO24)", req.Protocol)
 	}
 
 	return NormalizeSignalCapture(cap), nil

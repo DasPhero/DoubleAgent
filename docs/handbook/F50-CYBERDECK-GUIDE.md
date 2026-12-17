@@ -92,7 +92,7 @@ Unknown RF (Sub-GHz OOK/FSK), IR, and wired digital pulse trains can be analyzed
    - The **`FRAME STRUCTURE & PREAMBLE`** card automatically estimates the elementary unit time **`Te`**, identifies leading preambles/AGC headers and inter-frame sync gaps, deduplicates repeating frames (`xN`), and flags repeat stubs (such as NEC `9000/-2250/+562`).
    - Click **`AUTO-ISOLATE FRAME`** to crop down to 1 clean replayable frame, or **`EXTRACT ALL UNIQUE`** to split multi-frame captures into separate signals.
 3. **Automatic Decoding (`DECODED DATA`):**
-   - Known protocols (`NEC`, `NEC_EXT`, `SAMSUNG32`, `SONY_SIRC12`, `RC5`, `EV1527`) decode directly into `ADDRESS` and `COMMAND / KEY`.
+   - Known protocols (`NEC`, `NEC_EXT`, `SAMSUNG32`, `SONY_SIRC12`, `RC5`, `EV1527`, `CAME12`, `CAME24`, `NICE_FLO12`, `NICE_FLO24`, `KEELOQ`) decode directly into `ADDRESS` and `COMMAND / KEY` (and can also be synthesized in `3 · FORGE → PROTOCOL BUILDER`).
    - Unknown raw signals automatically classify into **OOK PWM** (`1T/3T`, `3T/1T`), **Manchester / Biphase** (`1T`/`2T` IEEE 802.3), **Pulse-Distance**, or **Pulse-Width** with live **`LSB-first`** and **`Invert (0/1)`** toggles and one-click `COPY HEX` / `COPY ASCII`.
 4. **Bit-Level Diff & Multi-Signal Bit Matrix:**
    - Pick a second capture in **`Compare Diff`** to see side-by-side color-coded bit strips (`A` vs `B`), **XOR hex**, and grouped **STATIC** (Device ID / Header) vs **CHANGED** (Button / Counter / Checksum) bit ranges.

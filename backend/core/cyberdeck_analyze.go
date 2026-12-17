@@ -318,9 +318,12 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 					Note:           kf.Summary,
 				}
 			}
-		case proto == "EV1527" && hasAddr && hasCmd:
+		case (proto == "EV1527" || proto == "CAME24" || proto == "NICE_FLO24") && hasAddr && hasCmd:
 			code24 := ((addrVal & 0xFFFFF) << 4) | (cmdVal & 0xF)
 			rawBytes = []byte{byte((code24 >> 16) & 0xFF), byte((code24 >> 8) & 0xFF), byte(code24 & 0xFF)}
+		case (proto == "CAME12" || proto == "NICE_FLO12") && hasAddr && hasCmd:
+			code12 := ((addrVal & 0xFF) << 4) | (cmdVal & 0xF)
+			rawBytes = []byte{byte((code12 >> 8) & 0x0F), byte(code12 & 0xFF)}
 		case hasAddr && hasCmd:
 			if addrVal > 0xFF {
 				rawBytes = append(rawBytes, byte((addrVal>>8)&0xFF), byte(addrVal&0xFF))

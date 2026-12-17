@@ -481,7 +481,7 @@ func NormalizeSignalCapture(c SignalCapture) SignalCapture {
 		}
 	}
 	if c.Kind == SignalSubGHz {
-		if (c.Protocol == "" || strings.EqualFold(c.Protocol, "RAW") || strings.EqualFold(c.Protocol, "OOK") || strings.EqualFold(c.Protocol, "OOK_RAW")) && len(c.RawTimingsUS) >= 48 {
+		if (c.Protocol == "" || strings.EqualFold(c.Protocol, "RAW") || strings.EqualFold(c.Protocol, "OOK") || strings.EqualFold(c.Protocol, "OOK_RAW")) && len(c.RawTimingsUS) >= 25 {
 			if kf, ok := DecodeKeeLoqSubGHz(c.RawTimingsUS); ok {
 				c.Protocol = "KEELOQ"
 				if c.Address == "" {
@@ -493,7 +493,15 @@ func NormalizeSignalCapture(c SignalCapture) SignalCapture {
 				if c.RawHex == "" {
 					c.RawHex = kf.HoppingCodeHex
 				}
-			} else {
+			} else if proto, addr, cmd := DecodeCameOrNiceFloSubGHz(c.RawTimingsUS); proto != "RAW" {
+				c.Protocol = proto
+				if c.Address == "" {
+					c.Address = addr
+				}
+				if c.Command == "" {
+					c.Command = cmd
+				}
+			} else if len(c.RawTimingsUS) >= 48 {
 				proto, addr, cmd := DecodeEV1527SubGHz(c.RawTimingsUS)
 				if proto != "RAW" {
 					c.Protocol = proto
