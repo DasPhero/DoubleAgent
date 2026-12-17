@@ -659,6 +659,9 @@ func AnalyzeLogicChannels(res LogicCaptureResult) []LogicChannelFingerprint {
 			stdBaud := snapStandardBaud(baudEst)
 			fp.LikelyType = "UART_CANDIDATE"
 			fp.Hint = fmt.Sprintf("Fast serial bursts ~%d baud candidate (min %.1f us)", stdBaud, minW)
+		case transitions >= 6 && minW >= 20.0 && minW <= 160.0 && duty >= 85.0 && maxW >= 600.0:
+			fp.LikelyType = "WIEGAND_D0_D1"
+			fp.Hint = fmt.Sprintf("Active-low short pulses (%.0f us) with high idle — probable Wiegand D0/D1 access reader line", minW)
 		case transitions >= 6 && minW >= 180.0 && maxW >= 900.0:
 			fp.LikelyType = "IR_OR_OOK_BURST"
 			fp.Hint = fmt.Sprintf("Baseband pulse burst %.0f..%.0f us (IR / Sub-GHz OOK candidate — extractable to TX)", minW, maxW)

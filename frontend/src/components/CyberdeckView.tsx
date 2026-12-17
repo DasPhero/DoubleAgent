@@ -6,6 +6,7 @@ import { LogicAndBusView, type BusFramePreset } from './LogicAndBusView';
 import { RfidNfcView } from './RfidNfcView';
 import { WirelessAuditView } from './WirelessAuditView';
 import { SignalForgeView } from './SignalForgeView';
+import { IotProtocolsView } from './IotProtocolsView';
 import { CyberdeckFlashModal } from './CyberdeckFlashModal';
 import {
   DISCOVER_SCENARIOS,
@@ -2670,6 +2671,12 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   }}
                   onSaveToEvidence={onSaveToEvidence}
                 />
+              ) : discoverScenario === 'iot-discovery' || discoverScenario === 'lora-nrf24' ? (
+                <IotProtocolsView
+                  mode={discoverScenario}
+                  deckStatus={deckStatus}
+                  onSaveToEvidence={onSaveToEvidence}
+                />
               ) : (
                 <div className="cyberdeck-direct-capture">
                   {discoverScenario === 'subghz-rx' && (
@@ -2906,6 +2913,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                     <option value="ir-nec-multikey">Demo: 38 kHz NEC IR 3-Key</option>
                     <option value="rf-manchester">Demo: 433 MHz Manchester Sensor</option>
                     <option value="ir-raw-38k-tap">Demo: Raw 38 kHz IR LED Tap (Active-Low)</option>
+                    <option value="keeloq-rolling">Demo: KeeLoq 66-bit Rolling Code (3 Presses)</option>
                   </select>
                   <button
                     type="button"
@@ -3162,6 +3170,17 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   <div className="cyberdeck-muted-note">
                     {bitMatrix.summary} · Highlighted bits vary across captures (Button / Key / Counter); muted bits are constant (Device ID / Header).
                   </div>
+                  {bitMatrix.rollingNote && (
+                    <div
+                      className={`cyberdeck-rolling-verdict ${
+                        bitMatrix.rollingVerdict === 'ROLLING_CODE' || bitMatrix.rollingVerdict === 'ENCRYPTED_OR_ROLLING'
+                          ? 'rolling'
+                          : 'fixed'
+                      }`}
+                    >
+                      <CyberIcon name="shield" size={12} /> {bitMatrix.rollingNote}
+                    </div>
+                  )}
                   <div className="cyberdeck-bitmatrix-table">
                     {bitMatrix.rows.map((row) => {
                       const isActive = displayedCapture?.id === row.captureId;

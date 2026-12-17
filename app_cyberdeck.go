@@ -632,6 +632,8 @@ func (a *App) DecodeCyberdeckLogic(res core.LogicCaptureResult, proto string, ch
 		return core.DecodeLogicI2C(res.Samples, chA, chB)
 	case "SPI":
 		return core.DecodeLogicSPI(res.Samples, chA, chB, chC)
+	case "WIEGAND":
+		return core.DecodeLogicWiegand(res.Samples, res.SampleRateHz, chA, chB)
 	default:
 		return nil
 	}
@@ -1062,4 +1064,90 @@ func (a *App) LoadCyberdeckDemoSignal(preset string) (core.SignalImportResult, e
 		res.PrimaryCapture = res.Captures[0]
 	}
 	return res, nil
+}
+
+// --- Wiegand, Smart-Meter (wM-Bus), LoRa, nRF24 ShockBurst & Passive IoT Discovery (F-50) ---
+
+// EncodeCyberdeckWiegand builds a parity-valid 26-bit or 34-bit Wiegand access-control frame (F-50).
+func (a *App) EncodeCyberdeckWiegand(bitLen int, facilityCode uint32, cardNumber uint32) (core.WiegandFrame, error) {
+	return core.EncodeWiegandFrame(bitLen, facilityCode, cardNumber)
+}
+
+// SendCyberdeckWiegand transmits a Wiegand bit sequence over D0/D1 GPIOs on the connected deck (F-50).
+func (a *App) SendCyberdeckWiegand(req core.WiegandTxRequest) (core.WiegandFrame, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().SendWiegandFrame(ctx, req)
+}
+
+// ParseCyberdeckWMBusFrame decodes a Wireless M-Bus (EN 13757-4) Smart-Meter hex frame (F-50).
+func (a *App) ParseCyberdeckWMBusFrame(hexStr string) (core.SmartMeterReading, error) {
+	return core.ParseWMBusFrame(hexStr)
+}
+
+// ListCyberdeckSampleSmartMeters returns synthetic Wireless M-Bus 868 MHz demo meter frames (F-50).
+func (a *App) ListCyberdeckSampleSmartMeters() []core.SmartMeterReading {
+	return core.SampleWMBusFrames()
+}
+
+// ComputeCyberdeckLoRaAirtime calculates Semtech LoRa symbol duration and time-on-air (F-50).
+func (a *App) ComputeCyberdeckLoRaAirtime(cfg core.LoRaConfig, payloadBytes int) (core.LoRaAirtimeResult, error) {
+	return core.ComputeLoRaAirtime(cfg, payloadBytes)
+}
+
+// ParseCyberdeckLoRaFrame dissects a raw LoRa / LoRaWAN / Meshtastic hex frame (F-50).
+func (a *App) ParseCyberdeckLoRaFrame(hexStr string, freqMHz float64, rssi int, snr float64, syncWordHex string) (core.LoRaPacket, error) {
+	return core.ParseLoRaFrame(hexStr, freqMHz, rssi, snr, syncWordHex)
+}
+
+// RunCyberdeckLoRaScan listens for LoRa / LoRaWAN / Meshtastic packets on the connected deck (F-50).
+func (a *App) RunCyberdeckLoRaScan(cfg core.LoRaConfig) ([]core.LoRaPacket, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().RunLoRaReceive(ctx, cfg)
+}
+
+// SendCyberdeckLoRaPacket transmits a LoRa frame via an attached SX1276/SX1262 module (F-50).
+func (a *App) SendCyberdeckLoRaPacket(req core.LoRaTxRequest) (core.LoRaPacket, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().SendLoRaPacket(ctx, req)
+}
+
+// RunCyberdeckNrf24Scan sweeps all 126 nRF24L01+ channels (2400..2525 MHz) for active ShockBurst devices (F-50).
+func (a *App) RunCyberdeckNrf24Scan() (core.Nrf24ScanResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().RunNrf24Scan(ctx)
+}
+
+// ParseCyberdeckNrf24Packet dissects an Enhanced ShockBurst address + payload with CRC-16 and HID classification (F-50).
+func (a *App) ParseCyberdeckNrf24Packet(addrHex string, payloadHex string, channel int, dataRate string) (core.Nrf24Packet, error) {
+	return core.ParseNrf24ShockBurstPacket(addrHex, payloadHex, channel, dataRate)
+}
+
+// SendCyberdeckNrf24Packet transmits a 2.4 GHz Enhanced ShockBurst frame via nRF24L01+ (F-50).
+func (a *App) SendCyberdeckNrf24Packet(req core.Nrf24TxRequest) (core.Nrf24Packet, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().SendNrf24Packet(ctx, req)
+}
+
+// RunCyberdeckPassiveIotDiscovery runs pure-Go mDNS, SSDP/UPnP & ONVIF WS-Discovery on the active host (or F-49 Remote Daemon) (F-50).
+func (a *App) RunCyberdeckPassiveIotDiscovery(timeoutSec int, simulate bool) core.PassiveIotDiscoveryResult {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return wireless.RunPassiveIotDiscovery(ctx, timeoutSec, simulate)
 }

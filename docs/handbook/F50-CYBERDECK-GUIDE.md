@@ -99,3 +99,21 @@ Unknown RF (Sub-GHz OOK/FSK), IR, and wired digital pulse trains can be analyzed
    - Whenever 2 or more captures in Recent Signals share the same bit width, the **`MULTI-SIGNAL BIT MATRIX`** aligns all of them automatically so fixed ID columns stay muted while changing button/sensor columns light up.
 5. **Replay & Forge:**
    - Click **`TX VIA CC1101 (...)`** or **`TX VIA IR_TX (...)`** to transmit the isolated frame directly, **`SAVE AS QUICKHACK`** to store it in your Vault, or move to **`3 · FORGE`** to synthesize additional button codes and load standalone RP2040/ESP Flash Slots.
+
+---
+
+## Extended IoT, Access Control & Passive LAN Discovery
+
+- **Wiegand 26 / 34 / 37-Bit (`1 · DISCOVER → BLIND PROBE` & `3 · FORGE → WIEGAND 26 / 34`):**
+  - Tap active-low `D0` and `D1` reader lines (use a 3.3V divider if the reader is 5V!), select **`Decode: Wiegand (D0/D1)`** in `BLIND PROBE`, and extract Facility Code, Card Number, and Even/Odd parity automatically.
+  - Use **`3 · FORGE → WIEGAND 26 / 34`** to compute parity-valid credentials and transmit over `wiegand_d0` / `wiegand_d1` GPIOs (`wiegand.tx`).
+- **Rolling-Code & KeeLoq 66-Bit Detection (`2 · ANALYZE`):**
+  - Captures of 66-bit KeeLoq (HCS200/HCS301) frames auto-decode into **28-bit Serial**, **4-bit Button**, and **32-bit Encrypted Hopping Code**.
+  - Whenever 2+ equal-width captures appear in the **`MULTI-SIGNAL BIT MATRIX`**, DoubleAgent automatically classifies **FIXED CODE** (replayable) vs. **FIXED DEVICE ID + DYNAMIC KEY** vs. **ROLLING CODE DETECTED** (high-entropy avalanche hopping). Try it with **`Demo: KeeLoq 66-bit Rolling Code (3 Presses)`**.
+- **Passive LAN / IoT Discovery (`1 · DISCOVER → IOT RADAR`):**
+  - Runs pure-Go multicast discovery (**ONVIF WS-Discovery** on UDP 3702, **mDNS** on UDP 5353, **SSDP/UPnP** on UDP 1900) on the local interface — or inside a target network when attached via **`F-49` Remote Daemon**.
+  - Discovers IP cameras with ONVIF SOAP & inferred `rtsp://<ip>:554/stream1` endpoints, MQTT brokers, smart-home hubs, and exports findings straight to Evidence Vault.
+- **Smart-Meters (wM-Bus 868 MHz), LoRa/LoRaWAN/Meshtastic & nRF24L01+ ShockBurst (`1 · DISCOVER → LORA / NRF24`):**
+  - **Smart-Meter (wM-Bus 868):** Dissects EN 13757-4 Wireless M-Bus hex frames (Kamstrup, Techem, Diehl/Izar, Landis+Gyr), identifies Cleartext (Mode 0) vs. AES-128-CBC (Mode 5/7), and extracts plaintext Volume/Energy/Temperature records. Also adds an `868.95 MHz (wM-Bus)` quick preset in `SDR SPECTRUM`.
+  - **LoRa / LoRaWAN / Meshtastic:** Dissects LoRaWAN 1.0/1.1 frames (Join-Request, DevAddr, FCnt, FPort, MIC) and Meshtastic headers (`SyncWord 0x2B`), calculates Semtech SF7–SF12 airtime, and supports live RX/TX on an attached SX1276/RFM95/SX1262 module (or offline Simulator).
+  - **nRF24L01+ Enhanced ShockBurst (2.4 GHz):** Sweeps 126 channels (`2400–2525 MHz`), computes CRC-16-CCITT, flags Logitech/Microsoft 2.4 GHz HID frames, and supports ESB TX (with offline Simulator support).

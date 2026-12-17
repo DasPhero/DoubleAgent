@@ -79,6 +79,9 @@ type bridgeResponse struct {
 	ZigbeeCh []core.ZigbeeChannelReport  `json:"zigbee_ch,omitempty"`
 	// Phase 6: Active Wi-Fi deauthentication field
 	DeauthSent int `json:"deauth_sent,omitempty"`
+	// Extended RF fields (LoRa / nRF24)
+	Packets  json.RawMessage `json:"packets,omitempty"`
+	Channels json.RawMessage `json:"channels,omitempty"`
 }
 
 // Manager implements core.SignalBackend over DA-BRIDGE v1 NDJSON-over-Serial (F-50, ADR-0011).

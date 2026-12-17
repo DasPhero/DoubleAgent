@@ -277,6 +277,47 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 
 		var rawBytes []byte
 		switch {
+		case proto == "KEELOQ":
+			if kf, ok := DecodeKeeLoqSubGHz(norm.RawTimingsUS); ok {
+				hopVal, _ := parseHexFlexible(kf.HoppingCodeHex)
+				serVal, _ := parseHexFlexible(kf.SerialHex)
+				btnVal, _ := parseHexFlexible(kf.ButtonHex)
+				fixed32 := (serVal & 0x0FFFFFFF) | ((btnVal & 0xF) << 28)
+				status2 := uint8(0)
+				if kf.LowBattery {
+					status2 |= 1
+				}
+				if kf.RepeatFlag {
+					status2 |= 2
+				}
+				// 66-bit LSB-first stream: 32-bit Hop + 28-bit Serial + 4-bit Button + 2-bit Status
+				kBits := make([]int, 0, 66)
+				for i := 0; i < 32; i++ {
+					kBits = append(kBits, int((hopVal>>uint(i))&1))
+				}
+				for i := 0; i < 32; i++ {
+					kBits = append(kBits, int((fixed32>>uint(i))&1))
+				}
+				kBits = append(kBits, int(status2&1), int((status2>>1)&1))
+				if invertBits {
+					for i := range kBits {
+						kBits[i] ^= 1
+					}
+				}
+				packed := packBitsToBytes(kBits, lsbFirst)
+				return SignalDecodedData{
+					Protocol:       "KEELOQ",
+					Encoding:       fmt.Sprintf("KeeLoq 66-bit Rolling Code (Te ~%d us)", kf.UnitTimeUS),
+					BitCount:       len(kBits),
+					Bits:           formatBitGroups(kBits),
+					HexBytes:       formatCoreSpacedHex(packed),
+					DecimalValues:  formatDecimalList(packed),
+					AsciiText:      formatAsciiSafe(packed),
+					AddressSummary: fmt.Sprintf("Serial %s", kf.SerialHex),
+					CommandSummary: fmt.Sprintf("Btn %s · Hop %s", kf.ButtonHex, kf.HoppingCodeHex),
+					Note:           kf.Summary,
+				}
+			}
 		case proto == "EV1527" && hasAddr && hasCmd:
 			code24 := ((addrVal & 0xFFFFF) << 4) | (cmdVal & 0xF)
 			rawBytes = []byte{byte((code24 >> 16) & 0xFF), byte((code24 >> 8) & 0xFF), byte(code24 & 0xFF)}

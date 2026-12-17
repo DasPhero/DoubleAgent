@@ -7,7 +7,9 @@ export type DiscoverScenarioId =
   | 'sdr-spectrum'
   | 'bus-tools'
   | 'rfid-nfc'
-  | 'wireless-ble';
+  | 'wireless-ble'
+  | 'iot-discovery'
+  | 'lora-nrf24';
 
 export interface DiscoverScenarioDef {
   id: DiscoverScenarioId;
@@ -201,6 +203,53 @@ export const DISCOVER_SCENARIOS: DiscoverScenarioDef[] = [
     ],
     nextStep: 'Save discovered BLE GATT control commands as Quickhacks or export Wi-Fi reports to Evidence.',
     buildWireJson: () => JSON.stringify({ id: 1, cmd: 'wifi.scan' }, null, 2),
+  },
+  {
+    id: 'iot-discovery',
+    label: 'PASSIVE LAN / IOT RADAR',
+    shortLabel: 'IOT RADAR',
+    icon: 'globe',
+    badge: 'ONVIF · RTSP · MDNS · SSDP · MQTT',
+    recommendedBoards: 'Host Network Interface or Remote Daemon',
+    requiredPins: [],
+    summary: 'Discover IP cameras (ONVIF/RTSP), MQTT brokers, UPnP/SSDP bridges, ESPHome/HomeKit nodes, and smart-home hubs passively on the local LAN (or on a remote network when attached via Remote Daemon).',
+    safetyWarning: 'Multicast discovery probes stay strictly within the local L2 broadcast domain (TTL 1). Authorized networks only.',
+    buildWiring: () => [
+      'No microcontroller required: runs directly from Go on your active LAN interface',
+      'Attach to a Remote Daemon host to run LAN discovery directly inside a target VLAN/drop-box',
+      'Use RUN SIM DEMO to explore IP Camera (ONVIF/RTSP), MQTT, Hue Bridge, and BLE Beacon parsing offline',
+    ],
+    whatToExpect: [
+      'ONVIF WS-Discovery (UDP 3702) finds IP cameras and infers rtsp://<ip>:554/stream1 & ONVIF SOAP URLs',
+      'mDNS (UDP 5353) reveals _rtsp._tcp, _mqtt._tcp, _esphome._tcp, _hap._tcp, and _http._tcp services',
+      'SSDP/UPnP (UDP 1900) uncovers smart-home bridges, NAS boxes, routers, and XML description URLs',
+    ],
+    nextStep: 'Copy discovered ONVIF/HTTP URLs into API Tester, test RTSP endpoints, or export findings straight into Evidence Vault.',
+    buildWireJson: () => JSON.stringify({ discovery: ['ssdp:1900', 'onvif:3702', 'mdns:5353'], timeout_s: 3 }, null, 2),
+  },
+  {
+    id: 'lora-nrf24',
+    label: 'LORA · NRF24 · SMART METERS',
+    shortLabel: 'LORA / NRF24',
+    icon: 'broadcast',
+    badge: 'SX1276 · NRF24L01+ · WM-BUS',
+    recommendedBoards: 'Pi Pico / ESP32 (+ SX1276/SX1262 or nRF24L01+) · RTL-SDR',
+    requiredPins: ['spi_sck', 'spi_miso', 'spi_mosi', 'lora_cs', 'lora_rst', 'nrf24_ce', 'nrf24_csn'],
+    summary: 'Inspect 868 MHz Wireless M-Bus Smart-Meters, dissect & transmit LoRa/LoRaWAN/Meshtastic frames (SX1276/SX1262), and scan 2.4 GHz Nordic Enhanced ShockBurst devices (nRF24L01+).',
+    safetyWarning: 'BOTH SX1276/SX1262 AND nRF24L01+ ARE STRICTLY 3.3V! Always attach a matched antenna to LoRa before TX to protect the PA.',
+    buildWiring: (pins) => [
+      `Shared SPI: SCK -> ${pinLabel(pins, 'spi_sck', 'SCK')} · MISO -> ${pinLabel(pins, 'spi_miso', 'MISO')} · MOSI -> ${pinLabel(pins, 'spi_mosi', 'MOSI')}`,
+      `LoRa SX1276/RFM95: NSS/CS -> ${pinLabel(pins, 'lora_cs', 'LORA_CS')} · RST -> ${pinLabel(pins, 'lora_rst', 'LORA_RST')} · DIO0 -> ${pinLabel(pins, 'lora_dio0', 'LORA_DIO0')} · 3.3V ONLY`,
+      `nRF24L01+: CE -> ${pinLabel(pins, 'nrf24_ce', 'NRF24_CE')} · CSN -> ${pinLabel(pins, 'nrf24_csn', 'NRF24_CSN')} · 3.3V (+ 10 uF decoup cap recommended)`,
+      'Smart-Meters (868.95 MHz wM-Bus): receive via RTL-SDR / rtl_433 or paste raw wM-Bus hex directly into the dissector',
+    ],
+    whatToExpect: [
+      'wM-Bus Dissector decodes Manufacturer (Kamstrup, Techem, Diehl, Izar), 8-digit Serial, Encryption Mode, and cleartext readings',
+      'LoRaWAN Dissector extracts MType, DevAddr, FCnt, FPort, MIC, Meshtastic headers, and Semtech SF7-SF12 airtime',
+      'nRF24L01+ sweeps 126 channels (2400..2525 MHz), computes CRC-16-CCITT, and flags Logitech/Microsoft 2.4 GHz HID frames',
+    ],
+    nextStep: 'Run in Simulator to test all 3 dissectors immediately, or attach an SX1276 / nRF24L01+ SPI module for live RF ops.',
+    buildWireJson: () => JSON.stringify({ id: 1, cmd: 'lora.rx', freq_mhz: 868.1, sf: 7, bw_khz: 125, sync_word: '0x34' }, null, 2),
   },
 ];
 

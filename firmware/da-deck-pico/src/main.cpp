@@ -5,11 +5,13 @@
 
 #include "mod_bus.h"
 #include "mod_logic.h"
+#include "mod_rf_ext.h"
 #include "mod_rfid_nfc.h"
 
 static PicoLogicModule gLogic;
 static DeckBusModule gBus;
 static DeckRfidNfcModule gRfidNfc;
+static DeckRfExtModule gRfExt;
 static String gLineBuf;
 static unsigned long gSlotLastRunMs[DA_SLOT_CAPACITY + 1] = {0};
 
@@ -19,6 +21,13 @@ static int gPinSck = 18;
 static int gPinMiso = 16;
 static int gPinMosi = 19;
 static int gPinCs = 17;
+static int gPinLoraCs = 10;
+static int gPinLoraRst = 11;
+static int gPinLoraDio0 = 12;
+static int gPinNrfCe = 13;
+static int gPinNrfCsn = 21;
+static int gPinWiegandD0 = 2;
+static int gPinWiegandD1 = 3;
 
 static String picoSlotPath(int slot) {
   return String("/slot_") + String(slot) + String(".json");
@@ -56,6 +65,9 @@ static void handleCaps(uint64_t id) {
   mods.add("hid");
   mods.add("rfid");
   mods.add("nfc");
+  mods.add("lora");
+  mods.add("nrf24");
+  mods.add("wiegand");
 
   JsonObject pins = resp["pins"].to<JsonObject>();
   pins["i2c_sda"] = gPinSda;
@@ -64,6 +76,13 @@ static void handleCaps(uint64_t id) {
   pins["spi_miso"] = gPinMiso;
   pins["spi_mosi"] = gPinMosi;
   pins["cc1101_cs"] = gPinCs;
+  pins["lora_cs"] = gPinLoraCs;
+  pins["lora_rst"] = gPinLoraRst;
+  pins["lora_dio0"] = gPinLoraDio0;
+  pins["nrf24_ce"] = gPinNrfCe;
+  pins["nrf24_csn"] = gPinNrfCsn;
+  pins["wiegand_d0"] = gPinWiegandD0;
+  pins["wiegand_d1"] = gPinWiegandD1;
 
   JsonArray slots = resp["slots"].to<JsonArray>();
   for (int s = 1; s <= DA_SLOT_CAPACITY; s++) {
@@ -220,7 +239,15 @@ static void processLine(const String& line) {
       if (pins["spi_miso"].is<int>()) gPinMiso = pins["spi_miso"].as<int>();
       if (pins["spi_mosi"].is<int>()) gPinMosi = pins["spi_mosi"].as<int>();
       if (pins["cc1101_cs"].is<int>()) gPinCs = pins["cc1101_cs"].as<int>();
+      if (pins["lora_cs"].is<int>()) gPinLoraCs = pins["lora_cs"].as<int>();
+      if (pins["lora_rst"].is<int>()) gPinLoraRst = pins["lora_rst"].as<int>();
+      if (pins["lora_dio0"].is<int>()) gPinLoraDio0 = pins["lora_dio0"].as<int>();
+      if (pins["nrf24_ce"].is<int>()) gPinNrfCe = pins["nrf24_ce"].as<int>();
+      if (pins["nrf24_csn"].is<int>()) gPinNrfCsn = pins["nrf24_csn"].as<int>();
+      if (pins["wiegand_d0"].is<int>()) gPinWiegandD0 = pins["wiegand_d0"].as<int>();
+      if (pins["wiegand_d1"].is<int>()) gPinWiegandD1 = pins["wiegand_d1"].as<int>();
       gBus.begin(gPinSda, gPinScl, gPinSck, gPinMiso, gPinMosi, gPinCs);
+      gRfExt.begin(gPinLoraCs, gPinLoraRst, gPinLoraDio0, gPinNrfCe, gPinNrfCsn, gPinWiegandD0, gPinWiegandD1);
     }
     sendOk(id);
     return;
@@ -427,6 +454,99 @@ static void processLine(const String& line) {
     return;
   }
 
+  if (cmd == "wiegand.tx") {
+    String bits = req["bits"] | "";
+    int pulseUs = req["pulse_us"] | 50;
+    int intervalUs = req["interval_us"] | 2000;
+    if (!gRfExt.sendWiegand(bits, pulseUs, intervalUs)) {
+      sendErr(id, "wiegand.tx failed: invalid bits or pins");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "lora.rx") {
+    float freq = req["freq_mhz"] | 868.1f;
+    int sf = req["sf"] | 7;
+    float bw = req["bw_khz"] | 125.0f;
+    int cr = req["cr"] | 5;
+    String swStr = req["sync_word"] | "0x34";
+    uint8_t sw = (uint8_t)strtoul(swStr.c_str(), nullptr, 16);
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    JsonArray pkts = resp["packets"].to<JsonArray>();
+    if (!gRfExt.loraRxWindow(freq, sf, bw, cr, sw, pkts, 1200)) {
+      sendErr(id, "SX1276/RFM95 LoRa module not detected on SPI");
+      return;
+    }
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "lora.tx") {
+    float freq = req["freq_mhz"] | 868.1f;
+    int sf = req["sf"] | 7;
+    float bw = req["bw_khz"] | 125.0f;
+    int cr = req["cr"] | 5;
+    int dbm = req["tx_dbm"] | 14;
+    String swStr = req["sync_word"] | "0x34";
+    uint8_t sw = (uint8_t)strtoul(swStr.c_str(), nullptr, 16);
+    String hexStr = req["hex"] | "";
+    uint8_t buf[250];
+    size_t n = 0;
+    for (unsigned int i = 0; i + 1 < hexStr.length() && n < sizeof(buf); i += 2) {
+      char pair[3] = {hexStr[i], hexStr[i + 1], 0};
+      buf[n++] = (uint8_t)strtoul(pair, nullptr, 16);
+    }
+    if (!gRfExt.loraTx(freq, sf, bw, cr, sw, dbm, buf, n)) {
+      sendErr(id, "SX1276/RFM95 LoRa TX failed (module not connected?)");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "nrf24.scan") {
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    JsonArray chs = resp["channels"].to<JsonArray>();
+    resp["packets"].to<JsonArray>();
+    if (!gRfExt.nrf24Scan(chs)) {
+      sendErr(id, "nRF24L01+ module not detected on SPI");
+      return;
+    }
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "nrf24.tx") {
+    int ch = req["ch"] | 76;
+    String addrHex = req["addr"] | "";
+    String payHex = req["hex"] | "";
+    String rate = req["rate"] | "2M";
+    uint8_t addr[5], pay[32];
+    size_t aLen = 0, pLen = 0;
+    for (unsigned int i = 0; i + 1 < addrHex.length() && aLen < 5; i += 2) {
+      char pair[3] = {addrHex[i], addrHex[i + 1], 0};
+      addr[aLen++] = (uint8_t)strtoul(pair, nullptr, 16);
+    }
+    for (unsigned int i = 0; i + 1 < payHex.length() && pLen < 32; i += 2) {
+      char pair[3] = {payHex[i], payHex[i + 1], 0};
+      pay[pLen++] = (uint8_t)strtoul(pair, nullptr, 16);
+    }
+    if (!gRfExt.nrf24Tx(ch, addr, aLen, pay, pLen, rate)) {
+      sendErr(id, "nRF24L01+ TX failed (module not connected?)");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
   sendErr(id, "unknown DA-BRIDGE Pico command");
 }
 
@@ -436,6 +556,7 @@ void setup() {
   gLogic.begin();
   gBus.begin(gPinSda, gPinScl, gPinSck, gPinMiso, gPinMosi, gPinCs);
   gRfidNfc.begin(1, 0, gPinSda, gPinScl);
+  gRfExt.begin(gPinLoraCs, gPinLoraRst, gPinLoraDio0, gPinNrfCe, gPinNrfCsn, gPinWiegandD0, gPinWiegandD1);
 
   // Execute any standalone "boot" slots persisted in RP2040 LittleFS
   for (int s = 1; s <= DA_SLOT_CAPACITY; s++) {

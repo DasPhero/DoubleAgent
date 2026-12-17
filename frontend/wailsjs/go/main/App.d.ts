@@ -55,6 +55,8 @@ export function ClearWorkspace():Promise<void>;
 
 export function CloseRemoteEdit(arg1:string):Promise<void>;
 
+export function ComputeCyberdeckLoRaAirtime(arg1:core.LoRaConfig,arg2:number):Promise<core.LoRaAirtimeResult>;
+
 export function ConnectApiWebSocket(arg1:core.ApiWsConnectRequest):Promise<core.ApiWsConnectResult>;
 
 export function ConnectCyberdeck(arg1:string,arg2:number):Promise<core.DeckDeviceInfo>;
@@ -168,6 +170,8 @@ export function DuplicateSession(arg1:string,arg2:core.TerminalSize):Promise<str
 export function EnableQuickUnlock():Promise<void>;
 
 export function EncodeCyberdeckMessage(arg1:core.EncodeMessageRequest):Promise<core.EncodeMessageResult>;
+
+export function EncodeCyberdeckWiegand(arg1:number,arg2:number,arg3:number):Promise<core.WiegandFrame>;
 
 export function ExecuteApiAiChat(arg1:core.ApiAiChatRequest):Promise<core.ApiAiChatResult>;
 
@@ -381,6 +385,8 @@ export function ListCyberdeckBoards():Promise<Array<core.BoardSpec>>;
 
 export function ListCyberdeckRecentCaptures():Promise<Array<core.SignalCapture>>;
 
+export function ListCyberdeckSampleSmartMeters():Promise<Array<core.SmartMeterReading>>;
+
 export function ListDeckPinoutProfiles():Promise<Array<core.BoardPinoutProfile>>;
 
 export function ListEngagements():Promise<Array<core.Engagement>>;
@@ -459,6 +465,12 @@ export function OpenTerminalWithOptions(arg1:string,arg2:core.TerminalSpawnOptio
 
 export function ParseApiCurl(arg1:string):Promise<core.ApiRequestItem>;
 
+export function ParseCyberdeckLoRaFrame(arg1:string,arg2:number,arg3:number,arg4:number,arg5:string):Promise<core.LoRaPacket>;
+
+export function ParseCyberdeckNrf24Packet(arg1:string,arg2:string,arg3:number,arg4:string):Promise<core.Nrf24Packet>;
+
+export function ParseCyberdeckWMBusFrame(arg1:string):Promise<core.SmartMeterReading>;
+
 export function ParseEngagementScopeRanges(arg1:string):Promise<Array<core.TargetRange>>;
 
 export function ParseOTPAuthURI(arg1:string):Promise<core.TotpRecord>;
@@ -521,7 +533,13 @@ export function RunCyberdeckI2CScan():Promise<core.BusI2CScanResult>;
 
 export function RunCyberdeckI2CXfer(arg1:core.BusI2CXferRequest):Promise<core.BusI2CXferResult>;
 
+export function RunCyberdeckLoRaScan(arg1:core.LoRaConfig):Promise<Array<core.LoRaPacket>>;
+
 export function RunCyberdeckLogicCapture(arg1:core.LogicCaptureRequest):Promise<core.LogicCaptureResult>;
+
+export function RunCyberdeckNrf24Scan():Promise<core.Nrf24ScanResult>;
+
+export function RunCyberdeckPassiveIotDiscovery(arg1:number,arg2:boolean):Promise<core.PassiveIotDiscoveryResult>;
 
 export function RunCyberdeckSpiTransfer(arg1:core.BusSpiTransferRequest):Promise<core.BusSpiTransferResult>;
 
@@ -614,6 +632,12 @@ export function SelectDirectoryDialog(arg1:string):Promise<string>;
 export function SelectFileDialog(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function SendApiWebSocketFrame(arg1:core.ApiWsSendRequest):Promise<void>;
+
+export function SendCyberdeckLoRaPacket(arg1:core.LoRaTxRequest):Promise<core.LoRaPacket>;
+
+export function SendCyberdeckNrf24Packet(arg1:core.Nrf24TxRequest):Promise<core.Nrf24Packet>;
+
+export function SendCyberdeckWiegand(arg1:core.WiegandTxRequest):Promise<core.WiegandFrame>;
 
 export function SendPivotInput(arg1:string,arg2:string):Promise<void>;
 

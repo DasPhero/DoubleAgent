@@ -106,6 +106,10 @@ export function CloseRemoteEdit(arg1) {
   return window['go']['main']['App']['CloseRemoteEdit'](arg1);
 }
 
+export function ComputeCyberdeckLoRaAirtime(arg1, arg2) {
+  return window['go']['main']['App']['ComputeCyberdeckLoRaAirtime'](arg1, arg2);
+}
+
 export function ConnectApiWebSocket(arg1) {
   return window['go']['main']['App']['ConnectApiWebSocket'](arg1);
 }
@@ -332,6 +336,10 @@ export function EnableQuickUnlock() {
 
 export function EncodeCyberdeckMessage(arg1) {
   return window['go']['main']['App']['EncodeCyberdeckMessage'](arg1);
+}
+
+export function EncodeCyberdeckWiegand(arg1, arg2, arg3) {
+  return window['go']['main']['App']['EncodeCyberdeckWiegand'](arg1, arg2, arg3);
 }
 
 export function ExecuteApiAiChat(arg1) {
@@ -758,6 +766,10 @@ export function ListCyberdeckRecentCaptures() {
   return window['go']['main']['App']['ListCyberdeckRecentCaptures']();
 }
 
+export function ListCyberdeckSampleSmartMeters() {
+  return window['go']['main']['App']['ListCyberdeckSampleSmartMeters']();
+}
+
 export function ListDeckPinoutProfiles() {
   return window['go']['main']['App']['ListDeckPinoutProfiles']();
 }
@@ -914,6 +926,18 @@ export function ParseApiCurl(arg1) {
   return window['go']['main']['App']['ParseApiCurl'](arg1);
 }
 
+export function ParseCyberdeckLoRaFrame(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['ParseCyberdeckLoRaFrame'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function ParseCyberdeckNrf24Packet(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['ParseCyberdeckNrf24Packet'](arg1, arg2, arg3, arg4);
+}
+
+export function ParseCyberdeckWMBusFrame(arg1) {
+  return window['go']['main']['App']['ParseCyberdeckWMBusFrame'](arg1);
+}
+
 export function ParseEngagementScopeRanges(arg1) {
   return window['go']['main']['App']['ParseEngagementScopeRanges'](arg1);
 }
@@ -1038,8 +1062,20 @@ export function RunCyberdeckI2CXfer(arg1) {
   return window['go']['main']['App']['RunCyberdeckI2CXfer'](arg1);
 }
 
+export function RunCyberdeckLoRaScan(arg1) {
+  return window['go']['main']['App']['RunCyberdeckLoRaScan'](arg1);
+}
+
 export function RunCyberdeckLogicCapture(arg1) {
   return window['go']['main']['App']['RunCyberdeckLogicCapture'](arg1);
+}
+
+export function RunCyberdeckNrf24Scan() {
+  return window['go']['main']['App']['RunCyberdeckNrf24Scan']();
+}
+
+export function RunCyberdeckPassiveIotDiscovery(arg1, arg2) {
+  return window['go']['main']['App']['RunCyberdeckPassiveIotDiscovery'](arg1, arg2);
 }
 
 export function RunCyberdeckSpiTransfer(arg1) {
@@ -1224,6 +1260,18 @@ export function SelectFileDialog(arg1, arg2, arg3) {
 
 export function SendApiWebSocketFrame(arg1) {
   return window['go']['main']['App']['SendApiWebSocketFrame'](arg1);
+}
+
+export function SendCyberdeckLoRaPacket(arg1) {
+  return window['go']['main']['App']['SendCyberdeckLoRaPacket'](arg1);
+}
+
+export function SendCyberdeckNrf24Packet(arg1) {
+  return window['go']['main']['App']['SendCyberdeckNrf24Packet'](arg1);
+}
+
+export function SendCyberdeckWiegand(arg1) {
+  return window['go']['main']['App']['SendCyberdeckWiegand'](arg1);
 }
 
 export function SendPivotInput(arg1, arg2) {

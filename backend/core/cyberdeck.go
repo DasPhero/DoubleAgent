@@ -202,7 +202,7 @@ func ListCyberdeckBoards() []BoardSpec {
 			InputOnlyPins: []int{34, 35, 36, 39},
 			ReservedPins:  []int{6, 7, 8, 9, 10, 11},
 			StrappingPins: []int{0, 2, 12, 15},
-			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "bus"},
+			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "bus", "lora", "nrf24", "wiegand"},
 			DefaultPins: map[string]int{
 				"ir_rx":       15,
 				"ir_tx":       4,
@@ -215,6 +215,13 @@ func ListCyberdeckBoards() []BoardSpec {
 				"i2c_scl":     22,
 				"rfid_rx":     16,
 				"rfid_tx":     17,
+				"lora_cs":     26,
+				"lora_rst":    27,
+				"lora_dio0":   32,
+				"nrf24_ce":    25,
+				"nrf24_csn":   33,
+				"wiegand_d0":  13,
+				"wiegand_d1":  14,
 				"button":      0,
 			},
 		},
@@ -231,7 +238,7 @@ func ListCyberdeckBoards() []BoardSpec {
 			MaxGPIO:      23,
 			ReservedPins:  []int{12, 13}, // Native USB D-/D+
 			StrappingPins: []int{4, 5, 8, 9, 15},
-			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "zigbee", "bus"},
+			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "zigbee", "bus", "lora", "nrf24", "wiegand"},
 			DefaultPins: map[string]int{
 				"ir_rx":       2,
 				"ir_tx":       3,
@@ -244,6 +251,13 @@ func ListCyberdeckBoards() []BoardSpec {
 				"i2c_scl":     7,
 				"rfid_rx":     4,
 				"rfid_tx":     5,
+				"lora_cs":     11,
+				"lora_rst":    14,
+				"lora_dio0":   1,
+				"nrf24_ce":    0,
+				"nrf24_csn":   22,
+				"wiegand_d0":  16,
+				"wiegand_d1":  17,
 				"button":      9,
 			},
 		},
@@ -284,7 +298,7 @@ func ListCyberdeckBoards() []BoardSpec {
 			MinGPIO:      0,
 			MaxGPIO:      28,
 			ReservedPins: []int{23, 24, 25}, // Internal SMPS/VBUS/LED
-			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "logic", "bus", "hid"},
+			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "logic", "bus", "hid", "lora", "nrf24", "wiegand"},
 			DefaultPins: map[string]int{
 				"ir_rx":       15,
 				"ir_tx":       14,
@@ -297,6 +311,13 @@ func ListCyberdeckBoards() []BoardSpec {
 				"i2c_scl":     5,
 				"rfid_rx":     1,
 				"rfid_tx":     0,
+				"lora_cs":     10,
+				"lora_rst":    11,
+				"lora_dio0":   12,
+				"nrf24_ce":    13,
+				"nrf24_csn":   21,
+				"wiegand_d0":  2,
+				"wiegand_d1":  3,
 				"button":      22,
 			},
 		},
@@ -461,14 +482,27 @@ func NormalizeSignalCapture(c SignalCapture) SignalCapture {
 	}
 	if c.Kind == SignalSubGHz {
 		if (c.Protocol == "" || strings.EqualFold(c.Protocol, "RAW") || strings.EqualFold(c.Protocol, "OOK") || strings.EqualFold(c.Protocol, "OOK_RAW")) && len(c.RawTimingsUS) >= 48 {
-			proto, addr, cmd := DecodeEV1527SubGHz(c.RawTimingsUS)
-			if proto != "RAW" {
-				c.Protocol = proto
+			if kf, ok := DecodeKeeLoqSubGHz(c.RawTimingsUS); ok {
+				c.Protocol = "KEELOQ"
 				if c.Address == "" {
-					c.Address = addr
+					c.Address = kf.SerialHex
 				}
 				if c.Command == "" {
-					c.Command = cmd
+					c.Command = kf.ButtonHex
+				}
+				if c.RawHex == "" {
+					c.RawHex = kf.HoppingCodeHex
+				}
+			} else {
+				proto, addr, cmd := DecodeEV1527SubGHz(c.RawTimingsUS)
+				if proto != "RAW" {
+					c.Protocol = proto
+					if c.Address == "" {
+						c.Address = addr
+					}
+					if c.Command == "" {
+						c.Command = cmd
+					}
 				}
 			}
 		}

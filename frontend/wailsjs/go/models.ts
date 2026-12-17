@@ -3487,6 +3487,128 @@ export namespace core {
 	        this.createdAt = source["createdAt"];
 	    }
 	}
+	export class LoRaAirtimeResult {
+	    symbolMs: number;
+	    preambleMs: number;
+	    payloadMs: number;
+	    totalMs: number;
+	    estBitrateBps: number;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoRaAirtimeResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbolMs = source["symbolMs"];
+	        this.preambleMs = source["preambleMs"];
+	        this.payloadMs = source["payloadMs"];
+	        this.totalMs = source["totalMs"];
+	        this.estBitrateBps = source["estBitrateBps"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class LoRaConfig {
+	    frequencyMHz: number;
+	    spreadingFactor: number;
+	    bandwidthKHz: number;
+	    codingRate: number;
+	    syncWordHex: string;
+	    txPowerDbm: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoRaConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.spreadingFactor = source["spreadingFactor"];
+	        this.bandwidthKHz = source["bandwidthKHz"];
+	        this.codingRate = source["codingRate"];
+	        this.syncWordHex = source["syncWordHex"];
+	        this.txPowerDbm = source["txPowerDbm"];
+	    }
+	}
+	export class LoRaPacket {
+	    receivedAt: string;
+	    frequencyMHz: number;
+	    rssi: number;
+	    snr: number;
+	    protocol: string;
+	    mtype: string;
+	    devAddr?: string;
+	    fcnt?: number;
+	    fport?: number;
+	    adr?: boolean;
+	    ack?: boolean;
+	    mic?: string;
+	    payloadHex: string;
+	    payloadAscii?: string;
+	    rawHex: string;
+	    securityNote?: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoRaPacket(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.receivedAt = source["receivedAt"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.rssi = source["rssi"];
+	        this.snr = source["snr"];
+	        this.protocol = source["protocol"];
+	        this.mtype = source["mtype"];
+	        this.devAddr = source["devAddr"];
+	        this.fcnt = source["fcnt"];
+	        this.fport = source["fport"];
+	        this.adr = source["adr"];
+	        this.ack = source["ack"];
+	        this.mic = source["mic"];
+	        this.payloadHex = source["payloadHex"];
+	        this.payloadAscii = source["payloadAscii"];
+	        this.rawHex = source["rawHex"];
+	        this.securityNote = source["securityNote"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class LoRaTxRequest {
+	    config: LoRaConfig;
+	    payloadHex?: string;
+	    payloadText?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoRaTxRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.config = this.convertValues(source["config"], LoRaConfig);
+	        this.payloadHex = source["payloadHex"];
+	        this.payloadText = source["payloadText"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class LocalSshKeyFile {
 	    name: string;
 	    path: string;
@@ -3773,6 +3895,8 @@ export namespace core {
 	    dynamicCount: number;
 	    staticMaskHex: string;
 	    dynamicMaskHex: string;
+	    rollingVerdict?: string;
+	    rollingNote?: string;
 	    rows: MultiSignalBitRow[];
 	    ranges: SignalBitRange[];
 	    summary: string;
@@ -3789,6 +3913,8 @@ export namespace core {
 	        this.dynamicCount = source["dynamicCount"];
 	        this.staticMaskHex = source["staticMaskHex"];
 	        this.dynamicMaskHex = source["dynamicMaskHex"];
+	        this.rollingVerdict = source["rollingVerdict"];
+	        this.rollingNote = source["rollingNote"];
 	        this.rows = this.convertValues(source["rows"], MultiSignalBitRow);
 	        this.ranges = this.convertValues(source["ranges"], SignalBitRange);
 	        this.summary = source["summary"];
@@ -4163,6 +4289,112 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class Nrf24ChannelActivity {
+	    channel: number;
+	    freqMHz: number;
+	    energyHits: number;
+	    addresses?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Nrf24ChannelActivity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.freqMHz = source["freqMHz"];
+	        this.energyHits = source["energyHits"];
+	        this.addresses = source["addresses"];
+	    }
+	}
+	export class Nrf24Packet {
+	    receivedAt: string;
+	    channel: number;
+	    freqMHz: number;
+	    addressHex: string;
+	    dataRate: string;
+	    payloadHex: string;
+	    payloadAscii: string;
+	    crc16Hex: string;
+	    deviceHint: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Nrf24Packet(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.receivedAt = source["receivedAt"];
+	        this.channel = source["channel"];
+	        this.freqMHz = source["freqMHz"];
+	        this.addressHex = source["addressHex"];
+	        this.dataRate = source["dataRate"];
+	        this.payloadHex = source["payloadHex"];
+	        this.payloadAscii = source["payloadAscii"];
+	        this.crc16Hex = source["crc16Hex"];
+	        this.deviceHint = source["deviceHint"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class Nrf24ScanResult {
+	    scannedAt: string;
+	    boardId?: string;
+	    activeChannels: Nrf24ChannelActivity[];
+	    detectedDevices: Nrf24Packet[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Nrf24ScanResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scannedAt = source["scannedAt"];
+	        this.boardId = source["boardId"];
+	        this.activeChannels = this.convertValues(source["activeChannels"], Nrf24ChannelActivity);
+	        this.detectedDevices = this.convertValues(source["detectedDevices"], Nrf24Packet);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Nrf24TxRequest {
+	    channel: number;
+	    addressHex: string;
+	    dataRate: string;
+	    payloadHex?: string;
+	    payloadText?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Nrf24TxRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.addressHex = source["addressHex"];
+	        this.dataRate = source["dataRate"];
+	        this.payloadHex = source["payloadHex"];
+	        this.payloadText = source["payloadText"];
+	    }
+	}
 	
 	export class PaneItem {
 	    id: string;
@@ -4196,6 +4428,82 @@ export namespace core {
 	}
 	
 	
+	export class PassiveIotDevice {
+	    id: string;
+	    protocol: string;
+	    name: string;
+	    ip?: string;
+	    port?: number;
+	    category: string;
+	    vendor?: string;
+	    endpoints?: string[];
+	    details?: string;
+	    securityHints?: string[];
+	    discoveredAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PassiveIotDevice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.protocol = source["protocol"];
+	        this.name = source["name"];
+	        this.ip = source["ip"];
+	        this.port = source["port"];
+	        this.category = source["category"];
+	        this.vendor = source["vendor"];
+	        this.endpoints = source["endpoints"];
+	        this.details = source["details"];
+	        this.securityHints = source["securityHints"];
+	        this.discoveredAt = source["discoveredAt"];
+	    }
+	}
+	export class PassiveIotDiscoveryResult {
+	    scannedAt: string;
+	    source: string;
+	    durationMs: number;
+	    cameraCount: number;
+	    smartIotCount: number;
+	    beaconCount: number;
+	    devices: PassiveIotDevice[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PassiveIotDiscoveryResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scannedAt = source["scannedAt"];
+	        this.source = source["source"];
+	        this.durationMs = source["durationMs"];
+	        this.cameraCount = source["cameraCount"];
+	        this.smartIotCount = source["smartIotCount"];
+	        this.beaconCount = source["beaconCount"];
+	        this.devices = this.convertValues(source["devices"], PassiveIotDevice);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class PayloadFileConfig {
 	    filePath: string;
 	    templateCount: number;
@@ -6154,6 +6462,40 @@ export namespace core {
 	        this.rawPreview = source["rawPreview"];
 	    }
 	}
+	export class SmartMeterReading {
+	    standard: string;
+	    manufacturer: string;
+	    serialNumber: string;
+	    deviceType: string;
+	    version: number;
+	    controlField: string;
+	    accessNumber: number;
+	    encrypted: boolean;
+	    encryptionMode: string;
+	    readings?: string[];
+	    rawHex: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SmartMeterReading(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.standard = source["standard"];
+	        this.manufacturer = source["manufacturer"];
+	        this.serialNumber = source["serialNumber"];
+	        this.deviceType = source["deviceType"];
+	        this.version = source["version"];
+	        this.controlField = source["controlField"];
+	        this.accessNumber = source["accessNumber"];
+	        this.encrypted = source["encrypted"];
+	        this.encryptionMode = source["encryptionMode"];
+	        this.readings = source["readings"];
+	        this.rawHex = source["rawHex"];
+	        this.summary = source["summary"];
+	    }
+	}
 	
 	
 	
@@ -6812,6 +7154,58 @@ export namespace core {
 	        this.syncConflictFiles = source["syncConflictFiles"];
 	        this.detectedConflict = source["detectedConflict"];
 	        this.conflictCount = source["conflictCount"];
+	    }
+	}
+	export class WiegandFrame {
+	    bitLength: number;
+	    format: string;
+	    facilityCode: number;
+	    cardNumber: number;
+	    rawHex: string;
+	    rawBits: string;
+	    parityValid: boolean;
+	    evenParityOk: boolean;
+	    oddParityOk: boolean;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WiegandFrame(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bitLength = source["bitLength"];
+	        this.format = source["format"];
+	        this.facilityCode = source["facilityCode"];
+	        this.cardNumber = source["cardNumber"];
+	        this.rawHex = source["rawHex"];
+	        this.rawBits = source["rawBits"];
+	        this.parityValid = source["parityValid"];
+	        this.evenParityOk = source["evenParityOk"];
+	        this.oddParityOk = source["oddParityOk"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class WiegandTxRequest {
+	    bitLength: number;
+	    facilityCode: number;
+	    cardNumber: number;
+	    rawBits?: string;
+	    pulseUs: number;
+	    intervalUs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WiegandTxRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bitLength = source["bitLength"];
+	        this.facilityCode = source["facilityCode"];
+	        this.cardNumber = source["cardNumber"];
+	        this.rawBits = source["rawBits"];
+	        this.pulseUs = source["pulseUs"];
+	        this.intervalUs = source["intervalUs"];
 	    }
 	}
 	export class WifiAccessPoint {

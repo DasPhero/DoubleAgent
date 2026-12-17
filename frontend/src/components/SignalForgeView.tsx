@@ -10,6 +10,8 @@ import type {
   MifareBlock0Result,
   QuickhackItem,
   SignalCapture,
+  WiegandFrame,
+  WiegandTxRequest,
 } from '../types/cyberdeck';
 
 interface ForgeWailsApi {
@@ -23,6 +25,8 @@ interface ForgeWailsApi {
   ) => Promise<MifareBlock0Result>;
   ExecuteCyberdeckHidMacro?: (req: HidMacroRequest) => Promise<void>;
   UploadCyberdeckSlot?: (slot: number, qh: QuickhackItem) => Promise<DeckDeviceInfo>;
+  EncodeCyberdeckWiegand?: (bitLen: number, fc: number, card: number) => Promise<WiegandFrame>;
+  SendCyberdeckWiegand?: (req: WiegandTxRequest) => Promise<WiegandFrame>;
 }
 
 const DUCKY_SNIPPETS = [
@@ -55,7 +59,7 @@ export function SignalForgeView({
   onSaveAsQuickhack,
   onOpenRfidMagic,
 }: SignalForgeViewProps): React.JSX.Element {
-  const [forgeTab, setForgeTab] = useState<'protocol' | 'message' | 'mifare' | 'hid'>('protocol');
+  const [forgeTab, setForgeTab] = useState<'protocol' | 'message' | 'mifare' | 'hid' | 'wiegand'>('protocol');
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
 
   useEffect(() => {
@@ -100,6 +104,44 @@ export function SignalForgeView({
   const [hidSlotNum, setHidSlotNum] = useState<number>(1);
   const [hidSlotTrigger, setHidSlotTrigger] = useState<'button' | 'boot' | 'interval'>('button');
   const hasHid = (deckStatus.modules || []).includes('hid');
+
+  // Tab E: Wiegand 26 / 34-bit Builder & GPIO TX
+  const [wiegandBits, setWiegandBits] = useState<26 | 34>(26);
+  const [wiegandFC, setWiegandFC] = useState<number>(123);
+  const [wiegandCN, setWiegandCN] = useState<number>(45678);
+  const [wiegandFrame, setWiegandFrame] = useState<WiegandFrame | null>(null);
+
+  const handleEncodeWiegand = async () => {
+    const api = getForgeApi();
+    if (!api?.EncodeCyberdeckWiegand) return;
+    setMsg(null);
+    try {
+      const f = await api.EncodeCyberdeckWiegand(wiegandBits, wiegandFC, wiegandCN);
+      setWiegandFrame(f);
+      setMsg({ kind: 'success', text: f.summary });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleSendWiegand = async () => {
+    const api = getForgeApi();
+    if (!api?.SendCyberdeckWiegand) return;
+    setMsg(null);
+    try {
+      const f = await api.SendCyberdeckWiegand({
+        bitLength: wiegandBits,
+        facilityCode: wiegandFC,
+        cardNumber: wiegandCN,
+        pulseUs: 50,
+        intervalUs: 2000,
+      });
+      setWiegandFrame(f);
+      setMsg({ kind: 'success', text: `Transmitted Wiegand D0/D1: ${f.summary}` });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
 
   const appendDuckySnippet = (snippet: string) => {
     setHidScript((prev) => (prev.trim() ? `${prev.trimEnd()}\n${snippet}` : snippet));
@@ -265,6 +307,15 @@ export function SignalForgeView({
             onClick={() => setForgeTab('hid')}
           >
             USB-HID DUCKYSCRIPT
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={forgeTab === 'wiegand'}
+            className={`cyber-pill-btn ${forgeTab === 'wiegand' ? 'active' : ''}`}
+            onClick={() => setForgeTab('wiegand')}
+          >
+            WIEGAND 26 / 34
           </button>
         </div>
       </div>
@@ -748,6 +799,70 @@ export function SignalForgeView({
             <span className="cyberdeck-muted-note">
               Requires Raspberry Pi Pico (RP2040 native USB-HID).
             </span>
+          )}
+        </div>
+      )}
+
+      {/* TAB E: WIEGAND 26 / 34-BIT ACCESS CONTROL BUILDER & GPIO TX */}
+      {forgeTab === 'wiegand' && (
+        <div className="cyberdeck-forge-section">
+          <div className="cyberdeck-muted-note">
+            Generate parity-valid H10301 Wiegand-26 or Wiegand-34 access-control frames and emulate a card reader over D0/D1 active-low GPIOs on Pico or ESP32.
+          </div>
+          <div className="cyberdeck-sdr-inputs">
+            <label className="cyberdeck-labeled-field">
+              <span>Format</span>
+              <select
+                className="cyber-hud-select"
+                aria-label="Wiegand Format"
+                value={wiegandBits}
+                onChange={(e) => setWiegandBits(Number(e.target.value) as 26 | 34)}
+              >
+                <option value={26}>Wiegand-26 (H10301: 8b FC + 16b CN)</option>
+                <option value={34}>Wiegand-34 (16b FC + 16b CN)</option>
+              </select>
+            </label>
+            <label className="cyberdeck-labeled-field">
+              <span>Facility Code</span>
+              <input
+                type="number"
+                min={0}
+                max={wiegandBits === 26 ? 255 : 65535}
+                className="cyber-hud-input pin-input"
+                aria-label="Wiegand Facility Code"
+                value={wiegandFC}
+                onChange={(e) => setWiegandFC(Number(e.target.value))}
+              />
+            </label>
+            <label className="cyberdeck-labeled-field">
+              <span>Card Number</span>
+              <input
+                type="number"
+                min={0}
+                max={65535}
+                className="cyber-hud-input"
+                style={{ width: '96px' }}
+                aria-label="Wiegand Card Number"
+                value={wiegandCN}
+                onChange={(e) => setWiegandCN(Number(e.target.value))}
+              />
+            </label>
+            <button type="button" className="cyber-btn cyber-btn-sm cyber-btn-primary" onClick={() => void handleEncodeWiegand()}>
+              <CyberIcon name="key" size={12} /> COMPUTE PARITY &amp; FRAME
+            </button>
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm btn-primary"
+              disabled={!deckStatus.connected}
+              onClick={() => void handleSendWiegand()}
+            >
+              <CyberIcon name="play" size={12} /> TX VIA D0/D1 GPIOS
+            </button>
+          </div>
+          {wiegandFrame && (
+            <div className="cyberdeck-raw-box">
+              {wiegandFrame.summary} · BITS: {wiegandFrame.rawBits}
+            </div>
           )}
         </div>
       )}

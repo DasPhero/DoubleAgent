@@ -13891,3 +13891,36 @@ body.perf-low-latency .terminal-bg-layer {
   color: var(--text-muted);
   margin-right: auto;
 }
+
+.cyberdeck-iot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.4rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+}
+
+.cyberdeck-rolling-verdict {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 42%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-base));
+  color: var(--accent-text);
+}
+
+.cyberdeck-rolling-verdict.rolling {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 18%, var(--bg-base));
+  color: var(--accent-bright);
+}
+
+.cyberdeck-error-inline {
+  border-color: #f43f5e;
+  color: #fda4af;
+}

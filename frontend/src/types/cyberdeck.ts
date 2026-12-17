@@ -707,6 +707,8 @@ export interface MultiSignalBitMatrix {
   dynamicCount: number;
   staticMaskHex: string;
   dynamicMaskHex: string;
+  rollingVerdict?: string;
+  rollingNote?: string;
   rows: MultiSignalBitRow[];
   ranges: SignalBitRange[];
   summary: string;
@@ -733,5 +735,147 @@ export interface SignalImportResult {
   autoDemodulatedHz?: number;
   primaryCapture: SignalCapture;
   captures: SignalCapture[];
+  summary: string;
+}
+
+export interface WiegandFrame {
+  bitLength: number;
+  format: string;
+  facilityCode: number;
+  cardNumber: number;
+  rawHex: string;
+  rawBits: string;
+  parityValid: boolean;
+  evenParityOk: boolean;
+  oddParityOk: boolean;
+  summary: string;
+}
+
+export interface WiegandTxRequest {
+  bitLength: number;
+  facilityCode: number;
+  cardNumber: number;
+  rawBits?: string;
+  pulseUs?: number;
+  intervalUs?: number;
+}
+
+export interface SmartMeterReading {
+  standard: string;
+  manufacturer: string;
+  serialNumber: string;
+  deviceType: string;
+  version: number;
+  controlField: string;
+  accessNumber: number;
+  encrypted: boolean;
+  encryptionMode: string;
+  readings?: string[];
+  rawHex: string;
+  summary: string;
+}
+
+export interface LoRaConfig {
+  frequencyMHz: number;
+  spreadingFactor: number;
+  bandwidthKHz: number;
+  codingRate: number;
+  syncWordHex: string;
+  txPowerDbm?: number;
+}
+
+export interface LoRaAirtimeResult {
+  symbolMs: number;
+  preambleMs: number;
+  payloadMs: number;
+  totalMs: number;
+  estBitrateBps: number;
+  summary: string;
+}
+
+export interface LoRaPacket {
+  receivedAt: string;
+  frequencyMHz: number;
+  rssi: number;
+  snr: number;
+  protocol: string;
+  mtype: string;
+  devAddr?: string;
+  fcnt?: number;
+  fport?: number;
+  adr?: boolean;
+  ack?: boolean;
+  mic?: string;
+  payloadHex: string;
+  payloadAscii?: string;
+  rawHex: string;
+  securityNote?: string;
+  summary: string;
+}
+
+export interface LoRaTxRequest {
+  config: LoRaConfig;
+  payloadHex?: string;
+  payloadText?: string;
+}
+
+export interface Nrf24ChannelActivity {
+  channel: number;
+  freqMHz: number;
+  energyHits: number;
+  addresses?: string[];
+}
+
+export interface Nrf24Packet {
+  receivedAt: string;
+  channel: number;
+  freqMHz: number;
+  addressHex: string;
+  dataRate: string;
+  payloadHex: string;
+  payloadAscii: string;
+  crc16Hex: string;
+  deviceHint: string;
+  summary: string;
+}
+
+export interface Nrf24ScanResult {
+  scannedAt: string;
+  boardId?: string;
+  activeChannels: Nrf24ChannelActivity[];
+  detectedDevices: Nrf24Packet[];
+  summary: string;
+}
+
+export interface Nrf24TxRequest {
+  channel: number;
+  addressHex: string;
+  dataRate: string;
+  payloadHex?: string;
+  payloadText?: string;
+}
+
+export interface PassiveIotDevice {
+  id: string;
+  protocol: string;
+  name: string;
+  ip?: string;
+  port?: number;
+  category: string;
+  vendor?: string;
+  endpoints?: string[];
+  details?: string;
+  securityHints?: string[];
+  discoveredAt: string;
+}
+
+export interface PassiveIotDiscoveryResult {
+  scannedAt: string;
+  source: string;
+  durationMs: number;
+  cameraCount: number;
+  smartIotCount: number;
+  beaconCount: number;
+  devices: PassiveIotDevice[];
   summary: string;
 }

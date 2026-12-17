@@ -500,3 +500,60 @@ func TestApp_CyberdeckSignalReverseEngineeringWorkflow_F50(t *testing.T) {
 		t.Fatalf("ImportCyberdeckSignalFile raw failed: %v %+v", err, rawImp)
 	}
 }
+
+func TestApp_CyberdeckWiegandSmartMeterLoRaNrf24AndPassiveIot_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+
+	if _, err := app.ConnectCyberdeckSimulator("pico"); err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator pico: %v", err)
+	}
+	defer func() { _ = app.DisconnectCyberdeck() }()
+
+	// 1. Wiegand encode + TX
+	w, err := app.SendCyberdeckWiegand(core.WiegandTxRequest{BitLength: 26, FacilityCode: 42, CardNumber: 1337})
+	if err != nil || !w.ParityValid || w.FacilityCode != 42 || w.CardNumber != 1337 {
+		t.Fatalf("SendCyberdeckWiegand failed: %v %+v", err, w)
+	}
+
+	// 2. Smart-Meter wM-Bus samples
+	meters := app.ListCyberdeckSampleSmartMeters()
+	if len(meters) != 2 || meters[0].Encrypted {
+		t.Fatalf("ListCyberdeckSampleSmartMeters failed: %+v", meters)
+	}
+
+	// 3. LoRa simulated scan + TX
+	loraPkts, err := app.RunCyberdeckLoRaScan(core.LoRaConfig{FrequencyMHz: 868.1, SpreadingFactor: 7, BandwidthKHz: 125})
+	if err != nil || len(loraPkts) < 2 {
+		t.Fatalf("RunCyberdeckLoRaScan failed: %v %+v", err, loraPkts)
+	}
+	txLoRa, err := app.SendCyberdeckLoRaPacket(core.LoRaTxRequest{
+		Config:     core.LoRaConfig{FrequencyMHz: 868.1, SpreadingFactor: 7, BandwidthKHz: 125},
+		PayloadTxt: "PING",
+	})
+	if err != nil || txLoRa.RawHex == "" {
+		t.Fatalf("SendCyberdeckLoRaPacket failed: %v %+v", err, txLoRa)
+	}
+
+	// 4. nRF24L01+ simulated scan + TX
+	nrfRes, err := app.RunCyberdeckNrf24Scan()
+	if err != nil || len(nrfRes.DetectedDevices) < 1 {
+		t.Fatalf("RunCyberdeckNrf24Scan failed: %v %+v", err, nrfRes)
+	}
+	txNrf, err := app.SendCyberdeckNrf24Packet(core.Nrf24TxRequest{
+		Channel:    76,
+		AddressHex: "E7:E7:E7:E7:E7",
+		DataRate:   "2M",
+		PayloadHex: "01 02 03 04",
+	})
+	if err != nil || txNrf.Channel != 76 {
+		t.Fatalf("SendCyberdeckNrf24Packet failed: %v %+v", err, txNrf)
+	}
+
+	// 5. Passive LAN/IoT Discovery (simulated offline)
+	iotRes := app.RunCyberdeckPassiveIotDiscovery(2, true)
+	if iotRes.CameraCount < 1 || len(iotRes.Devices) < 4 {
+		t.Fatalf("RunCyberdeckPassiveIotDiscovery failed: %+v", iotRes)
+	}
+}

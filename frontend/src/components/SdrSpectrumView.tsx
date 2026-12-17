@@ -47,6 +47,7 @@ const ISM_PRESETS = [
   { label: '315.00 MHz', mhz: 315.0, sweepStart: 312.0, sweepStop: 318.0 },
   { label: '433.92 MHz', mhz: 433.92, sweepStart: 430.0, sweepStop: 440.0 },
   { label: '868.35 MHz', mhz: 868.35, sweepStart: 865.0, sweepStop: 872.0 },
+  { label: '868.95 MHz (wM-Bus)', mhz: 868.95, sweepStart: 868.0, sweepStop: 870.0 },
   { label: '915.00 MHz', mhz: 915.0, sweepStart: 912.0, sweepStop: 918.0 },
 ];
 

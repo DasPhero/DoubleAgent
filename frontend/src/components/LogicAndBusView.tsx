@@ -105,7 +105,7 @@ export function LogicAndBusView({
   const [demod38kHz, setDemod38kHz] = useState<boolean>(false);
   const [copiedFrames, setCopiedFrames] = useState<boolean>(false);
 
-  const [decodeProto, setDecodeProto] = useState<'UART' | 'I2C' | 'SPI'>('UART');
+  const [decodeProto, setDecodeProto] = useState<'UART' | 'I2C' | 'SPI' | 'WIEGAND'>('UART');
   const [decodeChA, setDecodeChA] = useState<number>(0);
   const [decodeChB, setDecodeChB] = useState<number>(1);
   const [decodeChC, setDecodeChC] = useState<number>(5);
@@ -552,13 +552,16 @@ export function LogicAndBusView({
             aria-label="Decoder Protocol"
             value={decodeProto}
             onChange={(e) => {
-              const p = e.target.value as 'UART' | 'I2C' | 'SPI';
+              const p = e.target.value as 'UART' | 'I2C' | 'SPI' | 'WIEGAND';
               setDecodeProto(p);
               if (p === 'UART') {
                 setDecodeChA(0);
               } else if (p === 'I2C') {
                 setDecodeChA(1);
                 setDecodeChB(2);
+              } else if (p === 'WIEGAND') {
+                setDecodeChA(0);
+                setDecodeChB(1);
               } else {
                 setDecodeChA(3);
                 setDecodeChB(4);
@@ -569,9 +572,18 @@ export function LogicAndBusView({
             <option value="UART">Decode: UART</option>
             <option value="I2C">Decode: I2C</option>
             <option value="SPI">Decode: SPI</option>
+            <option value="WIEGAND">Decode: Wiegand (D0/D1)</option>
           </select>
           <label className="cyberdeck-labeled-field">
-            <span>{decodeProto === 'UART' ? 'RX' : decodeProto === 'I2C' ? 'SDA' : 'SCK'}</span>
+            <span>
+              {decodeProto === 'UART'
+                ? 'RX'
+                : decodeProto === 'I2C'
+                  ? 'SDA'
+                  : decodeProto === 'WIEGAND'
+                    ? 'D0'
+                    : 'SCK'}
+            </span>
             <input
               type="number"
               min={0}
@@ -584,7 +596,7 @@ export function LogicAndBusView({
           </label>
           {decodeProto !== 'UART' && (
             <label className="cyberdeck-labeled-field">
-              <span>{decodeProto === 'I2C' ? 'SCL' : 'MOSI'}</span>
+              <span>{decodeProto === 'I2C' ? 'SCL' : decodeProto === 'WIEGAND' ? 'D1' : 'MOSI'}</span>
               <input
                 type="number"
                 min={0}

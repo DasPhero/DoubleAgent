@@ -98,6 +98,8 @@ type MultiSignalBitMatrix struct {
 	DynamicCount   int                 `json:"dynamicCount"`
 	StaticMaskHex  string              `json:"staticMaskHex"`
 	DynamicMaskHex string              `json:"dynamicMaskHex"`
+	RollingVerdict string              `json:"rollingVerdict,omitempty"` // "FIXED_CODE" | "FIXED_ID_MULTI_KEY" | "ROLLING_CODE" | "ENCRYPTED_OR_ROLLING" | "DYNAMIC_PAYLOAD"
+	RollingNote    string              `json:"rollingNote,omitempty"`
 	Rows           []MultiSignalBitRow `json:"rows"`
 	Ranges         []SignalBitRange    `json:"ranges"`
 	Summary        string              `json:"summary"`
@@ -523,6 +525,7 @@ func ComputeMultiSignalBitMatrix(captures []SignalCapture, lsbFirst bool, invert
 
 	maskStr := colMask.String()
 	ranges := buildBitDiffRanges(rows[0].Bits, "", maskStr)
+	verdict, rollingNote := classifyRollingCodeMatrix(rows, maskStr, staticCount, dynamicCount)
 
 	return MultiSignalBitMatrix{
 		BitCount:       targetLen,
@@ -531,6 +534,8 @@ func ComputeMultiSignalBitMatrix(captures []SignalCapture, lsbFirst bool, invert
 		DynamicCount:   dynamicCount,
 		StaticMaskHex:  formatCoreSpacedHex(packBitsToBytes(staticMaskBits, lsbFirst)),
 		DynamicMaskHex: formatCoreSpacedHex(packBitsToBytes(dynamicMaskBits, lsbFirst)),
+		RollingVerdict: verdict,
+		RollingNote:    rollingNote,
 		Rows:           rows,
 		Ranges:         ranges,
 		Summary: fmt.Sprintf(
@@ -658,8 +663,20 @@ func GenerateDemoSignalBundle(preset string) (SignalImportResult, string, error)
 		})
 		return res, csvText, err
 
+	case "keeloq-rolling", "keeloq":
+		csvText := buildDemoKeeLoqRollingSaleaeCSV()
+		res, err := ParseUniversalSignalFile(csvText, SignalImportOptions{
+			Name:         "Demo KeeLoq 66-bit Rolling Code",
+			Kind:         SignalSubGHz,
+			FrequencyMHz: 433.92,
+			Modulation:   "OOK",
+			ChannelIndex: 0,
+			AutoSplit:    true,
+		})
+		return res, csvText, err
+
 	default:
-		return SignalImportResult{}, "", fmt.Errorf("unknown demo preset %q (expected 433-multibutton, ir-nec-multikey, rf-manchester, or ir-raw-38k-tap)", preset)
+		return SignalImportResult{}, "", fmt.Errorf("unknown demo preset %q (expected 433-multibutton, ir-nec-multikey, rf-manchester, ir-raw-38k-tap, or keeloq-rolling)", preset)
 	}
 }
 
