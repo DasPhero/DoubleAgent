@@ -454,7 +454,7 @@ export function LogicAndBusView({ deckStatus }: LogicAndBusViewProps): React.JSX
               checked={hidArmed}
               onChange={(e) => setHidArmed(e.target.checked)}
             />
-            <span>ARM USB-HID keystrokes (authorized lab only)</span>
+            <span>ARM USB-HID keystrokes</span>
           </label>
           <button
             type="button"

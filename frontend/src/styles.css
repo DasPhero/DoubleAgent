@@ -13092,7 +13092,10 @@ body.perf-low-latency .terminal-bg-layer {
 }
 
 .cyberdeck-logic-canvas-wrap {
+  flex-shrink: 0;
+  height: 265px;
   min-height: 245px;
+  overflow: hidden;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -13362,4 +13365,121 @@ body.perf-low-latency .terminal-bg-layer {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+}
+
+/* Cyberdeck v2: 2-Zone Adaptive Layout + Context Co-Pilot Drawer */
+.cyberdeck-stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.cyberdeck-2col-deck {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(290px, 355px) minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.cyberdeck-workbench-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.cyberdeck-workbench-split.with-copilot {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+}
+
+@media (max-width: 1020px) {
+  .cyberdeck-2col-deck,
+  .cyberdeck-workbench-split.with-copilot {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cyberdeck-deck-detail,
+.cyberdeck-workbench-main,
+.cyberdeck-copilot {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cyberdeck-workbench-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.cyberdeck-scenario-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.45rem 0.65rem;
+  background: color-mix(in srgb, var(--accent-bright) 5%, var(--bg-base));
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.cyberdeck-subtab-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.cyberdeck-direct-capture {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.cyberdeck-editor-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.cyberdeck-editor-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.cyberdeck-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.55rem;
+}
+
+.cyberdeck-guide-list {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.cyberdeck-pin-row.pin-highlighted {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 12%, var(--bg-base));
 }

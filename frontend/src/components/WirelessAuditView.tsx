@@ -409,8 +409,8 @@ export function WirelessAuditView({
         </div>
         <div className="cyberdeck-muted-note">
           Transmits raw 802.11 deauth frames via the ESP32 / ESP8266 radio to disconnect clients
-          from an AP (Pwnagotchi-style). Authorized engagements only. Ineffective against APs that
-          enforce 802.11w PMF &mdash; the audit above flags which ones do.
+          from an AP. Authorized engagements only. Ineffective against APs that enforce 802.11w PMF.
+          The audit above flags which APs enforce it.
         </div>
 
         <form className="cyberdeck-rfid-write-form" onSubmit={(e) => void handleDeauth(e)}>
@@ -454,24 +454,30 @@ export function WirelessAuditView({
             />
           </div>
           <div className="cyberdeck-slot-upload-row">
-            <input
-              type="number"
-              className="cyber-hud-input pin-input"
-              aria-label="Channel"
-              min={1}
-              max={14}
-              value={deauthChannel}
-              onChange={(e) => setDeauthChannel(Number(e.target.value))}
-            />
-            <input
-              type="number"
-              className="cyber-hud-input pin-input"
-              aria-label="Frame Count"
-              min={1}
-              max={1024}
-              value={deauthCount}
-              onChange={(e) => setDeauthCount(Number(e.target.value))}
-            />
+            <label className="cyberdeck-labeled-field">
+              <span>Channel (1-14)</span>
+              <input
+                type="number"
+                className="cyber-hud-input pin-input"
+                aria-label="Channel"
+                min={1}
+                max={14}
+                value={deauthChannel}
+                onChange={(e) => setDeauthChannel(Number(e.target.value))}
+              />
+            </label>
+            <label className="cyberdeck-labeled-field">
+              <span>Frames (1-1024)</span>
+              <input
+                type="number"
+                className="cyber-hud-input pin-input"
+                aria-label="Frame Count"
+                min={1}
+                max={1024}
+                value={deauthCount}
+                onChange={(e) => setDeauthCount(Number(e.target.value))}
+              />
+            </label>
           </div>
 
           <label className="cyberdeck-flash-checkbox">

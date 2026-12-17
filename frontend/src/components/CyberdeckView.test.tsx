@@ -320,7 +320,7 @@ describe('CyberdeckView (F-50)', () => {
     expect(screen.getByText(/IrSender\.sendNEC\(0x00, 0x45, 0\)/)).toBeTruthy();
   });
 
-  it('connects simulator deck, simulates IR capture, and loads flash slot', async () => {
+  it('connects simulator deck, simulates IR capture in 1 · DISCOVER, and loads flash slot in QUICKHACKS & SLOTS', async () => {
     render(<CyberdeckView />);
 
     await waitFor(() => {
@@ -332,34 +332,43 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
     });
 
+    // Switch to 1 · DISCOVER and simulate an IR capture
+    fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SIMULATE IR PULSE/i })).toBeTruthy();
+    });
     fireEvent.click(screen.getByRole('button', { name: /SIMULATE IR PULSE/i }));
     await waitFor(() => {
       expect(screen.getByText(/Captured simulated NEC/i)).toBeTruthy();
     });
 
+    // Return to QUICKHACKS & SLOTS -> FLASH SLOTS tab and load Slot #1
+    fireEvent.click(screen.getByRole('tab', { name: /QUICKHACKS & SLOTS/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /FLASH SLOTS/i }));
     fireEvent.click(screen.getByRole('button', { name: /^LOAD$/i }));
     await waitFor(() => {
       expect(screen.getByText(/Loaded .* into Deck Flash Slot #1/i)).toBeTruthy();
     });
   });
 
-  it('opens built-in flasher modal and switches to RF Spectrum / SDR mode for OOK extraction', async () => {
+  it('opens built-in flasher modal and switches to 1 · DISCOVER -> SDR SPECTRUM for OOK extraction', async () => {
     render(<CyberdeckView />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /FLASH/i })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /^FLASH$/i })).toBeTruthy();
     });
 
     // Open built-in Flash modal and verify detected RP2040 target
-    fireEvent.click(screen.getByRole('button', { name: /FLASH/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^FLASH$/i }));
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: /Cyberdeck Firmware Flasher/i })).toBeTruthy();
       expect(screen.getByText(/RP2040 UF2 Drive/i)).toBeTruthy();
     });
     fireEvent.click(screen.getByRole('button', { name: /^CLOSE$/i }));
 
-    // Switch viewport to RF Spectrum / SDR and run targeted OOK pulse extraction
-    fireEvent.click(screen.getByRole('tab', { name: /RF SPECTRUM \/ SDR/i }));
+    // Switch to 1 · DISCOVER -> SDR SPECTRUM and run targeted OOK pulse extraction
+    fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /SDR SPECTRUM/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /EXTRACT OOK PULSES/i })).toBeTruthy();
     });
@@ -369,7 +378,7 @@ describe('CyberdeckView (F-50)', () => {
     });
   });
 
-  it('captures multi-channel logic waveforms and runs I2C / SPI bus scans in Logic & Bus tab', async () => {
+  it('captures multi-channel logic waveforms and runs I2C / SPI bus scans in 1 · DISCOVER -> BLIND PROBE', async () => {
     render(<CyberdeckView />);
 
     await waitFor(() => {
@@ -380,7 +389,8 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('tab', { name: /LOGIC & BUS/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /BLIND PROBE/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /CAPTURE LOGIC/i })).toBeTruthy();
     });
@@ -400,7 +410,7 @@ describe('CyberdeckView (F-50)', () => {
     });
   });
 
-  it('reads 125 kHz EM4100 RFID and 13.56 MHz PN532 NFC tags in RFID / NFC tab', async () => {
+  it('reads 125 kHz EM4100 RFID and 13.56 MHz PN532 NFC tags in 1 · DISCOVER -> RFID / NFC', async () => {
     render(<CyberdeckView />);
 
     await waitFor(() => {
@@ -411,6 +421,7 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
     });
 
+    fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
     fireEvent.click(screen.getByRole('tab', { name: /RFID \/ NFC/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /READ 125 KHZ TAG/i })).toBeTruthy();
@@ -427,7 +438,7 @@ describe('CyberdeckView (F-50)', () => {
     });
   });
 
-  it('runs Wi-Fi security posture audit and BLE GATT inspection in Wireless / BLE tab', async () => {
+  it('runs Wi-Fi security posture audit and BLE GATT inspection in 1 · DISCOVER -> WIRELESS / BLE', async () => {
     render(<CyberdeckView />);
 
     await waitFor(() => {
@@ -438,6 +449,7 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
     });
 
+    fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
     fireEvent.click(screen.getByRole('tab', { name: /WIRELESS \/ BLE/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /RUN WI-FI AUDIT/i })).toBeTruthy();
@@ -457,7 +469,7 @@ describe('CyberdeckView (F-50)', () => {
     });
   });
 
-  it('supports + NEW quickhack creation, flash slot play feedback, SDR range sweep, MIFARE dump, and inline PINS confirmation', async () => {
+  it('supports full Quickhack create/edit, flash slot play feedback, SDR range sweep, MIFARE dump, and Co-Pilot PINS confirmation', async () => {
     render(<CyberdeckView />);
 
     await waitFor(() => {
@@ -469,6 +481,7 @@ describe('CyberdeckView (F-50)', () => {
     });
 
     // 1. Load slot & click Play -> shows feedback banner
+    fireEvent.click(screen.getByRole('tab', { name: /FLASH SLOTS/i }));
     fireEvent.click(screen.getByRole('button', { name: /^LOAD$/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Trigger Slot 1/i })).toBeTruthy();
@@ -478,7 +491,8 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByText(/Triggered Deck Flash Slot #1/i)).toBeTruthy();
     });
 
-    // 2. Inline PINS confirmation message
+    // 2. Open Co-Pilot PINS tab & apply live confirmation
+    fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
     fireEvent.click(screen.getByRole('tab', { name: /^PINS$/i }));
     fireEvent.click(screen.getByRole('button', { name: /APPLY TO DECK/i }));
     await waitFor(() => {
@@ -486,13 +500,13 @@ describe('CyberdeckView (F-50)', () => {
     });
 
     // 3. SDR Range Sweep
-    fireEvent.click(screen.getByRole('tab', { name: /RF SPECTRUM \/ SDR/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /SDR SPECTRUM/i }));
     fireEvent.click(screen.getByRole('button', { name: /RUN RANGE SWEEP/i }));
     await waitFor(() => {
       expect(screen.getByText(/433\.920 MHz/i)).toBeTruthy();
     });
 
-    // 4. MIFARE Classic Dump in RFID / NFC tab
+    // 4. MIFARE Classic Dump in RFID / NFC
     fireEvent.click(screen.getByRole('tab', { name: /RFID \/ NFC/i }));
     fireEvent.click(screen.getByRole('button', { name: /DUMP MIFARE 1K\/4K/i }));
     await waitFor(() => {
