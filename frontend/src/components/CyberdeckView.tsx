@@ -16,6 +16,7 @@ import type {
   BoardPinoutProfile,
   BoardSpec,
   DeckDeviceInfo,
+  ForgeProtocolRequest,
   PinValidationIssue,
   PulseDiffResult,
   QuickhackCodeBundle,
@@ -67,6 +68,7 @@ interface CyberdeckWailsApi {
   ImportFlipperSubFile?: (raw: string) => Promise<SignalCapture>;
   TrimCyberdeckCapture?: (cap: SignalCapture, startIdx: number, endIdx: number) => Promise<SignalCapture>;
   AutoTrimCyberdeckCapture?: (cap: SignalCapture) => Promise<SignalCapture>;
+  ForgeCyberdeckProtocolSignal?: (req: ForgeProtocolRequest) => Promise<SignalCapture>;
 }
 
 interface WailsRuntimeEvents {
@@ -538,6 +540,30 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
       setActiveCapture(cap);
       setBanner({ kind: 'success', text: `Captured simulated ${cap.protocol} ${cap.address}/${cap.command}.` });
+    } catch (err: unknown) {
+      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleSimulateSubGhzCapture = async () => {
+    const api = getCyberdeckApi();
+    if (!api?.ForgeCyberdeckProtocolSignal) return;
+    try {
+      const codes = ['0xA1B2C3', '0xA1B2C4', '0xD4E5F1', '0x55AA0F'];
+      const nextCode = codes[recentCaptures.length % codes.length];
+      const cap = await api.ForgeCyberdeckProtocolSignal({
+        protocol: 'EV1527',
+        codeHex: nextCode,
+        frequencyMHz: subGhzFreqMHz,
+        teUs: 350,
+        name: `Sim Sub-GHz EV1527 ${nextCode} (${subGhzFreqMHz} MHz)`,
+      });
+      setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
+      setActiveCapture(cap);
+      setBanner({
+        kind: 'success',
+        text: `Captured simulated ${cap.protocol || 'EV1527'} on ${subGhzFreqMHz} MHz (${cap.pulseCount ?? 0} pulses).`,
+      });
     } catch (err: unknown) {
       setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     }
@@ -1141,7 +1167,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
           className={`cyber-tab-btn ${copilotTab === 'wire' ? 'active' : ''}`}
           onClick={() => setCopilotTab('wire')}
         >
-          WIRE
+          CMD JSON
         </button>
         <button
           type="button"
@@ -1221,7 +1247,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
 
         {copilotTab === 'wire' && (
           <div className="cyberdeck-code-panel">
-            <div className="cyberdeck-section-kicker">LIVE DA-BRIDGE WIRE COMMAND</div>
+            <div className="cyberdeck-section-kicker">DA-BRIDGE COMMAND JSON</div>
             <pre className="cyberdeck-code-block">
               {activeScenarioDef.buildWireJson(pinDraft, subGhzFreqMHz, subGhzModulation)}
             </pre>
@@ -2177,9 +2203,16 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                       <button
                         type="button"
                         className="cyber-btn cyber-btn-sm cyber-btn-accent"
-                        onClick={() => void handleSimulateIRCapture()}
+                        onClick={() =>
+                          void (discoverScenario === 'subghz-rx'
+                            ? handleSimulateSubGhzCapture()
+                            : handleSimulateIRCapture())
+                        }
                       >
-                        <CyberIcon name="bolt" size={13} /> SIMULATE IR PULSE
+                        <CyberIcon name="bolt" size={13} />{' '}
+                        {discoverScenario === 'subghz-rx'
+                          ? `SIMULATE SUB-GHZ (${subGhzFreqMHz} MHZ)`
+                          : 'SIMULATE IR PULSE'}
                       </button>
                     )}
 
@@ -2234,8 +2267,61 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                   )}
 
                   <div className="cyberdeck-analyzer-wrap">
-                    <SignalAnalyzerView mode="pulse" pulseCapture={displayedCapture} />
+                    <SignalAnalyzerView
+                      mode="pulse"
+                      pulseCapture={displayedCapture}
+                      onPulseRangeSelect={(s, e) => {
+                        setTrimStartIdx(s);
+                        setTrimEndIdx(e);
+                      }}
+                    />
                   </div>
+
+                  {displayedCapture && (displayedCapture.rawTimingsUs?.length || 0) >= 4 && (
+                    <div className="cyberdeck-trim-row">
+                      <span className="cyberdeck-labeled-field">
+                        <CyberIcon name="wave" size={11} /> CROP WINDOW:
+                      </span>
+                      <label className="cyberdeck-labeled-field">
+                        <span>Start</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Math.max(0, (displayedCapture.rawTimingsUs?.length || 1) - 2)}
+                          className="cyber-hud-input pin-input"
+                          aria-label="Discover Crop Start Pulse"
+                          value={trimStartIdx}
+                          onChange={(e) => setTrimStartIdx(Number(e.target.value))}
+                        />
+                      </label>
+                      <label className="cyberdeck-labeled-field">
+                        <span>End</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={Math.max(1, (displayedCapture.rawTimingsUs?.length || 1) - 1)}
+                          className="cyber-hud-input pin-input"
+                          aria-label="Discover Crop End Pulse"
+                          value={trimEndIdx}
+                          onChange={(e) => setTrimEndIdx(Number(e.target.value))}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        onClick={() => void handleTrimCapture(false)}
+                      >
+                        CROP RANGE
+                      </button>
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        onClick={() => void handleTrimCapture(true)}
+                      >
+                        AUTO-TRIM NOISE
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -3,7 +3,6 @@ import type { CyberIconName } from './CyberIcon';
 export type DiscoverScenarioId =
   | 'blind-probe'
   | 'ir-optical'
-  | 'ir-wire'
   | 'subghz-rx'
   | 'sdr-spectrum'
   | 'bus-tools'
@@ -34,25 +33,25 @@ const pinLabel = (pins: Record<string, number>, role: string, fallback: string):
 export const DISCOVER_SCENARIOS: DiscoverScenarioDef[] = [
   {
     id: 'blind-probe',
-    label: 'BLIND PIN PROBE',
+    label: 'BLIND PIN PROBE (DIRECT WIRE)',
     shortLabel: 'BLIND PROBE',
     icon: 'chart',
-    badge: 'UNKNOWN TARGET / PCB',
+    badge: 'DIRECT WIRE / UNKNOWN PCB',
     recommendedBoards: 'Raspberry Pi Pico (RP2040)',
     requiredPins: [],
-    summary: 'Sample up to 8 unknown signal lines simultaneously to identify UART bootlogs, clocks, I2C/SPI buses, or pulsed control pins.',
-    safetyWarning: 'STRICTLY 3.3V MAX on RP2040/ESP GPIOs. Check line voltage with a multimeter first and use a 1k/2k voltage divider on 5V targets.',
+    summary: 'Clip directly onto up to 8 unknown PCB pins, remote IR LEDs, UART/I2C/SPI traces, or RF data pins to sample raw electrical pulses, auto-fingerprint each line, and run protocol or IR/OOK post-processors.',
+    safetyWarning: 'STRICTLY 3.3V MAX on RP2040/ESP GPIOs (2x AA = 3.0V is safe; 5V/9V targets require a voltage divider). Always connect common GND first.',
     buildWiring: () => [
-      'Target GND -> Pico GND (common ground is mandatory!)',
-      'Target Test Point 0..7 -> Pico GP2..GP9 (CH0..CH7)',
-      'Leave unused channels floating or tied to GND to avoid noise',
+      'Target GND / Battery (-) -> Pico GND (common ground is mandatory!)',
+      'Target Test Points / IR LED drive pin / UART TX -> Pico GP2..GP9 (CH0..CH7)',
+      'Leave unused channels tied to GND or hide them via HIDE / SOLO after capture',
     ],
     whatToExpect: [
-      'Steady square wave (~100 kHz / 1 MHz): Clock line (I2C SCL, SPI SCK, or PWM)',
-      'Short asymmetric bursts on boot/key press: UART TX (9600 / 115200 baud) or IR/RF data',
-      'Mostly HIGH with brief low pulses: I2C SDA/SCL or 1-Wire open-drain bus',
+      'Auto Channel Fingerprint flags UART_CANDIDATE (with baud), CARRIER_38KHZ (direct IR LED tap), CLOCK_OR_PWM, and IR_OR_OOK_BURST',
+      'Use UART / I2C / SPI decoders for digital buses directly on the waveform',
+      'For wired IR LED or RF DATA taps: enable "Demod 38 kHz IR LED" (if modulated) and click EXTRACT CH -> TX SIGNAL to auto-decode NEC/Samsung/Sony/RC5 in 2 ANALYZE',
     ],
-    nextStep: 'After capture, switch to 2 ANALYZE to inspect individual channels, run UART/I2C/SPI decoders, or crop a burst into a TX signal.',
+    nextStep: 'Solo an active channel, drag T1..T2 to crop one burst, then decode UART/I2C/SPI or click EXTRACT CH -> TX SIGNAL to jump into 2 ANALYZE.',
     buildWireJson: () =>
       JSON.stringify(
         { id: 1, cmd: 'logic.capture', channels: 8, sample_rate_hz: 1000000, sample_count: 1024, trig_ch: 0, trig_edge: 'any' },
@@ -62,13 +61,13 @@ export const DISCOVER_SCENARIOS: DiscoverScenarioDef[] = [
   },
   {
     id: 'ir-optical',
-    label: 'IR OPTICAL (38 KHZ)',
-    shortLabel: 'IR OPTICAL',
+    label: 'IR SENSOR (38 KHZ OPTICAL)',
+    shortLabel: 'IR SENSOR',
     icon: 'bolt',
     badge: '38 KHZ INFRARED RX',
     recommendedBoards: 'ESP32 / ESP32-C6 / ESP8266',
     requiredPins: ['ir_rx', 'ir_tx'],
-    summary: 'Capture infrared remote commands contactlessly via a demodulating 38 kHz IR receiver and auto-decode NEC, Samsung32, Sony SIRC, or RC5.',
+    summary: 'Capture infrared remote commands contactlessly via a demodulating 38 kHz IR receiver and auto-decode NEC, Samsung32, Sony SIRC, or RC5. (To tap an IR LED directly by wire instead, use BLIND PROBE.)',
     safetyWarning: 'Verify receiver pinout (VS1838B vs TSOP4838 differ!) before powering 3.3V so the sensor does not overheat.',
     buildWiring: (pins) => [
       `VS1838B / TSOP4838 OUT -> ${pinLabel(pins, 'ir_rx', 'IR_RX (GPIO 15)')}`,
@@ -82,37 +81,6 @@ export const DISCOVER_SCENARIOS: DiscoverScenarioDef[] = [
     ],
     nextStep: 'Trim leading/trailing noise in 2 ANALYZE, verify replay, then save to Quickhacks or upload to a standalone Flash Slot.',
     buildWireJson: () => JSON.stringify({ id: 1, cmd: 'ir.rx.start', carrier_hz: 38000 }, null, 2),
-  },
-  {
-    id: 'ir-wire',
-    label: 'IR / PIN DIRECT WIRE',
-    shortLabel: 'DIRECT WIRE',
-    icon: 'serial',
-    badge: 'WIRED SIGNAL TAP',
-    recommendedBoards: 'Raspberry Pi Pico (RP2040) / ESP32',
-    requiredPins: ['ir_rx'],
-    summary: 'Clip directly onto an IR remote LED driver pin, button matrix, or control trace to read the exact electrical pulse train without optical interference.',
-    safetyWarning: 'Check battery voltage (2x AA = 3.0V is safe; 9V remotes require a voltage divider). Always connect common GND first.',
-    buildWiring: (pins, boardId) =>
-      boardId === 'pico'
-        ? [
-            'Remote Battery (-) / GND -> Pico GND',
-            'Remote MCU IR-Drive pin (before transistor) -> Pico GP2 (CH0)',
-            'Optional: tap directly across IR LED cathode via 10k series resistor',
-          ]
-        : [
-            'Remote Battery (-) / GND -> Board GND',
-            `Remote MCU IR-Drive pin (3.3V max) -> ${pinLabel(pins, 'ir_rx', 'IR_RX')}`,
-            'Note: if tapping modulated 38 kHz LED directly, use Pico Logic @ 1 MHz to see raw carrier bursts',
-          ],
-    whatToExpect: [
-      'Clean, noise-free digital edges straight from the remote controller IC',
-      'If tapped after the 38 kHz oscillator, bursts appear as dense 26 us carrier packets',
-      'If tapped on a logic line before modulation, exact baseband marks/spaces appear directly',
-    ],
-    nextStep: 'Capture the wired pulse train, crop one single keypress in 2 ANALYZE, and save it as a reusable IR/Sub-GHz TX Quickhack.',
-    buildWireJson: () =>
-      JSON.stringify({ id: 1, cmd: 'logic.capture', channels: 8, sample_rate_hz: 1000000, trig_ch: 0, trig_edge: 'falling' }, null, 2),
   },
   {
     id: 'subghz-rx',
