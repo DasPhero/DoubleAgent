@@ -87,6 +87,8 @@ export function DeleteApiRequest(arg1:string):Promise<void>;
 
 export function DeleteCredential(arg1:string):Promise<void>;
 
+export function DeleteCyberdeckSdPath(arg1:string):Promise<void>;
+
 export function DeleteCyberdeckSlot(arg1:number):Promise<core.DeckDeviceInfo>;
 
 export function DeleteDeckPinoutProfile(arg1:string):Promise<void>;
@@ -251,6 +253,8 @@ export function GetActiveTunnels():Promise<Array<core.ForwardTunnelStatus>>;
 
 export function GetAllTotpCodes():Promise<Array<core.TotpCodeResponse>>;
 
+export function GetCyberdeckCollectorStatus():Promise<core.CollectorStatus>;
+
 export function GetCyberdeckStatus():Promise<core.DeckDeviceInfo>;
 
 export function GetDefaultNetworkRoutes():Promise<Array<core.NetworkRoute>>;
@@ -323,6 +327,8 @@ export function HashHostedTransferFile(arg1:string,arg2:string):Promise<core.Hos
 
 export function HealthCheck():Promise<core.AppStatus>;
 
+export function ImportCyberdeckSdCapture(arg1:string):Promise<core.CollectorImportResult>;
+
 export function ImportCyberdeckSignalFile(arg1:string,arg2:core.SignalImportOptions):Promise<core.SignalImportResult>;
 
 export function ImportEngagementFile(arg1:string,arg2:string):Promise<core.EngagementPackage>;
@@ -386,6 +392,8 @@ export function ListCyberdeckBoards():Promise<Array<core.BoardSpec>>;
 export function ListCyberdeckRecentCaptures():Promise<Array<core.SignalCapture>>;
 
 export function ListCyberdeckSampleSmartMeters():Promise<Array<core.SmartMeterReading>>;
+
+export function ListCyberdeckSdFiles(arg1:string):Promise<Array<core.CollectorSdEntry>>;
 
 export function ListDeckPinoutProfiles():Promise<Array<core.BoardPinoutProfile>>;
 
@@ -649,6 +657,8 @@ export function SetActiveEngagement(arg1:string):Promise<void>;
 
 export function SetActiveEngagementTarget(arg1:string,arg2:string,arg3:string):Promise<core.Engagement>;
 
+export function SetCyberdeckCollectorConfig(arg1:core.CollectorConfig):Promise<core.CollectorStatus>;
+
 export function SetCyberdeckGpio(arg1:number,arg2:string,arg3:number):Promise<core.GpioPinState>;
 
 export function SetCyberdeckPwm(arg1:core.PwmConfig):Promise<void>;
@@ -676,6 +686,8 @@ export function SimulateCyberdeckIRCapture(arg1:string,arg2:string):Promise<core
 export function StabilizeShell(arg1:core.ShellStabilizeRequest):Promise<void>;
 
 export function StartCyberdeckCapture(arg1:string,arg2:Record<string, string>):Promise<void>;
+
+export function StartCyberdeckCollector():Promise<core.CollectorStatus>;
 
 export function StartFileTransferServer(arg1:core.FileTransferServerConfig):Promise<core.FileTransferServerInfo>;
 
@@ -706,6 +718,8 @@ export function StartSftpDownload(arg1:string,arg2:string,arg3:string):Promise<s
 export function StartSftpUpload(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function StopCyberdeckCapture():Promise<void>;
+
+export function StopCyberdeckCollector():Promise<core.CollectorStatus>;
 
 export function StopFileTransferServer(arg1:string):Promise<void>;
 

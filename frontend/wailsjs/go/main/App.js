@@ -170,6 +170,10 @@ export function DeleteCredential(arg1) {
   return window['go']['main']['App']['DeleteCredential'](arg1);
 }
 
+export function DeleteCyberdeckSdPath(arg1) {
+  return window['go']['main']['App']['DeleteCyberdeckSdPath'](arg1);
+}
+
 export function DeleteCyberdeckSlot(arg1) {
   return window['go']['main']['App']['DeleteCyberdeckSlot'](arg1);
 }
@@ -498,6 +502,10 @@ export function GetAllTotpCodes() {
   return window['go']['main']['App']['GetAllTotpCodes']();
 }
 
+export function GetCyberdeckCollectorStatus() {
+  return window['go']['main']['App']['GetCyberdeckCollectorStatus']();
+}
+
 export function GetCyberdeckStatus() {
   return window['go']['main']['App']['GetCyberdeckStatus']();
 }
@@ -642,6 +650,10 @@ export function HealthCheck() {
   return window['go']['main']['App']['HealthCheck']();
 }
 
+export function ImportCyberdeckSdCapture(arg1) {
+  return window['go']['main']['App']['ImportCyberdeckSdCapture'](arg1);
+}
+
 export function ImportCyberdeckSignalFile(arg1, arg2) {
   return window['go']['main']['App']['ImportCyberdeckSignalFile'](arg1, arg2);
 }
@@ -768,6 +780,10 @@ export function ListCyberdeckRecentCaptures() {
 
 export function ListCyberdeckSampleSmartMeters() {
   return window['go']['main']['App']['ListCyberdeckSampleSmartMeters']();
+}
+
+export function ListCyberdeckSdFiles(arg1) {
+  return window['go']['main']['App']['ListCyberdeckSdFiles'](arg1);
 }
 
 export function ListDeckPinoutProfiles() {
@@ -1294,6 +1310,10 @@ export function SetActiveEngagementTarget(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetActiveEngagementTarget'](arg1, arg2, arg3);
 }
 
+export function SetCyberdeckCollectorConfig(arg1) {
+  return window['go']['main']['App']['SetCyberdeckCollectorConfig'](arg1);
+}
+
 export function SetCyberdeckGpio(arg1, arg2, arg3) {
   return window['go']['main']['App']['SetCyberdeckGpio'](arg1, arg2, arg3);
 }
@@ -1348,6 +1368,10 @@ export function StabilizeShell(arg1) {
 
 export function StartCyberdeckCapture(arg1, arg2) {
   return window['go']['main']['App']['StartCyberdeckCapture'](arg1, arg2);
+}
+
+export function StartCyberdeckCollector() {
+  return window['go']['main']['App']['StartCyberdeckCollector']();
 }
 
 export function StartFileTransferServer(arg1) {
@@ -1408,6 +1432,10 @@ export function StartSftpUpload(arg1, arg2, arg3) {
 
 export function StopCyberdeckCapture() {
   return window['go']['main']['App']['StopCyberdeckCapture']();
+}
+
+export function StopCyberdeckCollector() {
+  return window['go']['main']['App']['StopCyberdeckCollector']();
 }
 
 export function StopFileTransferServer(arg1) {

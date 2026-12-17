@@ -82,6 +82,21 @@ type bridgeResponse struct {
 	// Extended RF fields (LoRa / nRF24)
 	Packets  json.RawMessage `json:"packets,omitempty"`
 	Channels json.RawMessage `json:"channels,omitempty"`
+	// Autonomous MicroSD Collector Mode fields (F-50)
+	Supported bool                    `json:"supported,omitempty"`
+	Active    bool                    `json:"active,omitempty"`
+	Mode      string                  `json:"mode,omitempty"`
+	SdMounted bool                    `json:"sd_mounted,omitempty"`
+	SdCs      int                     `json:"sd_cs,omitempty"`
+	FreeMB    int                     `json:"free_mb,omitempty"`
+	TotalMB   int                     `json:"total_mb,omitempty"`
+	Session   string                  `json:"session,omitempty"`
+	LastErr   string                  `json:"last_err,omitempty"`
+	Counts    core.CollectorCounts    `json:"counts,omitempty"`
+	Config    *core.CollectorConfig   `json:"config,omitempty"`
+	Entries   []core.CollectorSdEntry `json:"entries,omitempty"`
+	Data      string                  `json:"data,omitempty"`
+	EOF       bool                    `json:"eof,omitempty"`
 }
 
 // Manager implements core.SignalBackend over DA-BRIDGE v1 NDJSON-over-Serial (F-50, ADR-0011).
@@ -89,14 +104,17 @@ type Manager struct {
 	opener    StreamOpener
 	callbacks EventCallbacks
 
-	mu             sync.Mutex
-	stream         io.ReadWriteCloser
-	writeMu        sync.Mutex
-	info           core.DeckDeviceInfo
-	pending        map[uint64]chan bridgeResponse
-	recentCaptures []core.SignalCapture
-	simSlots       map[int]core.QuickhackItem
-	nextReqID      atomic.Uint64
+	mu                 sync.Mutex
+	stream             io.ReadWriteCloser
+	writeMu            sync.Mutex
+	info               core.DeckDeviceInfo
+	pending            map[uint64]chan bridgeResponse
+	recentCaptures     []core.SignalCapture
+	simSlots           map[int]core.QuickhackItem
+	simCollectorActive bool
+	simCollectorCfg    core.CollectorConfig
+	simSdFiles         map[string]string
+	nextReqID          atomic.Uint64
 }
 
 // NewManager creates a Cyberdeck DA-BRIDGE manager backed by backend/serial.
@@ -110,11 +128,12 @@ func NewManagerWithOpener(opener StreamOpener, callbacks EventCallbacks) *Manage
 		opener = defaultSerialOpener
 	}
 	return &Manager{
-		opener:         opener,
-		callbacks:      callbacks,
-		pending:        make(map[uint64]chan bridgeResponse),
-		recentCaptures: make([]core.SignalCapture, 0, 16),
-		simSlots:       make(map[int]core.QuickhackItem),
+		opener:          opener,
+		callbacks:       callbacks,
+		pending:         make(map[uint64]chan bridgeResponse),
+		recentCaptures:  make([]core.SignalCapture, 0, 16),
+		simSlots:        make(map[int]core.QuickhackItem),
+		simCollectorCfg: core.DefaultCollectorConfig(),
 	}
 }
 

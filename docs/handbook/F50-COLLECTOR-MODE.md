@@ -1,8 +1,8 @@
 # DoubleAgent Cyberdeck (`F-50`) — Autonomous Collector Mode (Field Recorder) Guide
 
 > [!NOTE]
-> **Implementation Status: Planned / Design & Operator Guide (Not Yet Shipped).**
-> Standalone operation in DoubleAgent currently supports **Onboard Flash Slots** (`slot.save` / `slot.run` / `slot.delete` — TX replay and RP2040 USB-HID triggers via `button`, `boot`, or `interval`). Autonomous multi-band **RX → MicroSD Collector Mode** described in this document is not yet implemented in firmware, Go backend, or UI. Hardware wiring for the MicroSD slot is already reserved in [CYBERBOX-BOM-AND-SCHEMATIC.md](../hardware/CYBERBOX-BOM-AND-SCHEMATIC.md).
+> **Implementation Status: Implemented (`F-50`).**
+> Autonomous MicroSD **Collector Mode** is built across ESP32 / ESP32-C6 firmware (`firmware/da-deck/src/mod_collector.h` + `da-deck-esp32.bin` / `da-deck-esp32c6.bin`), the Go `DA-BRIDGE` backend + Simulator (`backend/core/cyberdeck_collector.go`, `backend/cyberdeck/collector.go`, `app_cyberdeck.go` with automatic `F-49` Remote Daemon parity), and the **`1 · DISCOVER → SD COLLECTOR`** view (`CollectorView.tsx`). Default `sd_cs` is **`GPIO 23`** on ESP32-C6 (conflict-free alongside `nrf24_csn = 22`) and runtime-remappable to **`GPIO 22`** via `PINS` for Cyberbox builds.
 
 ---
 

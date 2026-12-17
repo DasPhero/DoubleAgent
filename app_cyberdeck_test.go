@@ -557,3 +557,76 @@ func TestApp_CyberdeckWiegandSmartMeterLoRaNrf24AndPassiveIot_F50(t *testing.T) 
 		t.Fatalf("RunCyberdeckPassiveIotDiscovery failed: %+v", iotRes)
 	}
 }
+
+func TestApp_CyberdeckCollectorWorkflow_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+
+	if _, err := app.ConnectCyberdeckSimulator("esp32c6"); err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator esp32c6: %v", err)
+	}
+	defer func() { _ = app.DisconnectCyberdeck() }()
+
+	st, err := app.GetCyberdeckCollectorStatus()
+	if err != nil || !st.Supported || !st.SdMounted || st.SdCsPin != 23 {
+		t.Fatalf("GetCyberdeckCollectorStatus failed: err=%v st=%+v", err, st)
+	}
+
+	// Save custom profile
+	nextCfg := st.Config
+	nextCfg.SubGhzRssiSquelch = -72
+	nextCfg.SubGhzFreqsMHz = []float64{433.92, 868.35, 315.0}
+	st, err = app.SetCyberdeckCollectorConfig(nextCfg)
+	if err != nil || st.Config.SubGhzRssiSquelch != -72 || len(st.Config.SubGhzFreqsMHz) != 3 {
+		t.Fatalf("SetCyberdeckCollectorConfig failed: err=%v cfg=%+v", err, st.Config)
+	}
+
+	// Start & Stop Collector Mode
+	st, err = app.StartCyberdeckCollector()
+	if err != nil || !st.Active || st.Mode != "collector" {
+		t.Fatalf("StartCyberdeckCollector failed: err=%v st=%+v", err, st)
+	}
+	st, err = app.StopCyberdeckCollector()
+	if err != nil || st.Active || st.Mode != "bridge" {
+		t.Fatalf("StopCyberdeckCollector failed: err=%v st=%+v", err, st)
+	}
+
+	// List sessions and browse Sub-GHz files
+	sessions, err := app.ListCyberdeckSdFiles("/captures")
+	if err != nil || len(sessions) == 0 || sessions[0].Name != "session_001" {
+		t.Fatalf("ListCyberdeckSdFiles(/captures) failed: err=%v entries=%+v", err, sessions)
+	}
+	subFiles, err := app.ListCyberdeckSdFiles("/captures/session_001/subghz/433.92")
+	if err != nil || len(subFiles) < 2 {
+		t.Fatalf("ListCyberdeckSdFiles(433.92) failed: err=%v entries=%+v", err, subFiles)
+	}
+
+	// Import EV1527 .sub file directly into Analyze
+	imp, err := app.ImportCyberdeckSdCapture("/captures/session_001/subghz/433.92/0001_OOK_433920000_r-61.sub")
+	if err != nil || imp.Kind != "signal" || len(imp.Captures) == 0 || imp.Captures[0].Protocol != "EV1527" {
+		t.Fatalf("ImportCyberdeckSdCapture EV1527 failed: err=%v imp=%+v", err, imp)
+	}
+
+	// Import IR NEC .sub file
+	irImp, err := app.ImportCyberdeckSdCapture("/captures/session_001/ir/0001_IR_38k.sub")
+	if err != nil || irImp.Kind != "signal" || len(irImp.Captures) == 0 || irImp.Captures[0].Kind != core.SignalIR || irImp.Captures[0].Protocol != "NEC" {
+		t.Fatalf("ImportCyberdeckSdCapture IR NEC failed: err=%v imp=%+v", err, irImp)
+	}
+
+	// Import JSONL log
+	wifiImp, err := app.ImportCyberdeckSdCapture("/captures/session_001/wireless/wifi_aps.jsonl")
+	if err != nil || wifiImp.Kind != "jsonl" || wifiImp.Records != 3 {
+		t.Fatalf("ImportCyberdeckSdCapture JSONL failed: err=%v imp=%+v", err, wifiImp)
+	}
+
+	// Security check: deleting outside /captures/ must fail
+	if err := app.DeleteCyberdeckSdPath("/collector.json"); err == nil {
+		t.Fatalf("expected DeleteCyberdeckSdPath(/collector.json) to fail")
+	}
+
+	// Deleting a file under /captures/ must succeed
+	if err := app.DeleteCyberdeckSdPath("/captures/session_001/ir/0001_IR_38k.sub"); err != nil {
+		t.Fatalf("DeleteCyberdeckSdPath failed: %v", err)
+	}
+}

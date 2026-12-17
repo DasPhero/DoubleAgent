@@ -13924,3 +13924,175 @@ body.perf-low-latency .terminal-bg-layer {
   border-color: #f43f5e;
   color: #fda4af;
 }
+
+/* Cyberdeck Autonomous MicroSD Collector View */
+.cyberdeck-subview-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.65rem;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.cyberdeck-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+}
+
+.cyberdeck-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.4rem;
+}
+
+.cyberdeck-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-bright);
+  letter-spacing: 0.04em;
+}
+
+.cyberdeck-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cyberdeck-kv-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-muted);
+  padding: 0.25rem 0;
+}
+
+.cyberdeck-sd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.cyberdeck-sd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.32rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+}
+
+.cyberdeck-sd-name {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.cyberdeck-sd-name:hover {
+  color: var(--accent-bright);
+}
+
+.cyberdeck-sd-size {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+}
+
+.cyberdeck-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.55rem;
+}
+
+.cyberdeck-checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  padding-top: 0.2rem;
+}
+
+.cyberdeck-empty-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin: 0.65rem;
+  padding: 0.85rem;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.cyberdeck-muted-copy {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin: 0.25rem 0 0;
+}
+
+.cyberdeck-warning-box {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.55rem;
+  background: color-mix(in srgb, var(--accent-bright) 12%, var(--bg-base));
+  border: 1px solid var(--accent-bright);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--accent-text);
+}
+
+.cyberdeck-inline-status {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  color: var(--accent-text);
+}
+
+.cyberdeck-inline-status.is-error {
+  border-color: var(--danger, #f43f5e);
+  color: var(--danger, #fda4af);
+}
+
+.cyberdeck-code-block {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 0.55rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-all;
+}

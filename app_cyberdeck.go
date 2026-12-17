@@ -1151,3 +1151,66 @@ func (a *App) RunCyberdeckPassiveIotDiscovery(timeoutSec int, simulate bool) cor
 	}
 	return wireless.RunPassiveIotDiscovery(ctx, timeoutSec, simulate)
 }
+
+// GetCyberdeckCollectorStatus queries MicroSD health, autonomous field-recorder state, and profile config (F-50).
+func (a *App) GetCyberdeckCollectorStatus() (core.CollectorStatus, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().GetCollectorStatus(ctx)
+}
+
+// SetCyberdeckCollectorConfig saves /collector.json autonomous capture settings to the deck MicroSD (F-50).
+func (a *App) SetCyberdeckCollectorConfig(cfg core.CollectorConfig) (core.CollectorStatus, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().SetCollectorConfig(ctx, cfg)
+}
+
+// StartCyberdeckCollector enters autonomous MicroSD Collector Mode on the connected ESP32 / ESP32-C6 deck (F-50).
+func (a *App) StartCyberdeckCollector() (core.CollectorStatus, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().StartCollector(ctx)
+}
+
+// StopCyberdeckCollector exits autonomous Collector Mode and returns to BRIDGE mode (F-50).
+func (a *App) StopCyberdeckCollector() (core.CollectorStatus, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().StopCollector(ctx)
+}
+
+// ListCyberdeckSdFiles enumerates files and directories under /captures on the deck MicroSD (F-50).
+func (a *App) ListCyberdeckSdFiles(dirPath string) ([]core.CollectorSdEntry, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ListSdFiles(ctx, dirPath)
+}
+
+// ImportCyberdeckSdCapture downloads a file from the deck MicroSD and decodes .sub captures into Analyze (F-50).
+func (a *App) ImportCyberdeckSdCapture(filePath string) (core.CollectorImportResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().ImportSdCapture(ctx, filePath)
+}
+
+// DeleteCyberdeckSdPath deletes a capture file or session folder strictly inside /captures/ on MicroSD (F-50).
+func (a *App) DeleteCyberdeckSdPath(targetPath string) error {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().DeleteSdPath(ctx, targetPath)
+}

@@ -1090,6 +1090,220 @@ export namespace core {
 	        this.summary = source["summary"];
 	    }
 	}
+	export class CollectorConfig {
+	    autoStartNoUsbMs: number;
+	    subGhzEnabled: boolean;
+	    subGhzFreqsMHz: number[];
+	    subGhzDwellMs: number;
+	    subGhzRssiSquelch: number;
+	    subGhzMinEdges: number;
+	    subGhzSilenceMs: number;
+	    subGhzModulation: string;
+	    irEnabled: boolean;
+	    loRaEnabled: boolean;
+	    loRaFreqMHz: number;
+	    loRaSF: number;
+	    rfidNfcEnabled: boolean;
+	    wifiIntervalSec: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.autoStartNoUsbMs = source["autoStartNoUsbMs"];
+	        this.subGhzEnabled = source["subGhzEnabled"];
+	        this.subGhzFreqsMHz = source["subGhzFreqsMHz"];
+	        this.subGhzDwellMs = source["subGhzDwellMs"];
+	        this.subGhzRssiSquelch = source["subGhzRssiSquelch"];
+	        this.subGhzMinEdges = source["subGhzMinEdges"];
+	        this.subGhzSilenceMs = source["subGhzSilenceMs"];
+	        this.subGhzModulation = source["subGhzModulation"];
+	        this.irEnabled = source["irEnabled"];
+	        this.loRaEnabled = source["loRaEnabled"];
+	        this.loRaFreqMHz = source["loRaFreqMHz"];
+	        this.loRaSF = source["loRaSF"];
+	        this.rfidNfcEnabled = source["rfidNfcEnabled"];
+	        this.wifiIntervalSec = source["wifiIntervalSec"];
+	    }
+	}
+	export class CollectorCounts {
+	    subghz: number;
+	    ir: number;
+	    lora: number;
+	    rfid: number;
+	    wifi: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorCounts(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.subghz = source["subghz"];
+	        this.ir = source["ir"];
+	        this.lora = source["lora"];
+	        this.rfid = source["rfid"];
+	        this.wifi = source["wifi"];
+	    }
+	}
+	export class SignalCapture {
+	    id: string;
+	    kind: string;
+	    name: string;
+	    capturedAt: string;
+	    boardId?: string;
+	    source?: string;
+	    protocol?: string;
+	    address?: string;
+	    command?: string;
+	    rawHex?: string;
+	    carrierHz?: number;
+	    frequencyMHz?: number;
+	    modulation?: string;
+	    rssi?: number;
+	    rawTimingsUs?: number[];
+	    durationMs?: number;
+	    pulseCount?: number;
+	    metadata?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalCapture(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.capturedAt = source["capturedAt"];
+	        this.boardId = source["boardId"];
+	        this.source = source["source"];
+	        this.protocol = source["protocol"];
+	        this.address = source["address"];
+	        this.command = source["command"];
+	        this.rawHex = source["rawHex"];
+	        this.carrierHz = source["carrierHz"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.modulation = source["modulation"];
+	        this.rssi = source["rssi"];
+	        this.rawTimingsUs = source["rawTimingsUs"];
+	        this.durationMs = source["durationMs"];
+	        this.pulseCount = source["pulseCount"];
+	        this.metadata = source["metadata"];
+	    }
+	}
+	export class CollectorImportResult {
+	    path: string;
+	    kind: string;
+	    captures?: SignalCapture[];
+	    rawText?: string;
+	    records: number;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.kind = source["kind"];
+	        this.captures = this.convertValues(source["captures"], SignalCapture);
+	        this.rawText = source["rawText"];
+	        this.records = source["records"];
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CollectorSdEntry {
+	    name: string;
+	    path: string;
+	    size: number;
+	    isDir: boolean;
+	    category?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorSdEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.size = source["size"];
+	        this.isDir = source["isDir"];
+	        this.category = source["category"];
+	    }
+	}
+	export class CollectorStatus {
+	    supported: boolean;
+	    active: boolean;
+	    mode: string;
+	    sdMounted: boolean;
+	    sdCsPin: number;
+	    freeMB: number;
+	    totalMB: number;
+	    activeSession: string;
+	    counts: CollectorCounts;
+	    config: CollectorConfig;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.supported = source["supported"];
+	        this.active = source["active"];
+	        this.mode = source["mode"];
+	        this.sdMounted = source["sdMounted"];
+	        this.sdCsPin = source["sdCsPin"];
+	        this.freeMB = source["freeMB"];
+	        this.totalMB = source["totalMB"];
+	        this.activeSession = source["activeSession"];
+	        this.counts = this.convertValues(source["counts"], CollectorCounts);
+	        this.config = this.convertValues(source["config"], CollectorConfig);
+	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class QuickConnectTarget {
 	    user: string;
 	    address: string;
@@ -1552,52 +1766,6 @@ export namespace core {
 	        this.addressHex = source["addressHex"];
 	        this.ndefType = source["ndefType"];
 	        this.name = source["name"];
-	    }
-	}
-	export class SignalCapture {
-	    id: string;
-	    kind: string;
-	    name: string;
-	    capturedAt: string;
-	    boardId?: string;
-	    source?: string;
-	    protocol?: string;
-	    address?: string;
-	    command?: string;
-	    rawHex?: string;
-	    carrierHz?: number;
-	    frequencyMHz?: number;
-	    modulation?: string;
-	    rssi?: number;
-	    rawTimingsUs?: number[];
-	    durationMs?: number;
-	    pulseCount?: number;
-	    metadata?: Record<string, string>;
-	
-	    static createFrom(source: any = {}) {
-	        return new SignalCapture(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.kind = source["kind"];
-	        this.name = source["name"];
-	        this.capturedAt = source["capturedAt"];
-	        this.boardId = source["boardId"];
-	        this.source = source["source"];
-	        this.protocol = source["protocol"];
-	        this.address = source["address"];
-	        this.command = source["command"];
-	        this.rawHex = source["rawHex"];
-	        this.carrierHz = source["carrierHz"];
-	        this.frequencyMHz = source["frequencyMHz"];
-	        this.modulation = source["modulation"];
-	        this.rssi = source["rssi"];
-	        this.rawTimingsUs = source["rawTimingsUs"];
-	        this.durationMs = source["durationMs"];
-	        this.pulseCount = source["pulseCount"];
-	        this.metadata = source["metadata"];
 	    }
 	}
 	export class EncodeMessageResult {

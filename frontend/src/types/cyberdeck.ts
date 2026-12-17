@@ -879,3 +879,59 @@ export interface PassiveIotDiscoveryResult {
   devices: PassiveIotDevice[];
   summary: string;
 }
+
+export interface CollectorConfig {
+  autoStartNoUsbMs: number;
+  subGhzEnabled: boolean;
+  subGhzFreqsMHz: number[];
+  subGhzDwellMs: number;
+  subGhzRssiSquelch: number;
+  subGhzMinEdges: number;
+  subGhzSilenceMs: number;
+  subGhzModulation: 'OOK' | '2-FSK' | string;
+  irEnabled: boolean;
+  loRaEnabled: boolean;
+  loRaFreqMHz: number;
+  loRaSF: number;
+  rfidNfcEnabled: boolean;
+  wifiIntervalSec: number;
+}
+
+export interface CollectorCounts {
+  subghz: number;
+  ir: number;
+  lora: number;
+  rfid: number;
+  wifi: number;
+}
+
+export interface CollectorStatus {
+  supported: boolean;
+  active: boolean;
+  mode: 'bridge' | 'collector' | string;
+  sdMounted: boolean;
+  sdCsPin: number;
+  freeMB: number;
+  totalMB: number;
+  activeSession: string;
+  counts: CollectorCounts;
+  config: CollectorConfig;
+  lastError?: string;
+}
+
+export interface CollectorSdEntry {
+  name: string;
+  path: string;
+  size: number;
+  isDir: boolean;
+  category?: string;
+}
+
+export interface CollectorImportResult {
+  path: string;
+  kind: 'signal' | 'jsonl' | 'text' | string;
+  captures?: SignalCapture[];
+  rawText?: string;
+  records: number;
+  summary: string;
+}

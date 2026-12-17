@@ -72,6 +72,35 @@ public:
     }
   }
 
+  // Harvest a completed Sub-GHz burst into caller-provided buffer (used by Collector Mode, F-50).
+  bool consumeCapturedFrame(int32_t* outBuf, uint16_t maxLen, uint16_t& outCount, int& outRssi, uint16_t minEdges = 20, uint32_t silenceUs = 250000) {
+    if (!captureActive_ || !outBuf || maxLen == 0) return false;
+    uint32_t now = micros();
+    if (pulseCount_ < minEdges || (now - lastEdgeUs_) <= silenceUs) {
+      return false;
+    }
+    noInterrupts();
+    uint16_t count = pulseCount_;
+    if (count > maxLen) count = maxLen;
+    if (count > 256) count = 256;
+    for (uint16_t i = 0; i < count; i++) {
+      outBuf[i] = pulseBuf_[i];
+    }
+    pulseCount_ = 0;
+    interrupts();
+    outCount = count;
+    outRssi = readRssiDbm();
+    return true;
+  }
+
+  bool hasRecentActivity(uint32_t windowUs = 300000) const {
+    if (!captureActive_) return false;
+    return pulseCount_ > 0 && (micros() - lastEdgeUs_) < windowUs;
+  }
+
+  float currentFrequencyMHz() const { return freqMHz_; }
+  const String& currentModulation() const { return modulation_; }
+
   void pollCapture() {
     if (!captureActive_) return;
     uint32_t now = micros();

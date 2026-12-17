@@ -26,6 +26,26 @@ public:
 
   bool isCaptureActive() const { return captureActive_; }
 
+  // Harvest one decoded/raw IR burst into caller-provided buffer (used by Collector Mode, F-50).
+  bool consumeCapturedFrame(int32_t* outBuf, uint16_t maxLen, uint16_t& outCount, String& outProto) {
+    if (!captureActive_ || rxPin_ < 0 || !outBuf || maxLen == 0) return false;
+    if (!IrReceiver.decode()) return false;
+
+    outProto = getProtocolString(IrReceiver.decodedIRData.protocol);
+    auto& raw = IrReceiver.irparams.rawbuf;
+    uint16_t rawLen = IrReceiver.decodedIRData.rawlen;
+    if (rawLen == 0) rawLen = IrReceiver.irparams.rawlen;
+
+    uint16_t n = 0;
+    for (uint16_t i = 1; i < rawLen && n < maxLen && i < 512; i++) {
+      int32_t us = (int32_t)raw[i] * MICROS_PER_TICK;
+      outBuf[n++] = (i % 2 == 1) ? us : -us;
+    }
+    IrReceiver.resume();
+    outCount = n;
+    return n >= 8;
+  }
+
   void pollCapture() {
     if (!captureActive_ || rxPin_ < 0) return;
     if (!IrReceiver.decode()) return;

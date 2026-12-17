@@ -7,6 +7,7 @@ import { RfidNfcView } from './RfidNfcView';
 import { WirelessAuditView } from './WirelessAuditView';
 import { SignalForgeView } from './SignalForgeView';
 import { IotProtocolsView } from './IotProtocolsView';
+import { CollectorView } from './CollectorView';
 import { CyberdeckFlashModal } from './CyberdeckFlashModal';
 import {
   DISCOVER_SCENARIOS,
@@ -2675,6 +2676,22 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                 <IotProtocolsView
                   mode={discoverScenario}
                   deckStatus={deckStatus}
+                  onSaveToEvidence={onSaveToEvidence}
+                />
+              ) : discoverScenario === 'sd-collector' ? (
+                <CollectorView
+                  deckStatus={deckStatus}
+                  onImportedCaptures={(captures, summary) => {
+                    if (captures.length > 0) {
+                      setRecentCaptures((prev) => {
+                        const ids = new Set(captures.map((c) => c.id));
+                        return [...captures, ...prev.filter((c) => !ids.has(c.id))].slice(0, 64);
+                      });
+                      setActiveCapture(captures[0]);
+                      setMainMode('analyze');
+                      setBanner({ kind: 'success', text: summary });
+                    }
+                  }}
                   onSaveToEvidence={onSaveToEvidence}
                 />
               ) : (

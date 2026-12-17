@@ -3,6 +3,7 @@
 
 #include "config_store.h"
 #include "mod_bus.h"
+#include "mod_collector.h"
 #include "mod_ir.h"
 #include "mod_rf_ext.h"
 #include "mod_rfid_nfc.h"
@@ -16,9 +17,15 @@ static DeckEspBusModule gBus;
 static DeckRfidNfcModule gRfidNfc;
 static DeckRfExtModule gRfExt;
 static DeckWirelessModule gWireless;
+static DeckCollectorModule gCollector;
 static String gLineBuf;
 static uint32_t gLastBtnMs = 0;
 static uint32_t gLastClickMs = 0;
+static uint32_t gBtnDownSinceMs = 0;
+static bool gBtnLongHandled = false;
+static bool gHostSeen = false;
+static bool gAutoCollectorChecked = false;
+static uint32_t gBootMs = 0;
 static int gActiveButtonSlot = 1;
 static uint32_t gSlotLastRunMs[9] = {0};
 
@@ -58,6 +65,8 @@ static void handleCaps(uint64_t id) {
   mods.add("lora");
   mods.add("nrf24");
   mods.add("wiegand");
+  mods.add("sd");
+  mods.add("collector");
 #endif
   if (gSubGhz.isReady()) {
     mods.add("subghz");
@@ -135,6 +144,7 @@ static void processLine(const String& line) {
 
   uint64_t id = req["id"] | 0;
   String cmd = req["cmd"] | "";
+  gHostSeen = true;
 
   if (cmd == "caps") {
     handleCaps(id);
@@ -170,6 +180,7 @@ static void processLine(const String& line) {
     gRfExt.begin(next.loraCs, next.loraRst, next.loraDio0, next.nrf24Ce, next.nrf24Csn, next.wiegandD0, next.wiegandD1);
     gIr.begin(next.irRx, next.irTx);
     gSubGhz.begin(next.cc1101Cs, next.cc1101Gdo0, next.spiSck, next.spiMiso, next.spiMosi);
+    gCollector.begin(next.sdCs);
     if (next.button >= 0) {
       pinMode(next.button, INPUT_PULLUP);
     }
@@ -531,6 +542,112 @@ static void processLine(const String& line) {
     return;
   }
 
+  if (cmd == "collector.status") {
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    gCollector.writeStatusJson(resp.as<JsonObject>());
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "collector.start") {
+    if (!gCollector.start(gSubGhz, gIr)) {
+      sendErr(id, gCollector.lastError().length() > 0 ? gCollector.lastError().c_str() : "failed to start collector");
+      return;
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    gCollector.writeStatusJson(resp.as<JsonObject>());
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "collector.stop") {
+    gCollector.stop(gSubGhz, gIr);
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    gCollector.writeStatusJson(resp.as<JsonObject>());
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "collector.config.get") {
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    gCollector.writeConfigJson(resp["config"].to<JsonObject>());
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "collector.config.set") {
+    if (req["config"].is<JsonObjectConst>()) {
+      gCollector.applyConfigJson(req["config"].as<JsonObjectConst>());
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    gCollector.writeStatusJson(resp.as<JsonObject>());
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "sd.list") {
+    String path = req["path"] | "/captures";
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    JsonArray entries = resp["entries"].to<JsonArray>();
+    if (!gCollector.listDir(path, entries)) {
+      sendErr(id, "sd.list failed (MicroSD not mounted or invalid path)");
+      return;
+    }
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "sd.read") {
+    String path = req["path"] | "";
+    uint32_t offset = req["offset"] | 0;
+    uint32_t maxBytes = req["max_bytes"] | 2048;
+    String data;
+    bool eof = true;
+    if (!gCollector.readFileChunk(path, offset, maxBytes, data, eof)) {
+      sendErr(id, "sd.read failed (file missing or invalid path)");
+      return;
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["data"] = data;
+    resp["eof"] = eof;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "sd.delete") {
+    String path = req["path"] | "";
+    if (gCollector.isActive()) {
+      gCollector.stop(gSubGhz, gIr);
+    }
+    if (!gCollector.deletePath(path)) {
+      sendErr(id, "sd.delete failed (only paths inside /captures/ may be deleted)");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
   sendErr(id, "unknown DA-BRIDGE command");
 }
 
@@ -560,6 +677,8 @@ void setup() {
     gStore.pins().spiMiso,
     gStore.pins().spiMosi
   );
+  gCollector.begin(gStore.pins().sdCs);
+  gBootMs = millis();
   if (gStore.pins().button >= 0) {
     pinMode(gStore.pins().button, INPUT_PULLUP);
   }
@@ -589,26 +708,61 @@ void loop() {
     }
   }
 
-  gIr.pollCapture();
-  gSubGhz.pollCapture();
-
-  // Standalone button trigger: single-click executes active slot, double-click (<450ms) cycles active occupied slot 1..N
-  int btnPin = gStore.pins().button;
   uint32_t nowMs = millis();
-  if (btnPin >= 0 && digitalRead(btnPin) == LOW && (nowMs - gLastBtnMs) > 250) {
-    gLastBtnMs = nowMs;
-    if ((nowMs - gLastClickMs) < 450) {
-      for (int offset = 1; offset <= DA_SLOT_CAPACITY; offset++) {
-        int cand = ((gActiveButtonSlot - 1 + offset) % DA_SLOT_CAPACITY) + 1;
-        if (gStore.loadSlotRaw(cand).length() > 0) {
-          gActiveButtonSlot = cand;
-          break;
+
+  // Auto-enter autonomous Collector Mode on powerbank boot (no USB DA-BRIDGE host seen within timeout)
+  if (!gAutoCollectorChecked && !gHostSeen && gCollector.isMounted() && gCollector.config().autoStartNoUsbMs > 0) {
+    if ((nowMs - gBootMs) >= gCollector.config().autoStartNoUsbMs) {
+      gAutoCollectorChecked = true;
+      gCollector.start(gSubGhz, gIr);
+    }
+  }
+
+  if (gCollector.isActive()) {
+    gCollector.poll(gSubGhz, gIr, gRfExt, gRfidNfc, gWireless);
+  } else {
+    gIr.pollCapture();
+    gSubGhz.pollCapture();
+  }
+
+  // Standalone button: 3s hold toggles Collector Mode; short click drops marker (Collector) or runs/cycles flash slots (Bridge)
+  int btnPin = gStore.pins().button;
+  if (btnPin >= 0) {
+    bool pressed = (digitalRead(btnPin) == LOW);
+    if (pressed) {
+      if (gBtnDownSinceMs == 0) {
+        gBtnDownSinceMs = nowMs;
+        gBtnLongHandled = false;
+      } else if (!gBtnLongHandled && (nowMs - gBtnDownSinceMs) >= 3000UL) {
+        gBtnLongHandled = true;
+        if (gCollector.isActive()) {
+          gCollector.stop(gSubGhz, gIr);
+        } else {
+          gCollector.start(gSubGhz, gIr);
         }
       }
-      gLastClickMs = 0;
-    } else {
-      gLastClickMs = nowMs;
-      executeSlot(gActiveButtonSlot);
+    } else if (gBtnDownSinceMs > 0) {
+      bool wasLong = gBtnLongHandled;
+      gBtnDownSinceMs = 0;
+      gBtnLongHandled = false;
+      if (!wasLong && (nowMs - gLastBtnMs) > 250) {
+        gLastBtnMs = nowMs;
+        if (gCollector.isActive()) {
+          gCollector.dropMarker();
+        } else if ((nowMs - gLastClickMs) < 450) {
+          for (int offset = 1; offset <= DA_SLOT_CAPACITY; offset++) {
+            int cand = ((gActiveButtonSlot - 1 + offset) % DA_SLOT_CAPACITY) + 1;
+            if (gStore.loadSlotRaw(cand).length() > 0) {
+              gActiveButtonSlot = cand;
+              break;
+            }
+          }
+          gLastClickMs = 0;
+        } else {
+          gLastClickMs = nowMs;
+          executeSlot(gActiveButtonSlot);
+        }
+      }
     }
   }
 

@@ -202,7 +202,7 @@ func ListCyberdeckBoards() []BoardSpec {
 			InputOnlyPins: []int{34, 35, 36, 39},
 			ReservedPins:  []int{6, 7, 8, 9, 10, 11},
 			StrappingPins: []int{0, 2, 12, 15},
-			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "bus", "lora", "nrf24", "wiegand"},
+			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "bus", "lora", "nrf24", "wiegand", "sd", "collector"},
 			DefaultPins: map[string]int{
 				"ir_rx":       15,
 				"ir_tx":       4,
@@ -222,6 +222,7 @@ func ListCyberdeckBoards() []BoardSpec {
 				"nrf24_csn":   33,
 				"wiegand_d0":  13,
 				"wiegand_d1":  14,
+				"sd_cs":       -1,
 				"button":      0,
 			},
 		},
@@ -238,7 +239,7 @@ func ListCyberdeckBoards() []BoardSpec {
 			MaxGPIO:      23,
 			ReservedPins:  []int{12, 13}, // Native USB D-/D+
 			StrappingPins: []int{4, 5, 8, 9, 15},
-			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "zigbee", "bus", "lora", "nrf24", "wiegand"},
+			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "zigbee", "bus", "lora", "nrf24", "wiegand", "sd", "collector"},
 			DefaultPins: map[string]int{
 				"ir_rx":       2,
 				"ir_tx":       3,
@@ -258,6 +259,7 @@ func ListCyberdeckBoards() []BoardSpec {
 				"nrf24_csn":   22,
 				"wiegand_d0":  16,
 				"wiegand_d1":  17,
+				"sd_cs":       23,
 				"button":      9,
 			},
 		},
@@ -346,7 +348,8 @@ func containsInt(list []int, v int) bool {
 
 func isOutputPinRole(role string) bool {
 	switch strings.ToLower(strings.TrimSpace(role)) {
-	case "ir_tx", "cc1101_cs", "spi_sck", "spi_mosi", "i2c_sda", "i2c_scl", "rfid_tx", "pwm_out", "led_data":
+	case "ir_tx", "cc1101_cs", "spi_sck", "spi_mosi", "i2c_sda", "i2c_scl", "rfid_tx", "pwm_out", "led_data",
+		"sd_cs", "lora_cs", "lora_rst", "nrf24_ce", "nrf24_csn":
 		return true
 	default:
 		return false

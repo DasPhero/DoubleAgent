@@ -9,7 +9,8 @@ export type DiscoverScenarioId =
   | 'rfid-nfc'
   | 'wireless-ble'
   | 'iot-discovery'
-  | 'lora-nrf24';
+  | 'lora-nrf24'
+  | 'sd-collector';
 
 export interface DiscoverScenarioDef {
   id: DiscoverScenarioId;
@@ -250,6 +251,29 @@ export const DISCOVER_SCENARIOS: DiscoverScenarioDef[] = [
     ],
     nextStep: 'Run in Simulator to test all 3 dissectors immediately, or attach an SX1276 / nRF24L01+ SPI module for live RF ops.',
     buildWireJson: () => JSON.stringify({ id: 1, cmd: 'lora.rx', freq_mhz: 868.1, sf: 7, bw_khz: 125, sync_word: '0x34' }, null, 2),
+  },
+  {
+    id: 'sd-collector',
+    label: 'AUTONOMOUS SD COLLECTOR (FIELD RECORDER)',
+    shortLabel: 'SD COLLECTOR',
+    icon: 'record',
+    badge: 'PC-FREE MICROSD LOGGING',
+    recommendedBoards: 'ESP32-C6 / ESP32 (+ 3.3V SPI MicroSD)',
+    requiredPins: ['spi_sck', 'spi_miso', 'spi_mosi', 'sd_cs'],
+    summary: 'Configure autonomous powerbank field logging to FAT32 MicroSD (Sub-GHz .sub bursts split by frequency & silence gap, IR .sub, LoRa/RFID/Wi-Fi JSONL), then browse and import sessions straight into 2 ANALYZE.',
+    safetyWarning: 'Every SPI CS line (CC1101, LoRa, MicroSD) MUST have a 10 kOhm pull-up to 3.3V so modules do not clash on boot. Use a 3.3V MicroSD module.',
+    buildWiring: (pins) => [
+      `Shared SPI: SCK -> ${pinLabel(pins, 'spi_sck', 'GPIO 21')} · MOSI -> ${pinLabel(pins, 'spi_mosi', 'GPIO 19')} · MISO -> ${pinLabel(pins, 'spi_miso', 'GPIO 20')}`,
+      `MicroSD CS -> ${pinLabel(pins, 'sd_cs', 'GPIO 23 (or 22 in Cyberbox)')} + 10 kOhm pull-up to 3.3V · VCC -> 3.3V`,
+      'Powerbank field run: unplug USB data or hold BOOT 3s -> firmware creates /captures/session_NNN/ automatically',
+    ],
+    whatToExpect: [
+      'Sub-GHz bursts above RSSI squelch split automatically on silence gaps into Flipper-compatible .sub files per frequency',
+      'IR bursts save to /ir/*.sub; LoRa, RFID/NFC, and passive Wi-Fi surveys append deduplicated JSONL records',
+      'Reconnect USB and click IMPORT -> ANALYZE on any .sub file to decode, bit-diff, and forge replay signals',
+    ],
+    nextStep: 'Save your /collector.json profile, run an autonomous field capture, then import sessions into 2 ANALYZE or export JSONL logs to Evidence.',
+    buildWireJson: () => JSON.stringify({ id: 1, cmd: 'collector.status' }, null, 2),
   },
 ];
 
