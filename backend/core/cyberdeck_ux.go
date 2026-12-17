@@ -75,7 +75,7 @@ func EncodeSamsung32IR(addr, cmd uint8) []int {
 
 // DecodeSonySircIR decodes Sony SIRC 12-bit, 15-bit, and 20-bit pulse-width-modulated IR frames (2400us/600us header).
 func DecodeSonySircIR(rawUS []int) (protocol, address, command string) {
-	if len(rawUS) < 26 {
+	if len(rawUS) < 25 {
 		return "RAW", "", ""
 	}
 	if !withinTolerance(rawUS[0], 2400, 22) || !withinTolerance(rawUS[1], 600, 35) {

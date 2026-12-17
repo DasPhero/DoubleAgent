@@ -6000,6 +6000,7 @@ export namespace core {
 	    channelIndex: number;
 	    invert: boolean;
 	    autoSplit: boolean;
+	    skipAutoCondition: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SignalImportOptions(source);
@@ -6014,6 +6015,7 @@ export namespace core {
 	        this.channelIndex = source["channelIndex"];
 	        this.invert = source["invert"];
 	        this.autoSplit = source["autoSplit"];
+	        this.skipAutoCondition = source["skipAutoCondition"];
 	    }
 	}
 	export class SignalImportResult {
@@ -6022,6 +6024,8 @@ export namespace core {
 	    selectedChannel?: string;
 	    totalEdges: number;
 	    burstCount: number;
+	    autoInverted?: boolean;
+	    autoDemodulatedHz?: number;
 	    primaryCapture: SignalCapture;
 	    captures: SignalCapture[];
 	    summary: string;
@@ -6037,6 +6041,8 @@ export namespace core {
 	        this.selectedChannel = source["selectedChannel"];
 	        this.totalEdges = source["totalEdges"];
 	        this.burstCount = source["burstCount"];
+	        this.autoInverted = source["autoInverted"];
+	        this.autoDemodulatedHz = source["autoDemodulatedHz"];
 	        this.primaryCapture = this.convertValues(source["primaryCapture"], SignalCapture);
 	        this.captures = this.convertValues(source["captures"], SignalCapture);
 	        this.summary = source["summary"];

@@ -105,25 +105,28 @@ type MultiSignalBitMatrix struct {
 
 // SignalImportOptions configures universal signal file import (Saleae CSV, PulseView CSV, Flipper .sub, raw us) (F-50).
 type SignalImportOptions struct {
-	Name         string     `json:"name"`
-	Kind         SignalKind `json:"kind"`
-	FrequencyMHz float64    `json:"frequencyMHz"`
-	Modulation   string     `json:"modulation"`
-	ChannelIndex int        `json:"channelIndex"` // -1 = auto-select first active digital channel
-	Invert       bool       `json:"invert"`
-	AutoSplit    bool       `json:"autoSplit"` // split multi-burst / multi-button captures automatically
+	Name              string     `json:"name"`
+	Kind              SignalKind `json:"kind"`
+	FrequencyMHz      float64    `json:"frequencyMHz"`
+	Modulation        string     `json:"modulation"`
+	ChannelIndex      int        `json:"channelIndex"` // -1 = auto-select first active digital channel
+	Invert            bool       `json:"invert"`
+	AutoSplit         bool       `json:"autoSplit"`         // split multi-burst / multi-button captures automatically
+	SkipAutoCondition bool       `json:"skipAutoCondition"` // when false (default), auto-detects Active-Low polarity and 30..60 kHz IR carriers
 }
 
 // SignalImportResult describes the imported capture(s) and detected file metadata (F-50).
 type SignalImportResult struct {
-	DetectedFormat   string          `json:"detectedFormat"`
-	DetectedChannels []string        `json:"detectedChannels,omitempty"`
-	SelectedChannel  string          `json:"selectedChannel,omitempty"`
-	TotalEdges       int             `json:"totalEdges"`
-	BurstCount       int             `json:"burstCount"`
-	PrimaryCapture   SignalCapture   `json:"primaryCapture"`
-	Captures         []SignalCapture `json:"captures"`
-	Summary          string          `json:"summary"`
+	DetectedFormat    string          `json:"detectedFormat"`
+	DetectedChannels  []string        `json:"detectedChannels,omitempty"`
+	SelectedChannel   string          `json:"selectedChannel,omitempty"`
+	TotalEdges        int             `json:"totalEdges"`
+	BurstCount        int             `json:"burstCount"`
+	AutoInverted      bool            `json:"autoInverted,omitempty"`
+	AutoDemodulatedHz int             `json:"autoDemodulatedHz,omitempty"`
+	PrimaryCapture    SignalCapture   `json:"primaryCapture"`
+	Captures          []SignalCapture `json:"captures"`
+	Summary           string          `json:"summary"`
 }
 
 type rawFrameSpan struct {
@@ -645,8 +648,18 @@ func GenerateDemoSignalBundle(preset string) (SignalImportResult, string, error)
 		})
 		return res, csvText, err
 
+	case "ir-raw-38k-tap", "ir-38k":
+		csvText := buildDemoRaw38kIrTapSaleaeCSV()
+		res, err := ParseUniversalSignalFile(csvText, SignalImportOptions{
+			Name:         "Demo Raw 38 kHz IR LED Tap",
+			Kind:         SignalSubGHz, // intentionally left as Sub-GHz to verify auto-detection switches to IR 38 kHz!
+			ChannelIndex: 0,
+			AutoSplit:    true,
+		})
+		return res, csvText, err
+
 	default:
-		return SignalImportResult{}, "", fmt.Errorf("unknown demo preset %q (expected 433-multibutton, ir-nec-multikey, or rf-manchester)", preset)
+		return SignalImportResult{}, "", fmt.Errorf("unknown demo preset %q (expected 433-multibutton, ir-nec-multikey, rf-manchester, or ir-raw-38k-tap)", preset)
 	}
 }
 
@@ -1255,6 +1268,50 @@ func parseSaleaeDigitalCSV(raw string, opts SignalImportOptions) (SignalImportRe
 		selCh = bestCh
 	}
 
+	// Auto-detect Active-Low polarity (e.g. direct IR LED cathode tap or TSOP4838/VS1838B open-collector receiver)
+	// when the user did not manually force Invert and auto-conditioning is enabled.
+	effectiveInvert := opts.Invert
+	autoInverted := false
+	if !opts.Invert && !opts.SkipAutoCondition && selCh < len(edges[0].vals) && edges[0].vals[selCh] == 1 {
+		var longHighUS, longLowUS, totalHighUS, totalLowUS int64
+		longHighCnt, longLowCnt := 0, 0
+		pT := edges[0].tSec
+		pL := edges[0].vals[selCh]
+		for i := 1; i < len(edges); i++ {
+			if selCh >= len(edges[i].vals) {
+				continue
+			}
+			l := edges[i].vals[selCh]
+			if l == pL {
+				continue
+			}
+			dt := int64(math.Round((edges[i].tSec - pT) * 1_000_000.0))
+			if dt < 1 {
+				dt = 1
+			}
+			if pL == 1 {
+				totalHighUS += dt
+				if dt >= 1500 {
+					longHighUS += dt
+					longHighCnt++
+				}
+			} else {
+				totalLowUS += dt
+				if dt >= 1500 {
+					longLowUS += dt
+					longLowCnt++
+				}
+			}
+			pT = edges[i].tSec
+			pL = l
+		}
+		if (longHighCnt > 0 && longHighUS > longLowUS*2) ||
+			(longHighCnt == 0 && longLowCnt == 0 && totalHighUS > (totalLowUS*3)/2) {
+			effectiveInvert = true
+			autoInverted = true
+		}
+	}
+
 	// Convert edge transitions on selected channel into full signed microsecond bursts (splitting on > 180 ms idle gaps so 108ms NEC/RC5 repeats stay grouped)
 	const burstGapUS = 180000 // 180 ms separates distinct button presses / bursts
 	type rawBurst struct {
@@ -1270,7 +1327,7 @@ func parseSaleaeDigitalCSV(raw string, opts SignalImportOptions) (SignalImportRe
 	if selCh < len(edges[0].vals) {
 		prevLevel = edges[0].vals[selCh]
 	}
-	if opts.Invert {
+	if effectiveInvert {
 		prevLevel ^= 1
 	}
 
@@ -1280,7 +1337,7 @@ func parseSaleaeDigitalCSV(raw string, opts SignalImportOptions) (SignalImportRe
 			continue
 		}
 		lvl := edges[i].vals[selCh]
-		if opts.Invert {
+		if effectiveInvert {
 			lvl ^= 1
 		}
 		if lvl == prevLevel {
@@ -1324,23 +1381,46 @@ func parseSaleaeDigitalCSV(raw string, opts SignalImportOptions) (SignalImportRe
 	}
 
 	captures := make([]SignalCapture, 0, len(bursts))
+	autoDemodHz := 0
 	for bIdx, b := range bursts {
 		if len(b.pulses) < 4 {
 			continue
 		}
 		pulses := b.pulses
+		effKind := opts.Kind
+		effCarrierHz := 0
+		effFreqMHz := opts.FrequencyMHz
+		effMod := opts.Modulation
+
+		// Auto-detect and envelope-demodulate 30..60 kHz IR carriers (36/38/40/56 kHz) BEFORE truncation or frame splitting!
+		if !opts.SkipAutoCondition {
+			if demodPulses, estHz, ok := autoDemodulateIRCarrier(pulses); ok {
+				pulses = demodPulses
+				effKind = SignalIR
+				effCarrierHz = estHz
+				effFreqMHz = 0
+				effMod = ""
+				if autoDemodHz == 0 {
+					autoDemodHz = estHz
+				}
+			}
+		}
+
 		// If a single burst has > MaxSignalRawPulses (e.g. 55 repeats = 3000+ pulses), keep a clean slice
 		// OR isolate its best representative frame when multi-burst auto-split is active.
 		burstCap := SignalCapture{
-			Kind:         opts.Kind,
+			Kind:         effKind,
 			Name:         baseName,
 			Source:       "import-saleae-csv",
-			FrequencyMHz: opts.FrequencyMHz,
-			Modulation:   opts.Modulation,
+			CarrierHz:    effCarrierHz,
+			FrequencyMHz: effFreqMHz,
+			Modulation:   effMod,
 			RawTimingsUS: pulses,
 		}
-		if opts.Kind == SignalIR {
-			burstCap.CarrierHz = 38000
+		if effKind == SignalIR {
+			if burstCap.CarrierHz <= 0 {
+				burstCap.CarrierHz = 38000
+			}
 			burstCap.FrequencyMHz = 0
 			burstCap.Modulation = ""
 		}
@@ -1376,7 +1456,94 @@ func parseSaleaeDigitalCSV(raw string, opts SignalImportOptions) (SignalImportRe
 		return SignalImportResult{}, errors.New("no valid signal bursts found in CSV")
 	}
 
-	return finalizeImportResult("Saleae / Digital CSV", headers, headers[selCh], totalTransitions, len(bursts), captures, false), nil
+	res := finalizeImportResult("Saleae / Digital CSV", headers, headers[selCh], totalTransitions, len(bursts), captures, false)
+	res.AutoInverted = autoInverted
+	res.AutoDemodulatedHz = autoDemodHz
+	var condNotes []string
+	if autoInverted {
+		condNotes = append(condNotes, "Auto-inverted Active-Low")
+	}
+	if autoDemodHz > 0 {
+		condNotes = append(condNotes, fmt.Sprintf("Auto-demodulated %.0f kHz IR carrier", float64(autoDemodHz)/1000.0))
+	}
+	if len(condNotes) > 0 {
+		res.Summary = res.Summary + " · " + strings.Join(condNotes, " · ")
+	}
+	return res, nil
+}
+
+// autoDemodulateIRCarrier detects raw 30..60 kHz modulated IR carrier bursts (36/38/40/56 kHz)
+// and merges inter-cycle carrier spaces into clean baseband mark/space microsecond timings (F-50).
+func autoDemodulateIRCarrier(pulses []int) ([]int, int, bool) {
+	if len(pulses) < 48 {
+		return nil, 0, false
+	}
+	shortCount := 0
+	var periods []int
+	for i := 0; i < len(pulses); i++ {
+		d := absInt(pulses[i])
+		if d >= 5 && d <= 34 {
+			shortCount++
+			if pulses[i] > 0 && i+1 < len(pulses) && pulses[i+1] < 0 {
+				sp := -pulses[i+1]
+				if sp >= 5 && sp <= 34 {
+					p := d + sp
+					if p >= 15 && p <= 40 { // 25..66 kHz
+						periods = append(periods, p)
+					}
+				}
+			}
+		}
+	}
+	if shortCount < 32 || shortCount*100/len(pulses) < 55 || len(periods) < 16 {
+		return nil, 0, false
+	}
+
+	medPeriod := medianInt(periods)
+	if medPeriod < 15 || medPeriod > 40 {
+		return nil, 0, false
+	}
+	estHz := int(math.Round(1_000_000.0 / float64(medPeriod)))
+	// Snap to the closest common IR carrier frequency within +/-1.5 kHz
+	bestStd := estHz
+	bestDelta := 1501
+	for _, std := range []int{36000, 38000, 40000, 56000} {
+		delta := absInt(estHz - std)
+		if delta < bestDelta {
+			bestDelta = delta
+			bestStd = std
+		}
+	}
+	estHz = bestStd
+
+	mergeGapMax := maxInt(int(float64(medPeriod)*1.9), 48)
+	var out []int
+	curMark := 0
+	for _, v := range pulses {
+		if v > 0 {
+			curMark += v
+			continue
+		}
+		sp := -v
+		if curMark > 0 && sp <= mergeGapMax {
+			curMark += sp
+			continue
+		}
+		if curMark > 0 {
+			out = append(out, curMark)
+			curMark = 0
+		}
+		if sp > 0 {
+			out = append(out, -sp)
+		}
+	}
+	if curMark > 0 {
+		out = append(out, curMark)
+	}
+	if len(out) < 4 {
+		return nil, 0, false
+	}
+	return out, estHz, true
 }
 
 func parseRawMicrosecondList(raw string) []int {
@@ -1555,6 +1722,51 @@ func encodeManchester24(code24 uint32, te int) []int {
 		}
 	}
 	return pulses
+}
+
+// modulatePulsesToActiveLowSaleaeCSV synthesizes an active-low (idle HIGH) carrier-modulated IR LED tap CSV.
+func modulatePulsesToActiveLowSaleaeCSV(bursts [][]int, carrierMarkUS, carrierSpaceUS float64, interBurstSec float64) string {
+	var sb strings.Builder
+	sb.WriteString("Time [s],Channel 0\n")
+	sb.WriteString("0.000000000,1\n")
+	tSec := 0.250000000
+	periodUS := carrierMarkUS + carrierSpaceUS
+	for bIdx, pulses := range bursts {
+		if bIdx > 0 {
+			tSec += interBurstSec
+		}
+		for _, p := range pulses {
+			if p == 0 {
+				continue
+			}
+			if p > 0 {
+				elapsed := 0.0
+				dur := float64(p)
+				for elapsed < dur {
+					sb.WriteString(fmt.Sprintf("%.9f,0\n", tSec))
+					tSec += carrierMarkUS / 1_000_000.0
+					sb.WriteString(fmt.Sprintf("%.9f,1\n", tSec))
+					if elapsed+periodUS >= dur {
+						break
+					}
+					tSec += carrierSpaceUS / 1_000_000.0
+					elapsed += periodUS
+				}
+			} else {
+				tSec += float64(-p) / 1_000_000.0
+			}
+		}
+	}
+	return sb.String()
+}
+
+// buildDemoRaw38kIrTapSaleaeCSV creates an Active-Low 38 kHz IR LED tap CSV with 2 NEC keys (0x80/0x05 & 0x80/0x06).
+func buildDemoRaw38kIrTapSaleaeCSV() string {
+	bursts := [][]int{
+		EncodeNECPulseTimings(0x80, 0x05),
+		EncodeNECPulseTimings(0x80, 0x06),
+	}
+	return modulatePulsesToActiveLowSaleaeCSV(bursts, 12.0, 14.3, 0.65)
 }
 
 func minInt(a, b int) int {

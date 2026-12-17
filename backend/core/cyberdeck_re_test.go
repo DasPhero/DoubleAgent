@@ -196,6 +196,72 @@ func TestF50_UniversalStructure_SonySircPulseWidthRepeats(t *testing.T) {
 	}
 }
 
+func TestF50_AutoActiveLowAndIRCarrierDemodulation_AllVariants(t *testing.T) {
+	// 1. Active-Low 38 kHz NEC IR LED tap (0x80 / 0x05 & 0x06), imported even with Kind left at Sub-GHz and Invert=false
+	res, _, err := GenerateDemoSignalBundle("ir-raw-38k-tap")
+	if err != nil {
+		t.Fatalf("GenerateDemoSignalBundle(ir-raw-38k-tap) failed: %v", err)
+	}
+	if !res.AutoInverted {
+		t.Fatalf("expected AutoInverted=true for Active-Low IR LED tap")
+	}
+	if res.AutoDemodulatedHz != 38000 {
+		t.Fatalf("expected AutoDemodulatedHz=38000, got %d", res.AutoDemodulatedHz)
+	}
+	if len(res.Captures) != 2 {
+		t.Fatalf("expected 2 NEC captures, got %d", len(res.Captures))
+	}
+	if res.Captures[0].Kind != SignalIR || res.Captures[0].Protocol != "NEC" || res.Captures[0].Address != "0x80" || res.Captures[0].Command != "0x05" {
+		t.Fatalf("expected auto-decoded NEC 0x80/0x05, got %+v", res.Captures[0])
+	}
+	if res.Captures[1].Protocol != "NEC" || res.Captures[1].Address != "0x80" || res.Captures[1].Command != "0x06" {
+		t.Fatalf("expected auto-decoded NEC 0x80/0x06, got %+v", res.Captures[1])
+	}
+
+	// 2. Active-Low 40 kHz Sony SIRC IR LED tap (12.5us / 12.5us)
+	sonyCSV := modulatePulsesToActiveLowSaleaeCSV([][]int{EncodeSonySirc12IR(0x01, 0x15)}, 12.5, 12.5, 0.5)
+	sonyRes, err := ParseUniversalSignalFile(sonyCSV, SignalImportOptions{
+		Kind:         SignalSubGHz,
+		ChannelIndex: 0,
+	})
+	if err != nil {
+		t.Fatalf("ParseUniversalSignalFile(Sony 40kHz) failed: %v", err)
+	}
+	if !sonyRes.AutoInverted || sonyRes.AutoDemodulatedHz != 40000 {
+		t.Fatalf("expected AutoInverted=true and AutoDemodulatedHz=40000, got inv=%v hz=%d", sonyRes.AutoInverted, sonyRes.AutoDemodulatedHz)
+	}
+	if sonyRes.PrimaryCapture.Protocol != "SONY_SIRC12" || sonyRes.PrimaryCapture.Address != "0x01" || sonyRes.PrimaryCapture.Command != "0x15" {
+		t.Fatalf("expected SONY_SIRC12 0x01/0x15, got %+v", sonyRes.PrimaryCapture)
+	}
+
+	// 3. Active-Low baseband TSOP4838 / VS1838B receiver (idles HIGH, no 38 kHz carrier)
+	var tsop strings.Builder
+	tsop.WriteString("Time [s],Channel 0\n0.000000000,1\n")
+	tSec := 0.200000000
+	for _, p := range EncodeNECPulseTimings(0x00, 0x45) {
+		if p > 0 {
+			tsop.WriteString(formatFloat9(tSec) + ",0\n")
+			tSec += float64(p) / 1_000_000.0
+			tsop.WriteString(formatFloat9(tSec) + ",1\n")
+		} else {
+			tSec += float64(-p) / 1_000_000.0
+		}
+	}
+	tsopRes, err := ParseUniversalSignalFile(tsop.String(), SignalImportOptions{
+		Kind:         SignalIR,
+		ChannelIndex: 0,
+	})
+	if err != nil {
+		t.Fatalf("ParseUniversalSignalFile(TSOP active-low) failed: %v", err)
+	}
+	if !tsopRes.AutoInverted || tsopRes.AutoDemodulatedHz != 0 {
+		t.Fatalf("expected AutoInverted=true and AutoDemodulatedHz=0 for TSOP baseband, got inv=%v hz=%d", tsopRes.AutoInverted, tsopRes.AutoDemodulatedHz)
+	}
+	if tsopRes.PrimaryCapture.Protocol != "NEC" || tsopRes.PrimaryCapture.Address != "0x00" || tsopRes.PrimaryCapture.Command != "0x45" {
+		t.Fatalf("expected NEC 0x00/0x45 from active-low TSOP, got %+v", tsopRes.PrimaryCapture)
+	}
+}
+
 func formatSecRow(tSec float64, c0, c1 int) string {
 	return strings.TrimSpace(
 		func() string {

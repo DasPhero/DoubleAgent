@@ -720,6 +720,7 @@ export interface SignalImportOptions {
   channelIndex?: number;
   invert?: boolean;
   autoSplit?: boolean;
+  skipAutoCondition?: boolean;
 }
 
 export interface SignalImportResult {
@@ -728,6 +729,8 @@ export interface SignalImportResult {
   selectedChannel?: string;
   totalEdges: number;
   burstCount: number;
+  autoInverted?: boolean;
+  autoDemodulatedHz?: number;
   primaryCapture: SignalCapture;
   captures: SignalCapture[];
   summary: string;

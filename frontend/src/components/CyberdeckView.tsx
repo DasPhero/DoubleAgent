@@ -302,6 +302,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [importMod, setImportMod] = useState<'OOK' | '2-FSK'>('OOK');
   const [importInvert, setImportInvert] = useState<boolean>(false);
   const [importAutoSplit, setImportAutoSplit] = useState<boolean>(true);
+  const [importAutoCondition, setImportAutoCondition] = useState<boolean>(true);
   const [demoPreset, setDemoPreset] = useState<string>('433-multibutton');
   const [signalStructure, setSignalStructure] = useState<SignalStructureAnalysis | null>(null);
   const [bitDiffResult, setBitDiffResult] = useState<SignalBitDiffResult | null>(null);
@@ -1064,6 +1065,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
           channelIndex: -1,
           invert: importInvert,
           autoSplit: importAutoSplit,
+          skipAutoCondition: !importAutoCondition,
         });
         applyImportedResult(res);
         return;
@@ -1098,6 +1100,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
           channelIndex: -1,
           invert: importInvert,
           autoSplit: importAutoSplit,
+          skipAutoCondition: !importAutoCondition,
         });
         applyImportedResult(res);
       }
@@ -1295,10 +1298,18 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
           <input
             type="checkbox"
+            checked={importAutoCondition}
+            onChange={(e) => setImportAutoCondition(e.target.checked)}
+          />
+          <span>Auto-detect polarity &amp; IR carrier</span>
+        </label>
+        <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
+          <input
+            type="checkbox"
             checked={importInvert}
             onChange={(e) => setImportInvert(e.target.checked)}
           />
-          <span>Invert</span>
+          <span>Force Invert</span>
         </label>
       </div>
       <div className="cyberdeck-inline-form">
@@ -2894,6 +2905,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                     <option value="433-multibutton">Demo: 433 MHz 4-Button OOK</option>
                     <option value="ir-nec-multikey">Demo: 38 kHz NEC IR 3-Key</option>
                     <option value="rf-manchester">Demo: 433 MHz Manchester Sensor</option>
+                    <option value="ir-raw-38k-tap">Demo: Raw 38 kHz IR LED Tap (Active-Low)</option>
                   </select>
                   <button
                     type="button"
