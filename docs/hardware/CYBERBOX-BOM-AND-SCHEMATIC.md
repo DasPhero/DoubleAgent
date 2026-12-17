@@ -104,8 +104,8 @@ Genau wie beim Flipper Zero werden **zwei versenkte 2,54 mm Female Pin-Header** 
 |---|---|---|---|---|
 | **Shared SPI Bus** | `SCK / MOSI / MISO` | **GPIO 21 / 19 / 20** | `spi_sck` / `spi_mosi` / `spi_miso` | Geht an CC1101 + LoRa (+ opt. MicroSD) |
 | **CC1101** | `CSN` / `GDO0` | **GPIO 18 / 10** | `cc1101_cs` / `cc1101_gdo0` | `10 kΩ` Pull-Up auf `CSN`, `10 µF + 100 nF` an 3,3 V |
-| **LoRa SX1276** | `NSS` / `RST` / `DIO0` | **GPIO 11 / 14 / 1** | `lora_cs` / `lora_rst` / `lora_dio0` | `10 kΩ` Pull-Up auf `NSS`, **nie ohne Antenne TX!** |
-| **MicroSD (Opt.)** | `CS` | **GPIO 22** | *(Field Recorder)* | `10 kΩ` Pull-Up auf `CS`, 3,3 V |
+| **LoRa SX1276** | `NSS` / `RST` / `DIO0` | **GPIO 11 / 15 / 1** | `lora_cs` / `lora_rst` / `lora_dio0` | `10 kΩ` Pull-Up auf `NSS`; **GPIO 15** nutzen (GPIO 14 fehlt auf DevKitC-1!); **nie ohne Antenne TX!** |
+| **MicroSD (Opt.)** | `CS` | **GPIO 23** *(oder 22 via Jumper)* | `sd_cs` *(Field Recorder)* | `10 kΩ` Pull-Up auf `CS`, 3,3 V — Standard-FW nutzt `GPIO 23` |
 | **PN532 (NFC)** | `SDA / SCL` | **GPIO 6 / 7** | `i2c_sda` / `i2c_scl` | DIP-Schalter auf **I2C** (`0x24`), 3,3 V |
 | **RDM6300 (125 kHz)** | `TX (5 V!)` | **GPIO 4** | `rfid_rx` | **Zwingend `1 kΩ / 2 kΩ` Teiler!** VCC = 5 V |
 | **IR-Empfänger** | `OUT` | **GPIO 2** | `ir_rx` | 3,3 V + GND |
