@@ -46,6 +46,10 @@ export function BrowseFirmwareFile() {
   return window['go']['main']['App']['BrowseFirmwareFile']();
 }
 
+export function BuildCyberdeckMifareBlock0(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['BuildCyberdeckMifareBlock0'](arg1, arg2, arg3, arg4);
+}
+
 export function BuildPivotCommands(arg1, arg2) {
   return window['go']['main']['App']['BuildPivotCommands'](arg1, arg2);
 }
@@ -306,6 +310,10 @@ export function EnableQuickUnlock() {
   return window['go']['main']['App']['EnableQuickUnlock']();
 }
 
+export function EncodeCyberdeckMessage(arg1) {
+  return window['go']['main']['App']['EncodeCyberdeckMessage'](arg1);
+}
+
 export function ExecuteApiAiChat(arg1) {
   return window['go']['main']['App']['ExecuteApiAiChat'](arg1);
 }
@@ -392,6 +400,10 @@ export function FindCyclicOffset(arg1) {
 
 export function FlashCyberdeckFirmware(arg1) {
   return window['go']['main']['App']['FlashCyberdeckFirmware'](arg1);
+}
+
+export function ForgeCyberdeckProtocolSignal(arg1) {
+  return window['go']['main']['App']['ForgeCyberdeckProtocolSignal'](arg1);
 }
 
 export function FormatCyberdeckMifareDump(arg1) {
@@ -986,12 +998,20 @@ export function RunCyberdeckI2CScan() {
   return window['go']['main']['App']['RunCyberdeckI2CScan']();
 }
 
+export function RunCyberdeckI2CXfer(arg1) {
+  return window['go']['main']['App']['RunCyberdeckI2CXfer'](arg1);
+}
+
 export function RunCyberdeckLogicCapture(arg1) {
   return window['go']['main']['App']['RunCyberdeckLogicCapture'](arg1);
 }
 
 export function RunCyberdeckSpiTransfer(arg1) {
   return window['go']['main']['App']['RunCyberdeckSpiTransfer'](arg1);
+}
+
+export function RunCyberdeckUartXfer(arg1) {
+  return window['go']['main']['App']['RunCyberdeckUartXfer'](arg1);
 }
 
 export function RunCyberdeckWifiAudit(arg1, arg2) {

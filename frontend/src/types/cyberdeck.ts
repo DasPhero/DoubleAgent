@@ -523,3 +523,73 @@ export interface LogicChannelFingerprint {
     | string;
   hint: string;
 }
+
+export interface ForgeProtocolRequest {
+  protocol: 'NEC' | 'SAMSUNG32' | 'SONY_SIRC12' | 'RC5' | 'EV1527' | string;
+  addressHex?: string;
+  commandHex?: string;
+  codeHex?: string;
+  frequencyMHz?: number;
+  teUs?: number;
+  toggleBit?: boolean;
+  name?: string;
+}
+
+export interface EncodeMessageRequest {
+  carrier: 'subghz_ook' | 'ir_nec_stream' | 'uart_8n1' | 'spi_hex' | 'nfc_ndef' | string;
+  input: string;
+  inputFormat: 'text' | 'hex' | string;
+  frequencyMHz?: number;
+  bitUs?: number;
+  addressHex?: string;
+  ndefType?: 'text' | 'uri' | string;
+  name?: string;
+}
+
+export interface EncodeMessageResult {
+  carrier: string;
+  byteCount: number;
+  hexPayload: string;
+  bitPreview: string;
+  summary: string;
+  capture?: SignalCapture;
+}
+
+export interface MifareBlock0Result {
+  uidHex: string;
+  bccHex: string;
+  sakHex: string;
+  atqaHex: string;
+  block0Hex: string;
+  summary: string;
+}
+
+export interface BusI2CXferRequest {
+  address: number;
+  writeHex?: string;
+  readLen: number;
+  clockHz?: number;
+}
+
+export interface BusI2CXferResult {
+  addressHex: string;
+  txHex: string;
+  rxHex: string;
+  rxAscii: string;
+  summary: string;
+}
+
+export interface BusUartXferRequest {
+  txHex?: string;
+  txText?: string;
+  baudRate?: number;
+  timeoutMs?: number;
+}
+
+export interface BusUartXferResult {
+  baudRate: number;
+  txHex: string;
+  rxHex: string;
+  rxAscii: string;
+  summary: string;
+}

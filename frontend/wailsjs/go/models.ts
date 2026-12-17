@@ -978,6 +978,44 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class BusI2CXferRequest {
+	    address: number;
+	    writeHex?: string;
+	    readLen: number;
+	    clockHz: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusI2CXferRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.writeHex = source["writeHex"];
+	        this.readLen = source["readLen"];
+	        this.clockHz = source["clockHz"];
+	    }
+	}
+	export class BusI2CXferResult {
+	    addressHex: string;
+	    txHex: string;
+	    rxHex: string;
+	    rxAscii: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusI2CXferResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.addressHex = source["addressHex"];
+	        this.txHex = source["txHex"];
+	        this.rxHex = source["rxHex"];
+	        this.rxAscii = source["rxAscii"];
+	        this.summary = source["summary"];
+	    }
+	}
 	export class BusSpiTransferRequest {
 	    txHex: string;
 	    clockHz?: number;
@@ -1011,6 +1049,44 @@ export namespace core {
 	        this.txHex = source["txHex"];
 	        this.rxHex = source["rxHex"];
 	        this.length = source["length"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class BusUartXferRequest {
+	    txHex?: string;
+	    txText?: string;
+	    baudRate: number;
+	    timeoutMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusUartXferRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.txHex = source["txHex"];
+	        this.txText = source["txText"];
+	        this.baudRate = source["baudRate"];
+	        this.timeoutMs = source["timeoutMs"];
+	    }
+	}
+	export class BusUartXferResult {
+	    baudRate: number;
+	    txHex: string;
+	    rxHex: string;
+	    rxAscii: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusUartXferResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.baudRate = source["baudRate"];
+	        this.txHex = source["txHex"];
+	        this.rxHex = source["rxHex"];
+	        this.rxAscii = source["rxAscii"];
 	        this.summary = source["summary"];
 	    }
 	}
@@ -1451,6 +1527,118 @@ export namespace core {
 	        this.hexValue = source["hexValue"];
 	        this.kind = source["kind"];
 	    }
+	}
+	export class EncodeMessageRequest {
+	    carrier: string;
+	    input: string;
+	    inputFormat: string;
+	    frequencyMHz: number;
+	    bitUs: number;
+	    addressHex: string;
+	    ndefType: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new EncodeMessageRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.carrier = source["carrier"];
+	        this.input = source["input"];
+	        this.inputFormat = source["inputFormat"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.bitUs = source["bitUs"];
+	        this.addressHex = source["addressHex"];
+	        this.ndefType = source["ndefType"];
+	        this.name = source["name"];
+	    }
+	}
+	export class SignalCapture {
+	    id: string;
+	    kind: string;
+	    name: string;
+	    capturedAt: string;
+	    boardId?: string;
+	    source?: string;
+	    protocol?: string;
+	    address?: string;
+	    command?: string;
+	    rawHex?: string;
+	    carrierHz?: number;
+	    frequencyMHz?: number;
+	    modulation?: string;
+	    rssi?: number;
+	    rawTimingsUs?: number[];
+	    durationMs?: number;
+	    pulseCount?: number;
+	    metadata?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalCapture(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.capturedAt = source["capturedAt"];
+	        this.boardId = source["boardId"];
+	        this.source = source["source"];
+	        this.protocol = source["protocol"];
+	        this.address = source["address"];
+	        this.command = source["command"];
+	        this.rawHex = source["rawHex"];
+	        this.carrierHz = source["carrierHz"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.modulation = source["modulation"];
+	        this.rssi = source["rssi"];
+	        this.rawTimingsUs = source["rawTimingsUs"];
+	        this.durationMs = source["durationMs"];
+	        this.pulseCount = source["pulseCount"];
+	        this.metadata = source["metadata"];
+	    }
+	}
+	export class EncodeMessageResult {
+	    carrier: string;
+	    byteCount: number;
+	    hexPayload: string;
+	    bitPreview: string;
+	    summary: string;
+	    capture?: SignalCapture;
+	
+	    static createFrom(source: any = {}) {
+	        return new EncodeMessageResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.carrier = source["carrier"];
+	        this.byteCount = source["byteCount"];
+	        this.hexPayload = source["hexPayload"];
+	        this.bitPreview = source["bitPreview"];
+	        this.summary = source["summary"];
+	        this.capture = this.convertValues(source["capture"], SignalCapture);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class LockoutPolicy {
 	    maxAttemptsPerUser: number;
@@ -2514,6 +2702,32 @@ export namespace core {
 	        this.hint = source["hint"];
 	    }
 	}
+	export class ForgeProtocolRequest {
+	    protocol: string;
+	    addressHex: string;
+	    commandHex: string;
+	    codeHex: string;
+	    frequencyMHz: number;
+	    teUs: number;
+	    toggleBit: boolean;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ForgeProtocolRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.addressHex = source["addressHex"];
+	        this.commandHex = source["commandHex"];
+	        this.codeHex = source["codeHex"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.teUs = source["teUs"];
+	        this.toggleBit = source["toggleBit"];
+	        this.name = source["name"];
+	    }
+	}
 	
 	export class ForwardTunnelStatus {
 	    id: string;
@@ -3391,6 +3605,28 @@ export namespace core {
 	    }
 	}
 	
+	export class MifareBlock0Result {
+	    uidHex: string;
+	    bccHex: string;
+	    sakHex: string;
+	    atqaHex: string;
+	    block0Hex: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MifareBlock0Result(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uidHex = source["uidHex"];
+	        this.bccHex = source["bccHex"];
+	        this.sakHex = source["sakHex"];
+	        this.atqaHex = source["atqaHex"];
+	        this.block0Hex = source["block0Hex"];
+	        this.summary = source["summary"];
+	    }
+	}
 	export class MifareSectorDump {
 	    sector: number;
 	    keyA?: string;
@@ -4251,52 +4487,6 @@ export namespace core {
 	        this.flipperExport = source["flipperExport"];
 	        this.flipperExt = source["flipperExt"];
 	        this.rawSummary = source["rawSummary"];
-	    }
-	}
-	export class SignalCapture {
-	    id: string;
-	    kind: string;
-	    name: string;
-	    capturedAt: string;
-	    boardId?: string;
-	    source?: string;
-	    protocol?: string;
-	    address?: string;
-	    command?: string;
-	    rawHex?: string;
-	    carrierHz?: number;
-	    frequencyMHz?: number;
-	    modulation?: string;
-	    rssi?: number;
-	    rawTimingsUs?: number[];
-	    durationMs?: number;
-	    pulseCount?: number;
-	    metadata?: Record<string, string>;
-	
-	    static createFrom(source: any = {}) {
-	        return new SignalCapture(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.kind = source["kind"];
-	        this.name = source["name"];
-	        this.capturedAt = source["capturedAt"];
-	        this.boardId = source["boardId"];
-	        this.source = source["source"];
-	        this.protocol = source["protocol"];
-	        this.address = source["address"];
-	        this.command = source["command"];
-	        this.rawHex = source["rawHex"];
-	        this.carrierHz = source["carrierHz"];
-	        this.frequencyMHz = source["frequencyMHz"];
-	        this.modulation = source["modulation"];
-	        this.rssi = source["rssi"];
-	        this.rawTimingsUs = source["rawTimingsUs"];
-	        this.durationMs = source["durationMs"];
-	        this.pulseCount = source["pulseCount"];
-	        this.metadata = source["metadata"];
 	    }
 	}
 	export class QuickhackItem {

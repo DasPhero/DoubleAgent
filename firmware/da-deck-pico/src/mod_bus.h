@@ -33,6 +33,49 @@ public:
     }
   }
 
+  bool i2cTransferHex(uint8_t addr, const String& writeHex, int readLen, uint32_t clockHz, String& rxHexOut) {
+    if (addr < 0x08 || addr > 0x77 || readLen < 0 || readLen > 128) {
+      return false;
+    }
+    String clean = writeHex;
+    clean.replace(" ", "");
+    if ((clean.length() % 2) != 0 || clean.length() > 256) {
+      return false;
+    }
+#if defined(ARDUINO_ARCH_RP2040)
+    Wire.setSDA(sdaPin_);
+    Wire.setSCL(sclPin_);
+    Wire.begin();
+#else
+    Wire.begin(sdaPin_, sclPin_);
+#endif
+    Wire.setClock(clockHz > 0 ? clockHz : 100000);
+
+    if (clean.length() > 0) {
+      Wire.beginTransmission(addr);
+      for (size_t i = 0; i < clean.length(); i += 2) {
+        uint8_t b = (uint8_t)strtoul(clean.substring(i, i + 2).c_str(), nullptr, 16);
+        Wire.write(b);
+      }
+      if (Wire.endTransmission(readLen == 0) != 0) {
+        return false;
+      }
+    }
+
+    static const char hexChars[] = "0123456789ABCDEF";
+    rxHexOut = "";
+    if (readLen > 0) {
+      int got = Wire.requestFrom((int)addr, readLen);
+      rxHexOut.reserve((size_t)got * 2);
+      while (Wire.available()) {
+        uint8_t b = (uint8_t)Wire.read();
+        rxHexOut += hexChars[(b >> 4) & 0x0F];
+        rxHexOut += hexChars[b & 0x0F];
+      }
+    }
+    return true;
+  }
+
   bool spiTransferHex(const String& txHex, uint32_t clockHz, int mode, int csOverride, String& rxHexOut) {
     String clean = txHex;
     clean.replace(" ", "");

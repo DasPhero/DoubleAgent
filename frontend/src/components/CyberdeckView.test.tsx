@@ -271,6 +271,61 @@ describe('CyberdeckView (F-50)', () => {
             length: 4,
             summary: 'Detected Winbond W25Q32 SPI Flash',
           }),
+          RunCyberdeckI2CXfer: vi.fn().mockResolvedValue({
+            addressHex: '0x76',
+            txHex: 'D0',
+            rxHex: '60',
+            rxAscii: '`',
+            summary: 'I2C 0x76 (BME280 / BMP280 / MS5611): wrote 1B, read 1B',
+          }),
+          RunCyberdeckUartXfer: vi.fn().mockResolvedValue({
+            baudRate: 115200,
+            txHex: '41 54 0D 0A',
+            rxHex: '4F 4B 3A 20 41 54',
+            rxAscii: 'OK: AT',
+            summary: 'UART @ 115200 baud: sent 4B, received 6B',
+          }),
+          ForgeCyberdeckProtocolSignal: vi.fn().mockResolvedValue({
+            id: 'cap-forge-1',
+            kind: 'subghz',
+            name: 'Forged EV1527 0xA1B2C3 (868.35 MHz)',
+            capturedAt: '2026-12-17T10:05:00Z',
+            protocol: 'EV1527',
+            address: '0xA1B2C',
+            command: '0x3',
+            frequencyMHz: 868.35,
+            modulation: 'OOK',
+            rawTimingsUs: [350, -1050, 1050, -350],
+            durationMs: 2.8,
+            pulseCount: 4,
+          }),
+          EncodeCyberdeckMessage: vi.fn().mockResolvedValue({
+            carrier: 'subghz_ook',
+            byteCount: 11,
+            hexPayload: '44 4F 55 42 4C 45 41 47 45 4E 54',
+            bitPreview: '01000100 01001111 ...',
+            summary: 'Sub-GHz OOK PWM frame (11 bytes, Te=450 us, 188 pulses @ 433.92 MHz)',
+            capture: {
+              id: 'cap-enc-1',
+              kind: 'subghz',
+              name: 'Encoded OOK (11B @ 433.92 MHz)',
+              capturedAt: '2026-12-17T10:05:00Z',
+              protocol: 'RAW',
+              frequencyMHz: 433.92,
+              modulation: 'OOK',
+              rawTimingsUs: [450, -450, 1350, -450],
+              durationMs: 2.7,
+              pulseCount: 4,
+            },
+          }),
+          BuildCyberdeckMifareBlock0: vi.fn().mockResolvedValue({
+            uidHex: '04 A2 3F 11',
+            bccHex: '88',
+            sakHex: '08',
+            atqaHex: '0400',
+            block0Hex: '04A23F11880804006263646566676869',
+            summary: 'Valid Block 0: UID 04 A2 3F 11 · BCC 0x88 · SAK 0x08 · ATQA 0400',
+          }),
           ReadCyberdeckRfid125k: vi.fn().mockResolvedValue({
             id: 'rfid-1',
             band: 'lf_125k',
@@ -455,7 +510,7 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getByText(/SSD1306 \/ SH1106 OLED Display/i)).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^XFER$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^SPI XFER$/i }));
     await waitFor(() => {
       expect(screen.getByText(/FF EF 40 16/i)).toBeTruthy();
     });
@@ -601,6 +656,57 @@ describe('CyberdeckView (F-50)', () => {
     await waitFor(() => {
       expect(screen.getByText(/Extracted "CH1: IR LED \(IR\)"/i)).toBeTruthy();
       expect(screen.getByRole('tab', { name: /2 · ANALYZE/i }).getAttribute('aria-selected')).toBe('true');
+    });
+  });
+
+  it('forges protocol signals, encodes multi-carrier messages, computes MIFARE Block 0 BCC, and runs I2C/UART bus xfers (V2-3)', async () => {
+    render(<CyberdeckView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SIMULATE/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /SIMULATE/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/ESP32 · SIM:\/\/esp32/i)).toBeTruthy();
+    });
+
+    // 1. Open 3 · FORGE -> synthesize protocol frame
+    fireEvent.click(screen.getByRole('tab', { name: /3 · FORGE/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /SYNTHESIZE FRAME/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /SYNTHESIZE FRAME/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Forged EV1527 signal/i)).toBeTruthy();
+    });
+
+    // 2. Multi-Carrier Message Encoder
+    fireEvent.click(screen.getByRole('tab', { name: /MESSAGE ENCODER/i }));
+    fireEvent.click(screen.getByRole('button', { name: /ENCODE MESSAGE/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/44 4F 55 42 4C 45 41 47 45 4E 54/i)).toBeTruthy();
+    });
+
+    // 3. MIFARE Block 0 Live-BCC Builder
+    fireEvent.click(screen.getByRole('tab', { name: /MIFARE BLOCK 0/i }));
+    fireEvent.click(screen.getByRole('button', { name: /COMPUTE BCC & BLOCK 0/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/04A23F11880804006263646566676869/i)).toBeTruthy();
+    });
+
+    // 4. Unified Bus R/W in 1 · DISCOVER -> BUS & HID
+    fireEvent.click(screen.getByRole('tab', { name: /1 · DISCOVER/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /BUS & HID/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /I2C XFER/i })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /I2C XFER/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/0x76 RX: 60/i)).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /UART XFER/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/UART RX: OK: AT/i)).toBeTruthy();
     });
   });
 });

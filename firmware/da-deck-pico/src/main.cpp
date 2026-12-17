@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <Keyboard.h>
+#include <LittleFS.h>
 
 #include "mod_bus.h"
 #include "mod_logic.h"
@@ -10,6 +11,7 @@ static PicoLogicModule gLogic;
 static DeckBusModule gBus;
 static DeckRfidNfcModule gRfidNfc;
 static String gLineBuf;
+static unsigned long gSlotLastRunMs[DA_SLOT_CAPACITY + 1] = {0};
 
 static int gPinSda = 4;
 static int gPinScl = 5;
@@ -17,6 +19,10 @@ static int gPinSck = 18;
 static int gPinMiso = 16;
 static int gPinMosi = 19;
 static int gPinCs = 17;
+
+static String picoSlotPath(int slot) {
+  return String("/slot_") + String(slot) + String(".json");
+}
 
 static void sendOk(uint64_t id) {
   JsonDocument resp;
@@ -59,8 +65,58 @@ static void handleCaps(uint64_t id) {
   pins["spi_mosi"] = gPinMosi;
   pins["cc1101_cs"] = gPinCs;
 
+  JsonArray slots = resp["slots"].to<JsonArray>();
+  for (int s = 1; s <= DA_SLOT_CAPACITY; s++) {
+    JsonObject so = slots.add<JsonObject>();
+    so["slot"] = s;
+    String p = picoSlotPath(s);
+    if (LittleFS.exists(p)) {
+      File f = LittleFS.open(p, "r");
+      JsonDocument doc;
+      if (f && !deserializeJson(doc, f)) {
+        so["occupied"] = true;
+        so["name"] = doc["name"] | "Slot";
+        so["kind"] = doc["kind"] | "hid";
+        so["triggerMode"] = doc["trigger"] | "button";
+        so["intervalSec"] = doc["interval_s"] | 0;
+        so["sizeBytes"] = (int)f.size();
+      } else {
+        so["occupied"] = false;
+      }
+      if (f) f.close();
+    } else {
+      so["occupied"] = false;
+    }
+  }
+
   serializeJson(resp, Serial);
   Serial.println();
+}
+
+static uint8_t mapSpecialKey(const String& token) {
+  if (token == "ENTER" || token == "RETURN") return KEY_RETURN;
+  if (token == "TAB") return KEY_TAB;
+  if (token == "ESC" || token == "ESCAPE") return KEY_ESC;
+  if (token == "BACKSPACE") return KEY_BACKSPACE;
+  if (token == "UP") return KEY_UP_ARROW;
+  if (token == "DOWN") return KEY_DOWN_ARROW;
+  if (token == "LEFT") return KEY_LEFT_ARROW;
+  if (token == "RIGHT") return KEY_RIGHT_ARROW;
+  if (token == "F4") return KEY_F4;
+  if (token == "F12") return KEY_F12;
+  if (token.length() == 1) return (uint8_t)token[0];
+  return 0;
+}
+
+static void pressCombo(uint8_t modKey, const String& rest, int keyDelayMs) {
+  Keyboard.press(modKey);
+  uint8_t k = mapSpecialKey(rest);
+  if (k != 0) {
+    Keyboard.press(k);
+  }
+  delay(keyDelayMs);
+  Keyboard.releaseAll();
+  delay(keyDelayMs);
 }
 
 static void runHidScript(const String& script, int keyDelayMs) {
@@ -72,7 +128,7 @@ static void runHidScript(const String& script, int keyDelayMs) {
     String line = script.substring(start, nl);
     line.trim();
     start = nl + 1;
-    if (line.length() == 0 || line.startsWith("#")) continue;
+    if (line.length() == 0 || line.startsWith("#") || line.startsWith("REM ")) continue;
 
     if (line.startsWith("STRING ")) {
       String text = line.substring(7);
@@ -80,18 +136,62 @@ static void runHidScript(const String& script, int keyDelayMs) {
         Keyboard.write((uint8_t)text[i]);
         delay(keyDelayMs);
       }
-    } else if (line == "ENTER") {
-      Keyboard.write(KEY_RETURN);
+    } else if (line == "ENTER" || line == "TAB" || line == "ESC" || line == "BACKSPACE" ||
+               line == "UP" || line == "DOWN" || line == "LEFT" || line == "RIGHT") {
+      uint8_t k = mapSpecialKey(line);
+      if (k != 0) {
+        Keyboard.write(k);
+        delay(keyDelayMs);
+      }
+    } else if (line.startsWith("GUI ") || line.startsWith("WINDOWS ")) {
+      String rest = line.startsWith("GUI ") ? line.substring(4) : line.substring(8);
+      rest.trim();
+      pressCombo(KEY_LEFT_GUI, rest, keyDelayMs);
+    } else if (line == "GUI" || line == "WINDOWS") {
+      Keyboard.write(KEY_LEFT_GUI);
       delay(keyDelayMs);
-    } else if (line == "TAB") {
-      Keyboard.write(KEY_TAB);
-      delay(keyDelayMs);
+    } else if (line.startsWith("CTRL ") || line.startsWith("CONTROL ")) {
+      String rest = line.startsWith("CTRL ") ? line.substring(5) : line.substring(8);
+      rest.trim();
+      pressCombo(KEY_LEFT_CTRL, rest, keyDelayMs);
+    } else if (line.startsWith("ALT ")) {
+      String rest = line.substring(4);
+      rest.trim();
+      pressCombo(KEY_LEFT_ALT, rest, keyDelayMs);
+    } else if (line.startsWith("SHIFT ")) {
+      String rest = line.substring(6);
+      rest.trim();
+      pressCombo(KEY_LEFT_SHIFT, rest, keyDelayMs);
     } else if (line.startsWith("DELAY ")) {
       int ms = line.substring(6).toInt();
       if (ms > 0 && ms <= 10000) delay(ms);
     }
   }
   Keyboard.end();
+}
+
+static bool executePicoSlot(int slot) {
+  String p = picoSlotPath(slot);
+  if (!LittleFS.exists(p)) return false;
+  File f = LittleFS.open(p, "r");
+  if (!f) return false;
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, f);
+  f.close();
+  if (err) return false;
+
+  String kind = doc["kind"] | "hid";
+  if (kind == "hid") {
+    String script = doc["script"] | "";
+    int delayMs = doc["key_delay_ms"] | 15;
+    if (delayMs < 5) delayMs = 5;
+    if (delayMs > 200) delayMs = 200;
+    if (script.length() > 0) {
+      runHidScript(script, delayMs);
+      return true;
+    }
+  }
+  return false;
 }
 
 static void processLine(const String& line) {
@@ -157,6 +257,25 @@ static void processLine(const String& line) {
     resp["ok"] = true;
     JsonArray addrs = resp["addrs"].to<JsonArray>();
     gBus.scanI2C(addrs, clk);
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "bus.i2c.xfer") {
+    int addr = req["addr"] | 0;
+    String writeHex = req["write_hex"] | "";
+    int readLen = req["read_len"] | 0;
+    uint32_t clk = req["clock_hz"] | 100000;
+    String rxHex;
+    if (!gBus.i2cTransferHex((uint8_t)addr, writeHex, readLen, clk, rxHex)) {
+      sendErr(id, "I2C transfer failed (check wiring/address)");
+      return;
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["rx_hex"] = rxHex;
     serializeJson(resp, Serial);
     Serial.println();
     return;
@@ -269,14 +388,73 @@ static void processLine(const String& line) {
     return;
   }
 
+  if (cmd == "slot.save") {
+    int slot = req["slot"] | 0;
+    if (slot < 1 || slot > DA_SLOT_CAPACITY) {
+      sendErr(id, "slot out of range");
+      return;
+    }
+    File f = LittleFS.open(picoSlotPath(slot), "w");
+    if (!f) {
+      sendErr(id, "LittleFS write failed");
+      return;
+    }
+    serializeJson(req, f);
+    f.close();
+    gSlotLastRunMs[slot] = millis();
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "slot.delete") {
+    int slot = req["slot"] | 0;
+    if (slot < 1 || slot > DA_SLOT_CAPACITY) {
+      sendErr(id, "slot out of range");
+      return;
+    }
+    LittleFS.remove(picoSlotPath(slot));
+    sendOk(id);
+    return;
+  }
+
+  if (cmd == "slot.run") {
+    int slot = req["slot"] | 0;
+    if (!executePicoSlot(slot)) {
+      sendErr(id, "slot empty or unsupported kind on Pico");
+      return;
+    }
+    sendOk(id);
+    return;
+  }
+
   sendErr(id, "unknown DA-BRIDGE Pico command");
 }
 
 void setup() {
   Serial.begin(115200);
+  LittleFS.begin();
   gLogic.begin();
   gBus.begin(gPinSda, gPinScl, gPinSck, gPinMiso, gPinMosi, gPinCs);
   gRfidNfc.begin(1, 0, gPinSda, gPinScl);
+
+  // Execute any standalone "boot" slots persisted in RP2040 LittleFS
+  for (int s = 1; s <= DA_SLOT_CAPACITY; s++) {
+    String p = picoSlotPath(s);
+    if (!LittleFS.exists(p)) continue;
+    File f = LittleFS.open(p, "r");
+    if (!f) continue;
+    JsonDocument doc;
+    if (!deserializeJson(doc, f)) {
+      String trig = doc["trigger"] | "button";
+      if (trig == "boot") {
+        f.close();
+        delay(800);
+        executePicoSlot(s);
+        continue;
+      }
+    }
+    f.close();
+  }
 }
 
 void loop() {
@@ -290,6 +468,31 @@ void loop() {
       gLineBuf = "";
     } else if (c != '\r' && gLineBuf.length() < 8192) {
       gLineBuf += c;
+    }
+  }
+
+  // Periodic check for "interval" flash slots
+  static unsigned long lastIntervalCheck = 0;
+  unsigned long now = millis();
+  if (now - lastIntervalCheck >= 1000) {
+    lastIntervalCheck = now;
+    for (int s = 1; s <= DA_SLOT_CAPACITY; s++) {
+      String p = picoSlotPath(s);
+      if (!LittleFS.exists(p)) continue;
+      File f = LittleFS.open(p, "r");
+      if (!f) continue;
+      JsonDocument doc;
+      if (!deserializeJson(doc, f)) {
+        String trig = doc["trigger"] | "";
+        uint32_t intervalSec = doc["interval_s"] | 0;
+        if (trig == "interval" && intervalSec > 0 && (now - gSlotLastRunMs[s]) >= (unsigned long)intervalSec * 1000UL) {
+          gSlotLastRunMs[s] = now;
+          f.close();
+          executePicoSlot(s);
+          continue;
+        }
+      }
+      f.close();
     }
   }
 }

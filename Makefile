@@ -8,7 +8,7 @@ DIST    := $(HOME)/dist/$(PROJECT)
 IN_CONTAINER := $(wildcard /.dockerenv)
 RUN := $(if $(IN_CONTAINER),,devcontainer exec --workspace-folder . )
 
-.PHONY: up build build-linux build-windows build-daemon firmware frontend test dev publish
+.PHONY: up build build-linux build-windows build-daemon firmware firmware-pico frontend test dev publish
 
 up:
 > $(if $(IN_CONTAINER),@true,devcontainer up --workspace-folder . > /dev/null)
@@ -42,6 +42,11 @@ firmware: up
   pio run -d firmware/da-deck -e esp8266; cp firmware/da-deck/.pio/build/esp8266/firmware.bin build/firmware/da-deck-esp8266.bin; \
   pio run -d firmware/da-deck-pico -e pico; cp firmware/da-deck-pico/.pio/build/pico/firmware.uf2 build/firmware/da-deck-pico.uf2; \
   ls -lh build/firmware/'
+
+firmware-pico: up
+> $(RUN)bash -c 'set -euo pipefail; mkdir -p build/firmware; \
+  pio run -d firmware/da-deck-pico -e pico; cp firmware/da-deck-pico/.pio/build/pico/firmware.uf2 build/firmware/da-deck-pico.uf2; \
+  ls -lh build/firmware/da-deck-pico.uf2'
 
 # Frontend install + build; frontend/dist is needed by the Go embed in main.go
 frontend: up

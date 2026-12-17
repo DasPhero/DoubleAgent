@@ -891,3 +891,54 @@ func (a *App) ExtractCyberdeckLogicChannelToSignal(
 	a.ensureCyberdeck().InjectSimulatedCapture(cap)
 	return cap, nil
 }
+
+// --- Phase V2-3: Signal Forge, Multi-Carrier Message Encoder, MIFARE BCC & Unified Bus R/W (F-50) ---
+
+// ForgeCyberdeckProtocolSignal builds a decoded, TX-ready IR or Sub-GHz SignalCapture from protocol fields (F-50).
+func (a *App) ForgeCyberdeckProtocolSignal(req core.ForgeProtocolRequest) (core.SignalCapture, error) {
+	cap, err := core.ForgeProtocolSignal(req)
+	if err != nil {
+		return core.SignalCapture{}, err
+	}
+	cap.ID = randomQuickhackID("cap")
+	cap.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+	a.ensureCyberdeck().InjectSimulatedCapture(cap)
+	return cap, nil
+}
+
+// EncodeCyberdeckMessage encodes arbitrary text or hex bytes for Sub-GHz OOK, IR NEC stream, UART, SPI, or NFC NDEF (F-50).
+func (a *App) EncodeCyberdeckMessage(req core.EncodeMessageRequest) (core.EncodeMessageResult, error) {
+	res, err := core.EncodeMessageForCarrier(req)
+	if err != nil {
+		return core.EncodeMessageResult{}, err
+	}
+	if res.Capture != nil {
+		res.Capture.ID = randomQuickhackID("cap")
+		res.Capture.CapturedAt = time.Now().UTC().Format(time.RFC3339)
+		a.ensureCyberdeck().InjectSimulatedCapture(*res.Capture)
+	}
+	return res, nil
+}
+
+// BuildCyberdeckMifareBlock0 computes XOR BCC and builds a validated 16-byte MIFARE Classic Block 0 hex string (F-50).
+func (a *App) BuildCyberdeckMifareBlock0(uidHex, sakHex, atqaHex, mfgHex string) (core.MifareBlock0Result, error) {
+	return core.BuildMifareBlock0WithBCC(uidHex, sakHex, atqaHex, mfgHex)
+}
+
+// RunCyberdeckI2CXfer executes a combined I2C register write-then-read transaction on the connected deck (F-50).
+func (a *App) RunCyberdeckI2CXfer(req core.BusI2CXferRequest) (core.BusI2CXferResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().RunBusI2CXfer(ctx, req)
+}
+
+// RunCyberdeckUartXfer sends raw hex or text bytes over the connected deck's hardware UART and returns any reply (F-50).
+func (a *App) RunCyberdeckUartXfer(req core.BusUartXferRequest) (core.BusUartXferResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().RunBusUartXfer(ctx, req)
+}

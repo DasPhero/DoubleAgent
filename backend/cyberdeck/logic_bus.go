@@ -312,3 +312,176 @@ func formatSpacedHex(b []byte) string {
 	}
 	return strings.Join(parts, " ")
 }
+
+func formatPrintableASCII(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	for _, c := range b {
+		if c >= 32 && c <= 126 {
+			sb.WriteByte(c)
+		} else {
+			sb.WriteByte('.')
+		}
+	}
+	return sb.String()
+}
+
+// RunBusI2CXfer executes a combined I2C write-then-read register transaction (0x08..0x77) (F-50).
+func (m *Manager) RunBusI2CXfer(ctx context.Context, req core.BusI2CXferRequest) (core.BusI2CXferResult, error) {
+	st := m.Status()
+	if !st.Connected {
+		return core.BusI2CXferResult{}, errors.New("cyberdeck is not connected")
+	}
+	if req.Address < 0x08 || req.Address > 0x77 {
+		return core.BusI2CXferResult{}, fmt.Errorf("7-bit I2C address 0x%02X out of range (0x08..0x77)", req.Address)
+	}
+	if req.ReadLen < 0 || req.ReadLen > 128 {
+		return core.BusI2CXferResult{}, fmt.Errorf("read length %d out of range (0..128)", req.ReadLen)
+	}
+
+	var txBytes []byte
+	cleanHex := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(req.WriteHex), " ", ""))
+	cleanHex = strings.ReplaceAll(cleanHex, "0X", "")
+	if cleanHex != "" {
+		b, err := hex.DecodeString(cleanHex)
+		if err != nil {
+			return core.BusI2CXferResult{}, fmt.Errorf("invalid I2C write hex %q", req.WriteHex)
+		}
+		if len(b) > 128 {
+			return core.BusI2CXferResult{}, errors.New("I2C write payload capped at 128 bytes")
+		}
+		txBytes = b
+	}
+	if len(txBytes) == 0 && req.ReadLen == 0 {
+		return core.BusI2CXferResult{}, errors.New("specify writeHex bytes, readLen > 0, or both")
+	}
+
+	clockHz := req.ClockHz
+	if clockHz <= 0 {
+		clockHz = 100000
+	}
+
+	if st.Simulated {
+		rxBytes := make([]byte, req.ReadLen)
+		if req.ReadLen > 0 {
+			switch req.Address {
+			case 0x76, 0x77:
+				// BME280 / BMP280 WHO_AM_I register 0xD0 -> 0x60
+				rxBytes[0] = 0x60
+				for i := 1; i < len(rxBytes); i++ {
+					rxBytes[i] = byte(0x20 + i)
+				}
+			case 0x50:
+				demo := []byte("DA-EEPROM-CFG\x00\x01\x02")
+				for i := range rxBytes {
+					rxBytes[i] = demo[i%len(demo)]
+				}
+			case 0x24:
+				// PN532 firmware version response stub
+				demo := []byte{0x32, 0x01, 0x06, 0x07}
+				for i := range rxBytes {
+					rxBytes[i] = demo[i%len(demo)]
+				}
+			default:
+				for i := range rxBytes {
+					rxBytes[i] = byte(0xA0 + (i & 0x0F))
+				}
+			}
+		}
+		chip := core.KnownI2CAddressLabel(req.Address)
+		return core.BusI2CXferResult{
+			AddressHex: fmt.Sprintf("0x%02X", req.Address),
+			TxHex:      formatSpacedHex(txBytes),
+			RxHex:      formatSpacedHex(rxBytes),
+			RxAscii:    formatPrintableASCII(rxBytes),
+			Summary:    fmt.Sprintf("I2C 0x%02X (%s): wrote %dB, read %dB", req.Address, chip, len(txBytes), len(rxBytes)),
+		}, nil
+	}
+
+	resp, err := m.sendCommand(ctx, map[string]any{
+		"cmd":       "bus.i2c.xfer",
+		"addr":      int(req.Address),
+		"write_hex": strings.ToUpper(hex.EncodeToString(txBytes)),
+		"read_len":  req.ReadLen,
+		"clock_hz":  clockHz,
+	})
+	if err != nil {
+		return core.BusI2CXferResult{}, err
+	}
+	rxClean := strings.ReplaceAll(strings.TrimSpace(resp.RxHex), " ", "")
+	rxBytes, _ := hex.DecodeString(rxClean)
+	chip := core.KnownI2CAddressLabel(req.Address)
+	return core.BusI2CXferResult{
+		AddressHex: fmt.Sprintf("0x%02X", req.Address),
+		TxHex:      formatSpacedHex(txBytes),
+		RxHex:      formatSpacedHex(rxBytes),
+		RxAscii:    formatPrintableASCII(rxBytes),
+		Summary:    fmt.Sprintf("I2C 0x%02X (%s): wrote %dB, read %dB", req.Address, chip, len(txBytes), len(rxBytes)),
+	}, nil
+}
+
+// RunBusUartXfer sends raw hex or text bytes over the deck's secondary hardware UART and reads any reply (F-50).
+func (m *Manager) RunBusUartXfer(ctx context.Context, req core.BusUartXferRequest) (core.BusUartXferResult, error) {
+	st := m.Status()
+	if !st.Connected {
+		return core.BusUartXferResult{}, errors.New("cyberdeck is not connected")
+	}
+
+	var txBytes []byte
+	if strings.TrimSpace(req.TxHex) != "" {
+		clean := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(req.TxHex), " ", ""))
+		clean = strings.ReplaceAll(clean, "0X", "")
+		b, err := hex.DecodeString(clean)
+		if err != nil || len(b) == 0 {
+			return core.BusUartXferResult{}, fmt.Errorf("invalid UART hex payload %q", req.TxHex)
+		}
+		txBytes = b
+	} else if req.TxText != "" {
+		txBytes = []byte(req.TxText)
+	} else {
+		return core.BusUartXferResult{}, errors.New("provide txText or txHex for UART transfer")
+	}
+	if len(txBytes) > 256 {
+		return core.BusUartXferResult{}, errors.New("UART payload capped at 256 bytes")
+	}
+	baud := req.BaudRate
+	if baud <= 0 {
+		baud = 115200
+	}
+	timeoutMS := req.TimeoutMS
+	if timeoutMS <= 0 || timeoutMS > 3000 {
+		timeoutMS = 250
+	}
+
+	if st.Simulated {
+		rxBytes := append([]byte("OK: "), txBytes...)
+		return core.BusUartXferResult{
+			BaudRate: baud,
+			TxHex:    formatSpacedHex(txBytes),
+			RxHex:    formatSpacedHex(rxBytes),
+			RxAscii:  formatPrintableASCII(rxBytes),
+			Summary:  fmt.Sprintf("UART @ %d baud: sent %dB, received %dB", baud, len(txBytes), len(rxBytes)),
+		}, nil
+	}
+
+	resp, err := m.sendCommand(ctx, map[string]any{
+		"cmd":        "bus.uart.xfer",
+		"tx_hex":     strings.ToUpper(hex.EncodeToString(txBytes)),
+		"baud_rate":  baud,
+		"timeout_ms": timeoutMS,
+	})
+	if err != nil {
+		return core.BusUartXferResult{}, err
+	}
+	rxClean := strings.ReplaceAll(strings.TrimSpace(resp.RxHex), " ", "")
+	rxBytes, _ := hex.DecodeString(rxClean)
+	return core.BusUartXferResult{
+		BaudRate: baud,
+		TxHex:    formatSpacedHex(txBytes),
+		RxHex:    formatSpacedHex(rxBytes),
+		RxAscii:  formatPrintableASCII(rxBytes),
+		Summary:  fmt.Sprintf("UART @ %d baud: sent %dB, received %dB", baud, len(txBytes), len(rxBytes)),
+	}, nil
+}

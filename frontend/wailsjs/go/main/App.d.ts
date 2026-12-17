@@ -25,6 +25,8 @@ export function BroadcastInput(arg1:Array<string>,arg2:string):Promise<void>;
 
 export function BrowseFirmwareFile():Promise<string>;
 
+export function BuildCyberdeckMifareBlock0(arg1:string,arg2:string,arg3:string,arg4:string):Promise<core.MifareBlock0Result>;
+
 export function BuildPivotCommands(arg1:core.NetworkRoute,arg2:string):Promise<core.PivotCommandSet>;
 
 export function BuildWinrmCLICommand(arg1:core.WinrmProfile):Promise<string>;
@@ -155,6 +157,8 @@ export function DuplicateSession(arg1:string,arg2:core.TerminalSize):Promise<str
 
 export function EnableQuickUnlock():Promise<void>;
 
+export function EncodeCyberdeckMessage(arg1:core.EncodeMessageRequest):Promise<core.EncodeMessageResult>;
+
 export function ExecuteApiAiChat(arg1:core.ApiAiChatRequest):Promise<core.ApiAiChatResult>;
 
 export function ExecuteApiParameterReplay(arg1:core.ApiReplayBatchRequest):Promise<core.ApiReplayBatchResult>;
@@ -198,6 +202,8 @@ export function ExtractSdrChannelOOK(arg1:core.SdrExtractRequest):Promise<core.S
 export function FindCyclicOffset(arg1:string):Promise<number>;
 
 export function FlashCyberdeckFirmware(arg1:core.FlashRequest):Promise<void>;
+
+export function ForgeCyberdeckProtocolSignal(arg1:core.ForgeProtocolRequest):Promise<core.SignalCapture>;
 
 export function FormatCyberdeckMifareDump(arg1:core.MifareDumpResult):Promise<string>;
 
@@ -495,9 +501,13 @@ export function RunCyberdeckBleScan(arg1:string,arg2:number):Promise<Array<core.
 
 export function RunCyberdeckI2CScan():Promise<core.BusI2CScanResult>;
 
+export function RunCyberdeckI2CXfer(arg1:core.BusI2CXferRequest):Promise<core.BusI2CXferResult>;
+
 export function RunCyberdeckLogicCapture(arg1:core.LogicCaptureRequest):Promise<core.LogicCaptureResult>;
 
 export function RunCyberdeckSpiTransfer(arg1:core.BusSpiTransferRequest):Promise<core.BusSpiTransferResult>;
+
+export function RunCyberdeckUartXfer(arg1:core.BusUartXferRequest):Promise<core.BusUartXferResult>;
 
 export function RunCyberdeckWifiAudit(arg1:string,arg2:string):Promise<core.WifiAuditSummary>;
 

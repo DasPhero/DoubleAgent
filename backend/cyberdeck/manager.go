@@ -652,6 +652,13 @@ func (m *Manager) UploadSlot(ctx context.Context, slot int, qh core.QuickhackIte
 		payload["raw_us"] = norm.RawTimingsUS
 		sizeBytes += len(norm.RawTimingsUS) * 2
 	}
+	if script := strings.TrimSpace(qh.Parameters["script"]); script != "" {
+		payload["script"] = script
+		sizeBytes += len(script)
+	}
+	if keyDelay := strings.TrimSpace(qh.Parameters["key_delay_ms"]); keyDelay != "" {
+		payload["key_delay_ms"] = keyDelay
+	}
 
 	if _, err := m.sendCommand(ctx, payload); err != nil {
 		return core.DeckDeviceInfo{}, err

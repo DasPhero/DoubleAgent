@@ -5,6 +5,7 @@ import { SdrSpectrumView } from './SdrSpectrumView';
 import { LogicAndBusView } from './LogicAndBusView';
 import { RfidNfcView } from './RfidNfcView';
 import { WirelessAuditView } from './WirelessAuditView';
+import { SignalForgeView } from './SignalForgeView';
 import { CyberdeckFlashModal } from './CyberdeckFlashModal';
 import {
   DISCOVER_SCENARIOS,
@@ -2400,11 +2401,26 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         </div>
       )}
 
-      {/* ==================== MODE D: 3 · FORGE (QUICK BUILDER + FLASH SLOTS) ==================== */}
+      {/* ==================== MODE D: 3 · FORGE (SIGNAL FORGE + ENCODER + FLASH SLOTS) ==================== */}
       {mainMode === 'forge' && (
         <div className={`cyberdeck-workbench-split ${showCopilot ? 'with-copilot' : ''}`}>
           <section className="cyberdeck-panel cyberdeck-workbench-main" aria-label="Signal Forge and Encoder">
-            <div className="cyberdeck-workbench-scroll" style={{ padding: '0.75rem', gap: '0.75rem', display: 'flex', flexDirection: 'column' }}>
+            <div className="cyberdeck-workbench-scroll cyberdeck-forge-scroll">
+              <SignalForgeView
+                deckStatus={deckStatus}
+                onSignalForged={(cap, openAnalyze) => {
+                  setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
+                  setActiveCapture(cap);
+                  if (openAnalyze) setMainMode('analyze');
+                }}
+                onReplayCapture={(cap) => void handleReplayCapture(cap)}
+                onSaveAsQuickhack={(cap) => openSaveCaptureAsQuickhack(cap)}
+                onOpenRfidMagic={() => {
+                  setDiscoverScenario('rfid-nfc');
+                  setMainMode('discover');
+                }}
+              />
+
               <div className="cyber-hud-card cyberdeck-subcard">
                 <div className="cyberdeck-subcard-title">
                   <CyberIcon name="terminal" size={12} /> QUICK PAYLOAD FORGE &amp; IMPORT

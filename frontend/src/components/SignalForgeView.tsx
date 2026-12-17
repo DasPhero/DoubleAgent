@@ -1,0 +1,580 @@
+import React, { useState } from 'react';
+import { CyberIcon } from './CyberIcon';
+import { SignalAnalyzerView } from './SignalAnalyzerView';
+import type {
+  DeckDeviceInfo,
+  EncodeMessageRequest,
+  EncodeMessageResult,
+  ForgeProtocolRequest,
+  MifareBlock0Result,
+  SignalCapture,
+} from '../types/cyberdeck';
+
+interface ForgeWailsApi {
+  ForgeCyberdeckProtocolSignal?: (req: ForgeProtocolRequest) => Promise<SignalCapture>;
+  EncodeCyberdeckMessage?: (req: EncodeMessageRequest) => Promise<EncodeMessageResult>;
+  BuildCyberdeckMifareBlock0?: (
+    uidHex: string,
+    sakHex: string,
+    atqaHex: string,
+    mfgHex: string
+  ) => Promise<MifareBlock0Result>;
+}
+
+function getForgeApi(): ForgeWailsApi | undefined {
+  const win = window as unknown as { go?: { main?: { App?: ForgeWailsApi } } };
+  return win.go?.main?.App;
+}
+
+export interface SignalForgeViewProps {
+  deckStatus: DeckDeviceInfo;
+  onSignalForged: (cap: SignalCapture, openAnalyze: boolean) => void;
+  onReplayCapture: (cap: SignalCapture) => void;
+  onSaveAsQuickhack: (cap: SignalCapture) => void;
+  onOpenRfidMagic: () => void;
+}
+
+export function SignalForgeView({
+  deckStatus,
+  onSignalForged,
+  onReplayCapture,
+  onSaveAsQuickhack,
+  onOpenRfidMagic,
+}: SignalForgeViewProps): React.JSX.Element {
+  const [forgeTab, setForgeTab] = useState<'protocol' | 'message' | 'mifare'>('protocol');
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+
+  // Tab A: Protocol Frame Builder
+  const [proto, setProto] = useState<'NEC' | 'SAMSUNG32' | 'SONY_SIRC12' | 'RC5' | 'EV1527'>('NEC');
+  const [addrHex, setAddrHex] = useState<string>('0x00');
+  const [cmdHex, setCmdHex] = useState<string>('0x45');
+  const [evCodeHex, setEvCodeHex] = useState<string>('0xA1B2C3');
+  const [evFreqMHz, setEvFreqMHz] = useState<number>(433.92);
+  const [evTeUs, setEvTeUs] = useState<number>(350);
+  const [rc5Toggle, setRc5Toggle] = useState<boolean>(false);
+  const [forgeName, setForgeName] = useState<string>('');
+  const [forgedCapture, setForgedCapture] = useState<SignalCapture | null>(null);
+
+  // Tab B: Multi-Carrier Message Encoder
+  const [carrier, setCarrier] = useState<'subghz_ook' | 'ir_nec_stream' | 'uart_8n1' | 'spi_hex' | 'nfc_ndef'>('subghz_ook');
+  const [inputFormat, setInputFormat] = useState<'text' | 'hex'>('text');
+  const [messageInput, setMessageInput] = useState<string>('DOUBLEAGENT');
+  const [encFreqMHz, setEncFreqMHz] = useState<number>(433.92);
+  const [encBitUs, setEncBitUs] = useState<number>(450);
+  const [encIrAddr, setEncIrAddr] = useState<string>('0x00');
+  const [encNdefType, setEncNdefType] = useState<'text' | 'uri'>('text');
+  const [encodedResult, setEncodedResult] = useState<EncodeMessageResult | null>(null);
+  const [copiedHex, setCopiedHex] = useState<boolean>(false);
+
+  // Tab C: MIFARE Block 0 Live-BCC Builder
+  const [uidHex, setUidHex] = useState<string>('04 A2 3F 11');
+  const [sakHex, setSakHex] = useState<string>('08');
+  const [atqaHex, setAtqaHex] = useState<string>('0400');
+  const [mfgHex, setMfgHex] = useState<string>('6263646566676869');
+  const [block0Res, setBlock0Res] = useState<MifareBlock0Result | null>(null);
+  const [copiedBlock0, setCopiedBlock0] = useState<boolean>(false);
+
+  const handleBuildProtocol = async () => {
+    const api = getForgeApi();
+    if (!api?.ForgeCyberdeckProtocolSignal) return;
+    setMsg(null);
+    try {
+      const cap = await api.ForgeCyberdeckProtocolSignal({
+        protocol: proto,
+        addressHex: addrHex,
+        commandHex: cmdHex,
+        codeHex: proto === 'EV1527' ? evCodeHex : undefined,
+        frequencyMHz: proto === 'EV1527' ? evFreqMHz : undefined,
+        teUs: proto === 'EV1527' ? evTeUs : undefined,
+        toggleBit: rc5Toggle,
+        name: forgeName.trim() || undefined,
+      });
+      setForgedCapture(cap);
+      onSignalForged(cap, false);
+      setMsg({
+        kind: 'success',
+        text: `Forged ${cap.protocol || proto} signal (${cap.pulseCount ?? cap.rawTimingsUs?.length ?? 0} pulses). Ready to replay, inspect, or save.`,
+      });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleEncodeMessage = async () => {
+    const api = getForgeApi();
+    if (!api?.EncodeCyberdeckMessage) return;
+    setMsg(null);
+    try {
+      const res = await api.EncodeCyberdeckMessage({
+        carrier,
+        input: messageInput,
+        inputFormat,
+        frequencyMHz: encFreqMHz,
+        bitUs: encBitUs,
+        addressHex: encIrAddr,
+        ndefType: encNdefType,
+      });
+      setEncodedResult(res);
+      if (res.capture) {
+        onSignalForged(res.capture, false);
+      }
+      setMsg({ kind: 'success', text: res.summary });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleBuildBlock0 = async () => {
+    const api = getForgeApi();
+    if (!api?.BuildCyberdeckMifareBlock0) return;
+    setMsg(null);
+    try {
+      const res = await api.BuildCyberdeckMifareBlock0(uidHex, sakHex, atqaHex, mfgHex);
+      setBlock0Res(res);
+      setMsg({ kind: 'success', text: res.summary });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const copyText = async (text: string, setFlag: (v: boolean) => void) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFlag(true);
+      setTimeout(() => setFlag(false), 1400);
+    } catch {
+      setMsg({ kind: 'error', text: 'Clipboard write unavailable.' });
+    }
+  };
+
+  return (
+    <div className="cyber-hud-card cyberdeck-subcard cyberdeck-forge-card" role="region" aria-label="Signal Forge and Multi-Carrier Encoder">
+      <div className="cyberdeck-subcard-title">
+        <CyberIcon name="bolt" size={12} /> SIGNAL FORGE &amp; MULTI-CARRIER ENCODER
+        <div className="cyberdeck-subtab-row" role="tablist" aria-label="Forge Builders">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={forgeTab === 'protocol'}
+            className={`cyber-pill-btn ${forgeTab === 'protocol' ? 'active' : ''}`}
+            onClick={() => setForgeTab('protocol')}
+          >
+            PROTOCOL BUILDER
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={forgeTab === 'message'}
+            className={`cyber-pill-btn ${forgeTab === 'message' ? 'active' : ''}`}
+            onClick={() => setForgeTab('message')}
+          >
+            MESSAGE ENCODER
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={forgeTab === 'mifare'}
+            className={`cyber-pill-btn ${forgeTab === 'mifare' ? 'active' : ''}`}
+            onClick={() => setForgeTab('mifare')}
+          >
+            MIFARE BLOCK 0 (BCC)
+          </button>
+        </div>
+      </div>
+
+      {msg && (
+        <div className={`cyber-banner ${msg.kind === 'error' ? 'cyber-banner-error' : 'cyber-banner-success'}`}>
+          <span>{msg.text}</span>
+        </div>
+      )}
+
+      {/* TAB A: PROTOCOL FRAME BUILDER */}
+      {forgeTab === 'protocol' && (
+        <div className="cyberdeck-forge-section">
+          <div className="cyberdeck-sdr-inputs">
+            <label className="cyberdeck-labeled-field">
+              <span>Protocol</span>
+              <select
+                className="cyber-hud-select"
+                aria-label="Forge Protocol"
+                value={proto}
+                onChange={(e) => setProto(e.target.value as 'NEC' | 'SAMSUNG32' | 'SONY_SIRC12' | 'RC5' | 'EV1527')}
+              >
+                <option value="NEC">IR: NEC (38 kHz)</option>
+                <option value="SAMSUNG32">IR: Samsung 32-bit (38 kHz)</option>
+                <option value="SONY_SIRC12">IR: Sony SIRC 12-bit (40 kHz)</option>
+                <option value="RC5">IR: Philips RC5 (36 kHz)</option>
+                <option value="EV1527">Sub-GHz: EV1527 / PT2262 (OOK)</option>
+              </select>
+            </label>
+
+            {proto === 'EV1527' ? (
+              <>
+                <label className="cyberdeck-labeled-field">
+                  <span>24-bit Code</span>
+                  <input
+                    type="text"
+                    className="cyber-hud-input sdr-freq-input"
+                    aria-label="EV1527 24-bit Code"
+                    value={evCodeHex}
+                    onChange={(e) => setEvCodeHex(e.target.value)}
+                  />
+                </label>
+                <label className="cyberdeck-labeled-field">
+                  <span>Freq MHz</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    className="cyber-hud-input sdr-freq-input"
+                    aria-label="EV1527 Frequency MHz"
+                    value={evFreqMHz}
+                    onChange={(e) => setEvFreqMHz(Number(e.target.value))}
+                  />
+                </label>
+                <label className="cyberdeck-labeled-field">
+                  <span>Te (us)</span>
+                  <input
+                    type="number"
+                    min={150}
+                    max={1500}
+                    className="cyber-hud-input pin-input"
+                    aria-label="EV1527 Pulse Te us"
+                    value={evTeUs}
+                    onChange={(e) => setEvTeUs(Number(e.target.value))}
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                <label className="cyberdeck-labeled-field">
+                  <span>Address</span>
+                  <input
+                    type="text"
+                    className="cyber-hud-input pin-input"
+                    aria-label="Protocol Address Hex"
+                    value={addrHex}
+                    onChange={(e) => setAddrHex(e.target.value)}
+                  />
+                </label>
+                <label className="cyberdeck-labeled-field">
+                  <span>Command</span>
+                  <input
+                    type="text"
+                    className="cyber-hud-input pin-input"
+                    aria-label="Protocol Command Hex"
+                    value={cmdHex}
+                    onChange={(e) => setCmdHex(e.target.value)}
+                  />
+                </label>
+                {proto === 'RC5' && (
+                  <label className="cyberdeck-flash-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={rc5Toggle}
+                      onChange={(e) => setRc5Toggle(e.target.checked)}
+                    />
+                    <span>Toggle Bit</span>
+                  </label>
+                )}
+              </>
+            )}
+
+            <label className="cyberdeck-labeled-field">
+              <span>Label</span>
+              <input
+                type="text"
+                className="cyber-hud-input"
+                aria-label="Forged Signal Name"
+                placeholder="Optional signal name..."
+                value={forgeName}
+                onChange={(e) => setForgeName(e.target.value)}
+              />
+            </label>
+
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm btn-primary"
+              onClick={() => void handleBuildProtocol()}
+            >
+              <CyberIcon name="bolt" size={12} /> SYNTHESIZE FRAME
+            </button>
+          </div>
+
+          {forgedCapture && (
+            <>
+              <div className="cyberdeck-analyzer-wrap">
+                <SignalAnalyzerView mode="pulse" pulseCapture={forgedCapture} />
+              </div>
+              <div className="cyberdeck-action-bar">
+                <button
+                  type="button"
+                  className="cyber-btn cyber-btn-sm cyber-btn-primary"
+                  disabled={!deckStatus.connected}
+                  onClick={() => onReplayCapture(forgedCapture)}
+                >
+                  <CyberIcon name="play" size={12} /> REPLAY NOW
+                </button>
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm"
+                  onClick={() => onSignalForged(forgedCapture, true)}
+                >
+                  <CyberIcon name="wave" size={12} /> OPEN IN 2 · ANALYZE
+                </button>
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm"
+                  onClick={() => onSaveAsQuickhack(forgedCapture)}
+                >
+                  <CyberIcon name="save" size={12} /> SAVE AS QUICKHACK
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* TAB B: MULTI-CARRIER MESSAGE ENCODER */}
+      {forgeTab === 'message' && (
+        <div className="cyberdeck-forge-section">
+          <div className="cyberdeck-sdr-inputs">
+            <label className="cyberdeck-labeled-field">
+              <span>Target Carrier</span>
+              <select
+                className="cyber-hud-select"
+                aria-label="Message Target Carrier"
+                value={carrier}
+                onChange={(e) =>
+                  setCarrier(
+                    e.target.value as 'subghz_ook' | 'ir_nec_stream' | 'uart_8n1' | 'spi_hex' | 'nfc_ndef'
+                  )
+                }
+              >
+                <option value="subghz_ook">Sub-GHz OOK PWM Pulses</option>
+                <option value="ir_nec_stream">IR 38 kHz NEC Byte Stream</option>
+                <option value="uart_8n1">UART 8N1 Serial Frame</option>
+                <option value="spi_hex">SPI Hex Byte Stream</option>
+                <option value="nfc_ndef">NFC Forum Type 2 NDEF TLV</option>
+              </select>
+            </label>
+
+            <select
+              className="cyber-hud-select"
+              aria-label="Message Input Format"
+              value={inputFormat}
+              onChange={(e) => setInputFormat(e.target.value as 'text' | 'hex')}
+            >
+              <option value="text">Input: UTF-8 Text</option>
+              <option value="hex">Input: Hex Bytes</option>
+            </select>
+
+            {carrier === 'subghz_ook' && (
+              <>
+                <label className="cyberdeck-labeled-field">
+                  <span>Freq MHz</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    className="cyber-hud-input sdr-freq-input"
+                    aria-label="Encoder Frequency MHz"
+                    value={encFreqMHz}
+                    onChange={(e) => setEncFreqMHz(Number(e.target.value))}
+                  />
+                </label>
+                <label className="cyberdeck-labeled-field">
+                  <span>Bit (us)</span>
+                  <input
+                    type="number"
+                    min={120}
+                    max={4000}
+                    className="cyber-hud-input pin-input"
+                    aria-label="Encoder Bit Duration us"
+                    value={encBitUs}
+                    onChange={(e) => setEncBitUs(Number(e.target.value))}
+                  />
+                </label>
+              </>
+            )}
+
+            {carrier === 'ir_nec_stream' && (
+              <label className="cyberdeck-labeled-field">
+                <span>NEC Addr</span>
+                <input
+                  type="text"
+                  className="cyber-hud-input pin-input"
+                  aria-label="Encoder NEC Address"
+                  value={encIrAddr}
+                  onChange={(e) => setEncIrAddr(e.target.value)}
+                />
+              </label>
+            )}
+
+            {carrier === 'nfc_ndef' && (
+              <select
+                className="cyber-hud-select"
+                aria-label="Encoder NDEF Record Type"
+                value={encNdefType}
+                onChange={(e) => setEncNdefType(e.target.value as 'text' | 'uri')}
+              >
+                <option value="text">NDEF Text</option>
+                <option value="uri">NDEF URI</option>
+              </select>
+            )}
+          </div>
+
+          <div className="cyberdeck-slot-upload-row">
+            <input
+              type="text"
+              className="cyber-hud-input"
+              aria-label="Message Payload Input"
+              placeholder={inputFormat === 'hex' ? '44 41 00 FF' : 'Type message or URI to encode...'}
+              value={messageInput}
+              onChange={(e) => setMessageInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm btn-primary"
+              onClick={() => void handleEncodeMessage()}
+            >
+              <CyberIcon name="wave" size={12} /> ENCODE MESSAGE
+            </button>
+          </div>
+
+          {encodedResult && (
+            <div className="cyberdeck-forge-output">
+              <div className="cyberdeck-diff-summary">{encodedResult.summary}</div>
+              <div className="cyberdeck-slot-upload-row">
+                <code className="cyberdeck-mono-chip">HEX: {encodedResult.hexPayload}</code>
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm"
+                  onClick={() => void copyText(encodedResult.hexPayload, setCopiedHex)}
+                >
+                  <CyberIcon name={copiedHex ? 'check' : 'copy'} size={11} />{' '}
+                  {copiedHex ? 'COPIED' : 'COPY HEX'}
+                </button>
+              </div>
+              <div className="cyberdeck-muted-note">BITS: {encodedResult.bitPreview}</div>
+
+              {encodedResult.capture && (
+                <>
+                  <div className="cyberdeck-analyzer-wrap">
+                    <SignalAnalyzerView mode="pulse" pulseCapture={encodedResult.capture} />
+                  </div>
+                  <div className="cyberdeck-action-bar">
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-sm cyber-btn-primary"
+                      disabled={!deckStatus.connected}
+                      onClick={() => encodedResult.capture && onReplayCapture(encodedResult.capture)}
+                    >
+                      <CyberIcon name="play" size={12} /> REPLAY NOW
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => encodedResult.capture && onSignalForged(encodedResult.capture, true)}
+                    >
+                      <CyberIcon name="wave" size={12} /> OPEN IN 2 · ANALYZE
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => encodedResult.capture && onSaveAsQuickhack(encodedResult.capture)}
+                    >
+                      <CyberIcon name="save" size={12} /> SAVE AS QUICKHACK
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB C: MIFARE BLOCK 0 LIVE-BCC BUILDER */}
+      {forgeTab === 'mifare' && (
+        <div className="cyberdeck-forge-section">
+          <div className="cyberdeck-muted-note">
+            Automatically computes the XOR Block Check Character (BCC = UID0 ^ UID1 ^ UID2 ^ UID3) so Gen2 CUID / Gen1A Magic Cards are never bricked by a bad Block 0 write.
+          </div>
+          <div className="cyberdeck-sdr-inputs">
+            <label className="cyberdeck-labeled-field">
+              <span>4-Byte UID</span>
+              <input
+                type="text"
+                className="cyber-hud-input"
+                aria-label="MIFARE 4-Byte UID"
+                value={uidHex}
+                onChange={(e) => setUidHex(e.target.value)}
+              />
+            </label>
+            <label className="cyberdeck-labeled-field">
+              <span>SAK</span>
+              <input
+                type="text"
+                className="cyber-hud-input pin-input"
+                aria-label="MIFARE SAK Hex"
+                value={sakHex}
+                onChange={(e) => setSakHex(e.target.value)}
+              />
+            </label>
+            <label className="cyberdeck-labeled-field">
+              <span>ATQA</span>
+              <input
+                type="text"
+                className="cyber-hud-input pin-input"
+                aria-label="MIFARE ATQA Hex"
+                value={atqaHex}
+                onChange={(e) => setAtqaHex(e.target.value)}
+              />
+            </label>
+            <label className="cyberdeck-labeled-field">
+              <span>Mfg (8B)</span>
+              <input
+                type="text"
+                className="cyber-hud-input"
+                aria-label="MIFARE Manufacturer Hex"
+                value={mfgHex}
+                onChange={(e) => setMfgHex(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className="cyber-hud-btn btn-sm btn-primary"
+              onClick={() => void handleBuildBlock0()}
+            >
+              <CyberIcon name="key" size={12} /> COMPUTE BCC &amp; BLOCK 0
+            </button>
+          </div>
+
+          {block0Res && (
+            <div className="cyberdeck-forge-output">
+              <div className="cyberdeck-diff-summary">
+                UID: {block0Res.uidHex} · BCC: <strong>0x{block0Res.bccHex}</strong> · SAK: 0x{block0Res.sakHex} · ATQA: {block0Res.atqaHex}
+              </div>
+              <div className="cyberdeck-slot-upload-row">
+                <code className="cyberdeck-mono-chip">{block0Res.block0Hex}</code>
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm"
+                  onClick={() => void copyText(block0Res.block0Hex, setCopiedBlock0)}
+                >
+                  <CyberIcon name={copiedBlock0 ? 'check' : 'copy'} size={11} />{' '}
+                  {copiedBlock0 ? 'COPIED' : 'COPY BLOCK 0'}
+                </button>
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm btn-primary"
+                  onClick={onOpenRfidMagic}
+                >
+                  <CyberIcon name="key" size={11} /> OPEN MAGIC WRITER
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

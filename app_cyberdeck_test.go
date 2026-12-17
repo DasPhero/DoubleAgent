@@ -404,3 +404,58 @@ func TestApp_CyberdeckPhaseV2_2LogicFingerprintCropAndExtract_F50(t *testing.T) 
 		t.Fatalf("expected extracted name preserved, got %q", extracted.Name)
 	}
 }
+
+func TestApp_CyberdeckPhaseV2_3ForgeEncoderAndBusXfer_F50(t *testing.T) {
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, _ string, _ ...interface{}) {}
+	if _, err := app.ConnectCyberdeckSimulator("pico"); err != nil {
+		t.Fatalf("ConnectCyberdeckSimulator failed: %v", err)
+	}
+	defer func() { _ = app.DisconnectCyberdeck() }()
+
+	// 1. Forge EV1527 at 868.35 MHz
+	ev, err := app.ForgeCyberdeckProtocolSignal(core.ForgeProtocolRequest{
+		Protocol:     "EV1527",
+		CodeHex:      "0xA1B2C3",
+		FrequencyMHz: 868.35,
+	})
+	if err != nil || ev.Protocol != "EV1527" || ev.FrequencyMHz != 868.35 || ev.ID == "" {
+		t.Fatalf("ForgeCyberdeckProtocolSignal failed: %v %+v", err, ev)
+	}
+
+	// 2. Multi-Carrier Message Encoder -> Sub-GHz OOK
+	enc, err := app.EncodeCyberdeckMessage(core.EncodeMessageRequest{
+		Carrier:      "subghz_ook",
+		Input:        "LAB",
+		InputFormat:  "text",
+		FrequencyMHz: 433.92,
+	})
+	if err != nil || enc.Capture == nil || enc.ByteCount != 3 {
+		t.Fatalf("EncodeCyberdeckMessage failed: %v %+v", err, enc)
+	}
+
+	// 3. MIFARE Block 0 Live-BCC
+	b0, err := app.BuildCyberdeckMifareBlock0("04 A2 3F 11", "08", "0400", "")
+	if err != nil || b0.BccHex != "88" {
+		t.Fatalf("BuildCyberdeckMifareBlock0 failed: %v %+v", err, b0)
+	}
+
+	// 4. I2C Register Read/Write + UART Raw Xfer
+	i2cRes, err := app.RunCyberdeckI2CXfer(core.BusI2CXferRequest{
+		Address:  0x76,
+		WriteHex: "D0",
+		ReadLen:  1,
+	})
+	if err != nil || i2cRes.RxHex != "60" {
+		t.Fatalf("RunCyberdeckI2CXfer failed: %v %+v", err, i2cRes)
+	}
+
+	uartRes, err := app.RunCyberdeckUartXfer(core.BusUartXferRequest{
+		TxText:   "AT\r\n",
+		BaudRate: 115200,
+	})
+	if err != nil || !strings.Contains(uartRes.RxAscii, "OK: AT") {
+		t.Fatalf("RunCyberdeckUartXfer failed: %v %+v", err, uartRes)
+	}
+}

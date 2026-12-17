@@ -218,6 +218,25 @@ static void processLine(const String& line) {
     return;
   }
 
+  if (cmd == "bus.i2c.xfer") {
+    int addr = req["addr"] | 0;
+    String writeHex = req["write_hex"] | "";
+    int readLen = req["read_len"] | 0;
+    uint32_t clk = req["clock_hz"] | 100000;
+    String rxHex;
+    if (!gBus.i2cTransferHex((uint8_t)addr, writeHex, readLen, clk, rxHex)) {
+      sendErr(id, "I2C transfer failed (check wiring/address)");
+      return;
+    }
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["rx_hex"] = rxHex;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
   if (cmd == "bus.spi.xfer") {
     String txHex = req["tx_hex"] | "";
     uint32_t clk = req["clock_hz"] | 1000000;
