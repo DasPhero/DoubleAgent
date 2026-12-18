@@ -3471,15 +3471,15 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                       </strong>
                     </div>
                     <div className="cyberdeck-telem-cell">
-                      <span>MARK (+HIGH) us</span>
+                      <span>MARK (+HIGH) MIN / AVG / MAX</span>
                       <strong>
-                        {signalStats.markMinUs} / {signalStats.markAvgUs} / {signalStats.markMaxUs}
+                        {signalStats.markMinUs} / {signalStats.markAvgUs} / {signalStats.markMaxUs} us
                       </strong>
                     </div>
                     <div className="cyberdeck-telem-cell">
-                      <span>SPACE (-LOW) us</span>
+                      <span>SPACE (-LOW) MIN / AVG / MAX</span>
                       <strong>
-                        {signalStats.spaceMinUs} / {signalStats.spaceAvgUs} / {signalStats.spaceMaxUs}
+                        {signalStats.spaceMinUs} / {signalStats.spaceAvgUs} / {signalStats.spaceMaxUs} us
                       </strong>
                     </div>
                     <div className="cyberdeck-telem-cell">
