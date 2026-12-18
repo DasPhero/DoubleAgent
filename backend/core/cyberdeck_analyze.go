@@ -253,6 +253,10 @@ type SignalDecodedData struct {
 	AddressSummary string `json:"addressSummary,omitempty"`
 	CommandSummary string `json:"commandSummary,omitempty"`
 	ThresholdUS    int    `json:"thresholdUs,omitempty"`
+	Bit0Timing     string `json:"bit0Timing,omitempty"`
+	Bit1Timing     string `json:"bit1Timing,omitempty"`
+	BitPeriodUS    int    `json:"bitPeriodUs,omitempty"`
+	HeaderTiming   string `json:"headerTiming,omitempty"`
 	Note           string `json:"note,omitempty"`
 }
 
@@ -305,9 +309,15 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 					}
 				}
 				packed := packBitsToBytes(kBits, lsbFirst)
+				te := kf.UnitTimeUS
+				b0 := fmt.Sprintf("+%d / -%d us", te*2, te)
+				b1 := fmt.Sprintf("+%d / -%d us", te, te*2)
+				if invertBits {
+					b0, b1 = b1, b0
+				}
 				return SignalDecodedData{
 					Protocol:       "KEELOQ",
-					Encoding:       fmt.Sprintf("KeeLoq 66-bit Rolling Code (Te ~%d us)", kf.UnitTimeUS),
+					Encoding:       fmt.Sprintf("KeeLoq 66-bit Rolling Code (Te ~%d us)", te),
 					BitCount:       len(kBits),
 					Bits:           formatBitGroups(kBits),
 					HexBytes:       formatCoreSpacedHex(packed),
@@ -315,6 +325,10 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 					AsciiText:      formatAsciiSafe(packed),
 					AddressSummary: fmt.Sprintf("Serial %s", kf.SerialHex),
 					CommandSummary: fmt.Sprintf("Btn %s · Hop %s", kf.ButtonHex, kf.HoppingCodeHex),
+					Bit0Timing:     b0,
+					Bit1Timing:     b1,
+					BitPeriodUS:    te * 3,
+					HeaderTiming:   fmt.Sprintf("12x (+%d/-%d us) + gap -%d us", te, te, te*10),
 					Note:           kf.Summary,
 				}
 			}
@@ -342,6 +356,7 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 			}
 		}
 		packed := packBitsToBytes(bits, lsbFirst)
+		rawHint := decodeRawTimingsToData(norm.RawTimingsUS, lsbFirst, invertBits)
 		return SignalDecodedData{
 			Protocol:       proto,
 			Encoding:       fmt.Sprintf("%s structured frame", proto),
@@ -352,6 +367,11 @@ func DecodeSignalToData(cap SignalCapture, lsbFirst bool, invertBits bool) Signa
 			AsciiText:      formatAsciiSafe(packed),
 			AddressSummary: addrSum,
 			CommandSummary: cmdSum,
+			ThresholdUS:    rawHint.ThresholdUS,
+			Bit0Timing:     rawHint.Bit0Timing,
+			Bit1Timing:     rawHint.Bit1Timing,
+			BitPeriodUS:    rawHint.BitPeriodUS,
+			HeaderTiming:   rawHint.HeaderTiming,
 			Note:           fmt.Sprintf("Decoded %s protocol fields directly from pulse timings.", proto),
 		}
 	}
@@ -473,7 +493,55 @@ func decodeRawTimingsToData(raw []int, lsbFirst bool, invertBits bool) SignalDec
 
 	var bits []int
 	var encoding string
+	var bit0Timing, bit1Timing, headerTiming string
 	thresh := 0
+	bitPeriodUS := 0
+
+	// Build exact measured Header / Preamble + Sync timing summary
+	if startIdx == 1 {
+		headerTiming = fmt.Sprintf("+%d / -%d us", allPairs[0].m, allPairs[0].s)
+	} else if startIdx > 1 {
+		var preM, preS []int
+		for i := 0; i < startIdx; i++ {
+			preM = append(preM, allPairs[i].m)
+			if i < startIdx-1 && allPairs[i].s > 0 {
+				preS = append(preS, allPairs[i].s)
+			}
+		}
+		syncGap := allPairs[startIdx-1].s
+		if len(preS) > 0 {
+			headerTiming = fmt.Sprintf("%dx (+%d/-%d us) + gap -%d us", startIdx, medianInt(preM), medianInt(preS), syncGap)
+		} else {
+			headerTiming = fmt.Sprintf("%dx (+%d us) + gap -%d us", startIdx, medianInt(preM), syncGap)
+		}
+	}
+
+	var m0s, s0s, m1s, s1s, periods []int
+	recordBitPair := func(bit int, m, s int) {
+		if bit == 0 {
+			m0s = append(m0s, m)
+			if s > 0 && s < syncGapThresh {
+				s0s = append(s0s, s)
+			}
+		} else {
+			m1s = append(m1s, m)
+			if s > 0 && s < syncGapThresh {
+				s1s = append(s1s, s)
+			}
+		}
+		if s > 0 && s < syncGapThresh {
+			periods = append(periods, m+s)
+		}
+	}
+
+	isStdShortByOne := func(n int) bool {
+		switch n {
+		case 7, 11, 15, 23, 31, 39, 47, 63, 65:
+			return true
+		default:
+			return false
+		}
+	}
 
 	switch {
 	case markSpread >= 1.65 && spaceSpread >= 1.65:
@@ -500,7 +568,7 @@ func decodeRawTimingsToData(raw []int, lsbFirst bool, invertBits bool) SignalDec
 			// OOK PWM (e.g. 3T/-1T = 1, 1T/-3T = 0)
 			encoding = "Auto OOK PWM (Mark > Space = 1)"
 			thresh = (minM + maxM) / 2
-			// Trim leading/trailing symmetric 1T/1T preamble or stop pulses
+			// Trim leading symmetric 1T/1T preamble pulses
 			trimmed := dataPairs
 			for len(trimmed) > 4 {
 				p := trimmed[0]
@@ -514,43 +582,89 @@ func decodeRawTimingsToData(raw []int, lsbFirst bool, invertBits bool) SignalDec
 				}
 				break
 			}
+			// Trim trailing symmetric 1T/1T stop pulses, BUT preserve a lone trailing mark (p.s == 0)
+			// if it is a wide 3T mark (always a cropped '1'-bit, never a stop pulse!) or completes a standard byte/nibble width.
 			for len(trimmed) > 4 {
 				p := trimmed[len(trimmed)-1]
+				if p.s == 0 {
+					if p.m >= thresh {
+						break // Wide 3T trailing mark = cropped '1'-bit!
+					}
+					// Narrow trailing mark with s==0: count preceding valid pairs
+					fullBefore := 0
+					for _, q := range trimmed[:len(trimmed)-1] {
+						if q.s > 0 && q.s < syncGapThresh {
+							fullBefore++
+						}
+					}
+					if isStdShortByOne(fullBefore) {
+						break // Cropped final '0'-bit completing standard bit width
+					}
+					trimmed = trimmed[:len(trimmed)-1]
+					continue
+				}
 				hi, lo := p.m, p.s
 				if lo > hi {
 					hi, lo = lo, hi
 				}
-				if p.s == 0 || float64(hi)/float64(maxInt(lo, 1)) < 1.45 {
+				if float64(hi)/float64(maxInt(lo, 1)) < 1.45 {
 					trimmed = trimmed[:len(trimmed)-1]
 					continue
 				}
 				break
 			}
 			for _, p := range trimmed {
-				if p.s == 0 || p.s >= syncGapThresh {
+				if p.s >= syncGapThresh {
+					continue
+				}
+				if p.s == 0 {
+					b := 0
+					if p.m >= thresh {
+						b = 1
+					}
+					bits = append(bits, b)
+					recordBitPair(b, p.m, 0)
 					continue
 				}
 				if p.m > p.s {
 					bits = append(bits, 1)
+					recordBitPair(1, p.m, p.s)
 				} else {
 					bits = append(bits, 0)
+					recordBitPair(0, p.m, p.s)
 				}
 			}
 		} else if manBits, te, ok := decodeManchesterFromPairs(dataPairs, syncGapThresh); ok {
 			bits = manBits
 			thresh = te
+			bitPeriodUS = te * 2
+			bit0Timing = fmt.Sprintf("HIGH->LOW (Te ~%d us)", te)
+			bit1Timing = fmt.Sprintf("LOW->HIGH (Te ~%d us)", te)
 			encoding = fmt.Sprintf("Auto Manchester / Biphase (Te ~%d us)", te)
 		} else {
 			encoding = "Auto OOK PWM (Mark > Space = 1)"
 			thresh = (minM + maxM) / 2
-			for _, p := range dataPairs {
-				if p.s == 0 || p.s >= syncGapThresh {
+			for i, p := range dataPairs {
+				if p.s >= syncGapThresh {
+					continue
+				}
+				if p.s == 0 {
+					if i == len(dataPairs)-1 && (p.m >= thresh || isStdShortByOne(len(bits))) {
+						b := 0
+						if p.m >= thresh {
+							b = 1
+						}
+						bits = append(bits, b)
+						recordBitPair(b, p.m, 0)
+					}
 					continue
 				}
 				if p.m > p.s {
 					bits = append(bits, 1)
+					recordBitPair(1, p.m, p.s)
 				} else {
 					bits = append(bits, 0)
+					recordBitPair(0, p.m, p.s)
 				}
 			}
 		}
@@ -564,8 +678,10 @@ func decodeRawTimingsToData(raw []int, lsbFirst bool, invertBits bool) SignalDec
 			}
 			if p.s >= thresh {
 				bits = append(bits, 1)
+				recordBitPair(1, p.m, p.s)
 			} else {
 				bits = append(bits, 0)
+				recordBitPair(0, p.m, p.s)
 			}
 		}
 	case markSpread >= 1.65:
@@ -575,8 +691,10 @@ func decodeRawTimingsToData(raw []int, lsbFirst bool, invertBits bool) SignalDec
 		for _, p := range dataPairs {
 			if p.m >= thresh {
 				bits = append(bits, 1)
+				recordBitPair(1, p.m, p.s)
 			} else {
 				bits = append(bits, 0)
+				recordBitPair(0, p.m, p.s)
 			}
 		}
 	default:
@@ -585,16 +703,37 @@ func decodeRawTimingsToData(raw []int, lsbFirst bool, invertBits bool) SignalDec
 		for _, p := range dataPairs {
 			if p.m >= p.s {
 				bits = append(bits, 1)
+				recordBitPair(1, p.m, p.s)
 			} else {
 				bits = append(bits, 0)
+				recordBitPair(0, p.m, p.s)
 			}
 		}
+	}
+
+	if bit0Timing == "" && len(m0s) > 0 {
+		if len(s0s) > 0 {
+			bit0Timing = fmt.Sprintf("+%d / -%d us", medianInt(m0s), medianInt(s0s))
+		} else {
+			bit0Timing = fmt.Sprintf("+%d us", medianInt(m0s))
+		}
+	}
+	if bit1Timing == "" && len(m1s) > 0 {
+		if len(s1s) > 0 {
+			bit1Timing = fmt.Sprintf("+%d / -%d us", medianInt(m1s), medianInt(s1s))
+		} else {
+			bit1Timing = fmt.Sprintf("+%d us", medianInt(m1s))
+		}
+	}
+	if bitPeriodUS == 0 && len(periods) > 0 {
+		bitPeriodUS = medianInt(periods)
 	}
 
 	if invertBits {
 		for i := range bits {
 			bits[i] ^= 1
 		}
+		bit0Timing, bit1Timing = bit1Timing, bit0Timing
 	}
 
 	packed := packBitsToBytes(bits, lsbFirst)
@@ -607,6 +746,10 @@ func decodeRawTimingsToData(raw []int, lsbFirst bool, invertBits bool) SignalDec
 		DecimalValues: formatDecimalList(packed),
 		AsciiText:     formatAsciiSafe(packed),
 		ThresholdUS:   thresh,
+		Bit0Timing:    bit0Timing,
+		Bit1Timing:    bit1Timing,
+		BitPeriodUS:   bitPeriodUS,
+		HeaderTiming:  headerTiming,
 		Note:          "Heuristic pulse-to-bit extraction · toggle LSB-first or Invert (0/1) if vendor bit order differs.",
 	}
 }

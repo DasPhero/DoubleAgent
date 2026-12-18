@@ -303,3 +303,65 @@ func strconvItoa64(v int64) string {
 	}
 	return string(buf[i:])
 }
+
+func TestF50_OOKPWMCroppedFinalBitAndSymbolTimings(t *testing.T) {
+	// Reproduce exact 24-bit 433 MHz Keyfinder frame with 3-pulse preamble + -3978 us sync gap:
+	// Signal A (53 pulses): 0x3C6901, cut right after final wide HIGH mark (no trailing LOW space!)
+	// Signal B (55 pulses): 0x3C6902, followed by a narrow 1T stop pulse
+	buildFrame := func(code uint32, dropLastSpace bool, addStopPulse bool) SignalCapture {
+		raw := []int{400, -400, 400, -400, 400, -3978}
+		for bit := 23; bit >= 0; bit-- {
+			if (code>>uint(bit))&1 == 1 {
+				raw = append(raw, 1200, -400)
+			} else {
+				raw = append(raw, 400, -1200)
+			}
+		}
+		if dropLastSpace {
+			raw = raw[:len(raw)-1] // 6 + 48 - 1 = 53 pulses
+		}
+		if addStopPulse {
+			raw = append(raw, 400) // 6 + 48 + 1 = 55 pulses
+		}
+		return SignalCapture{
+			ID:           "kf-test",
+			Kind:         SignalSubGHz,
+			Protocol:     "RAW",
+			FrequencyMHz: 433.92,
+			RawTimingsUS: raw,
+		}
+	}
+
+	capA := buildFrame(0x3C6901, true, false)
+	capB := buildFrame(0x3C6902, false, true)
+	if len(capA.RawTimingsUS) != 53 || len(capB.RawTimingsUS) != 55 {
+		t.Fatalf("unexpected fixture pulse counts: %d vs %d", len(capA.RawTimingsUS), len(capB.RawTimingsUS))
+	}
+
+	decA := DecodeSignalToData(capA, false, false)
+	decB := DecodeSignalToData(capB, false, false)
+	if decA.BitCount != 24 || decA.HexBytes != "3C 69 01" {
+		t.Fatalf("expected Signal A to decode 24-bit 3C 69 01, got %d-bit %q", decA.BitCount, decA.HexBytes)
+	}
+	if decB.BitCount != 24 || decB.HexBytes != "3C 69 02" {
+		t.Fatalf("expected Signal B to decode 24-bit 3C 69 02, got %d-bit %q", decB.BitCount, decB.HexBytes)
+	}
+	if decA.Bit0Timing != "+400 / -1200 us" || decA.Bit1Timing != "+1200 / -400 us" || decA.BitPeriodUS != 1600 {
+		t.Fatalf("unexpected symbol timings: bit0=%q bit1=%q period=%d", decA.Bit0Timing, decA.Bit1Timing, decA.BitPeriodUS)
+	}
+	if !strings.Contains(decA.HeaderTiming, "3978") {
+		t.Fatalf("expected preamble+sync timing with 3978, got %q", decA.HeaderTiming)
+	}
+
+	// Invert(0/1) must swap bit0Timing and bit1Timing
+	decAInv := DecodeSignalToData(capA, false, true)
+	if decAInv.Bit0Timing != "+1200 / -400 us" || decAInv.Bit1Timing != "+400 / -1200 us" {
+		t.Fatalf("expected inverted timings to swap, got bit0=%q bit1=%q", decAInv.Bit0Timing, decAInv.Bit1Timing)
+	}
+
+	// Bit-level diff must match cleanly on 24/24 bits with XOR 00 00 03 (Bits 22..23)
+	diff := ComputeSignalBitDiff(capA, capB, false, false)
+	if diff.BitCountA != 24 || diff.BitCountB != 24 || diff.ChangedBitCount != 2 || diff.XorHex != "00 00 03" {
+		t.Fatalf("unexpected bit diff: %+v", diff)
+	}
+}

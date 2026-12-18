@@ -6401,6 +6401,10 @@ export namespace core {
 	    addressSummary?: string;
 	    commandSummary?: string;
 	    thresholdUs?: number;
+	    bit0Timing?: string;
+	    bit1Timing?: string;
+	    bitPeriodUs?: number;
+	    headerTiming?: string;
 	    note?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -6419,6 +6423,10 @@ export namespace core {
 	        this.addressSummary = source["addressSummary"];
 	        this.commandSummary = source["commandSummary"];
 	        this.thresholdUs = source["thresholdUs"];
+	        this.bit0Timing = source["bit0Timing"];
+	        this.bit1Timing = source["bit1Timing"];
+	        this.bitPeriodUs = source["bitPeriodUs"];
+	        this.headerTiming = source["headerTiming"];
 	        this.note = source["note"];
 	    }
 	}

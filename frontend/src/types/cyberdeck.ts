@@ -622,6 +622,10 @@ export interface SignalDecodedData {
   addressSummary?: string;
   commandSummary?: string;
   thresholdUs?: number;
+  bit0Timing?: string;
+  bit1Timing?: string;
+  bitPeriodUs?: number;
+  headerTiming?: string;
   note?: string;
 }
 

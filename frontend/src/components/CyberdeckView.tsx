@@ -3249,7 +3249,124 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                 </div>
               )}
 
-              {/* Frame Structure, Preamble & Repeat Auto-Splitter */}
+              {/* Decoded Data: Bits / Hex / Decimal / ASCII + Exact Bit 0 / Bit 1 Symbol Timings */}
+              {decodedData && displayedCapture && (
+                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
+                  <div className="cyberdeck-subcard-title">
+                    <CyberIcon name="terminal" size={12} /> DECODED DATA ({decodedData.bitCount} BITS · {decodedData.protocol})
+                    <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={decodeLsbFirst}
+                        onChange={(e) => setDecodeLsbFirst(e.target.checked)}
+                      />
+                      <span>LSB-first</span>
+                    </label>
+                    <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={decodeInvertBits}
+                        onChange={(e) => setDecodeInvertBits(e.target.checked)}
+                      />
+                      <span>Invert (0/1)</span>
+                    </label>
+                    {decodedData.hexBytes && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        style={{ marginLeft: 'auto' }}
+                        onClick={() => {
+                          void navigator.clipboard.writeText(decodedData.hexBytes).then(() => {
+                            setCopiedDecoded('hex');
+                            setTimeout(() => setCopiedDecoded(''), 1400);
+                          });
+                        }}
+                      >
+                        <CyberIcon name={copiedDecoded === 'hex' ? 'check' : 'copy'} size={11} />{' '}
+                        {copiedDecoded === 'hex' ? 'COPIED' : 'COPY HEX'}
+                      </button>
+                    )}
+                    {decodedData.asciiText && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(decodedData.asciiText).then(() => {
+                            setCopiedDecoded('ascii');
+                            setTimeout(() => setCopiedDecoded(''), 1400);
+                          });
+                        }}
+                      >
+                        <CyberIcon name={copiedDecoded === 'ascii' ? 'check' : 'copy'} size={11} />{' '}
+                        {copiedDecoded === 'ascii' ? 'COPIED' : 'COPY ASCII'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="cyberdeck-muted-note">
+                    {decodedData.encoding}
+                    {decodedData.note ? ` · ${decodedData.note}` : ''}
+                  </div>
+                  {(decodedData.bit0Timing || decodedData.bit1Timing || decodedData.headerTiming) && (
+                    <div className="cyberdeck-telemetry-grid">
+                      {decodedData.bit0Timing && (
+                        <div className="cyberdeck-telem-cell">
+                          <span>BIT 0 (+HIGH / -LOW)</span>
+                          <strong>{decodedData.bit0Timing}</strong>
+                        </div>
+                      )}
+                      {decodedData.bit1Timing && (
+                        <div className="cyberdeck-telem-cell">
+                          <span>BIT 1 (+HIGH / -LOW)</span>
+                          <strong>{decodedData.bit1Timing}</strong>
+                        </div>
+                      )}
+                      {decodedData.bitPeriodUs ? (
+                        <div className="cyberdeck-telem-cell">
+                          <span>BIT PERIOD</span>
+                          <strong>~{decodedData.bitPeriodUs} us</strong>
+                        </div>
+                      ) : null}
+                      {decodedData.headerTiming && (
+                        <div className="cyberdeck-telem-cell">
+                          <span>PREAMBLE / HEADER</span>
+                          <strong>{decodedData.headerTiming}</strong>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="cyberdeck-telemetry-grid">
+                    {decodedData.addressSummary && (
+                      <div className="cyberdeck-telem-cell">
+                        <span>ADDRESS</span>
+                        <strong>{decodedData.addressSummary}</strong>
+                      </div>
+                    )}
+                    {decodedData.commandSummary && (
+                      <div className="cyberdeck-telem-cell">
+                        <span>COMMAND / KEY</span>
+                        <strong>{decodedData.commandSummary}</strong>
+                      </div>
+                    )}
+                    <div className="cyberdeck-telem-cell">
+                      <span>HEX BYTES</span>
+                      <strong>{decodedData.hexBytes || '-'}</strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>DECIMAL</span>
+                      <strong>{decodedData.decimalValues || '-'}</strong>
+                    </div>
+                    <div className="cyberdeck-telem-cell">
+                      <span>ASCII TEXT</span>
+                      <strong>{decodedData.asciiText || '-'}</strong>
+                    </div>
+                  </div>
+                  {decodedData.bits && (
+                    <div className="cyberdeck-raw-box">BITS: {decodedData.bits}</div>
+                  )}
+                </div>
+              )}
+
+              {/* Frame Structure, Preamble & Repeat Auto-Splitter (stacked directly above Timing Telemetry) */}
               {signalStructure && displayedCapture && signalStructure.frames.length > 0 && (
                 <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
                   <div className="cyberdeck-subcard-title">
@@ -3319,95 +3436,6 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
-
-              {/* Decoded Data: Bits / Hex / Decimal / ASCII */}
-              {decodedData && displayedCapture && (
-                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
-                  <div className="cyberdeck-subcard-title">
-                    <CyberIcon name="terminal" size={12} /> DECODED DATA ({decodedData.bitCount} BITS · {decodedData.protocol})
-                    <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
-                      <input
-                        type="checkbox"
-                        checked={decodeLsbFirst}
-                        onChange={(e) => setDecodeLsbFirst(e.target.checked)}
-                      />
-                      <span>LSB-first</span>
-                    </label>
-                    <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
-                      <input
-                        type="checkbox"
-                        checked={decodeInvertBits}
-                        onChange={(e) => setDecodeInvertBits(e.target.checked)}
-                      />
-                      <span>Invert (0/1)</span>
-                    </label>
-                    {decodedData.hexBytes && (
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm"
-                        style={{ marginLeft: 'auto' }}
-                        onClick={() => {
-                          void navigator.clipboard.writeText(decodedData.hexBytes).then(() => {
-                            setCopiedDecoded('hex');
-                            setTimeout(() => setCopiedDecoded(''), 1400);
-                          });
-                        }}
-                      >
-                        <CyberIcon name={copiedDecoded === 'hex' ? 'check' : 'copy'} size={11} />{' '}
-                        {copiedDecoded === 'hex' ? 'COPIED' : 'COPY HEX'}
-                      </button>
-                    )}
-                    {decodedData.asciiText && (
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(decodedData.asciiText).then(() => {
-                            setCopiedDecoded('ascii');
-                            setTimeout(() => setCopiedDecoded(''), 1400);
-                          });
-                        }}
-                      >
-                        <CyberIcon name={copiedDecoded === 'ascii' ? 'check' : 'copy'} size={11} />{' '}
-                        {copiedDecoded === 'ascii' ? 'COPIED' : 'COPY ASCII'}
-                      </button>
-                    )}
-                  </div>
-                  <div className="cyberdeck-muted-note">
-                    {decodedData.encoding}
-                    {decodedData.note ? ` · ${decodedData.note}` : ''}
-                  </div>
-                  <div className="cyberdeck-telemetry-grid">
-                    {decodedData.addressSummary && (
-                      <div className="cyberdeck-telem-cell">
-                        <span>ADDRESS</span>
-                        <strong>{decodedData.addressSummary}</strong>
-                      </div>
-                    )}
-                    {decodedData.commandSummary && (
-                      <div className="cyberdeck-telem-cell">
-                        <span>COMMAND / KEY</span>
-                        <strong>{decodedData.commandSummary}</strong>
-                      </div>
-                    )}
-                    <div className="cyberdeck-telem-cell">
-                      <span>HEX BYTES</span>
-                      <strong>{decodedData.hexBytes || '-'}</strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>DECIMAL</span>
-                      <strong>{decodedData.decimalValues || '-'}</strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>ASCII TEXT</span>
-                      <strong>{decodedData.asciiText || '-'}</strong>
-                    </div>
-                  </div>
-                  {decodedData.bits && (
-                    <div className="cyberdeck-raw-box">BITS: {decodedData.bits}</div>
-                  )}
                 </div>
               )}
 
