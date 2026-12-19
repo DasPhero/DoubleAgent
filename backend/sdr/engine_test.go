@@ -158,3 +158,25 @@ func TestSdrEngine_SimulatedRtl433AndPortableToolSearch_F50(t *testing.T) {
 		t.Fatalf("StopRtl433 failed: %v", err)
 	}
 }
+
+func TestSdrEngine_RestartDoesNotClearNewRunState_F50(t *testing.T) {
+	eng := NewEngine(Callbacks{})
+	defer eng.Close()
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		if err := eng.StartRtl433WithSource(ctx, 433.92, "sim", ""); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	// Let the cancelled runs finish; their cleanup must not flip the live run to stopped.
+	time.Sleep(150 * time.Millisecond)
+	if !eng.Status().Rtl433Running {
+		t.Fatal("a finished older rtl_433 run cleared the running flag of the current run")
+	}
+	if err := eng.StopRtl433(); err != nil {
+		t.Fatal(err)
+	}
+	if eng.Status().Rtl433Running {
+		t.Fatal("expected rtl_433 to be stopped")
+	}
+}

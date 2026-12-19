@@ -2,10 +2,13 @@ package flasher
 
 import (
 	"context"
+	"crypto/md5"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,55 +95,82 @@ func TestFlasher_UF2ValidationAndCopy_F50(t *testing.T) {
 	}
 }
 
-func TestFlasher_PureGoEspSLIPHandshakeAndBlocks_F50(t *testing.T) {
+// fakeEspROM simulates an ESP32 ROM bootloader on the far end of a pipe. It
+// ignores the first ignoreSyncs SYNC packets (to provoke host retries), stores
+// FLASH_DATA payloads and answers SPI_FLASH_MD5 with the digest of what was
+// written (optionally corrupted).
+func fakeEspROM(t *testing.T, boot *pipeRW, ignoreSyncs int, corruptMD5 bool, ops *[]byte, blocks *int) {
+	t.Helper()
+	sr := newSlipReader(boot)
+	defer sr.close()
+	var image []byte
+	for {
+		pkt, err := sr.readPacket(3 * time.Second)
+		if err != nil {
+			return
+		}
+		if len(pkt) < 8 {
+			continue
+		}
+		op := pkt[1]
+		*ops = append(*ops, op)
+		if op == espCmdSync && ignoreSyncs > 0 {
+			ignoreSyncs--
+			continue
+		}
+		body := []byte{0, 0, 0, 0} // status OK
+		switch op {
+		case espCmdFlashData:
+			*blocks++
+			image = append(image, pkt[8+16:]...)
+		case espCmdSpiFlashMD5:
+			size := binary.LittleEndian.Uint32(pkt[8+4 : 8+8])
+			sum := md5.Sum(image[:size])
+			if corruptMD5 {
+				sum[0] ^= 0xFF
+			}
+			body = append([]byte(hex.EncodeToString(sum[:])), body...)
+		}
+		resp := make([]byte, 8+len(body))
+		resp[0] = espDirResponse
+		resp[1] = op
+		binary.LittleEndian.PutUint16(resp[2:4], uint16(len(body)))
+		copy(resp[8:], body)
+		_, _ = boot.Write(slipEncode(resp))
+		if op == espCmdFlashEnd {
+			return
+		}
+	}
+}
+
+func newPipePair() (*pipeRW, *pipeRW, func()) {
 	c2dR, c2dW := io.Pipe()
 	d2cR, d2cW := io.Pipe()
-	defer func() {
+	return &pipeRW{r: d2cR, w: c2dW}, &pipeRW{r: c2dR, w: d2cW}, func() {
 		_ = c2dR.Close()
 		_ = c2dW.Close()
 		_ = d2cR.Close()
 		_ = d2cW.Close()
-	}()
+	}
+}
 
-	hostSide := &pipeRW{r: d2cR, w: c2dW}
-	bootSide := &pipeRW{r: c2dR, w: d2cW}
+func TestFlasher_PureGoEspSLIPHandshakeAndBlocks_F50(t *testing.T) {
+	hostSide, bootSide, closeAll := newPipePair()
+	defer closeAll()
 
 	var receivedOps []byte
 	var receivedDataBlocks int
-
-	// Simulated ESP32 ROM bootloader responding to SLIP commands
-	go func() {
-		for {
-			pkt, err := slipReadPacket(bootSide, 3*time.Second)
-			if err != nil {
-				return
-			}
-			if len(pkt) < 8 {
-				continue
-			}
-			op := pkt[1]
-			receivedOps = append(receivedOps, op)
-			if op == espCmdFlashData {
-				receivedDataBlocks++
-			}
-			// Build OK response packet (dir=0x01, op, len=4, val=0, status=0,0,0,0)
-			resp := make([]byte, 12)
-			resp[0] = espDirResponse
-			resp[1] = op
-			binary.LittleEndian.PutUint16(resp[2:4], 4)
-			_, _ = bootSide.Write(slipEncode(resp))
-			if op == espCmdFlashEnd {
-				return
-			}
-		}
-	}()
+	done := make(chan struct{})
+	// Two ignored SYNCs force retries: with the old per-packet reader goroutines
+	// a stale reader swallowed the reply to the next command.
+	go func() { fakeEspROM(t, bootSide, 2, false, &receivedOps, &receivedDataBlocks); close(done) }()
 
 	fakeFirmware := make([]byte, 2500) // 3 blocks of 1024 bytes
 	for i := range fakeFirmware {
 		fakeFirmware[i] = byte(i & 0xFF)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	var stages []string
@@ -150,10 +180,33 @@ func TestFlasher_PureGoEspSLIPHandshakeAndBlocks_F50(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FlashStreamSLIP failed: %v", err)
 	}
+	<-done
 	if receivedDataBlocks != 3 {
 		t.Fatalf("expected 3 FLASH_DATA blocks for 2500B firmware, got %d", receivedDataBlocks)
 	}
+	sawMD5 := false
+	for _, op := range receivedOps {
+		sawMD5 = sawMD5 || op == espCmdSpiFlashMD5
+	}
+	if !sawMD5 {
+		t.Fatal("expected an SPI_FLASH_MD5 verify before FLASH_END")
+	}
 	if len(stages) == 0 || stages[len(stages)-1] != "done" {
 		t.Fatalf("expected final done stage, got %v", stages)
+	}
+}
+
+func TestFlasher_EspSLIPDetectsMD5Mismatch_F50(t *testing.T) {
+	hostSide, bootSide, closeAll := newPipePair()
+	defer closeAll()
+	var ops []byte
+	var blocks int
+	go fakeEspROM(t, bootSide, 0, true, &ops, &blocks)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := FlashStreamSLIP(ctx, hostSide, "esp32c6", make([]byte, 1500), 0x10000, nil)
+	if err == nil || !strings.Contains(err.Error(), "verify failed") {
+		t.Fatalf("expected an MD5 verify failure, got %v", err)
 	}
 }

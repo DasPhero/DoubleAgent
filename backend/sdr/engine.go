@@ -40,10 +40,19 @@ type Callbacks struct {
 type Engine struct {
 	cb Callbacks
 
+	// spectrumOp / rtl433Op serialise Start/Stop so concurrent calls cannot
+	// overwrite a cancel func and leak a subprocess.
+	spectrumOp sync.Mutex
+	rtl433Op   sync.Mutex
+
 	mu             sync.Mutex
 	status         core.SdrStatus
 	spectrumCancel context.CancelFunc
 	rtl433Cancel   context.CancelFunc
+	// Each run gets a generation; a finished run only clears the "running" flag
+	// if no newer run has started in the meantime.
+	spectrumGen uint64
+	rtl433Gen   uint64
 	decodedPackets []core.SdrDecodedPacket
 	lastIQ         []byte
 	lastIQCenter   float64
@@ -87,7 +96,8 @@ func findSdrBinary(name string) (string, bool) {
 	if home, err := os.UserHomeDir(); err == nil {
 		dirs = append(dirs, filepath.Join(home, ".doubleagent", "tools"))
 	}
-	dirs = append(dirs, filepath.Join("build", "bin", "tools"), filepath.Join("build", "tools"))
+	// No paths relative to the current working directory: launching the app from
+	// an attacker-writable folder must not let a planted ./build/bin/tools/rtl_433 run.
 
 	for _, dir := range dirs {
 		cand := filepath.Join(dir, fileName)
@@ -155,7 +165,9 @@ func (e *Engine) StartSpectrum(ctx context.Context, rawCfg core.SdrSpectrumConfi
 		return err
 	}
 
-	_ = e.StopSpectrum()
+	e.spectrumOp.Lock()
+	defer e.spectrumOp.Unlock()
+	e.stopSpectrumLocked()
 
 	if ctx == nil {
 		ctx = context.Background()
@@ -183,6 +195,8 @@ func (e *Engine) StartSpectrum(ctx context.Context, rawCfg core.SdrSpectrumConfi
 	}
 
 	e.mu.Lock()
+	e.spectrumGen++
+	gen := e.spectrumGen
 	e.spectrumCancel = cancel
 	e.status.SpectrumRunning = true
 	e.status.ActiveConfig = cfg
@@ -196,13 +210,20 @@ func (e *Engine) StartSpectrum(ctx context.Context, rawCfg core.SdrSpectrumConfi
 	if cfg.Source == "sim" {
 		go e.runSimulatedSpectrumLoop(runCtx, cfg)
 	} else {
-		go e.runIQStreamLoop(runCtx, stream, cfg)
+		go e.runIQStreamLoop(runCtx, stream, cfg, gen)
 	}
 	return nil
 }
 
 // StopSpectrum halts any active spectrum stream cleanly.
 func (e *Engine) StopSpectrum() error {
+	e.spectrumOp.Lock()
+	defer e.spectrumOp.Unlock()
+	e.stopSpectrumLocked()
+	return nil
+}
+
+func (e *Engine) stopSpectrumLocked() {
 	e.mu.Lock()
 	cancel := e.spectrumCancel
 	e.spectrumCancel = nil
@@ -216,7 +237,6 @@ func (e *Engine) StopSpectrum() error {
 	if cancel != nil {
 		cancel()
 	}
-	return nil
 }
 
 func writeRtlTcpCmd(w io.Writer, cmd byte, param uint32) error {
@@ -280,10 +300,28 @@ func startRtlSdrSubprocess(ctx context.Context, cfg core.SdrSpectrumConfig) (io.
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start rtl_sdr: %w", err)
 	}
-	go func() {
-		_ = cmd.Wait()
-	}()
-	return stdout, nil
+	// Wait only after the reader is done: os/exec forbids Wait concurrently with
+	// reads from StdoutPipe (Wait closes the pipe and samples get lost).
+	return &cmdStream{ReadCloser: stdout, cmd: cmd}, nil
+}
+
+// cmdStream closes the stdout pipe and then reaps the subprocess.
+type cmdStream struct {
+	io.ReadCloser
+	cmd  *exec.Cmd
+	once sync.Once
+}
+
+func (c *cmdStream) Close() error {
+	var err error
+	c.once.Do(func() {
+		err = c.ReadCloser.Close()
+		if c.cmd.Process != nil {
+			_ = c.cmd.Process.Kill()
+		}
+		_ = c.cmd.Wait()
+	})
+	return err
 }
 
 func (e *Engine) pushIQBuffer(chunk []byte, centerMHz float64, sampleRate int) {
@@ -297,12 +335,14 @@ func (e *Engine) pushIQBuffer(chunk []byte, centerMHz float64, sampleRate int) {
 	}
 }
 
-func (e *Engine) runIQStreamLoop(ctx context.Context, stream io.ReadCloser, cfg core.SdrSpectrumConfig) {
+func (e *Engine) runIQStreamLoop(ctx context.Context, stream io.ReadCloser, cfg core.SdrSpectrumConfig, gen uint64) {
 	defer func() {
 		_ = stream.Close()
 		e.mu.Lock()
-		e.status.SpectrumRunning = false
-		e.emitStatusLocked()
+		if e.spectrumGen == gen {
+			e.status.SpectrumRunning = false
+			e.emitStatusLocked()
+		}
 		e.mu.Unlock()
 	}()
 
@@ -544,7 +584,9 @@ func (e *Engine) StartRtl433WithSource(ctx context.Context, freqMHz float64, sou
 		return fmt.Errorf("frequency %.3f MHz outside RTL-SDR range", freqMHz)
 	}
 
-	_ = e.StopRtl433()
+	e.rtl433Op.Lock()
+	defer e.rtl433Op.Unlock()
+	e.stopRtl433Locked()
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -553,6 +595,8 @@ func (e *Engine) StartRtl433WithSource(ctx context.Context, freqMHz float64, sou
 	if src == "sim" {
 		runCtx, cancel := context.WithCancel(ctx)
 		e.mu.Lock()
+		e.rtl433Gen++
+		gen := e.rtl433Gen
 		e.rtl433Cancel = cancel
 		e.status.Rtl433Running = true
 		e.status.Rtl433FreqMHz = freqMHz
@@ -560,7 +604,7 @@ func (e *Engine) StartRtl433WithSource(ctx context.Context, freqMHz float64, sou
 		e.emitStatusLocked()
 		e.mu.Unlock()
 
-		go e.runSimulatedRtl433Loop(runCtx, freqMHz)
+		go e.runSimulatedRtl433Loop(runCtx, freqMHz, gen)
 		return nil
 	}
 
@@ -590,6 +634,8 @@ func (e *Engine) StartRtl433WithSource(ctx context.Context, freqMHz float64, sou
 	}
 
 	e.mu.Lock()
+	e.rtl433Gen++
+	gen := e.rtl433Gen
 	e.rtl433Cancel = cancel
 	e.status.Rtl433Running = true
 	e.status.Rtl433FreqMHz = freqMHz
@@ -599,10 +645,12 @@ func (e *Engine) StartRtl433WithSource(ctx context.Context, freqMHz float64, sou
 
 	go func() {
 		defer func() {
-			_ = cmd.Wait()
+			_ = cmd.Wait() // all pipe reads are finished here
 			e.mu.Lock()
-			e.status.Rtl433Running = false
-			e.emitStatusLocked()
+			if e.rtl433Gen == gen {
+				e.status.Rtl433Running = false
+				e.emitStatusLocked()
+			}
 			e.mu.Unlock()
 		}()
 		sc := bufio.NewScanner(stdout)
@@ -636,11 +684,13 @@ func (e *Engine) ingestRtl433JSONLine(line string) {
 	}
 }
 
-func (e *Engine) runSimulatedRtl433Loop(ctx context.Context, freqMHz float64) {
+func (e *Engine) runSimulatedRtl433Loop(ctx context.Context, freqMHz float64, gen uint64) {
 	defer func() {
 		e.mu.Lock()
-		e.status.Rtl433Running = false
-		e.emitStatusLocked()
+		if e.rtl433Gen == gen {
+			e.status.Rtl433Running = false
+			e.emitStatusLocked()
+		}
 		e.mu.Unlock()
 	}()
 
@@ -667,6 +717,13 @@ func (e *Engine) runSimulatedRtl433Loop(ctx context.Context, freqMHz float64) {
 
 // StopRtl433 stops the running rtl_433 decoder subprocess.
 func (e *Engine) StopRtl433() error {
+	e.rtl433Op.Lock()
+	defer e.rtl433Op.Unlock()
+	e.stopRtl433Locked()
+	return nil
+}
+
+func (e *Engine) stopRtl433Locked() {
 	e.mu.Lock()
 	cancel := e.rtl433Cancel
 	e.rtl433Cancel = nil
@@ -679,7 +736,6 @@ func (e *Engine) StopRtl433() error {
 	if cancel != nil {
 		cancel()
 	}
-	return nil
 }
 
 // RunSweep steps an RTL-SDR (or rtl_tcp / sim source) across [StartFreqMHz..StopFreqMHz] to discover active carriers (F-50).
