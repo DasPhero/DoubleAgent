@@ -183,4 +183,22 @@ What changed after the full-branch review, and why. Owner decisions recorded her
 | Frontend | shared `cyberdeckHooks.ts` (`getWailsApp`, `useBanner`, `useAsyncValue` = stale-safe + debounced backend values); 2 · ANALYZE panels moved to `CyberdeckAnalyzePanels.tsx`; busy guards + single-use confirmations; flash modal offset parsing / no close while flashing | `frontend/src/components/*` |
 | Tests | path/flash validation, codegen injection, typed params, command timeouts, SLIP retries + MD5 mismatch, SDR restart race, quickhack vault buffer, 1-Wire CRC (Maxim AN27), UI safety gates (`CyberdeckSafetyGates.test.tsx`), 1-Wire UI | `*_test.go`, `*.test.tsx` |
 
-Known gaps (not done on purpose): no Go-side arming token or firmware band/duty-cycle table (owner decision); `CyberdeckView.tsx` is still ~3.2k lines (Discover/Forge stages are the next split candidates); `make tools-win` downloads the latest rtl_433 release without a pinned checksum.
+Known gaps (not done on purpose): no Go-side arming token or firmware band/duty-cycle table (owner decision); `make tools-win` downloads the latest rtl_433 release without a pinned checksum.
+
+### 6.1 Frontend component map (after the split)
+
+`CyberdeckView.tsx` (~1.3k lines) now only owns state, backend wiring and handlers; the UI lives in:
+
+| File | Role | State |
+|---|---|---|
+| `cyberdeckModel.ts` | bound-API interface (`CyberdeckWailsApi`, `getCyberdeckApi`), `MainMode`, kind/scenario helpers, quickhack draft form | — |
+| `cyberdeckHooks.ts` | `getWailsApp`, `getWailsRuntime`, `useBanner`, `useAsyncValue` | — |
+| `QuickhackLibraryPanel.tsx` / `QuickhackInspectorPanel.tsx` | Quickhacks mode: library list / inspector, editor, code export | props |
+| `CyberdeckDiscoverStage.tsx` | 1 · DISCOVER scenarios (IR, Sub-GHz, SDR, logic, bus, RFID/NFC, wireless, IoT, collector) | props |
+| `CyberdeckAnalyzeStage.tsx` + `CyberdeckAnalyzePanels.tsx` | 2 · ANALYZE workbench and its read-only panels | props |
+| `CyberdeckForgeStage.tsx` | 3 · FORGE (SignalForgeView, quick payload actions) | props |
+| `CyberdeckCopilotDrawer.tsx`, `CyberdeckPinsPanel.tsx` | co-pilot drawer, pin configurator | props |
+| `CyberdeckFlashSlotsPanel.tsx` | flash slot upload/trigger/clear | own (upload form) |
+| `SignalImportPanel.tsx` | CSV / .sub / raw import | own (text + options) |
+
+The "props" components take the parent's state under the same names (mechanical split, verified by `tsc`); the next refinement step would be to group them into semantic callbacks.

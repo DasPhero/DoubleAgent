@@ -1,24 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CyberIcon, type CyberIconName } from './CyberIcon';
-import { SignalAnalyzerView } from './SignalAnalyzerView';
-import { getWailsApp, getWailsRuntime, useAsyncValue, useBanner } from './cyberdeckHooks';
+import { CyberIcon } from './CyberIcon';
+import { getWailsRuntime, useAsyncValue, useBanner } from './cyberdeckHooks';
 import {
-  BitDiffPanel,
-  BitMatrixPanel,
-  DecodedDataPanel,
-  FrameStructurePanel,
-  TimingTelemetryPanel,
-} from './CyberdeckAnalyzePanels';
-import { SdrSpectrumView } from './SdrSpectrumView';
-import { LogicAndBusView, type BusFramePreset } from './LogicAndBusView';
-import { RfidNfcView } from './RfidNfcView';
-import { WirelessAuditView } from './WirelessAuditView';
-import { SignalForgeView } from './SignalForgeView';
-import { IotProtocolsView } from './IotProtocolsView';
-import { CollectorView } from './CollectorView';
+  getCyberdeckApi,
+  type MainMode,
+  type QuickhackDraftForm,
+  type SerialPortOption,
+} from './cyberdeckModel';
+import { type BusFramePreset } from './LogicAndBusView';
 import { CyberdeckFlashModal } from './CyberdeckFlashModal';
+import { CyberdeckPinsPanel } from './CyberdeckPinsPanel';
+import { SignalImportPanel } from './SignalImportPanel';
+import { CyberdeckFlashSlotsPanel } from './CyberdeckFlashSlotsPanel';
+import { CyberdeckCopilotDrawer } from './CyberdeckCopilotDrawer';
+import { CyberdeckDiscoverStage } from './CyberdeckDiscoverStage';
+import { CyberdeckAnalyzeStage } from './CyberdeckAnalyzeStage';
+import { CyberdeckForgeStage } from './CyberdeckForgeStage';
+import { QuickhackLibraryPanel } from './QuickhackLibraryPanel';
+import { QuickhackInspectorPanel } from './QuickhackInspectorPanel';
 import {
-  DISCOVER_SCENARIOS,
   getDiscoverScenario,
   type DiscoverScenarioId,
 } from './cyberdeckFieldGuides';
@@ -26,7 +26,6 @@ import type {
   BoardPinoutProfile,
   BoardSpec,
   DeckDeviceInfo,
-  ForgeProtocolRequest,
   MultiSignalBitMatrix,
   PinValidationIssue,
   PulseDiffResult,
@@ -35,212 +34,15 @@ import type {
   SignalBitDiffResult,
   SignalCapture,
   SignalDecodedData,
-  SignalImportOptions,
   SignalImportResult,
   SignalKind,
   SignalStructureAnalysis,
   SignalTimingStats,
 } from '../types/cyberdeck';
 
-interface SerialPortOption {
-  port: string;
-  description: string;
-  deviceType: string;
-  isUsb: boolean;
-}
-
-interface CyberdeckWailsApi {
-  ListSerialPorts?: () => Promise<SerialPortOption[]>;
-  ListCyberdeckBoards?: () => Promise<BoardSpec[]>;
-  GetCyberdeckStatus?: () => Promise<DeckDeviceInfo>;
-  ConnectCyberdeck?: (port: string, baudRate: number) => Promise<DeckDeviceInfo>;
-  ConnectCyberdeckSimulator?: (boardId: string) => Promise<DeckDeviceInfo>;
-  DisconnectCyberdeck?: () => Promise<void>;
-  ValidateCyberdeckPinout?: (
-    boardId: string,
-    pins: Record<string, number>
-  ) => Promise<PinValidationIssue[]>;
-  ApplyCyberdeckPinout?: (pins: Record<string, number>) => Promise<DeckDeviceInfo>;
-  StartCyberdeckCapture?: (kind: string, params: Record<string, string>) => Promise<void>;
-  StopCyberdeckCapture?: () => Promise<void>;
-  ReplayCyberdeckCapture?: (capture: SignalCapture, repeats: number) => Promise<void>;
-  UploadCyberdeckSlot?: (slot: number, qh: QuickhackItem) => Promise<DeckDeviceInfo>;
-  DeleteCyberdeckSlot?: (slot: number) => Promise<DeckDeviceInfo>;
-  TriggerCyberdeckSlot?: (slot: number) => Promise<void>;
-  ListCyberdeckRecentCaptures?: () => Promise<SignalCapture[]>;
-  DiffCyberdeckCaptures?: (a: SignalCapture, b: SignalCapture) => Promise<PulseDiffResult>;
-  GenerateCyberdeckCode?: (
-    qh: QuickhackItem,
-    boardId: string,
-    pins: Record<string, number>
-  ) => Promise<QuickhackCodeBundle>;
-  SimulateCyberdeckIRCapture?: (addrHex: string, cmdHex: string) => Promise<SignalCapture>;
-  ListQuickhacks?: () => Promise<QuickhackItem[]>;
-  SaveQuickhack?: (qh: QuickhackItem) => Promise<QuickhackItem>;
-  DeleteQuickhack?: (id: string) => Promise<void>;
-  ListDeckPinoutProfiles?: () => Promise<BoardPinoutProfile[]>;
-  SaveDeckPinoutProfile?: (profile: BoardPinoutProfile) => Promise<BoardPinoutProfile>;
-  DeleteDeckPinoutProfile?: (id: string) => Promise<void>;
-  ExportQuickhackCodeToFile?: (defaultName: string, content: string) => Promise<string>;
-  ImportFlipperSubFile?: (raw: string) => Promise<SignalCapture>;
-  TrimCyberdeckCapture?: (cap: SignalCapture, startIdx: number, endIdx: number) => Promise<SignalCapture>;
-  AutoTrimCyberdeckCapture?: (cap: SignalCapture) => Promise<SignalCapture>;
-  ForgeCyberdeckProtocolSignal?: (req: ForgeProtocolRequest) => Promise<SignalCapture>;
-  AnalyzeCyberdeckSignalStats?: (cap: SignalCapture) => Promise<SignalTimingStats>;
-  DecodeCyberdeckSignalData?: (
-    cap: SignalCapture,
-    lsbFirst: boolean,
-    invertBits: boolean
-  ) => Promise<SignalDecodedData>;
-  TransformCyberdeckSignal?: (
-    cap: SignalCapture,
-    action: string,
-    targetKind: string,
-    freqMHz: number,
-    modulation: string
-  ) => Promise<SignalCapture>;
-  AnalyzeCyberdeckSignalStructure?: (
-    cap: SignalCapture,
-    lsbFirst: boolean,
-    invertBits: boolean
-  ) => Promise<SignalStructureAnalysis>;
-  IsolateCyberdeckSignalFrame?: (
-    cap: SignalCapture,
-    frameIdx: number,
-    lsbFirst: boolean,
-    invertBits: boolean
-  ) => Promise<SignalCapture>;
-  ExtractCyberdeckUniqueFrames?: (
-    cap: SignalCapture,
-    lsbFirst: boolean,
-    invertBits: boolean
-  ) => Promise<SignalCapture[]>;
-  DiffCyberdeckSignalBits?: (
-    capA: SignalCapture,
-    capB: SignalCapture,
-    lsbFirst: boolean,
-    invertBits: boolean
-  ) => Promise<SignalBitDiffResult>;
-  BuildCyberdeckBitMatrix?: (
-    captures: SignalCapture[],
-    lsbFirst: boolean,
-    invertBits: boolean
-  ) => Promise<MultiSignalBitMatrix>;
-  ImportCyberdeckSignalFile?: (
-    raw: string,
-    opts: SignalImportOptions
-  ) => Promise<SignalImportResult>;
-  LoadCyberdeckDemoSignal?: (preset: string) => Promise<SignalImportResult>;
-}
-
-function getCyberdeckApi(): CyberdeckWailsApi | undefined {
-  return getWailsApp<CyberdeckWailsApi>();
-}
-
-
 export interface CyberdeckViewProps {
   onSaveToEvidence?: (title: string, category: string, content: string) => void;
   onClose?: () => void;
-}
-
-type MainMode = 'quickhacks' | 'discover' | 'analyze' | 'forge';
-
-const SIGNAL_KIND_FILTERS: Array<{ id: 'all' | SignalKind; label: string }> = [
-  { id: 'all', label: 'ALL' },
-  { id: 'ir', label: 'IR' },
-  { id: 'subghz', label: 'SUB-GHZ' },
-  { id: 'logic', label: 'LOGIC' },
-  { id: 'bus', label: 'BUS' },
-  { id: 'rfid', label: 'RFID' },
-  { id: 'nfc', label: 'NFC' },
-  { id: 'ble', label: 'BLE' },
-  { id: 'wifi', label: 'WI-FI' },
-  { id: 'zigbee', label: '802.15.4' },
-];
-
-const SUBGHZ_FREQ_PRESETS = [
-  { label: '315 MHz', mhz: 315.0 },
-  { label: '433.92 MHz', mhz: 433.92 },
-  { label: '868.35 MHz', mhz: 868.35 },
-  { label: '915 MHz', mhz: 915.0 },
-];
-
-function kindToIcon(kind: SignalKind): CyberIconName {
-  switch (kind) {
-    case 'ir':
-      return 'bolt';
-    case 'subghz':
-      return 'wave';
-    case 'logic':
-      return 'chart';
-    case 'bus':
-      return 'serial';
-    case 'rfid':
-    case 'nfc':
-      return 'key';
-    case 'ble':
-      return 'broadcast';
-    case 'wifi':
-    case 'zigbee':
-      return 'radar';
-    case 'hid':
-      return 'keyboard';
-    default:
-      return 'target';
-  }
-}
-
-function kindToDiscoverScenario(kind: SignalKind): DiscoverScenarioId {
-  switch (kind) {
-    case 'ir':
-      return 'ir-optical';
-    case 'subghz':
-      return 'subghz-rx';
-    case 'logic':
-      return 'blind-probe';
-    case 'bus':
-    case 'hid':
-      return 'bus-tools';
-    case 'rfid':
-    case 'nfc':
-      return 'rfid-nfc';
-    case 'wifi':
-    case 'ble':
-    case 'zigbee':
-      return 'wireless-ble';
-    default:
-      return 'blind-probe';
-  }
-}
-
-interface QuickhackDraftForm {
-  id: string;
-  name: string;
-  kind: SignalKind;
-  direction: 'tx' | 'rx';
-  freqMHz: string;
-  modulation: string;
-  description: string;
-  howItWorks: string;
-  setupNotes: string;
-  requiredPinsCsv: string;
-  attachActiveCapture: boolean;
-}
-
-function emptyDraftForm(kind: SignalKind = 'ir', attachCapture = false): QuickhackDraftForm {
-  return {
-    id: '',
-    name: '',
-    kind,
-    direction: attachCapture ? 'tx' : 'tx',
-    freqMHz: kind === 'subghz' ? '433.92' : '',
-    modulation: kind === 'subghz' ? 'OOK' : '',
-    description: '',
-    howItWorks: '',
-    setupNotes: '',
-    requiredPinsCsv: kind === 'ir' ? 'ir_tx' : kind === 'subghz' ? 'cc1101_cs, cc1101_gdo0' : '',
-    attachActiveCapture: attachCapture,
-  };
 }
 
 export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.JSX.Element {
@@ -291,14 +93,6 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   // Flash modal, universal CSV/.sub import, demo loader, codegen
   const [showFlashModal, setShowFlashModal] = useState<boolean>(false);
   const [showSubImport, setShowSubImport] = useState<boolean>(false);
-  const [subImportText, setSubImportText] = useState<string>('');
-  const [importFileName, setImportFileName] = useState<string>('');
-  const [importKind, setImportKind] = useState<'subghz' | 'ir'>('subghz');
-  const [importFreqMHz, setImportFreqMHz] = useState<number>(433.92);
-  const [importMod, setImportMod] = useState<'OOK' | '2-FSK'>('OOK');
-  const [importInvert, setImportInvert] = useState<boolean>(false);
-  const [importAutoSplit, setImportAutoSplit] = useState<boolean>(true);
-  const [importAutoCondition, setImportAutoCondition] = useState<boolean>(true);
   const [demoPreset, setDemoPreset] = useState<string>('433-multibutton');
   const [codeFormat, setCodeFormat] = useState<'bridge' | 'arduino' | 'flipper' | 'raw'>('bridge');
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
@@ -311,9 +105,6 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [pinAppliedMsg, setPinAppliedMsg] = useState<string>('');
 
   // Flash slots
-  const [uploadSlotNum, setUploadSlotNum] = useState<number>(1);
-  const [uploadTriggerMode, setUploadTriggerMode] = useState<string>('button');
-  const [uploadIntervalSec, setUploadIntervalSec] = useState<number>(30);
 
   const [banner, setBanner] = useBanner();
   const [busy, setBusy] = useState<boolean>(false);
@@ -886,59 +677,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   };
 
   // --- Flash Slots ---
-  const handleUploadToSlot = async () => {
-    const api = getCyberdeckApi();
-    if (!api?.UploadCyberdeckSlot || !selectedQuickhack) return;
-    setBanner(null);
-    try {
-      const payload: QuickhackItem = {
-        ...selectedQuickhack,
-        triggerMode: uploadTriggerMode,
-        intervalSec: uploadTriggerMode === 'interval' ? Math.max(1, uploadIntervalSec) : 0,
-        capture: displayedCapture || selectedQuickhack.capture || undefined,
-      };
-      const updated = await api.UploadCyberdeckSlot(uploadSlotNum, payload);
-      setDeckStatus(updated);
-      const modeDesc =
-        uploadTriggerMode === 'interval'
-          ? `interval every ${Math.max(1, uploadIntervalSec)}s`
-          : uploadTriggerMode;
-      setBanner({
-        kind: 'success',
-        text: `Loaded "${payload.name}" into Deck Flash Slot #${uploadSlotNum} (${modeDesc}) — active immediately without reflashing.`,
-      });
-    } catch (err: unknown) {
-      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
-    }
-  };
 
-  const handleTriggerSlot = async (slotNum: number, slotName?: string) => {
-    const api = getCyberdeckApi();
-    if (!api?.TriggerCyberdeckSlot) return;
-    setBanner(null);
-    try {
-      await api.TriggerCyberdeckSlot(slotNum);
-      setBanner({
-        kind: 'success',
-        text: `Triggered Deck Flash Slot #${slotNum}${slotName ? ` ("${slotName}")` : ''}.`,
-      });
-    } catch (err: unknown) {
-      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
-    }
-  };
 
-  const handleDeleteSlot = async (slotNum: number) => {
-    const api = getCyberdeckApi();
-    if (!api?.DeleteCyberdeckSlot) return;
-    setBanner(null);
-    try {
-      const updated = await api.DeleteCyberdeckSlot(slotNum);
-      setDeckStatus(updated);
-      setBanner({ kind: 'success', text: `Cleared Deck Flash Slot #${slotNum}.` });
-    } catch (err: unknown) {
-      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
-    }
-  };
 
   // --- Pins & Code Export ---
   const handleApplyPinout = async () => {
@@ -1033,71 +773,11 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       setCompareCaptureId(list[1].id);
     }
     setShowSubImport(false);
-    setSubImportText('');
-    setImportFileName('');
     setMainMode('analyze');
     setBanner({ kind: 'success', text: res.summary });
   };
 
-  const handleImportSubSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const api = getCyberdeckApi();
-    if (!subImportText.trim()) return;
-    try {
-      if (api?.ImportCyberdeckSignalFile) {
-        const res = await api.ImportCyberdeckSignalFile(subImportText, {
-          name: importFileName ? importFileName.replace(/\.[^.]+$/, '') : '',
-          kind: importKind,
-          frequencyMHz: importFreqMHz,
-          modulation: importMod,
-          channelIndex: -1,
-          invert: importInvert,
-          autoSplit: importAutoSplit,
-          skipAutoCondition: !importAutoCondition,
-        });
-        applyImportedResult(res);
-        return;
-      }
-      if (!api?.ImportFlipperSubFile) return;
-      const imported = await api.ImportFlipperSubFile(subImportText);
-      setRecentCaptures((prev) => [imported, ...prev.filter((c) => c.id !== imported.id)].slice(0, 64));
-      setActiveCapture(imported);
-      setShowSubImport(false);
-      setSubImportText('');
-      setMainMode('analyze');
-      setBanner({ kind: 'success', text: `Imported ${imported.name} (${imported.pulseCount ?? 0} pulses).` });
-    } catch (err: unknown) {
-      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
-    }
-  };
 
-  const handleSignalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      setImportFileName(file.name);
-      setSubImportText(text);
-      const api = getCyberdeckApi();
-      if (api?.ImportCyberdeckSignalFile) {
-        const res = await api.ImportCyberdeckSignalFile(text, {
-          name: file.name.replace(/\.[^.]+$/, ''),
-          kind: importKind,
-          frequencyMHz: importFreqMHz,
-          modulation: importMod,
-          channelIndex: -1,
-          invert: importInvert,
-          autoSplit: importAutoSplit,
-          skipAutoCondition: !importAutoCondition,
-        });
-        applyImportedResult(res);
-      }
-    } catch (err: unknown) {
-      setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
-    } finally {
-      e.target.value = '';
-    }
-  };
 
   const handleLoadDemoSignal = async (preset: string) => {
     const api = getCyberdeckApi();
@@ -1208,519 +888,72 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   }, [displayedCapture, pinDraft.ir_tx, deckStatus.pins?.ir_tx]);
 
   const renderUniversalImportPanel = () => (
-    <form className="cyberdeck-import-card" onSubmit={(e) => void handleImportSubSubmit(e)}>
-      <div className="cyberdeck-import-row">
-        <label className="cyber-hud-btn btn-sm btn-primary cyberdeck-file-label">
-          <CyberIcon name="upload" size={12} /> CHOOSE FILE (.CSV / .SUB)
-          <input
-            type="file"
-            accept=".csv,.sub,.txt"
-            style={{ display: 'none' }}
-            onChange={(e) => void handleSignalFileUpload(e)}
-          />
-        </label>
-        <select
-          className="cyber-hud-select"
-          aria-label="Import Signal Carrier"
-          value={importKind}
-          onChange={(e) => setImportKind(e.target.value as 'subghz' | 'ir')}
-        >
-          <option value="subghz">Sub-GHz (CC1101)</option>
-          <option value="ir">IR (38 kHz)</option>
-        </select>
-        {importKind === 'subghz' && (
-          <>
-            <input
-              type="number"
-              step="0.01"
-              min="300"
-              max="928"
-              className="cyber-hud-input sdr-freq-input"
-              aria-label="Import Frequency MHz"
-              value={importFreqMHz}
-              onChange={(e) => setImportFreqMHz(Number(e.target.value))}
-            />
-            <select
-              className="cyber-hud-select"
-              aria-label="Import Modulation"
-              value={importMod}
-              onChange={(e) => setImportMod(e.target.value as 'OOK' | '2-FSK')}
-            >
-              <option value="OOK">OOK</option>
-              <option value="2-FSK">2-FSK</option>
-            </select>
-          </>
-        )}
-        <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
-          <input
-            type="checkbox"
-            checked={importAutoSplit}
-            onChange={(e) => setImportAutoSplit(e.target.checked)}
-          />
-          <span>Auto-split bursts</span>
-        </label>
-        <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
-          <input
-            type="checkbox"
-            checked={importAutoCondition}
-            onChange={(e) => setImportAutoCondition(e.target.checked)}
-          />
-          <span>Auto-detect polarity &amp; IR carrier</span>
-        </label>
-        <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
-          <input
-            type="checkbox"
-            checked={importInvert}
-            onChange={(e) => setImportInvert(e.target.checked)}
-          />
-          <span>Force Invert</span>
-        </label>
-      </div>
-      <div className="cyberdeck-inline-form">
-        <textarea
-          className="cyber-textarea"
-          rows={3}
-          placeholder="Paste Saleae CSV (Time [s],Channel 0), PulseView CSV, Flipper .sub, or signed us timings (+400 -1200 ...)"
-          value={subImportText}
-          onChange={(e) => setSubImportText(e.target.value)}
-        />
-        <button type="submit" className="cyber-hud-btn btn-sm btn-primary">
-          IMPORT
-        </button>
-        <button
-          type="button"
-          className="cyber-hud-btn btn-sm btn-cancel"
-          onClick={() => setShowSubImport(false)}
-        >
-          CANCEL
-        </button>
-      </div>
-    </form>
+    <SignalImportPanel
+      onImported={applyImportedResult}
+      onImportedCapture={(imported) => {
+        setRecentCaptures((prev) => [imported, ...prev.filter((c) => c.id !== imported.id)].slice(0, 64));
+        setActiveCapture(imported);
+        setShowSubImport(false);
+        setMainMode('analyze');
+        setBanner({ kind: 'success', text: `Imported ${imported.name} (${imported.pulseCount ?? 0} pulses).` });
+      }}
+      onCancel={() => setShowSubImport(false)}
+      setBanner={setBanner}
+    />
   );
 
   // Reusable Flash Slots Section (used in Quickhacks -> Slots tab and Forge)
   const renderFlashSlotsPanel = () => (
-    <div className="cyber-hud-card cyberdeck-subcard">
-      <div className="cyberdeck-subcard-title">
-        <CyberIcon name="upload" size={12} /> ONBOARD FLASH SLOTS (STANDALONE DECK MEMORY)
-      </div>
-      <div className="cyberdeck-slot-upload-row">
-        <select
-          className="cyber-hud-select"
-          aria-label="Target Flash Slot"
-          value={uploadSlotNum}
-          onChange={(e) => setUploadSlotNum(Number(e.target.value))}
-          disabled={!deckStatus.connected}
-        >
-          {Array.from({ length: Math.max(1, deckStatus.slotCapacity || 8) }, (_, idx) => idx + 1).map((s) => (
-            <option key={s} value={s}>
-              Slot #{s}
-            </option>
-          ))}
-        </select>
-        <select
-          className="cyber-hud-select"
-          aria-label="Trigger Mode"
-          value={uploadTriggerMode}
-          onChange={(e) => setUploadTriggerMode(e.target.value)}
-        >
-          <option value="button">Trigger: Button</option>
-          <option value="boot">Trigger: On Boot</option>
-          <option value="interval">Trigger: Interval (Timer)</option>
-          <option value="manual">Trigger: Manual Only</option>
-        </select>
-        {uploadTriggerMode === 'interval' && (
-          <label className="cyberdeck-labeled-field">
-            <span>Every (s)</span>
-            <input
-              type="number"
-              min={1}
-              max={86400}
-              className="cyber-hud-input pin-input"
-              aria-label="Interval Seconds"
-              value={uploadIntervalSec}
-              onChange={(e) => setUploadIntervalSec(Number(e.target.value))}
-            />
-          </label>
-        )}
-        <button
-          type="button"
-          className="cyber-hud-btn btn-sm btn-primary"
-          disabled={!deckStatus.connected || !selectedQuickhack}
-          onClick={() => void handleUploadToSlot()}
-        >
-          <CyberIcon name="upload" size={12} /> LOAD
-        </button>
-      </div>
-      <div className="cyberdeck-muted-note">
-        Standalone BOOT button: single-click fires active slot, double-click cycles occupied slots 1-8. Changes persist immediately in board flash without reflashing.
-      </div>
-      <div className="cyberdeck-slot-strip">
-        {(deckStatus.slots || []).slice(0, 8).map((slot) => (
-          <div
-            key={slot.slot}
-            className={`cyberdeck-slot-chip ${slot.occupied ? 'occupied' : ''}`}
-            title={
-              slot.occupied
-                ? `${slot.name} (${slot.triggerMode}${slot.intervalSec ? ` ${slot.intervalSec}s` : ''})`
-                : `Slot #${slot.slot} empty`
-            }
-          >
-            <span className="slot-idx">S{slot.slot}</span>
-            <span className="slot-name">
-              {slot.occupied
-                ? `${slot.name} [${slot.triggerMode === 'interval' ? `${slot.intervalSec || 30}s` : slot.triggerMode || 'btn'}]`
-                : 'EMPTY'}
-            </span>
-            {slot.occupied && (
-              <span className="cyberdeck-slot-actions">
-                <button
-                  type="button"
-                  className="cyber-hud-btn btn-sm"
-                  onClick={() => void handleTriggerSlot(slot.slot, slot.name)}
-                  title={`Trigger Slot #${slot.slot}`}
-                  aria-label={`Trigger Slot ${slot.slot}`}
-                >
-                  <CyberIcon name="play" size={10} />
-                </button>
-                <button
-                  type="button"
-                  className="cyber-hud-btn btn-sm btn-danger"
-                  onClick={() => void handleDeleteSlot(slot.slot)}
-                  title={`Clear Slot #${slot.slot}`}
-                  aria-label={`Delete Slot ${slot.slot}`}
-                >
-                  <CyberIcon name="trash" size={10} />
-                </button>
-              </span>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
+    <CyberdeckFlashSlotsPanel
+      deckStatus={deckStatus}
+      selectedQuickhack={selectedQuickhack}
+      displayedCapture={displayedCapture}
+      setDeckStatus={setDeckStatus}
+      setBanner={setBanner}
+    />
   );
 
   // Reusable Pins Configurator (used in Co-Pilot Drawer)
   const renderPinsPanel = () => (
-    <div className="cyberdeck-pins-panel">
-      <div className="cyber-field-group">
-        <label className="cyber-label" htmlFor="cyberdeck-board-select">
-          TARGET BOARD
-        </label>
-        <select
-          id="cyberdeck-board-select"
-          className="cyber-hud-select"
-          value={pinBoardId}
-          onChange={(e) => {
-            const nextId = e.target.value;
-            setPinBoardId(nextId);
-            const spec = boards.find((b) => b.id === nextId);
-            if (spec) {
-              setPinDraft({ ...spec.defaultPins });
-              setPinAppliedMsg('');
-            }
-          }}
-        >
-          {boards.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name} ({b.logicVoltage})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {activeBoardSpec && (
-        <div className="cyberdeck-board-specs-note">
-          <span>{activeBoardSpec.architecture}</span>
-          <span>{activeBoardSpec.flashSummary}</span>
-          <span>Flash: {activeBoardSpec.flashNotes}</span>
-        </div>
-      )}
-
-      <div className="cyberdeck-pin-grid">
-        {Object.keys(pinDraft)
-          .sort()
-          .map((role) => (
-            <label
-              key={role}
-              className={`cyberdeck-pin-row ${highlightedPins.has(role) ? 'pin-highlighted' : ''}`}
-            >
-              <span className="pin-role">{role.toUpperCase()}</span>
-              <input
-                type="number"
-                className="cyber-hud-input pin-input"
-                value={pinDraft[role]}
-                onChange={(e) =>
-                  setPinDraft((prev) => ({
-                    ...prev,
-                    [role]: Number(e.target.value),
-                  }))
-                }
-              />
-            </label>
-          ))}
-      </div>
-
-      {pinIssues.length > 0 && (
-        <div className="cyberdeck-pin-issues">
-          {pinIssues.map((iss, idx) => (
-            <div key={`${iss.role}-${iss.pin}-${idx}`} className={`cyberdeck-pin-issue sev-${iss.severity}`}>
-              <CyberIcon name="warning" size={12} />
-              <span>{iss.message}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="cyberdeck-pin-actions">
-        <button
-          type="button"
-          className="cyber-hud-btn btn-sm"
-          onClick={() => {
-            if (activeBoardSpec) {
-              setPinDraft({ ...activeBoardSpec.defaultPins });
-              setPinAppliedMsg('');
-            }
-          }}
-        >
-          RESET DEFAULTS
-        </button>
-        {pinsDirty && <span className="cyberdeck-pin-dirty-badge">UNAPPLIED CHANGES</span>}
-        <button
-          type="button"
-          className="cyber-hud-btn btn-sm btn-primary"
-          disabled={!deckStatus.connected || hasBlockingPinError}
-          onClick={() => void handleApplyPinout()}
-        >
-          <CyberIcon name="check" size={12} /> APPLY TO DECK
-        </button>
-      </div>
-
-      {pinAppliedMsg && (
-        <div className="cyberdeck-pin-applied-note" role="status">
-          <CyberIcon name="check" size={12} />
-          <span>{pinAppliedMsg}</span>
-        </div>
-      )}
-
-      <div className="cyberdeck-pin-profile-save">
-        <input
-          type="text"
-          className="cyber-hud-input"
-          placeholder="Save preset name..."
-          value={newPinProfileName}
-          onChange={(e) => setNewPinProfileName(e.target.value)}
-        />
-        <button
-          type="button"
-          className="cyber-hud-btn btn-sm"
-          disabled={!newPinProfileName.trim() || hasBlockingPinError}
-          onClick={() => void handleSavePinProfile()}
-        >
-          <CyberIcon name="save" size={12} /> SAVE
-        </button>
-      </div>
-
-      {pinProfiles.length > 0 && (
-        <div className="cyberdeck-saved-profiles">
-          {pinProfiles.map((prof) => (
-            <button
-              key={prof.id}
-              type="button"
-              className="cyber-pill-btn"
-              onClick={() => {
-                setPinBoardId(prof.boardId);
-                setPinDraft({ ...prof.pins });
-              }}
-            >
-              {prof.name} ({prof.boardId})
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <CyberdeckPinsPanel
+      activeBoardSpec={activeBoardSpec}
+      boards={boards}
+      deckStatus={deckStatus}
+      handleApplyPinout={handleApplyPinout}
+      handleSavePinProfile={handleSavePinProfile}
+      hasBlockingPinError={hasBlockingPinError}
+      highlightedPins={highlightedPins}
+      newPinProfileName={newPinProfileName}
+      pinAppliedMsg={pinAppliedMsg}
+      pinBoardId={pinBoardId}
+      pinDraft={pinDraft}
+      pinIssues={pinIssues}
+      pinProfiles={pinProfiles}
+      pinsDirty={pinsDirty}
+      setNewPinProfileName={setNewPinProfileName}
+      setPinAppliedMsg={setPinAppliedMsg}
+      setPinBoardId={setPinBoardId}
+      setPinDraft={setPinDraft}
+    />
   );
 
   // Collapsible Context-Sensitive Right Co-Pilot Drawer (Discover / Analyze / Forge)
-  const renderCopilotDrawer = () => {
-    const isAnalyzeSignalMode = mainMode === 'analyze' && Boolean(displayedCapture);
-    const sigIsSubGhz = displayedCapture?.kind === 'subghz';
-    const copilotTitle = isAnalyzeSignalMode
-      ? sigIsSubGhz
-        ? 'ANALYZE & SUB-GHZ TX TARGET'
-        : 'ANALYZE & IR TX TARGET'
-      : activeScenarioDef.label;
-    const copilotBadge = isAnalyzeSignalMode
-      ? `${(displayedCapture?.protocol || 'RAW').toUpperCase()} · ${(displayedCapture?.kind || 'ir').toUpperCase()}`
-      : activeScenarioDef.badge;
-    const copilotHardware = isAnalyzeSignalMode
-      ? sigIsSubGhz
-        ? 'ESP32 / ESP8266 + CC1101 SPI'
-        : 'ESP32 / ESP32-C6 / ESP8266 + 940 nm IR LED'
-      : activeScenarioDef.recommendedBoards;
-    const copilotWiring = isAnalyzeSignalMode
-      ? sigIsSubGhz
-        ? [
-            `CC1101 GDO0 (TX Data) -> GPIO ${pinDraft.cc1101_gdo0 ?? 2}`,
-            `CC1101 CSN -> GPIO ${pinDraft.cc1101_cs ?? 5} · SCK ${pinDraft.spi_sck ?? 18} · MOSI ${pinDraft.spi_mosi ?? 23}`,
-            `Target Carrier: ${displayedCapture?.frequencyMHz || 433.92} MHz (${displayedCapture?.modulation || 'OOK'})`,
-          ]
-        : [
-            `940 nm IR LED (+ 100-220 ohm / NPN transistor) -> IR_TX GPIO ${pinDraft.ir_tx ?? 4}`,
-            `Carrier Modulation: ${Math.round((displayedCapture?.carrierHz || 38000) / 1000)} kHz`,
-            'Pressing TX sends this exact signal via ir.tx — switch carrier in 2 ANALYZE to send via CC1101 instead',
-          ]
-      : activeScenarioDef.buildWiring(pinDraft, pinBoardId, subGhzFreqMHz);
-    const copilotCmdJson = isAnalyzeSignalMode && displayedCapture
-      ? JSON.stringify(
-          sigIsSubGhz
-            ? {
-                id: 1,
-                cmd: 'subghz.tx',
-                freq_mhz: displayedCapture.frequencyMHz || 433.92,
-                modulation: displayedCapture.modulation || 'OOK',
-                raw_us: (displayedCapture.rawTimingsUs || []).slice(0, 16),
-              }
-            : {
-                id: 1,
-                cmd: 'ir.tx',
-                carrier_hz: displayedCapture.carrierHz || 38000,
-                protocol: displayedCapture.protocol || 'RAW',
-                raw_us: (displayedCapture.rawTimingsUs || []).slice(0, 16),
-              },
-          null,
-          2
-        )
-      : activeScenarioDef.buildWireJson(pinDraft, subGhzFreqMHz, subGhzModulation);
-    const copilotPinCount = isAnalyzeSignalMode ? analyzeTxPins.length : activeScenarioDef.requiredPins.length;
-
-    return (
-    <aside className="cyberdeck-panel cyberdeck-copilot" aria-label="Context Field Guide and Pins">
-      <div className="cyberdeck-inspector-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={copilotTab === 'guide'}
-          className={`cyber-tab-btn ${copilotTab === 'guide' ? 'active' : ''}`}
-          onClick={() => setCopilotTab('guide')}
-        >
-          FIELD GUIDE
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={copilotTab === 'wire'}
-          className={`cyber-tab-btn ${copilotTab === 'wire' ? 'active' : ''}`}
-          onClick={() => setCopilotTab('wire')}
-        >
-          CMD JSON
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={copilotTab === 'pins'}
-          className={`cyber-tab-btn ${copilotTab === 'pins' ? 'active' : ''}`}
-          onClick={() => setCopilotTab('pins')}
-        >
-          PINS
-        </button>
-      </div>
-
-      <div className="cyberdeck-inspector-body">
-        {copilotTab === 'guide' && (
-          <div className="cyberdeck-briefing">
-            <div className="cyberdeck-briefing-head">
-              <h3 className="cyberdeck-briefing-title">{copilotTitle}</h3>
-              <span className="cyberdeck-type-badge">{copilotBadge}</span>
-            </div>
-
-            <div className="cyberdeck-spec-table">
-              <div className="spec-row">
-                <span className="spec-key">Hardware</span>
-                <span className="spec-val">{copilotHardware}</span>
-              </div>
-              <div className="spec-row">
-                <span className="spec-key">Active Board</span>
-                <span className="spec-val">
-                  {deckStatus.connected ? (deckStatus.boardId || 'DECK').toUpperCase() : 'NOT CONNECTED'}
-                </span>
-              </div>
-            </div>
-
-            <div className="cyberdeck-explain-box">
-              <div className="cyberdeck-section-kicker">
-                {isAnalyzeSignalMode ? 'TX OUTPUT WIRING (ACTIVE SIGNAL)' : 'WIRING (YOUR ACTIVE PINS)'}
-              </div>
-              <ul className="cyberdeck-guide-list">
-                {copilotWiring.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            </div>
-
-            {!isAnalyzeSignalMode && (
-              <>
-                <div className="dialog-warning-banner cyberdeck-setup-box">
-                  <div className="cyberdeck-section-kicker">
-                    <CyberIcon name="warning" size={12} /> SAFETY &amp; HARDWARE NOTE
-                  </div>
-                  <p>{activeScenarioDef.safetyWarning}</p>
-                </div>
-
-                <div className="cyberdeck-explain-box">
-                  <div className="cyberdeck-section-kicker">WHAT TO EXPECT</div>
-                  <ul className="cyberdeck-guide-list">
-                    {activeScenarioDef.whatToExpect.map((line, i) => (
-                      <li key={i}>{line}</li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="cyberdeck-explain-box">
-                  <div className="cyberdeck-section-kicker">NEXT STEP</div>
-                  <p>{activeScenarioDef.nextStep}</p>
-                </div>
-              </>
-            )}
-
-            {isAnalyzeSignalMode && (
-              <div className="cyberdeck-explain-box">
-                <div className="cyberdeck-section-kicker">ANALYSIS WORKFLOW</div>
-                <ul className="cyberdeck-guide-list">
-                  <li>Drag across the pulse wave to select T1..T2 and press CROP RANGE to isolate one burst.</li>
-                  <li>Use INVERT POLARITY if captured from an active-low sensor, or DEMOD 38 KHZ for raw IR LED taps.</li>
-                  <li>Use APPLY CARRIER to retarget the pulses between IR 38 kHz and CC1101 Sub-GHz before transmitting.</li>
-                </ul>
-              </div>
-            )}
-
-            {copilotPinCount > 0 && (
-              <button
-                type="button"
-                className="cyber-hud-btn btn-sm"
-                onClick={() => setCopilotTab('pins')}
-              >
-                <CyberIcon name="gear" size={12} /> CONFIGURE PINS ({copilotPinCount})
-              </button>
-            )}
-          </div>
-        )}
-
-        {copilotTab === 'wire' && (
-          <div className="cyberdeck-code-panel">
-            <div className="cyberdeck-section-kicker">DA-BRIDGE COMMAND JSON</div>
-            <pre className="cyberdeck-code-block">{copilotCmdJson}</pre>
-            <div className="cyberdeck-muted-note">
-              Sent over USB-Serial (115200 8N1 NDJSON) to the connected board or Remote Daemon.
-            </div>
-          </div>
-        )}
-
-        {copilotTab === 'pins' && renderPinsPanel()}
-      </div>
-    </aside>
-    );
-  };
+  const renderCopilotDrawer = () => (
+    <CyberdeckCopilotDrawer
+      activeScenarioDef={activeScenarioDef}
+      analyzeTxPins={analyzeTxPins}
+      copilotTab={copilotTab}
+      deckStatus={deckStatus}
+      displayedCapture={displayedCapture}
+      mainMode={mainMode}
+      pinBoardId={pinBoardId}
+      pinDraft={pinDraft}
+      renderPinsPanel={renderPinsPanel}
+      setCopilotTab={setCopilotTab}
+      subGhzFreqMHz={subGhzFreqMHz}
+      subGhzModulation={subGhzModulation}
+    />
+  );
 
   return (
     <div className="cyberdeck-workspace" role="region" aria-label="Cyberdeck Signal and Hardware Ops">
@@ -1918,1295 +1151,175 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       {/* ==================== MODE A: QUICKHACKS & SLOTS (2-COLUMN DECK) ==================== */}
       {mainMode === 'quickhacks' && (
         <div className="cyberdeck-2col-deck">
-          {/* LEFT: QUICKHACKS & SIGNAL LIBRARY */}
-          <section
-            className="cyberdeck-panel cyberdeck-library"
-            aria-label="Quickhacks and Signal Library"
-            onKeyDown={handleListKeyDown}
-          >
-            <div className="cyberdeck-panel-header">
-              <div className="cyberdeck-subtab-row">
-                <button
-                  type="button"
-                  className={`cyber-pill-btn ${leftTab === 'quickhacks' ? 'active' : ''}`}
-                  onClick={() => setLeftTab('quickhacks')}
-                >
-                  QUICKHACKS ({quickhacks.length})
-                </button>
-                <button
-                  type="button"
-                  className={`cyber-pill-btn ${leftTab === 'signals' ? 'active' : ''}`}
-                  onClick={() => setLeftTab('signals')}
-                >
-                  SIGNALS ({recentCaptures.length})
-                </button>
-              </div>
-              <button
-                type="button"
-                className="cyber-hud-btn btn-sm btn-primary"
-                onClick={() => setEditingDraft(emptyDraftForm('ir', false))}
-                title="Create a new custom Quickhack with full description, wiring & parameters"
-              >
-                <CyberIcon name="plus" size={11} /> NEW
-              </button>
-            </div>
-
-            {leftTab === 'quickhacks' ? (
-              <>
-                <div className="cyberdeck-library-controls">
-                  <div className="cyber-search-reticle">
-                    <span className="search-prefix">&gt;</span>
-                    <input
-                      type="text"
-                      className="cyber-search-input"
-                      placeholder="Filter quickhacks..."
-                      aria-label="Filter quickhacks"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                  </div>
-                  <div className="cyberdeck-filter-pills">
-                    {(
-                      [
-                        { id: 'all', label: 'ALL' },
-                        { id: 'custom', label: 'MY VAULT' },
-                        { id: 'builtin', label: 'STARTERS' },
-                      ] as const
-                    ).map((src) => (
-                      <button
-                        key={src.id}
-                        type="button"
-                        className={`cyber-pill-btn ${sourceFilter === src.id ? 'active' : ''}`}
-                        onClick={() => setSourceFilter(src.id)}
-                      >
-                        {src.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="cyberdeck-filter-pills">
-                    {SIGNAL_KIND_FILTERS.map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        className={`cyber-pill-btn ${kindFilter === f.id ? 'active' : ''}`}
-                        onClick={() => setKindFilter(f.id)}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="cyberdeck-qh-list" role="listbox" aria-label="Quickhack List">
-                  {filteredQuickhacks.length === 0 ? (
-                    <div className="cyber-empty-state">
-                      <div className="cyber-empty-icon">
-                        <CyberIcon name="radar" size={28} />
-                      </div>
-                      <div className="cyber-empty-title">NO MATCHING QUICKHACKS</div>
-                      <div className="cyber-empty-desc">
-                        Adjust filters, click + NEW, or capture a signal in 1 · DISCOVER.
-                      </div>
-                    </div>
-                  ) : (
-                    filteredQuickhacks.map((qh) => {
-                      const isSelected = selectedQuickhack?.id === qh.id;
-                      const st = getQuickhackStatus(qh);
-                      return (
-                        <div
-                          key={qh.id}
-                          role="option"
-                          aria-selected={isSelected}
-                          tabIndex={0}
-                          className={`cyberdeck-qh-card ${isSelected ? 'is-selected' : ''}`}
-                          onClick={() => {
-                            setSelectedId(qh.id);
-                            setEditingDraft(null);
-                            setConfirmDeleteQhId('');
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelectedId(qh.id);
-                              setEditingDraft(null);
-                            }
-                          }}
-                        >
-                          <div className="cyberdeck-qh-card-main">
-                            <div className="cyberdeck-qh-name">{qh.name}</div>
-                            <div className="cyberdeck-qh-meta-row">
-                              <span className="cyberdeck-qh-status">
-                                <span className={`status-led led-sm ${st.led}`} />
-                                {st.label}
-                              </span>
-                              <span className="cyberdeck-qh-cat">
-                                {qh.builtIn ? 'STARTER' : 'CUSTOM'} · {qh.category}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="cyberdeck-qh-card-right">
-                            <span className="cyberdeck-qh-slot-tag">
-                              {qh.deckSlot ? `S${qh.deckSlot}` : qh.activeTx ? 'TX' : 'RX'}
-                            </span>
-                            {!qh.builtIn && (
-                              <button
-                                type="button"
-                                className="cyber-hud-btn btn-sm btn-danger"
-                                title="Delete quickhack"
-                                aria-label={`Delete ${qh.name}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (confirmDeleteQhId === qh.id) {
-                                    void handleDeleteQuickhack(qh.id);
-                                  } else {
-                                    setConfirmDeleteQhId(qh.id);
-                                  }
-                                }}
-                              >
-                                <CyberIcon name={confirmDeleteQhId === qh.id ? 'check' : 'trash'} size={10} />
-                              </button>
-                            )}
-                            <span className="cyberdeck-qh-icon-box">
-                              <CyberIcon name={kindToIcon(qh.kind)} size={15} />
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="cyberdeck-qh-list" aria-label="Signal Library">
-                {recentCaptures.length === 0 ? (
-                  <div className="cyber-empty-state">
-                    <div className="cyber-empty-title">SIGNAL LIBRARY EMPTY</div>
-                    <div className="cyber-empty-desc">
-                      Capture IR, Sub-GHz, SDR OOK, or import a .sub file in 1 · DISCOVER.
-                    </div>
-                  </div>
-                ) : (
-                  recentCaptures.map((cap) => (
-                    <div
-                      key={cap.id}
-                      className={`cyberdeck-qh-card ${activeCapture?.id === cap.id ? 'is-selected' : ''}`}
-                      onClick={() => setActiveCapture(cap)}
-                    >
-                      <div className="cyberdeck-qh-card-main">
-                        <div className="cyberdeck-qh-name">{cap.name}</div>
-                        <div className="cyberdeck-qh-meta-row">
-                          <span className="cyberdeck-qh-cat">
-                            {cap.protocol || 'RAW'} · {cap.pulseCount ?? 0}p · {cap.durationMs ?? 0} ms
-                          </span>
-                        </div>
-                      </div>
-                      <div className="cyberdeck-qh-card-right">
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          title="Inspect in 2 · ANALYZE"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveCapture(cap);
-                            setMainMode('analyze');
-                          }}
-                        >
-                          ANALYZE
-                        </button>
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm btn-primary"
-                          title="Save as Quickhack"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openSaveCaptureAsQuickhack(cap);
-                          }}
-                        >
-                          <CyberIcon name="save" size={10} />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* RIGHT: WIDE KIROSHI INSPECTOR / EDITOR / FLASH SLOTS */}
-          <section className="cyberdeck-panel cyberdeck-deck-detail" aria-label="Quickhack Inspector">
-            {editingDraft ? (
-              <form className="cyberdeck-editor-form" onSubmit={(e) => void handleSaveDraftQuickhack(e)}>
-                <div className="cyberdeck-panel-header">
-                  <span className="cyberdeck-panel-title">
-                    <CyberIcon name="edit" size={13} />{' '}
-                    {editingDraft.id ? 'EDIT QUICKHACK' : 'NEW CUSTOM QUICKHACK'}
-                  </span>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-sm btn-cancel"
-                    onClick={() => setEditingDraft(null)}
-                  >
-                    CANCEL
-                  </button>
-                </div>
-
-                <div className="cyberdeck-editor-body">
-                  <div className="cyberdeck-editor-grid">
-                    <label className="cyber-field-group">
-                      <span className="cyber-label">NAME *</span>
-                      <input
-                        type="text"
-                        className="cyber-hud-input"
-                        aria-label="Quickhack Name"
-                        placeholder="e.g. SUB-GHZ: GATE 868 CH1"
-                        value={editingDraft.name}
-                        onChange={(e) => setEditingDraft({ ...editingDraft, name: e.target.value })}
-                        required
-                      />
-                    </label>
-                    <label className="cyber-field-group">
-                      <span className="cyber-label">SIGNAL KIND</span>
-                      <select
-                        className="cyber-hud-select"
-                        aria-label="Quickhack Kind"
-                        value={editingDraft.kind}
-                        onChange={(e) => setEditingDraft({ ...editingDraft, kind: e.target.value as SignalKind })}
-                      >
-                        <option value="ir">IR (38 kHz)</option>
-                        <option value="subghz">SUB-GHZ (CC1101)</option>
-                        <option value="rfid">RFID (125 kHz)</option>
-                        <option value="nfc">NFC (13.56 MHz)</option>
-                        <option value="ble">BLE GATT</option>
-                        <option value="wifi">WI-FI</option>
-                        <option value="logic">LOGIC</option>
-                        <option value="bus">BUS (I2C/SPI)</option>
-                        <option value="hid">USB-HID (DuckyScript)</option>
-                        <option value="zigbee">802.15.4 / ZIGBEE</option>
-                      </select>
-                    </label>
-                    <label className="cyber-field-group">
-                      <span className="cyber-label">DIRECTION</span>
-                      <select
-                        className="cyber-hud-select"
-                        aria-label="Quickhack Direction"
-                        value={editingDraft.direction}
-                        onChange={(e) =>
-                          setEditingDraft({ ...editingDraft, direction: e.target.value as 'tx' | 'rx' })
-                        }
-                      >
-                        <option value="tx">TX (Replay / Transmit)</option>
-                        <option value="rx">RX (Capture / Scan)</option>
-                      </select>
-                    </label>
-                    {editingDraft.kind === 'subghz' && (
-                      <>
-                        <label className="cyber-field-group">
-                          <span className="cyber-label">FREQUENCY (MHZ)</span>
-                          <input
-                            type="text"
-                            className="cyber-hud-input"
-                            aria-label="Quickhack Frequency MHz"
-                            placeholder="433.92 or 868.35"
-                            value={editingDraft.freqMHz}
-                            onChange={(e) => setEditingDraft({ ...editingDraft, freqMHz: e.target.value })}
-                          />
-                        </label>
-                        <label className="cyber-field-group">
-                          <span className="cyber-label">MODULATION</span>
-                          <select
-                            className="cyber-hud-select"
-                            aria-label="Quickhack Modulation"
-                            value={editingDraft.modulation || 'OOK'}
-                            onChange={(e) => setEditingDraft({ ...editingDraft, modulation: e.target.value })}
-                          >
-                            <option value="OOK">OOK / ASK</option>
-                            <option value="2-FSK">2-FSK</option>
-                          </select>
-                        </label>
-                      </>
-                    )}
-                    <label className="cyber-field-group">
-                      <span className="cyber-label">REQUIRED PINS (CSV)</span>
-                      <input
-                        type="text"
-                        className="cyber-hud-input"
-                        aria-label="Required Pins"
-                        placeholder="e.g. ir_tx or cc1101_cs, cc1101_gdo0"
-                        value={editingDraft.requiredPinsCsv}
-                        onChange={(e) => setEditingDraft({ ...editingDraft, requiredPinsCsv: e.target.value })}
-                      />
-                    </label>
-                  </div>
-
-                  <label className="cyber-field-group">
-                    <span className="cyber-label">DESCRIPTION</span>
-                    <input
-                      type="text"
-                      className="cyber-hud-input"
-                      aria-label="Quickhack Description"
-                      placeholder="Short summary of what this quickhack does..."
-                      value={editingDraft.description}
-                      onChange={(e) => setEditingDraft({ ...editingDraft, description: e.target.value })}
-                    />
-                  </label>
-
-                  <label className="cyber-field-group">
-                    <span className="cyber-label">HOW IT WORKS</span>
-                    <textarea
-                      className="cyber-textarea"
-                      rows={2}
-                      aria-label="How It Works"
-                      placeholder="Technical behavior, protocol details, timing notes..."
-                      value={editingDraft.howItWorks}
-                      onChange={(e) => setEditingDraft({ ...editingDraft, howItWorks: e.target.value })}
-                    />
-                  </label>
-
-                  <label className="cyber-field-group">
-                    <span className="cyber-label">SETUP &amp; WIRING NOTES</span>
-                    <textarea
-                      className="cyber-textarea"
-                      rows={2}
-                      aria-label="Setup and Wiring"
-                      placeholder="Sensor wiring, voltage warnings (3.3V), antenna length..."
-                      value={editingDraft.setupNotes}
-                      onChange={(e) => setEditingDraft({ ...editingDraft, setupNotes: e.target.value })}
-                    />
-                  </label>
-
-                  {(displayedCapture || selectedQuickhack?.capture) && (
-                    <label className="cyberdeck-flash-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={editingDraft.attachActiveCapture}
-                        onChange={(e) =>
-                          setEditingDraft({ ...editingDraft, attachActiveCapture: e.target.checked })
-                        }
-                      />
-                      <span>
-                        Attach active capture ({(displayedCapture || selectedQuickhack?.capture)?.name} ·{' '}
-                        {(displayedCapture || selectedQuickhack?.capture)?.pulseCount ?? 0} pulses)
-                      </span>
-                    </label>
-                  )}
-
-                  <div className="cyberdeck-action-bar">
-                    <button type="submit" className="cyber-btn cyber-btn-sm cyber-btn-primary">
-                      <CyberIcon name="check" size={12} /> SAVE TO VAULT
-                    </button>
-                    <button
-                      type="button"
-                      className="cyber-hud-btn btn-sm btn-cancel"
-                      onClick={() => setEditingDraft(null)}
-                    >
-                      CANCEL
-                    </button>
-                  </div>
-                </div>
-              </form>
-            ) : (
-              <>
-                <div className="cyberdeck-inspector-tabs" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={qhInspectorTab === 'briefing'}
-                    className={`cyber-tab-btn ${qhInspectorTab === 'briefing' ? 'active' : ''}`}
-                    onClick={() => setQhInspectorTab('briefing')}
-                  >
-                    BRIEFING &amp; RUN
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={qhInspectorTab === 'code'}
-                    className={`cyber-tab-btn ${qhInspectorTab === 'code' ? 'active' : ''}`}
-                    onClick={() => setQhInspectorTab('code')}
-                  >
-                    CODE
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={qhInspectorTab === 'slots'}
-                    className={`cyber-tab-btn ${qhInspectorTab === 'slots' ? 'active' : ''}`}
-                    onClick={() => setQhInspectorTab('slots')}
-                  >
-                    FLASH SLOTS ({occupiedSlots}/{deckStatus.slotCapacity || 8})
-                  </button>
-                </div>
-
-                <div className="cyberdeck-inspector-body">
-                  {qhInspectorTab === 'briefing' && selectedQuickhack && (
-                    <div className="cyberdeck-briefing">
-                      <div className="cyberdeck-briefing-head">
-                        <h3 className="cyberdeck-briefing-title">{selectedQuickhack.name}</h3>
-                        <span className="cyberdeck-type-badge">
-                          {selectedQuickhack.builtIn ? 'STARTER BLUEPRINT' : 'VAULT QUICKHACK'} ·{' '}
-                          {selectedQuickhack.category}
-                        </span>
-                      </div>
-
-                      <div className="cyberdeck-action-bar">
-                        {selectedQuickhack.capture ? (
-                          <button
-                            type="button"
-                            className="cyber-btn cyber-btn-sm cyber-btn-primary"
-                            disabled={!deckStatus.connected}
-                            onClick={() => void handleReplayCapture(selectedQuickhack.capture)}
-                          >
-                            <CyberIcon name="play" size={12} /> EXECUTE / REPLAY
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="cyber-btn cyber-btn-sm cyber-btn-primary"
-                            onClick={() => {
-                              setDiscoverScenario(kindToDiscoverScenario(selectedQuickhack.kind));
-                              if (selectedQuickhack.parameters?.freq_mhz) {
-                                const parsed = Number(selectedQuickhack.parameters.freq_mhz);
-                                if (!Number.isNaN(parsed) && parsed > 0) setSubGhzFreqMHz(parsed);
-                              }
-                              if (selectedQuickhack.parameters?.modulation === '2-FSK') {
-                                setSubGhzModulation('2-FSK');
-                              } else if (selectedQuickhack.parameters?.modulation === 'OOK') {
-                                setSubGhzModulation('OOK');
-                              }
-                              setMainMode('discover');
-                              setShowCopilot(true);
-                              setCopilotTab('guide');
-                            }}
-                          >
-                            <CyberIcon name="radar" size={12} /> OPEN IN 1 · DISCOVER
-                          </button>
-                        )}
-                        {selectedQuickhack.capture && (
-                          <button
-                            type="button"
-                            className="cyber-hud-btn btn-sm"
-                            onClick={() => {
-                              setActiveCapture(selectedQuickhack.capture || null);
-                              setMainMode('analyze');
-                            }}
-                          >
-                            <CyberIcon name="wave" size={12} /> OPEN IN 2 · ANALYZE
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          onClick={() => openEditQuickhack(selectedQuickhack)}
-                        >
-                          <CyberIcon name="edit" size={12} />{' '}
-                          {selectedQuickhack.builtIn ? 'CLONE & EDIT' : 'EDIT'}
-                        </button>
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          onClick={() => setQhInspectorTab('slots')}
-                        >
-                          <CyberIcon name="upload" size={12} /> FLASH SLOT
-                        </button>
-                        {!selectedQuickhack.builtIn && (
-                          <button
-                            type="button"
-                            className="cyber-hud-btn btn-sm btn-danger"
-                            onClick={() => {
-                              if (confirmDeleteQhId === selectedQuickhack.id) {
-                                void handleDeleteQuickhack(selectedQuickhack.id);
-                              } else {
-                                setConfirmDeleteQhId(selectedQuickhack.id);
-                              }
-                            }}
-                          >
-                            <CyberIcon name="trash" size={12} />{' '}
-                            {confirmDeleteQhId === selectedQuickhack.id ? 'CONFIRM DELETE' : 'DELETE'}
-                          </button>
-                        )}
-                      </div>
-
-                      {selectedQuickhack.capture && (
-                        <div className="cyberdeck-analyzer-wrap">
-                          <SignalAnalyzerView mode="pulse" pulseCapture={selectedQuickhack.capture} />
-                        </div>
-                      )}
-
-                      <div className="cyberdeck-spec-table">
-                        <div className="spec-row">
-                          <span className="spec-key">Action</span>
-                          <span className="spec-val">{selectedQuickhack.action.toUpperCase()}</span>
-                        </div>
-                        <div className="spec-row">
-                          <span className="spec-key">Protocol</span>
-                          <span className="spec-val">
-                            {selectedQuickhack.capture?.protocol || selectedQuickhack.kind.toUpperCase()}
-                            {selectedQuickhack.parameters?.freq_mhz
-                              ? ` · ${selectedQuickhack.parameters.freq_mhz} MHz`
-                              : ''}
-                            {selectedQuickhack.parameters?.modulation
-                              ? ` (${selectedQuickhack.parameters.modulation})`
-                              : ''}
-                          </span>
-                        </div>
-                        <div className="spec-row">
-                          <span className="spec-key">Required Pins</span>
-                          <span className="spec-val">
-                            {(selectedQuickhack.requiredPins || []).length > 0
-                              ? (selectedQuickhack.requiredPins || [])
-                                  .map((r) => `${r.toUpperCase()}:${pinDraft[r] ?? '-'}`)
-                                  .join(' · ')
-                              : 'NONE (ON-CHIP)'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="cyberdeck-explain-box">
-                        <div className="cyberdeck-section-kicker">HOW IT WORKS</div>
-                        <p>{selectedQuickhack.howItWorks}</p>
-                      </div>
-
-                      {selectedQuickhack.setupNotes && (
-                        <div className="dialog-warning-banner cyberdeck-setup-box">
-                          <div className="cyberdeck-section-kicker">
-                            <CyberIcon name="warning" size={12} /> SETUP &amp; WIRING
-                          </div>
-                          <p>{selectedQuickhack.setupNotes}</p>
-                        </div>
-                      )}
-
-                      <div className="cyber-hud-card cyberdeck-subcard">
-                        <div className="cyberdeck-subcard-title">
-                          <CyberIcon name="gear" size={12} /> BOARD PINOUT &amp; LIVE GPIO MAPPING
-                        </div>
-                        {renderPinsPanel()}
-                      </div>
-                    </div>
-                  )}
-
-                  {qhInspectorTab === 'code' && (
-                    <div className="cyberdeck-code-panel">
-                      <div className="cyberdeck-code-format-row">
-                        {(
-                          [
-                            { id: 'bridge', label: 'DA-BRIDGE JSON' },
-                            { id: 'arduino', label: 'ARDUINO .INO' },
-                            { id: 'flipper', label: `FLIPPER ${codeBundle?.flipperExt || '.IR'}`.toUpperCase() },
-                            { id: 'raw', label: 'RAW US' },
-                          ] as const
-                        ).map((fmt) => (
-                          <button
-                            key={fmt.id}
-                            type="button"
-                            className={`cyber-pill-btn ${codeFormat === fmt.id ? 'active' : ''}`}
-                            onClick={() => setCodeFormat(fmt.id)}
-                          >
-                            {fmt.label}
-                          </button>
-                        ))}
-                      </div>
-                      <pre className="cyberdeck-code-block">
-                        {activeCodeText || '// Select a quickhack to inspect generated code.'}
-                      </pre>
-                      <div className="cyberdeck-code-actions">
-                        <button
-                          type="button"
-                          className={`cyber-btn cyber-btn-sm cyber-btn-copy ${copiedCode ? 'is-copied' : ''}`}
-                          onClick={() => void handleCopyCode()}
-                          disabled={!activeCodeText}
-                        >
-                          <CyberIcon name={copiedCode ? 'check' : 'copy'} size={12} />
-                          {copiedCode ? 'COPIED' : 'COPY CODE'}
-                        </button>
-                        <button
-                          type="button"
-                          className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-                          onClick={() => void handleExportCodeFile()}
-                          disabled={!activeCodeText}
-                        >
-                          <CyberIcon name="download" size={12} /> EXPORT FILE
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {qhInspectorTab === 'slots' && renderFlashSlotsPanel()}
-                </div>
-              </>
-            )}
-          </section>
+          <QuickhackLibraryPanel
+            activeCapture={activeCapture}
+            confirmDeleteQhId={confirmDeleteQhId}
+            filteredQuickhacks={filteredQuickhacks}
+            getQuickhackStatus={getQuickhackStatus}
+            handleDeleteQuickhack={handleDeleteQuickhack}
+            handleListKeyDown={handleListKeyDown}
+            kindFilter={kindFilter}
+            leftTab={leftTab}
+            openSaveCaptureAsQuickhack={openSaveCaptureAsQuickhack}
+            quickhacks={quickhacks}
+            recentCaptures={recentCaptures}
+            searchQuery={searchQuery}
+            selectedQuickhack={selectedQuickhack}
+            setActiveCapture={setActiveCapture}
+            setConfirmDeleteQhId={setConfirmDeleteQhId}
+            setEditingDraft={setEditingDraft}
+            setKindFilter={setKindFilter}
+            setLeftTab={setLeftTab}
+            setMainMode={setMainMode}
+            setSearchQuery={setSearchQuery}
+            setSelectedId={setSelectedId}
+            setSourceFilter={setSourceFilter}
+            sourceFilter={sourceFilter}
+          />
+          <QuickhackInspectorPanel
+            activeCodeText={activeCodeText}
+            codeBundle={codeBundle}
+            codeFormat={codeFormat}
+            confirmDeleteQhId={confirmDeleteQhId}
+            copiedCode={copiedCode}
+            deckStatus={deckStatus}
+            displayedCapture={displayedCapture}
+            editingDraft={editingDraft}
+            handleCopyCode={handleCopyCode}
+            handleDeleteQuickhack={handleDeleteQuickhack}
+            handleExportCodeFile={handleExportCodeFile}
+            handleReplayCapture={handleReplayCapture}
+            handleSaveDraftQuickhack={handleSaveDraftQuickhack}
+            occupiedSlots={occupiedSlots}
+            openEditQuickhack={openEditQuickhack}
+            pinDraft={pinDraft}
+            qhInspectorTab={qhInspectorTab}
+            renderFlashSlotsPanel={renderFlashSlotsPanel}
+            renderPinsPanel={renderPinsPanel}
+            selectedQuickhack={selectedQuickhack}
+            setActiveCapture={setActiveCapture}
+            setCodeFormat={setCodeFormat}
+            setConfirmDeleteQhId={setConfirmDeleteQhId}
+            setCopilotTab={setCopilotTab}
+            setDiscoverScenario={setDiscoverScenario}
+            setEditingDraft={setEditingDraft}
+            setMainMode={setMainMode}
+            setQhInspectorTab={setQhInspectorTab}
+            setShowCopilot={setShowCopilot}
+            setSubGhzFreqMHz={setSubGhzFreqMHz}
+            setSubGhzModulation={setSubGhzModulation}
+          />
         </div>
       )}
 
       {/* ==================== MODE B: 1 · DISCOVER (FULL WIDTH + CO-PILOT) ==================== */}
       {mainMode === 'discover' && (
-        <div className={`cyberdeck-workbench-split ${showCopilot ? 'with-copilot' : ''}`}>
-          <section className="cyberdeck-panel cyberdeck-workbench-main" aria-label="Discover and Capture Workbench">
-            <div className="cyberdeck-scenario-bar" role="tablist" aria-label="Discovery Scenarios">
-              {DISCOVER_SCENARIOS.map((sc) => (
-                <button
-                  key={sc.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={discoverScenario === sc.id}
-                  className={`cyber-pill-btn ${discoverScenario === sc.id ? 'active' : ''}`}
-                  onClick={() => setDiscoverScenario(sc.id)}
-                >
-                  <CyberIcon name={sc.icon} size={11} /> {sc.shortLabel}
-                </button>
-              ))}
-            </div>
-
-            <div className="cyberdeck-workbench-scroll">
-              {discoverScenario === 'sdr-spectrum' ? (
-                <SdrSpectrumView
-                  onExtractedCapture={(cap) => {
-                    setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
-                    setActiveCapture(cap);
-                    setMainMode('analyze');
-                    setBanner({
-                      kind: 'success',
-                      text: `Loaded ${cap.name} (${cap.pulseCount ?? 0} pulses) into 2 · ANALYZE.`,
-                    });
-                  }}
-                />
-              ) : discoverScenario === 'blind-probe' || discoverScenario === 'bus-tools' ? (
-                <LogicAndBusView
-                  deckStatus={deckStatus}
-                  section={discoverScenario === 'bus-tools' ? 'bus' : 'probe'}
-                  initialBusPreset={busPreset}
-                  onExtractedSignal={(cap) => {
-                    setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
-                    setActiveCapture(cap);
-                    setMainMode('analyze');
-                    setBanner({
-                      kind: 'success',
-                      text: `Extracted "${cap.name}" (${cap.protocol || 'RAW'} · ${cap.pulseCount ?? 0} pulses) into 2 · ANALYZE.`,
-                    });
-                  }}
-                  onSendBusPreset={(preset) => {
-                    setBusPreset({ ...preset });
-                    setDiscoverScenario('bus-tools');
-                    setBanner({
-                      kind: 'success',
-                      text: `Loaded decoded ${preset.protocol} bytes (${preset.addressHex ? `${preset.addressHex} -> ` : ''}${preset.hexBytes}) into BUS TOOLS.`,
-                    });
-                  }}
-                  onSaveBusQuickhack={(preset) => {
-                    setEditingDraft({
-                      id: '',
-                      name: `${preset.protocol}: ${preset.addressHex ? `${preset.addressHex} ` : ''}${preset.hexBytes || 'CMD'}`.slice(0, 48),
-                      kind: 'bus',
-                      direction: 'tx',
-                      freqMHz: '',
-                      modulation: '',
-                      description: `Captured ${preset.protocol} command (${preset.hexBytes}${preset.asciiText ? ` / "${preset.asciiText}"` : ''}).`,
-                      howItWorks: `Replays decoded ${preset.protocol} payload (${preset.addressHex ? `addr ${preset.addressHex}, ` : ''}hex: ${preset.hexBytes}${preset.baudRate ? ` @ ${preset.baudRate} baud` : ''}) over the connected deck hardware bus.`,
-                      setupNotes:
-                        preset.protocol === 'I2C'
-                          ? 'Wire SDA/SCL with 4.7k pull-ups and common GND (3.3V only).'
-                          : preset.protocol === 'SPI'
-                            ? 'Wire SCK, MOSI, MISO, CS and common GND (3.3V only).'
-                            : 'Wire Deck TX -> Target RX, Deck RX -> Target TX, and common GND (3.3V only).',
-                      requiredPinsCsv:
-                        preset.protocol === 'I2C'
-                          ? 'i2c_sda, i2c_scl'
-                          : preset.protocol === 'SPI'
-                            ? 'spi_sck, spi_miso, spi_mosi'
-                            : '',
-                      attachActiveCapture: false,
-                    });
-                    setMainMode('quickhacks');
-                  }}
-                />
-              ) : discoverScenario === 'rfid-nfc' ? (
-                <RfidNfcView
-                  deckStatus={deckStatus}
-                  onSavedTagQuickhack={(qh) => {
-                    setQuickhacks((prev) => [...prev.filter((x) => x.id !== qh.id), qh]);
-                  }}
-                  onSaveToEvidence={onSaveToEvidence}
-                />
-              ) : discoverScenario === 'wireless-ble' ? (
-                <WirelessAuditView
-                  deckStatus={deckStatus}
-                  onSavedQuickhack={(qh) => {
-                    setQuickhacks((prev) => [...prev.filter((x) => x.id !== qh.id), qh]);
-                  }}
-                  onSaveToEvidence={onSaveToEvidence}
-                />
-              ) : discoverScenario === 'iot-discovery' || discoverScenario === 'lora-nrf24' ? (
-                <IotProtocolsView
-                  mode={discoverScenario}
-                  deckStatus={deckStatus}
-                  onSaveToEvidence={onSaveToEvidence}
-                />
-              ) : discoverScenario === 'sd-collector' ? (
-                <CollectorView
-                  deckStatus={deckStatus}
-                  onImportedCaptures={(captures, summary) => {
-                    if (captures.length > 0) {
-                      setRecentCaptures((prev) => {
-                        const ids = new Set(captures.map((c) => c.id));
-                        return [...captures, ...prev.filter((c) => !ids.has(c.id))].slice(0, 64);
-                      });
-                      setActiveCapture(captures[0]);
-                      setMainMode('analyze');
-                      setBanner({ kind: 'success', text: summary });
-                    }
-                  }}
-                  onSaveToEvidence={onSaveToEvidence}
-                />
-              ) : (
-                <div className="cyberdeck-direct-capture">
-                  {discoverScenario === 'subghz-rx' && (
-                    <div className="cyberdeck-sdr-toolbar">
-                      <div className="cyberdeck-sdr-presets">
-                        {SUBGHZ_FREQ_PRESETS.map((p) => (
-                          <button
-                            key={p.label}
-                            type="button"
-                            className={`cyber-pill-btn ${Math.abs(subGhzFreqMHz - p.mhz) < 0.05 ? 'active' : ''}`}
-                            onClick={() => setSubGhzFreqMHz(p.mhz)}
-                          >
-                            {p.label}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="cyberdeck-sdr-inputs">
-                        <label className="cyberdeck-labeled-field">
-                          <span>Freq MHz</span>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="300"
-                            max="928"
-                            className="cyber-hud-input sdr-freq-input"
-                            aria-label="Sub-GHz Frequency MHz"
-                            value={subGhzFreqMHz}
-                            onChange={(e) => setSubGhzFreqMHz(Number(e.target.value))}
-                          />
-                        </label>
-                        <select
-                          className="cyber-hud-select"
-                          aria-label="Sub-GHz Modulation"
-                          value={subGhzModulation}
-                          onChange={(e) => setSubGhzModulation(e.target.value as 'OOK' | '2-FSK')}
-                        >
-                          <option value="OOK">CC1101: OOK / ASK</option>
-                          <option value="2-FSK">CC1101: 2-FSK</option>
-                        </select>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="cyberdeck-action-bar">
-                    <button
-                      type="button"
-                      className={`cyber-btn cyber-btn-sm ${deckStatus.captureActive ? 'cyber-btn-danger' : 'cyber-btn-primary'}`}
-                      disabled={!deckStatus.connected}
-                      onClick={() =>
-                        void handleToggleDirectCapture(discoverScenario === 'subghz-rx' ? 'subghz' : 'ir')
-                      }
-                    >
-                      <CyberIcon name={deckStatus.captureActive ? 'stop' : 'record'} size={13} />
-                      {deckStatus.captureActive
-                        ? 'STOP CAPTURE'
-                        : discoverScenario === 'subghz-rx'
-                          ? `ARM SUB-GHZ RX (${subGhzFreqMHz} MHZ)`
-                          : 'ARM IR CAPTURE'}
-                    </button>
-
-                    {deckStatus.connected && deckStatus.simulated && (
-                      <button
-                        type="button"
-                        className="cyber-btn cyber-btn-sm cyber-btn-accent"
-                        onClick={() =>
-                          void (discoverScenario === 'subghz-rx'
-                            ? handleSimulateSubGhzCapture()
-                            : handleSimulateIRCapture())
-                        }
-                      >
-                        <CyberIcon name="bolt" size={13} />{' '}
-                        {discoverScenario === 'subghz-rx'
-                          ? `SIMULATE SUB-GHZ (${subGhzFreqMHz} MHZ)`
-                          : 'SIMULATE IR PULSE'}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-                      onClick={() => setShowSubImport((prev) => !prev)}
-                    >
-                      <CyberIcon name="download" size={13} /> IMPORT CSV / .SUB
-                    </button>
-
-                    {displayedCapture && (
-                      <>
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          onClick={() => setMainMode('analyze')}
-                        >
-                          <CyberIcon name="wave" size={12} /> INSPECT IN 2 · ANALYZE
-                        </button>
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm btn-primary"
-                          onClick={() => openSaveCaptureAsQuickhack(displayedCapture)}
-                        >
-                          <CyberIcon name="save" size={12} /> SAVE QUICKHACK
-                        </button>
-                      </>
-                    )}
-                  </div>
-
-                  {showSubImport && renderUniversalImportPanel()}
-
-                  <div className="cyberdeck-analyzer-wrap">
-                    <SignalAnalyzerView
-                      mode="pulse"
-                      pulseCapture={displayedCapture}
-                      onPulseRangeSelect={(s, e) => {
-                        setTrimStartIdx(s);
-                        setTrimEndIdx(e);
-                      }}
-                    />
-                  </div>
-
-                  {displayedCapture && (displayedCapture.rawTimingsUs?.length || 0) >= 4 && (
-                    <div className="cyberdeck-trim-row">
-                      <span className="cyberdeck-labeled-field">
-                        <CyberIcon name="wave" size={11} /> CROP WINDOW:
-                      </span>
-                      <label className="cyberdeck-labeled-field">
-                        <span>Start</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={Math.max(0, (displayedCapture.rawTimingsUs?.length || 1) - 2)}
-                          className="cyber-hud-input pin-input"
-                          aria-label="Discover Crop Start Pulse"
-                          value={trimStartIdx}
-                          onChange={(e) => setTrimStartIdx(Number(e.target.value))}
-                        />
-                      </label>
-                      <label className="cyberdeck-labeled-field">
-                        <span>End</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={Math.max(1, (displayedCapture.rawTimingsUs?.length || 1) - 1)}
-                          className="cyber-hud-input pin-input"
-                          aria-label="Discover Crop End Pulse"
-                          value={trimEndIdx}
-                          onChange={(e) => setTrimEndIdx(Number(e.target.value))}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm"
-                        onClick={() => void handleTrimCapture(false)}
-                      >
-                        CROP RANGE
-                      </button>
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm"
-                        onClick={() => void handleTrimCapture(true)}
-                      >
-                        AUTO-TRIM NOISE
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </section>
-
-          {showCopilot && renderCopilotDrawer()}
-        </div>
+        <CyberdeckDiscoverStage
+          busPreset={busPreset}
+          deckStatus={deckStatus}
+          discoverScenario={discoverScenario}
+          displayedCapture={displayedCapture}
+          handleSimulateIRCapture={handleSimulateIRCapture}
+          handleSimulateSubGhzCapture={handleSimulateSubGhzCapture}
+          handleToggleDirectCapture={handleToggleDirectCapture}
+          handleTrimCapture={handleTrimCapture}
+          onSaveToEvidence={onSaveToEvidence}
+          openSaveCaptureAsQuickhack={openSaveCaptureAsQuickhack}
+          renderCopilotDrawer={renderCopilotDrawer}
+          renderUniversalImportPanel={renderUniversalImportPanel}
+          setActiveCapture={setActiveCapture}
+          setBanner={setBanner}
+          setBusPreset={setBusPreset}
+          setDiscoverScenario={setDiscoverScenario}
+          setEditingDraft={setEditingDraft}
+          setMainMode={setMainMode}
+          setQuickhacks={setQuickhacks}
+          setRecentCaptures={setRecentCaptures}
+          setShowSubImport={setShowSubImport}
+          setSubGhzFreqMHz={setSubGhzFreqMHz}
+          setSubGhzModulation={setSubGhzModulation}
+          setTrimEndIdx={setTrimEndIdx}
+          setTrimStartIdx={setTrimStartIdx}
+          showCopilot={showCopilot}
+          showSubImport={showSubImport}
+          subGhzFreqMHz={subGhzFreqMHz}
+          subGhzModulation={subGhzModulation}
+          trimEndIdx={trimEndIdx}
+          trimStartIdx={trimStartIdx}
+        />
       )}
 
       {/* ==================== MODE C: 2 · ANALYZE (FULL WIDTH + CO-PILOT) ==================== */}
       {mainMode === 'analyze' && (
-        <div className={`cyberdeck-workbench-split ${showCopilot ? 'with-copilot' : ''}`}>
-          <section className="cyberdeck-panel cyberdeck-workbench-main" aria-label="Signal Analysis and Decoding">
-            <div className="cyberdeck-workbench-scroll">
-              <div className="cyberdeck-sdr-toolbar">
-                <div className="cyberdeck-sdr-inputs">
-                  <label className="cyberdeck-labeled-field">
-                    <span>Signal</span>
-                    <select
-                      className="cyber-hud-select"
-                      aria-label="Active Signal Capture"
-                      value={activeCapture?.id || ''}
-                      onChange={(e) => {
-                        const found = recentCaptures.find((c) => c.id === e.target.value) || null;
-                        setActiveCapture(found);
-                      }}
-                    >
-                      <option value="">
-                        {selectedQuickhack?.capture
-                          ? `Quickhack: ${selectedQuickhack.capture.name}`
-                          : 'Select captured signal...'}
-                      </option>
-                      {recentCaptures.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.protocol || 'RAW'} · {c.pulseCount ?? 0}p)
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="cyberdeck-labeled-field">
-                    <span>Compare Diff</span>
-                    <select
-                      className="cyber-hud-select"
-                      aria-label="Compare Capture"
-                      value={compareCaptureId}
-                      onChange={(e) => setCompareCaptureId(e.target.value)}
-                    >
-                      <option value="">None</option>
-                      {recentCaptures.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.pulseCount ?? 0}p)
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-sm"
-                    onClick={() => setShowSubImport((prev) => !prev)}
-                    title="Import Saleae CSV, PulseView CSV, Flipper .sub, or raw microsecond pulse list"
-                  >
-                    <CyberIcon name="download" size={12} /> IMPORT CSV / .SUB
-                  </button>
-                  <select
-                    className="cyber-hud-select"
-                    aria-label="Demo Signal Preset"
-                    value={demoPreset}
-                    onChange={(e) => setDemoPreset(e.target.value)}
-                  >
-                    <option value="433-multibutton">Demo: 433 MHz 4-Button OOK</option>
-                    <option value="ir-nec-multikey">Demo: 38 kHz NEC IR 3-Key</option>
-                    <option value="rf-manchester">Demo: 433 MHz Manchester Sensor</option>
-                    <option value="ir-raw-38k-tap">Demo: Raw 38 kHz IR LED Tap (Active-Low)</option>
-                    <option value="keeloq-rolling">Demo: KeeLoq 66-bit Rolling Code (3 Presses)</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-sm btn-primary"
-                    onClick={() => void handleLoadDemoSignal(demoPreset)}
-                    title="Load a synthetic multi-button Saleae CSV bundle to test Auto-Isolate, Decoding, and Bit Diff"
-                  >
-                    <CyberIcon name="bolt" size={12} /> LOAD DEMO
-                  </button>
-                  {displayedCapture && (
-                    <>
-                      <span className="file-backed-badge">{displayedCapture.protocol || 'RAW'}</span>
-                      {displayedCapture.address && (
-                        <span className="cyberdeck-kv-badge">ADDR {displayedCapture.address}</span>
-                      )}
-                      {displayedCapture.command && (
-                        <span className="cyberdeck-kv-badge">CMD {displayedCapture.command}</span>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {showSubImport && <div style={{ padding: '0 0.65rem 0.5rem' }}>{renderUniversalImportPanel()}</div>}
-
-              <div className="cyberdeck-analyzer-wrap">
-                <SignalAnalyzerView
-                  mode="pulse"
-                  pulseCapture={displayedCapture}
-                  compareCapture={compareCapture}
-                  onPulseRangeSelect={(s, e) => {
-                    setTrimStartIdx(s);
-                    setTrimEndIdx(e);
-                  }}
-                />
-              </div>
-
-              {displayedCapture && (displayedCapture.rawTimingsUs?.length || 0) >= 4 && (
-                <>
-                  <div className="cyberdeck-trim-row">
-                    <span className="cyberdeck-labeled-field">
-                      <CyberIcon name="wave" size={11} /> TRIM PULSES:
-                    </span>
-                    <label className="cyberdeck-labeled-field">
-                      <span>Start</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={Math.max(0, (displayedCapture.rawTimingsUs?.length || 1) - 2)}
-                        className="cyber-hud-input pin-input"
-                        aria-label="Trim Start Pulse"
-                        value={trimStartIdx}
-                        onChange={(e) => setTrimStartIdx(Number(e.target.value))}
-                      />
-                    </label>
-                    <label className="cyberdeck-labeled-field">
-                      <span>End</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={Math.max(1, (displayedCapture.rawTimingsUs?.length || 1) - 1)}
-                        className="cyber-hud-input pin-input"
-                        aria-label="Trim End Pulse"
-                        value={trimEndIdx}
-                        onChange={(e) => setTrimEndIdx(Number(e.target.value))}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="cyber-hud-btn btn-sm"
-                      onClick={() => void handleTrimCapture(false)}
-                    >
-                      CROP RANGE
-                    </button>
-                    <button
-                      type="button"
-                      className="cyber-hud-btn btn-sm"
-                      onClick={() => void handleTrimCapture(true)}
-                    >
-                      AUTO-TRIM NOISE
-                    </button>
-                    {signalStructure && signalStructure.frames.length > 0 && (
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm btn-primary"
-                        onClick={() => void handleIsolateFrame(-1)}
-                        title="Automatically detect preamble, sync gap, and repeating bursts to crop 1 clean frame"
-                      >
-                        <CyberIcon name="target" size={11} /> AUTO-ISOLATE FRAME
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Signal Post-Processors & Carrier Retargeting */}
-                  <div className="cyberdeck-trim-row">
-                    <span className="cyberdeck-labeled-field">
-                      <CyberIcon name="bolt" size={11} /> POST-PROCESS:
-                    </span>
-                    <button
-                      type="button"
-                      className="cyber-hud-btn btn-sm"
-                      onClick={() => void handleTransformSignal('invert')}
-                      title="Swap positive marks and negative spaces (useful for active-low sensors)"
-                    >
-                      INVERT POLARITY
-                    </button>
-                    <button
-                      type="button"
-                      className={`cyber-hud-btn btn-sm ${signalStats?.has38kHzCarrier ? 'btn-primary' : ''}`}
-                      onClick={() => void handleTransformSignal('demod38k')}
-                      title="Merge <= 45 us carrier gaps from a raw 38 kHz IR LED tap into baseband marks"
-                    >
-                      DEMOD 38 KHZ
-                    </button>
-                    <button
-                      type="button"
-                      className="cyber-hud-btn btn-sm"
-                      onClick={() => void handleTransformSignal('redecode')}
-                      title="Re-run NEC / Samsung32 / Sony SIRC / RC5 / EV1527 protocol decoders"
-                    >
-                      RE-DECODE
-                    </button>
-                    <select
-                      className="cyber-hud-select"
-                      aria-label="Analyze Target Carrier"
-                      value={retargetKind}
-                      onChange={(e) => setRetargetKind(e.target.value as 'ir' | 'subghz')}
-                    >
-                      <option value="ir">Carrier: IR (38 kHz)</option>
-                      <option value="subghz">Carrier: Sub-GHz (CC1101)</option>
-                    </select>
-                    {retargetKind === 'subghz' && (
-                      <>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="300"
-                          max="928"
-                          className="cyber-hud-input sdr-freq-input"
-                          aria-label="Analyze Target Frequency MHz"
-                          value={retargetFreqMHz}
-                          onChange={(e) => setRetargetFreqMHz(Number(e.target.value))}
-                        />
-                        <select
-                          className="cyber-hud-select"
-                          aria-label="Analyze Target Modulation"
-                          value={retargetMod}
-                          onChange={(e) => setRetargetMod(e.target.value as 'OOK' | '2-FSK')}
-                        >
-                          <option value="OOK">OOK</option>
-                          <option value="2-FSK">2-FSK</option>
-                        </select>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      className="cyber-hud-btn btn-sm"
-                      onClick={() => void handleTransformSignal('retarget')}
-                    >
-                      APPLY CARRIER
-                    </button>
-                  </div>
-                </>
-              )}
-
-              <div className="cyberdeck-action-bar">
-                <button
-                  type="button"
-                  className="cyber-btn cyber-btn-sm cyber-btn-primary"
-                  disabled={!deckStatus.connected || !displayedCapture}
-                  onClick={() => void handleReplayCapture(displayedCapture)}
-                >
-                  <CyberIcon name="play" size={13} /> {txButtonLabel}
-                </button>
-                <button
-                  type="button"
-                  className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-                  disabled={!displayedCapture}
-                  onClick={() => displayedCapture && openSaveCaptureAsQuickhack(displayedCapture)}
-                >
-                  <CyberIcon name="save" size={13} /> SAVE AS QUICKHACK
-                </button>
-                {onSaveToEvidence && displayedCapture && (
-                  <button
-                    type="button"
-                    className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-                    onClick={() =>
-                      onSaveToEvidence(
-                        `Signal Capture: ${displayedCapture.name}`,
-                        'Hardware & Signals',
-                        codeBundle?.rawSummary || JSON.stringify(displayedCapture, null, 2)
-                      )
-                    }
-                  >
-                    <CyberIcon name="shield" size={13} /> EVIDENCE
-                  </button>
-                )}
-              </div>
-
-              {diffResult && <div className="cyberdeck-diff-summary">{diffResult.summary}</div>}
-
-              <BitDiffPanel result={bitDiffResult} />
-
-              <BitMatrixPanel
-                matrix={bitMatrix}
-                activeCaptureId={displayedCapture?.id}
-                compareCaptureId={compareCaptureId}
-                onSelectCapture={(id) => {
-                  const found = recentCaptures.find((c) => c.id === id);
-                  if (found) setActiveCapture(found);
-                }}
-                onToggleCompare={(id) => setCompareCaptureId((prev) => (prev === id ? '' : id))}
-              />
-
-              {displayedCapture && (
-                <>
-                  <DecodedDataPanel
-                    data={decodedData}
-                    lsbFirst={decodeLsbFirst}
-                    invertBits={decodeInvertBits}
-                    onLsbFirstChange={setDecodeLsbFirst}
-                    onInvertBitsChange={setDecodeInvertBits}
-                  />
-                  <FrameStructurePanel
-                    structure={signalStructure}
-                    onIsolate={(idx) => void handleIsolateFrame(idx)}
-                    onExtractAll={() => void handleExtractAllUniqueFrames()}
-                  />
-                  <TimingTelemetryPanel stats={signalStats} rawTimingsUs={displayedCapture.rawTimingsUs || []} />
-                </>
-              )}
-            </div>
-          </section>
-
-          {showCopilot && renderCopilotDrawer()}
-        </div>
+        <CyberdeckAnalyzeStage
+          activeCapture={activeCapture}
+          bitDiffResult={bitDiffResult}
+          bitMatrix={bitMatrix}
+          codeBundle={codeBundle}
+          compareCapture={compareCapture}
+          compareCaptureId={compareCaptureId}
+          deckStatus={deckStatus}
+          decodeInvertBits={decodeInvertBits}
+          decodeLsbFirst={decodeLsbFirst}
+          decodedData={decodedData}
+          demoPreset={demoPreset}
+          diffResult={diffResult}
+          displayedCapture={displayedCapture}
+          handleExtractAllUniqueFrames={handleExtractAllUniqueFrames}
+          handleIsolateFrame={handleIsolateFrame}
+          handleLoadDemoSignal={handleLoadDemoSignal}
+          handleReplayCapture={handleReplayCapture}
+          handleTransformSignal={handleTransformSignal}
+          handleTrimCapture={handleTrimCapture}
+          onSaveToEvidence={onSaveToEvidence}
+          openSaveCaptureAsQuickhack={openSaveCaptureAsQuickhack}
+          recentCaptures={recentCaptures}
+          renderCopilotDrawer={renderCopilotDrawer}
+          renderUniversalImportPanel={renderUniversalImportPanel}
+          retargetFreqMHz={retargetFreqMHz}
+          retargetKind={retargetKind}
+          retargetMod={retargetMod}
+          selectedQuickhack={selectedQuickhack}
+          setActiveCapture={setActiveCapture}
+          setCompareCaptureId={setCompareCaptureId}
+          setDecodeInvertBits={setDecodeInvertBits}
+          setDecodeLsbFirst={setDecodeLsbFirst}
+          setDemoPreset={setDemoPreset}
+          setRetargetFreqMHz={setRetargetFreqMHz}
+          setRetargetKind={setRetargetKind}
+          setRetargetMod={setRetargetMod}
+          setShowSubImport={setShowSubImport}
+          setTrimEndIdx={setTrimEndIdx}
+          setTrimStartIdx={setTrimStartIdx}
+          showCopilot={showCopilot}
+          showSubImport={showSubImport}
+          signalStats={signalStats}
+          signalStructure={signalStructure}
+          trimEndIdx={trimEndIdx}
+          trimStartIdx={trimStartIdx}
+          txButtonLabel={txButtonLabel}
+        />
       )}
 
       {/* ==================== MODE D: 3 · FORGE (SIGNAL FORGE + ENCODER + FLASH SLOTS) ==================== */}
       {mainMode === 'forge' && (
-        <div className={`cyberdeck-workbench-split ${showCopilot ? 'with-copilot' : ''}`}>
-          <section className="cyberdeck-panel cyberdeck-workbench-main" aria-label="Signal Forge and Encoder">
-            <div className="cyberdeck-workbench-scroll cyberdeck-forge-scroll">
-              <SignalForgeView
-                deckStatus={deckStatus}
-                onSignalForged={(cap, openAnalyze) => {
-                  setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
-                  setActiveCapture(cap);
-                  if (openAnalyze) setMainMode('analyze');
-                }}
-                onReplayCapture={(cap) => void handleReplayCapture(cap)}
-                onSaveAsQuickhack={(cap) => openSaveCaptureAsQuickhack(cap)}
-                onOpenRfidMagic={() => {
-                  setDiscoverScenario('rfid-nfc');
-                  setMainMode('discover');
-                }}
-              />
-
-              <div className="cyber-hud-card cyberdeck-subcard">
-                <div className="cyberdeck-subcard-title">
-                  <CyberIcon name="terminal" size={12} /> QUICK PAYLOAD FORGE &amp; IMPORT
-                </div>
-                <div className="cyberdeck-muted-note">
-                  Build a custom Quickhack from scratch (with custom frequency, modulation, pins, and wiring notes), import a Flipper .sub file, or deploy captured payloads to standalone Flash Slots below.
-                </div>
-                <div className="cyberdeck-action-bar">
-                  <button
-                    type="button"
-                    className="cyber-btn cyber-btn-sm cyber-btn-primary"
-                    onClick={() => {
-                      setEditingDraft(emptyDraftForm('subghz', Boolean(displayedCapture)));
-                      setMainMode('quickhacks');
-                    }}
-                  >
-                    <CyberIcon name="plus" size={12} /> FORGE CUSTOM QUICKHACK
-                  </button>
-                  <button
-                    type="button"
-                    className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-                    onClick={() => setShowSubImport((prev) => !prev)}
-                  >
-                    <CyberIcon name="download" size={12} /> IMPORT CSV / .SUB
-                  </button>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-sm"
-                    onClick={() => {
-                      setDiscoverScenario('bus-tools');
-                      setMainMode('discover');
-                    }}
-                  >
-                    <CyberIcon name="serial" size={12} /> BUS TOOLS (I2C/SPI/UART)
-                  </button>
-                  <button
-                    type="button"
-                    className="cyber-hud-btn btn-sm"
-                    onClick={() => {
-                      setDiscoverScenario('rfid-nfc');
-                      setMainMode('discover');
-                    }}
-                  >
-                    <CyberIcon name="key" size={12} /> RFID / NFC / MAGIC
-                  </button>
-                </div>
-
-                {showSubImport && renderUniversalImportPanel()}
-              </div>
-
-              {renderFlashSlotsPanel()}
-            </div>
-          </section>
-
-          {showCopilot && renderCopilotDrawer()}
-        </div>
+        <CyberdeckForgeStage
+          deckStatus={deckStatus}
+          displayedCapture={displayedCapture}
+          handleReplayCapture={handleReplayCapture}
+          openSaveCaptureAsQuickhack={openSaveCaptureAsQuickhack}
+          renderCopilotDrawer={renderCopilotDrawer}
+          renderFlashSlotsPanel={renderFlashSlotsPanel}
+          renderUniversalImportPanel={renderUniversalImportPanel}
+          setActiveCapture={setActiveCapture}
+          setDiscoverScenario={setDiscoverScenario}
+          setEditingDraft={setEditingDraft}
+          setMainMode={setMainMode}
+          setRecentCaptures={setRecentCaptures}
+          setShowSubImport={setShowSubImport}
+          showCopilot={showCopilot}
+          showSubImport={showSubImport}
+        />
       )}
 
       {showFlashModal && <CyberdeckFlashModal onClose={() => setShowFlashModal(false)} />}
