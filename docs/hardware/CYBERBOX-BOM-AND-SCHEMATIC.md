@@ -207,7 +207,7 @@ Range depends on LED and receiver; with 35 mA expect a few metres. For more rang
 ir_rx=2  ir_tx=3  spi_sck=21 spi_mosi=19 spi_miso=20  cc1101_cs=18 cc1101_gdo0=10
 lora_cs=11 lora_rst=15 lora_dio0=1  sd_cs=23  button=9
 nrf24_ce=-1 nrf24_csn=-1  wiegand_d0=-1 wiegand_d1=-1      # not fitted -> do not drive these pins
-i2c_sda=6 i2c_scl=7 rfid_rx=4 rfid_tx=5                    # PN532 + RDM6300 (firmware >= this branch)
+i2c_sda=6 i2c_scl=7 rfid_rx=4 rfid_tx=5                    # PN532 + RDM6300 (ESP firmware >= 1.3.0)
 ```
 **`Cyberbox-Pico`** (stored on the Pico; these are also the new defaults)
 ```text
@@ -219,7 +219,7 @@ nrf24_ce=13 nrf24_csn=21  wiegand_d0=2 wiegand_d1=3  onewire=14  lora_cs=-1 lora
 
 ## 7. Firmware and app gaps found while reviewing
 
-Fixed on this branch (re-flash the board with the rebuilt images in `build/firmware/` to get them):
+Fixed in **ESP firmware 1.3.0 / Pico firmware 1.1.0** (images in `build/firmware/`; the version shows in the Cyberdeck header after connecting):
 
 | # | Problem | Fix |
 |---|---|---|
@@ -250,7 +250,7 @@ Still open:
 5. **Plug in DevKit and Pico** (both USB connectors face the board edge), flash (`FLASH FIRMWARE`), create and apply
    both PINS profiles from section 6.
 6. Test: Pico `I2C SCAN` (EXT2), `NRF24 SCAN`, `LOGIC CAPTURE`; ESP `IR`, `CC1101`, `LoRa`, `SD`.
-   `NFC READ` (PN532) and `RFID READ` (RDM6300) need the firmware built from this branch.
+   `NFC READ` (PN532) and `RFID READ` (RDM6300) need ESP firmware 1.3.0 or newer.
 
 ---
 
