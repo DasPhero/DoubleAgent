@@ -3,6 +3,7 @@ import { CyberIcon } from './CyberIcon';
 import { getWailsRuntime, useAsyncValue, useBanner } from './cyberdeckHooks';
 import {
   getCyberdeckApi,
+  kindToDiscoverScenario,
   type MainMode,
   type QuickhackDraftForm,
   type SerialPortOption,
@@ -14,7 +15,7 @@ import { SignalImportPanel } from './SignalImportPanel';
 import { CyberdeckFlashSlotsPanel } from './CyberdeckFlashSlotsPanel';
 import { CyberdeckCopilotDrawer } from './CyberdeckCopilotDrawer';
 import { CyberdeckDiscoverStage } from './CyberdeckDiscoverStage';
-import { CyberdeckAnalyzeStage } from './CyberdeckAnalyzeStage';
+import { CyberdeckAnalyzeStage, type CyberdeckAnalysis, type RetargetSettings } from './CyberdeckAnalyzeStage';
 import { CyberdeckForgeStage } from './CyberdeckForgeStage';
 import { QuickhackLibraryPanel } from './QuickhackLibraryPanel';
 import { QuickhackInspectorPanel } from './QuickhackInspectorPanel';
@@ -169,7 +170,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
     const offSignal = rt.EventsOn('cyberdeck:signal', (payload: unknown) => {
       if (payload && typeof payload === 'object') {
         const cap = payload as SignalCapture;
-        setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
+        rememberCaptures([cap]);
         setActiveCapture(cap);
         setBanner({
           kind: 'success',
@@ -453,7 +454,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       const cmds = ['0x45', '0x46', '0x47', '0x44', '0x40'];
       const nextCmd = cmds[recentCaptures.length % cmds.length];
       const cap = await api.SimulateCyberdeckIRCapture('0x00', nextCmd);
-      setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
+      rememberCaptures([cap]);
       setActiveCapture(cap);
       setBanner({ kind: 'success', text: `Captured simulated ${cap.protocol} ${cap.address}/${cap.command}.` });
     } catch (err: unknown) {
@@ -474,7 +475,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         teUs: 350,
         name: `Sim Sub-GHz EV1527 ${nextCode} (${subGhzFreqMHz} MHz)`,
       });
-      setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
+      rememberCaptures([cap]);
       setActiveCapture(cap);
       setBanner({
         kind: 'success',
@@ -494,7 +495,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         ? await api.AutoTrimCyberdeckCapture?.(displayedCapture)
         : await api.TrimCyberdeckCapture?.(displayedCapture, trimStartIdx, trimEndIdx);
       if (next) {
-        setRecentCaptures((prev) => [next, ...prev.filter((c) => c.id !== next.id)].slice(0, 64));
+        rememberCaptures([next]);
         setActiveCapture(next);
         setBanner({
           kind: 'success',
@@ -518,7 +519,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         retargetFreqMHz,
         retargetMod
       );
-      setRecentCaptures((prev) => [updated, ...prev.filter((c) => c.id !== updated.id)].slice(0, 64));
+      rememberCaptures([updated]);
       setActiveCapture(updated);
       const label =
         action === 'invert'
@@ -565,6 +566,91 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   };
 
   // --- Quickhack Full CRUD (Create / Edit / Delete) ---
+  // --- Semantic actions for the stage / panel components --------------------
+  // Children call these instead of poking individual state setters, so list
+  // limits and navigation rules live in exactly one place.
+  const MAX_RECENT_CAPTURES = 64;
+  const rememberCaptures = (caps: SignalCapture[]) => {
+    if (caps.length === 0) return;
+    const ids = new Set(caps.map((c) => c.id));
+    setRecentCaptures((prev) => [...caps, ...prev.filter((c) => !ids.has(c.id))].slice(0, MAX_RECENT_CAPTURES));
+  };
+  const goToMode = (mode: MainMode) => setMainMode(mode);
+  const goToScenario = (id: DiscoverScenarioId) => {
+    setDiscoverScenario(id);
+    setMainMode('discover');
+  };
+  const selectCapture = (cap: SignalCapture | null, opts: { analyze?: boolean } = {}) => {
+    setActiveCapture(cap);
+    if (opts.analyze) setMainMode('analyze');
+  };
+  const ingestCaptures = (caps: SignalCapture[], opts: { analyze?: boolean; banner?: string } = {}) => {
+    if (caps.length === 0) return;
+    rememberCaptures(caps);
+    setActiveCapture(caps[0]);
+    if (opts.analyze) setMainMode('analyze');
+    if (opts.banner) setBanner({ kind: 'success', text: opts.banner });
+  };
+  const openQuickhackDraft = (draft: QuickhackDraftForm) => {
+    setEditingDraft(draft);
+    setMainMode('quickhacks');
+  };
+  const updateDraft = (patch: Partial<QuickhackDraftForm>) =>
+    setEditingDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+  const closeDraft = () => setEditingDraft(null);
+  const selectQuickhack = (id: string) => {
+    setSelectedId(id);
+    setEditingDraft(null);
+    setConfirmDeleteQhId('');
+  };
+  const upsertQuickhack = (qh: QuickhackItem) => setQuickhacks((prev) => [...prev.filter((x) => x.id !== qh.id), qh]);
+  const openBusPreset = (preset: BusFramePreset) => {
+    setBusPreset({ ...preset });
+    setDiscoverScenario('bus-tools');
+    setBanner({
+      kind: 'success',
+      text: `Loaded decoded ${preset.protocol} bytes (${preset.addressHex ? `${preset.addressHex} -> ` : ''}${preset.hexBytes}) into BUS TOOLS.`,
+    });
+  };
+  const openQuickhackInDiscover = (qh: QuickhackItem) => {
+    setDiscoverScenario(kindToDiscoverScenario(qh.kind));
+    if (qh.parameters?.freq_mhz) {
+      const parsed = Number(qh.parameters.freq_mhz);
+      if (!Number.isNaN(parsed) && parsed > 0) setSubGhzFreqMHz(parsed);
+    }
+    if (qh.parameters?.modulation === '2-FSK') {
+      setSubGhzModulation('2-FSK');
+    } else if (qh.parameters?.modulation === 'OOK') {
+      setSubGhzModulation('OOK');
+    }
+    setMainMode('discover');
+    setShowCopilot(true);
+    setCopilotTab('guide');
+  };
+  const setTrimWindow = (start: number, end: number) => {
+    setTrimStartIdx(start);
+    setTrimEndIdx(end);
+  };
+  const toggleImport = () => setShowSubImport((prev) => !prev);
+  const selectPinBoard = (boardId: string) => {
+    setPinBoardId(boardId);
+    const spec = boards.find((b) => b.id === boardId);
+    if (spec) {
+      setPinDraft({ ...spec.defaultPins });
+      setPinAppliedMsg('');
+    }
+  };
+  const updatePin = (role: string, gpio: number) => setPinDraft((prev) => ({ ...prev, [role]: gpio }));
+  const resetPinsToBoardDefaults = () => {
+    if (!activeBoardSpec) return;
+    setPinDraft({ ...activeBoardSpec.defaultPins });
+    setPinAppliedMsg('');
+  };
+  const loadPinProfile = (prof: BoardPinoutProfile) => {
+    setPinBoardId(prof.boardId);
+    setPinDraft({ ...prof.pins });
+  };
+
   const openEditQuickhack = (qh: QuickhackItem) => {
     setEditingDraft({
       id: qh.builtIn ? '' : qh.id,
@@ -766,8 +852,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
 
   const applyImportedResult = (res: SignalImportResult) => {
     const list = res.captures && res.captures.length > 0 ? res.captures : [res.primaryCapture];
-    const ids = new Set(list.map((c) => c.id));
-    setRecentCaptures((prev) => [...list, ...prev.filter((c) => !ids.has(c.id))].slice(0, 64));
+    rememberCaptures(list);
     setActiveCapture(list[0]);
     if (list.length >= 2) {
       setCompareCaptureId(list[1].id);
@@ -800,7 +885,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         decodeLsbFirst,
         decodeInvertBits
       );
-      setRecentCaptures((prev) => [iso, ...prev.filter((c) => c.id !== iso.id)].slice(0, 64));
+      rememberCaptures([iso]);
       setActiveCapture(iso);
       setBanner({
         kind: 'success',
@@ -821,8 +906,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         decodeInvertBits
       );
       if (extracted && extracted.length > 0) {
-        const ids = new Set(extracted.map((c) => c.id));
-        setRecentCaptures((prev) => [...extracted, ...prev.filter((c) => !ids.has(c.id))].slice(0, 64));
+        rememberCaptures(extracted);
         setActiveCapture(extracted[0]);
         if (extracted.length >= 2) {
           setCompareCaptureId(extracted[1].id);
@@ -887,11 +971,19 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
     return `TX VIA IR_TX (GPIO ${pin} · ${khz} KHZ)`;
   }, [displayedCapture, pinDraft.ir_tx, deckStatus.pins?.ir_tx]);
 
+  const analysis: CyberdeckAnalysis = { signalStats, decodedData, signalStructure, diffResult, bitDiffResult, bitMatrix };
+  const retarget: RetargetSettings = { kind: retargetKind, freqMHz: retargetFreqMHz, mod: retargetMod };
+  const updateRetarget = (patch: Partial<RetargetSettings>) => {
+    if (patch.kind !== undefined) setRetargetKind(patch.kind);
+    if (patch.freqMHz !== undefined) setRetargetFreqMHz(patch.freqMHz);
+    if (patch.mod !== undefined) setRetargetMod(patch.mod);
+  };
+
   const renderUniversalImportPanel = () => (
     <SignalImportPanel
       onImported={applyImportedResult}
       onImportedCapture={(imported) => {
-        setRecentCaptures((prev) => [imported, ...prev.filter((c) => c.id !== imported.id)].slice(0, 64));
+        rememberCaptures([imported]);
         setActiveCapture(imported);
         setShowSubImport(false);
         setMainMode('analyze');
@@ -923,6 +1015,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       handleSavePinProfile={handleSavePinProfile}
       hasBlockingPinError={hasBlockingPinError}
       highlightedPins={highlightedPins}
+      loadPinProfile={loadPinProfile}
       newPinProfileName={newPinProfileName}
       pinAppliedMsg={pinAppliedMsg}
       pinBoardId={pinBoardId}
@@ -930,10 +1023,10 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       pinIssues={pinIssues}
       pinProfiles={pinProfiles}
       pinsDirty={pinsDirty}
+      resetPinsToBoardDefaults={resetPinsToBoardDefaults}
+      selectPinBoard={selectPinBoard}
       setNewPinProfileName={setNewPinProfileName}
-      setPinAppliedMsg={setPinAppliedMsg}
-      setPinBoardId={setPinBoardId}
-      setPinDraft={setPinDraft}
+      updatePin={updatePin}
     />
   );
 
@@ -948,7 +1041,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       mainMode={mainMode}
       pinBoardId={pinBoardId}
       pinDraft={pinDraft}
-      renderPinsPanel={renderPinsPanel}
+      pinsPanel={renderPinsPanel()}
       setCopilotTab={setCopilotTab}
       subGhzFreqMHz={subGhzFreqMHz}
       subGhzModulation={subGhzModulation}
@@ -1160,24 +1253,24 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
             handleListKeyDown={handleListKeyDown}
             kindFilter={kindFilter}
             leftTab={leftTab}
+            openQuickhackDraft={openQuickhackDraft}
             openSaveCaptureAsQuickhack={openSaveCaptureAsQuickhack}
             quickhacks={quickhacks}
             recentCaptures={recentCaptures}
             searchQuery={searchQuery}
+            selectCapture={selectCapture}
+            selectQuickhack={selectQuickhack}
             selectedQuickhack={selectedQuickhack}
-            setActiveCapture={setActiveCapture}
             setConfirmDeleteQhId={setConfirmDeleteQhId}
-            setEditingDraft={setEditingDraft}
             setKindFilter={setKindFilter}
             setLeftTab={setLeftTab}
-            setMainMode={setMainMode}
             setSearchQuery={setSearchQuery}
-            setSelectedId={setSelectedId}
             setSourceFilter={setSourceFilter}
             sourceFilter={sourceFilter}
           />
           <QuickhackInspectorPanel
             activeCodeText={activeCodeText}
+            closeDraft={closeDraft}
             codeBundle={codeBundle}
             codeFormat={codeFormat}
             confirmDeleteQhId={confirmDeleteQhId}
@@ -1185,6 +1278,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
             deckStatus={deckStatus}
             displayedCapture={displayedCapture}
             editingDraft={editingDraft}
+            flashSlotsPanel={renderFlashSlotsPanel()}
             handleCopyCode={handleCopyCode}
             handleDeleteQuickhack={handleDeleteQuickhack}
             handleExportCodeFile={handleExportCodeFile}
@@ -1192,22 +1286,16 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
             handleSaveDraftQuickhack={handleSaveDraftQuickhack}
             occupiedSlots={occupiedSlots}
             openEditQuickhack={openEditQuickhack}
+            openQuickhackInDiscover={openQuickhackInDiscover}
             pinDraft={pinDraft}
+            pinsPanel={renderPinsPanel()}
             qhInspectorTab={qhInspectorTab}
-            renderFlashSlotsPanel={renderFlashSlotsPanel}
-            renderPinsPanel={renderPinsPanel}
+            selectCapture={selectCapture}
             selectedQuickhack={selectedQuickhack}
-            setActiveCapture={setActiveCapture}
             setCodeFormat={setCodeFormat}
             setConfirmDeleteQhId={setConfirmDeleteQhId}
-            setCopilotTab={setCopilotTab}
-            setDiscoverScenario={setDiscoverScenario}
-            setEditingDraft={setEditingDraft}
-            setMainMode={setMainMode}
             setQhInspectorTab={setQhInspectorTab}
-            setShowCopilot={setShowCopilot}
-            setSubGhzFreqMHz={setSubGhzFreqMHz}
-            setSubGhzModulation={setSubGhzModulation}
+            updateDraft={updateDraft}
           />
         </div>
       )}
@@ -1216,36 +1304,31 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       {mainMode === 'discover' && (
         <CyberdeckDiscoverStage
           busPreset={busPreset}
+          copilotDrawer={showCopilot ? renderCopilotDrawer() : null}
           deckStatus={deckStatus}
           discoverScenario={discoverScenario}
           displayedCapture={displayedCapture}
+          goToMode={goToMode}
+          goToScenario={goToScenario}
           handleSimulateIRCapture={handleSimulateIRCapture}
           handleSimulateSubGhzCapture={handleSimulateSubGhzCapture}
           handleToggleDirectCapture={handleToggleDirectCapture}
           handleTrimCapture={handleTrimCapture}
+          importPanel={showSubImport ? renderUniversalImportPanel() : null}
+          ingestCaptures={ingestCaptures}
           onSaveToEvidence={onSaveToEvidence}
+          openBusPreset={openBusPreset}
+          openQuickhackDraft={openQuickhackDraft}
           openSaveCaptureAsQuickhack={openSaveCaptureAsQuickhack}
-          renderCopilotDrawer={renderCopilotDrawer}
-          renderUniversalImportPanel={renderUniversalImportPanel}
-          setActiveCapture={setActiveCapture}
-          setBanner={setBanner}
-          setBusPreset={setBusPreset}
-          setDiscoverScenario={setDiscoverScenario}
-          setEditingDraft={setEditingDraft}
-          setMainMode={setMainMode}
-          setQuickhacks={setQuickhacks}
-          setRecentCaptures={setRecentCaptures}
-          setShowSubImport={setShowSubImport}
           setSubGhzFreqMHz={setSubGhzFreqMHz}
           setSubGhzModulation={setSubGhzModulation}
-          setTrimEndIdx={setTrimEndIdx}
-          setTrimStartIdx={setTrimStartIdx}
-          showCopilot={showCopilot}
-          showSubImport={showSubImport}
+          setTrimWindow={setTrimWindow}
           subGhzFreqMHz={subGhzFreqMHz}
           subGhzModulation={subGhzModulation}
+          toggleImport={toggleImport}
           trimEndIdx={trimEndIdx}
           trimStartIdx={trimStartIdx}
+          upsertQuickhack={upsertQuickhack}
         />
       )}
 
@@ -1253,17 +1336,15 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       {mainMode === 'analyze' && (
         <CyberdeckAnalyzeStage
           activeCapture={activeCapture}
-          bitDiffResult={bitDiffResult}
-          bitMatrix={bitMatrix}
+          analysis={analysis}
           codeBundle={codeBundle}
           compareCapture={compareCapture}
           compareCaptureId={compareCaptureId}
+          copilotDrawer={showCopilot ? renderCopilotDrawer() : null}
           deckStatus={deckStatus}
           decodeInvertBits={decodeInvertBits}
           decodeLsbFirst={decodeLsbFirst}
-          decodedData={decodedData}
           demoPreset={demoPreset}
-          diffResult={diffResult}
           displayedCapture={displayedCapture}
           handleExtractAllUniqueFrames={handleExtractAllUniqueFrames}
           handleIsolateFrame={handleIsolateFrame}
@@ -1271,54 +1352,40 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
           handleReplayCapture={handleReplayCapture}
           handleTransformSignal={handleTransformSignal}
           handleTrimCapture={handleTrimCapture}
+          importPanel={showSubImport ? renderUniversalImportPanel() : null}
           onSaveToEvidence={onSaveToEvidence}
           openSaveCaptureAsQuickhack={openSaveCaptureAsQuickhack}
           recentCaptures={recentCaptures}
-          renderCopilotDrawer={renderCopilotDrawer}
-          renderUniversalImportPanel={renderUniversalImportPanel}
-          retargetFreqMHz={retargetFreqMHz}
-          retargetKind={retargetKind}
-          retargetMod={retargetMod}
+          retarget={retarget}
+          selectCapture={selectCapture}
           selectedQuickhack={selectedQuickhack}
-          setActiveCapture={setActiveCapture}
           setCompareCaptureId={setCompareCaptureId}
           setDecodeInvertBits={setDecodeInvertBits}
           setDecodeLsbFirst={setDecodeLsbFirst}
           setDemoPreset={setDemoPreset}
-          setRetargetFreqMHz={setRetargetFreqMHz}
-          setRetargetKind={setRetargetKind}
-          setRetargetMod={setRetargetMod}
-          setShowSubImport={setShowSubImport}
-          setTrimEndIdx={setTrimEndIdx}
-          setTrimStartIdx={setTrimStartIdx}
-          showCopilot={showCopilot}
-          showSubImport={showSubImport}
-          signalStats={signalStats}
-          signalStructure={signalStructure}
+          setTrimWindow={setTrimWindow}
+          toggleImport={toggleImport}
           trimEndIdx={trimEndIdx}
           trimStartIdx={trimStartIdx}
           txButtonLabel={txButtonLabel}
+          updateRetarget={updateRetarget}
         />
       )}
 
       {/* ==================== MODE D: 3 · FORGE (SIGNAL FORGE + ENCODER + FLASH SLOTS) ==================== */}
       {mainMode === 'forge' && (
         <CyberdeckForgeStage
+          copilotDrawer={showCopilot ? renderCopilotDrawer() : null}
           deckStatus={deckStatus}
           displayedCapture={displayedCapture}
+          flashSlotsPanel={renderFlashSlotsPanel()}
+          goToScenario={goToScenario}
           handleReplayCapture={handleReplayCapture}
+          importPanel={showSubImport ? renderUniversalImportPanel() : null}
+          ingestCaptures={ingestCaptures}
+          openQuickhackDraft={openQuickhackDraft}
           openSaveCaptureAsQuickhack={openSaveCaptureAsQuickhack}
-          renderCopilotDrawer={renderCopilotDrawer}
-          renderFlashSlotsPanel={renderFlashSlotsPanel}
-          renderUniversalImportPanel={renderUniversalImportPanel}
-          setActiveCapture={setActiveCapture}
-          setDiscoverScenario={setDiscoverScenario}
-          setEditingDraft={setEditingDraft}
-          setMainMode={setMainMode}
-          setRecentCaptures={setRecentCaptures}
-          setShowSubImport={setShowSubImport}
-          showCopilot={showCopilot}
-          showSubImport={showSubImport}
+          toggleImport={toggleImport}
         />
       )}
 

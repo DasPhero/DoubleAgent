@@ -2,12 +2,12 @@
 import React from 'react';
 import { CyberIcon } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
-import { kindToDiscoverScenario, type MainMode, type QuickhackDraftForm } from './cyberdeckModel';
-import type { DiscoverScenarioId } from './cyberdeckFieldGuides';
+import { type QuickhackDraftForm } from './cyberdeckModel';
 import type { DeckDeviceInfo, QuickhackCodeBundle, QuickhackItem, SignalCapture, SignalKind } from '../types/cyberdeck';
 
 export interface QuickhackInspectorPanelProps {
   activeCodeText: string;
+  closeDraft: () => void;
   codeBundle: QuickhackCodeBundle | null;
   codeFormat: 'bridge' | 'arduino' | 'flipper' | 'raw';
   confirmDeleteQhId: string;
@@ -15,6 +15,7 @@ export interface QuickhackInspectorPanelProps {
   deckStatus: DeckDeviceInfo;
   displayedCapture: SignalCapture | null;
   editingDraft: QuickhackDraftForm | null;
+  flashSlotsPanel: React.ReactNode;
   handleCopyCode: () => Promise<void>;
   handleDeleteQuickhack: (id: string) => Promise<void>;
   handleExportCodeFile: () => Promise<void>;
@@ -22,26 +23,21 @@ export interface QuickhackInspectorPanelProps {
   handleSaveDraftQuickhack: (e: React.FormEvent) => Promise<void>;
   occupiedSlots: number;
   openEditQuickhack: (qh: QuickhackItem) => void;
+  openQuickhackInDiscover: (qh: QuickhackItem) => void;
   pinDraft: Record<string, number>;
+  pinsPanel: React.ReactNode;
   qhInspectorTab: 'briefing' | 'code' | 'slots';
-  renderFlashSlotsPanel: () => React.ReactNode;
-  renderPinsPanel: () => React.ReactNode;
+  selectCapture: (cap: SignalCapture | null, opts?: { analyze?: boolean }) => void;
   selectedQuickhack: QuickhackItem | null;
-  setActiveCapture: React.Dispatch<React.SetStateAction<SignalCapture | null>>;
   setCodeFormat: React.Dispatch<React.SetStateAction<'bridge' | 'arduino' | 'flipper' | 'raw'>>;
   setConfirmDeleteQhId: React.Dispatch<React.SetStateAction<string>>;
-  setCopilotTab: React.Dispatch<React.SetStateAction<'guide' | 'wire' | 'pins'>>;
-  setDiscoverScenario: React.Dispatch<React.SetStateAction<DiscoverScenarioId>>;
-  setEditingDraft: React.Dispatch<React.SetStateAction<QuickhackDraftForm | null>>;
-  setMainMode: React.Dispatch<React.SetStateAction<MainMode>>;
   setQhInspectorTab: React.Dispatch<React.SetStateAction<'briefing' | 'code' | 'slots'>>;
-  setShowCopilot: React.Dispatch<React.SetStateAction<boolean>>;
-  setSubGhzFreqMHz: React.Dispatch<React.SetStateAction<number>>;
-  setSubGhzModulation: React.Dispatch<React.SetStateAction<'OOK' | '2-FSK'>>;
+  updateDraft: (patch: Partial<QuickhackDraftForm>) => void;
 }
 
 export function QuickhackInspectorPanel({
   activeCodeText,
+  closeDraft,
   codeBundle,
   codeFormat,
   confirmDeleteQhId,
@@ -49,6 +45,7 @@ export function QuickhackInspectorPanel({
   deckStatus,
   displayedCapture,
   editingDraft,
+  flashSlotsPanel,
   handleCopyCode,
   handleDeleteQuickhack,
   handleExportCodeFile,
@@ -56,22 +53,16 @@ export function QuickhackInspectorPanel({
   handleSaveDraftQuickhack,
   occupiedSlots,
   openEditQuickhack,
+  openQuickhackInDiscover,
   pinDraft,
+  pinsPanel,
   qhInspectorTab,
-  renderFlashSlotsPanel,
-  renderPinsPanel,
+  selectCapture,
   selectedQuickhack,
-  setActiveCapture,
   setCodeFormat,
   setConfirmDeleteQhId,
-  setCopilotTab,
-  setDiscoverScenario,
-  setEditingDraft,
-  setMainMode,
   setQhInspectorTab,
-  setShowCopilot,
-  setSubGhzFreqMHz,
-  setSubGhzModulation,
+  updateDraft,
 }: QuickhackInspectorPanelProps): React.JSX.Element {
   return (
     <section className="cyberdeck-panel cyberdeck-deck-detail" aria-label="Quickhack Inspector">
@@ -85,7 +76,7 @@ export function QuickhackInspectorPanel({
             <button
               type="button"
               className="cyber-hud-btn btn-sm btn-cancel"
-              onClick={() => setEditingDraft(null)}
+              onClick={closeDraft}
             >
               CANCEL
             </button>
@@ -101,7 +92,7 @@ export function QuickhackInspectorPanel({
                   aria-label="Quickhack Name"
                   placeholder="e.g. SUB-GHZ: GATE 868 CH1"
                   value={editingDraft.name}
-                  onChange={(e) => setEditingDraft({ ...editingDraft, name: e.target.value })}
+                  onChange={(e) => updateDraft({ name: e.target.value })}
                   required
                 />
               </label>
@@ -111,7 +102,7 @@ export function QuickhackInspectorPanel({
                   className="cyber-hud-select"
                   aria-label="Quickhack Kind"
                   value={editingDraft.kind}
-                  onChange={(e) => setEditingDraft({ ...editingDraft, kind: e.target.value as SignalKind })}
+                  onChange={(e) => updateDraft({ kind: e.target.value as SignalKind })}
                 >
                   <option value="ir">IR (38 kHz)</option>
                   <option value="subghz">SUB-GHZ (CC1101)</option>
@@ -132,7 +123,7 @@ export function QuickhackInspectorPanel({
                   aria-label="Quickhack Direction"
                   value={editingDraft.direction}
                   onChange={(e) =>
-                    setEditingDraft({ ...editingDraft, direction: e.target.value as 'tx' | 'rx' })
+                    updateDraft({ direction: e.target.value as 'tx' | 'rx' })
                   }
                 >
                   <option value="tx">TX (Replay / Transmit)</option>
@@ -149,7 +140,7 @@ export function QuickhackInspectorPanel({
                       aria-label="Quickhack Frequency MHz"
                       placeholder="433.92 or 868.35"
                       value={editingDraft.freqMHz}
-                      onChange={(e) => setEditingDraft({ ...editingDraft, freqMHz: e.target.value })}
+                      onChange={(e) => updateDraft({ freqMHz: e.target.value })}
                     />
                   </label>
                   <label className="cyber-field-group">
@@ -158,7 +149,7 @@ export function QuickhackInspectorPanel({
                       className="cyber-hud-select"
                       aria-label="Quickhack Modulation"
                       value={editingDraft.modulation || 'OOK'}
-                      onChange={(e) => setEditingDraft({ ...editingDraft, modulation: e.target.value })}
+                      onChange={(e) => updateDraft({ modulation: e.target.value })}
                     >
                       <option value="OOK">OOK / ASK</option>
                       <option value="2-FSK">2-FSK</option>
@@ -174,7 +165,7 @@ export function QuickhackInspectorPanel({
                   aria-label="Required Pins"
                   placeholder="e.g. ir_tx or cc1101_cs, cc1101_gdo0"
                   value={editingDraft.requiredPinsCsv}
-                  onChange={(e) => setEditingDraft({ ...editingDraft, requiredPinsCsv: e.target.value })}
+                  onChange={(e) => updateDraft({ requiredPinsCsv: e.target.value })}
                 />
               </label>
             </div>
@@ -187,7 +178,7 @@ export function QuickhackInspectorPanel({
                 aria-label="Quickhack Description"
                 placeholder="Short summary of what this quickhack does..."
                 value={editingDraft.description}
-                onChange={(e) => setEditingDraft({ ...editingDraft, description: e.target.value })}
+                onChange={(e) => updateDraft({ description: e.target.value })}
               />
             </label>
 
@@ -199,7 +190,7 @@ export function QuickhackInspectorPanel({
                 aria-label="How It Works"
                 placeholder="Technical behavior, protocol details, timing notes..."
                 value={editingDraft.howItWorks}
-                onChange={(e) => setEditingDraft({ ...editingDraft, howItWorks: e.target.value })}
+                onChange={(e) => updateDraft({ howItWorks: e.target.value })}
               />
             </label>
 
@@ -211,7 +202,7 @@ export function QuickhackInspectorPanel({
                 aria-label="Setup and Wiring"
                 placeholder="Sensor wiring, voltage warnings (3.3V), antenna length..."
                 value={editingDraft.setupNotes}
-                onChange={(e) => setEditingDraft({ ...editingDraft, setupNotes: e.target.value })}
+                onChange={(e) => updateDraft({ setupNotes: e.target.value })}
               />
             </label>
 
@@ -221,7 +212,7 @@ export function QuickhackInspectorPanel({
                   type="checkbox"
                   checked={editingDraft.attachActiveCapture}
                   onChange={(e) =>
-                    setEditingDraft({ ...editingDraft, attachActiveCapture: e.target.checked })
+                    updateDraft({ attachActiveCapture: e.target.checked })
                   }
                 />
                 <span>
@@ -238,7 +229,7 @@ export function QuickhackInspectorPanel({
               <button
                 type="button"
                 className="cyber-hud-btn btn-sm btn-cancel"
-                onClick={() => setEditingDraft(null)}
+                onClick={closeDraft}
               >
                 CANCEL
               </button>
@@ -302,21 +293,7 @@ export function QuickhackInspectorPanel({
                     <button
                       type="button"
                       className="cyber-btn cyber-btn-sm cyber-btn-primary"
-                      onClick={() => {
-                        setDiscoverScenario(kindToDiscoverScenario(selectedQuickhack.kind));
-                        if (selectedQuickhack.parameters?.freq_mhz) {
-                          const parsed = Number(selectedQuickhack.parameters.freq_mhz);
-                          if (!Number.isNaN(parsed) && parsed > 0) setSubGhzFreqMHz(parsed);
-                        }
-                        if (selectedQuickhack.parameters?.modulation === '2-FSK') {
-                          setSubGhzModulation('2-FSK');
-                        } else if (selectedQuickhack.parameters?.modulation === 'OOK') {
-                          setSubGhzModulation('OOK');
-                        }
-                        setMainMode('discover');
-                        setShowCopilot(true);
-                        setCopilotTab('guide');
-                      }}
+                      onClick={() => openQuickhackInDiscover(selectedQuickhack)}
                     >
                       <CyberIcon name="radar" size={12} /> OPEN IN 1 · DISCOVER
                     </button>
@@ -325,10 +302,7 @@ export function QuickhackInspectorPanel({
                     <button
                       type="button"
                       className="cyber-hud-btn btn-sm"
-                      onClick={() => {
-                        setActiveCapture(selectedQuickhack.capture || null);
-                        setMainMode('analyze');
-                      }}
+                      onClick={() => selectCapture(selectedQuickhack.capture || null, { analyze: true })}
                     >
                       <CyberIcon name="wave" size={12} /> OPEN IN 2 · ANALYZE
                     </button>
@@ -419,7 +393,7 @@ export function QuickhackInspectorPanel({
                   <div className="cyberdeck-subcard-title">
                     <CyberIcon name="gear" size={12} /> BOARD PINOUT &amp; LIVE GPIO MAPPING
                   </div>
-                  {renderPinsPanel()}
+                  {pinsPanel}
                 </div>
               </div>
             )}
@@ -470,7 +444,7 @@ export function QuickhackInspectorPanel({
               </div>
             )}
 
-            {qhInspectorTab === 'slots' && renderFlashSlotsPanel()}
+            {qhInspectorTab === 'slots' && flashSlotsPanel}
           </div>
         </>
       )}

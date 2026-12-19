@@ -201,4 +201,14 @@ Known gaps (not done on purpose): no Go-side arming token or firmware band/duty-
 | `CyberdeckFlashSlotsPanel.tsx` | flash slot upload/trigger/clear | own (upload form) |
 | `SignalImportPanel.tsx` | CSV / .sub / raw import | own (text + options) |
 
-The "props" components take the parent's state under the same names (mechanical split, verified by `tsc`); the next refinement step would be to group them into semantic callbacks.
+Children no longer poke individual parent setters for cross-cutting changes. `CyberdeckView` hands them semantic actions, each implemented once:
+
+| Action | Does |
+|---|---|
+| `ingestCaptures(caps, {analyze, banner})` | add to the recent list (dedupe, max 64 via `rememberCaptures`), select the first, optionally jump to ANALYZE |
+| `selectCapture(cap, {analyze})`, `goToMode(mode)`, `goToScenario(id)` | navigation |
+| `openQuickhackDraft(draft)`, `updateDraft(patch)`, `closeDraft()`, `selectQuickhack(id)`, `upsertQuickhack(qh)`, `openQuickhackInDiscover(qh)` | quickhack library / editor |
+| `openBusPreset(preset)`, `toggleImport()`, `setTrimWindow(start, end)`, `updateRetarget(patch)` | workbench |
+| `selectPinBoard(id)`, `updatePin(role, gpio)`, `resetPinsToBoardDefaults()`, `loadPinProfile(prof)` | pin configurator |
+
+Analysis results go to the ANALYZE stage as one `analysis` object; shared panels arrive as ready elements (`copilotDrawer`, `importPanel`, `flashSlotsPanel`, `pinsPanel`). Plain value + setter pairs remain only for simple controlled form fields whose state the parent needs (search, filters, tabs, decode options).

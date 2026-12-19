@@ -11,6 +11,7 @@ export interface CyberdeckPinsPanelProps {
   handleSavePinProfile: () => Promise<void>;
   hasBlockingPinError: boolean;
   highlightedPins: Set<string>;
+  loadPinProfile: (prof: BoardPinoutProfile) => void;
   newPinProfileName: string;
   pinAppliedMsg: string;
   pinBoardId: string;
@@ -18,10 +19,10 @@ export interface CyberdeckPinsPanelProps {
   pinIssues: PinValidationIssue[];
   pinProfiles: BoardPinoutProfile[];
   pinsDirty: boolean;
+  resetPinsToBoardDefaults: () => void;
+  selectPinBoard: (boardId: string) => void;
   setNewPinProfileName: React.Dispatch<React.SetStateAction<string>>;
-  setPinAppliedMsg: React.Dispatch<React.SetStateAction<string>>;
-  setPinBoardId: React.Dispatch<React.SetStateAction<string>>;
-  setPinDraft: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  updatePin: (role: string, gpio: number) => void;
 }
 
 export function CyberdeckPinsPanel({
@@ -32,6 +33,7 @@ export function CyberdeckPinsPanel({
   handleSavePinProfile,
   hasBlockingPinError,
   highlightedPins,
+  loadPinProfile,
   newPinProfileName,
   pinAppliedMsg,
   pinBoardId,
@@ -39,10 +41,10 @@ export function CyberdeckPinsPanel({
   pinIssues,
   pinProfiles,
   pinsDirty,
+  resetPinsToBoardDefaults,
+  selectPinBoard,
   setNewPinProfileName,
-  setPinAppliedMsg,
-  setPinBoardId,
-  setPinDraft,
+  updatePin,
 }: CyberdeckPinsPanelProps): React.JSX.Element {
   return (
     <div className="cyberdeck-pins-panel">
@@ -54,15 +56,7 @@ export function CyberdeckPinsPanel({
           id="cyberdeck-board-select"
           className="cyber-hud-select"
           value={pinBoardId}
-          onChange={(e) => {
-            const nextId = e.target.value;
-            setPinBoardId(nextId);
-            const spec = boards.find((b) => b.id === nextId);
-            if (spec) {
-              setPinDraft({ ...spec.defaultPins });
-              setPinAppliedMsg('');
-            }
-          }}
+          onChange={(e) => selectPinBoard(e.target.value)}
         >
           {boards.map((b) => (
             <option key={b.id} value={b.id}>
@@ -93,12 +87,7 @@ export function CyberdeckPinsPanel({
                 type="number"
                 className="cyber-hud-input pin-input"
                 value={pinDraft[role]}
-                onChange={(e) =>
-                  setPinDraft((prev) => ({
-                    ...prev,
-                    [role]: Number(e.target.value),
-                  }))
-                }
+                onChange={(e) => updatePin(role, Number(e.target.value))}
               />
             </label>
           ))}
@@ -119,12 +108,7 @@ export function CyberdeckPinsPanel({
         <button
           type="button"
           className="cyber-hud-btn btn-sm"
-          onClick={() => {
-            if (activeBoardSpec) {
-              setPinDraft({ ...activeBoardSpec.defaultPins });
-              setPinAppliedMsg('');
-            }
-          }}
+          onClick={resetPinsToBoardDefaults}
         >
           RESET DEFAULTS
         </button>
@@ -171,10 +155,7 @@ export function CyberdeckPinsPanel({
               key={prof.id}
               type="button"
               className="cyber-pill-btn"
-              onClick={() => {
-                setPinBoardId(prof.boardId);
-                setPinDraft({ ...prof.pins });
-              }}
+              onClick={() => loadPinProfile(prof)}
             >
               {prof.name} ({prof.boardId})
             </button>

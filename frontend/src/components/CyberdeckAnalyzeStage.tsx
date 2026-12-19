@@ -5,19 +5,34 @@ import { SignalAnalyzerView } from './SignalAnalyzerView';
 import { BitDiffPanel, BitMatrixPanel, DecodedDataPanel, FrameStructurePanel, TimingTelemetryPanel } from './CyberdeckAnalyzePanels';
 import type { DeckDeviceInfo, MultiSignalBitMatrix, PulseDiffResult, QuickhackCodeBundle, QuickhackItem, SignalBitDiffResult, SignalCapture, SignalDecodedData, SignalStructureAnalysis, SignalTimingStats } from '../types/cyberdeck';
 
-export interface CyberdeckAnalyzeStageProps {
-  activeCapture: SignalCapture | null;
+/** Backend-derived analysis of the inspected capture (computed by CyberdeckView). */
+export interface CyberdeckAnalysis {
+  signalStats: SignalTimingStats | null;
+  decodedData: SignalDecodedData | null;
+  signalStructure: SignalStructureAnalysis | null;
+  diffResult: PulseDiffResult | null;
   bitDiffResult: SignalBitDiffResult | null;
   bitMatrix: MultiSignalBitMatrix | null;
+}
+
+/** Carrier retarget form of the post-processors. */
+export interface RetargetSettings {
+  kind: 'ir' | 'subghz';
+  freqMHz: number;
+  mod: 'OOK' | '2-FSK';
+}
+
+export interface CyberdeckAnalyzeStageProps {
+  activeCapture: SignalCapture | null;
+  analysis: CyberdeckAnalysis;
   codeBundle: QuickhackCodeBundle | null;
   compareCapture: SignalCapture | null;
   compareCaptureId: string;
+  copilotDrawer: React.ReactNode;
   deckStatus: DeckDeviceInfo;
   decodeInvertBits: boolean;
   decodeLsbFirst: boolean;
-  decodedData: SignalDecodedData | null;
   demoPreset: string;
-  diffResult: PulseDiffResult | null;
   displayedCapture: SignalCapture | null;
   handleExtractAllUniqueFrames: () => Promise<void>;
   handleIsolateFrame: (frameIdx: number) => Promise<void>;
@@ -25,48 +40,36 @@ export interface CyberdeckAnalyzeStageProps {
   handleReplayCapture: (cap?: SignalCapture | null) => Promise<void>;
   handleTransformSignal: (action: 'invert' | 'demod38k' | 'retarget' | 'redecode') => Promise<void>;
   handleTrimCapture: (auto: boolean) => Promise<void>;
+  importPanel: React.ReactNode;
   onSaveToEvidence: ((title: string, category: string, content: string) => void) | undefined;
   openSaveCaptureAsQuickhack: (cap: SignalCapture) => void;
   recentCaptures: SignalCapture[];
-  renderCopilotDrawer: () => React.ReactNode;
-  renderUniversalImportPanel: () => React.ReactNode;
-  retargetFreqMHz: number;
-  retargetKind: 'ir' | 'subghz';
-  retargetMod: 'OOK' | '2-FSK';
+  retarget: RetargetSettings;
+  selectCapture: (cap: SignalCapture | null, opts?: { analyze?: boolean }) => void;
   selectedQuickhack: QuickhackItem | null;
-  setActiveCapture: React.Dispatch<React.SetStateAction<SignalCapture | null>>;
   setCompareCaptureId: React.Dispatch<React.SetStateAction<string>>;
   setDecodeInvertBits: React.Dispatch<React.SetStateAction<boolean>>;
   setDecodeLsbFirst: React.Dispatch<React.SetStateAction<boolean>>;
   setDemoPreset: React.Dispatch<React.SetStateAction<string>>;
-  setRetargetFreqMHz: React.Dispatch<React.SetStateAction<number>>;
-  setRetargetKind: React.Dispatch<React.SetStateAction<'ir' | 'subghz'>>;
-  setRetargetMod: React.Dispatch<React.SetStateAction<'OOK' | '2-FSK'>>;
-  setShowSubImport: React.Dispatch<React.SetStateAction<boolean>>;
-  setTrimEndIdx: React.Dispatch<React.SetStateAction<number>>;
-  setTrimStartIdx: React.Dispatch<React.SetStateAction<number>>;
-  showCopilot: boolean;
-  showSubImport: boolean;
-  signalStats: SignalTimingStats | null;
-  signalStructure: SignalStructureAnalysis | null;
+  setTrimWindow: (start: number, end: number) => void;
+  toggleImport: () => void;
   trimEndIdx: number;
   trimStartIdx: number;
   txButtonLabel: string;
+  updateRetarget: (patch: Partial<RetargetSettings>) => void;
 }
 
 export function CyberdeckAnalyzeStage({
   activeCapture,
-  bitDiffResult,
-  bitMatrix,
+  analysis,
   codeBundle,
   compareCapture,
   compareCaptureId,
+  copilotDrawer,
   deckStatus,
   decodeInvertBits,
   decodeLsbFirst,
-  decodedData,
   demoPreset,
-  diffResult,
   displayedCapture,
   handleExtractAllUniqueFrames,
   handleIsolateFrame,
@@ -74,36 +77,26 @@ export function CyberdeckAnalyzeStage({
   handleReplayCapture,
   handleTransformSignal,
   handleTrimCapture,
+  importPanel,
   onSaveToEvidence,
   openSaveCaptureAsQuickhack,
   recentCaptures,
-  renderCopilotDrawer,
-  renderUniversalImportPanel,
-  retargetFreqMHz,
-  retargetKind,
-  retargetMod,
+  retarget,
+  selectCapture,
   selectedQuickhack,
-  setActiveCapture,
   setCompareCaptureId,
   setDecodeInvertBits,
   setDecodeLsbFirst,
   setDemoPreset,
-  setRetargetFreqMHz,
-  setRetargetKind,
-  setRetargetMod,
-  setShowSubImport,
-  setTrimEndIdx,
-  setTrimStartIdx,
-  showCopilot,
-  showSubImport,
-  signalStats,
-  signalStructure,
+  setTrimWindow,
+  toggleImport,
   trimEndIdx,
   trimStartIdx,
   txButtonLabel,
+  updateRetarget,
 }: CyberdeckAnalyzeStageProps): React.JSX.Element {
   return (
-    <div className={`cyberdeck-workbench-split ${showCopilot ? 'with-copilot' : ''}`}>
+    <div className={`cyberdeck-workbench-split ${copilotDrawer ? 'with-copilot' : ''}`}>
       <section className="cyberdeck-panel cyberdeck-workbench-main" aria-label="Signal Analysis and Decoding">
         <div className="cyberdeck-workbench-scroll">
           <div className="cyberdeck-sdr-toolbar">
@@ -116,7 +109,7 @@ export function CyberdeckAnalyzeStage({
                   value={activeCapture?.id || ''}
                   onChange={(e) => {
                     const found = recentCaptures.find((c) => c.id === e.target.value) || null;
-                    setActiveCapture(found);
+                    selectCapture(found);
                   }}
                 >
                   <option value="">
@@ -150,7 +143,7 @@ export function CyberdeckAnalyzeStage({
               <button
                 type="button"
                 className="cyber-hud-btn btn-sm"
-                onClick={() => setShowSubImport((prev) => !prev)}
+                onClick={() => toggleImport()}
                 title="Import Saleae CSV, PulseView CSV, Flipper .sub, or raw microsecond pulse list"
               >
                 <CyberIcon name="download" size={12} /> IMPORT CSV / .SUB
@@ -189,7 +182,7 @@ export function CyberdeckAnalyzeStage({
             </div>
           </div>
 
-          {showSubImport && <div style={{ padding: '0 0.65rem 0.5rem' }}>{renderUniversalImportPanel()}</div>}
+          {importPanel && <div style={{ padding: '0 0.65rem 0.5rem' }}>{importPanel}</div>}
 
           <div className="cyberdeck-analyzer-wrap">
             <SignalAnalyzerView
@@ -197,8 +190,7 @@ export function CyberdeckAnalyzeStage({
               pulseCapture={displayedCapture}
               compareCapture={compareCapture}
               onPulseRangeSelect={(s, e) => {
-                setTrimStartIdx(s);
-                setTrimEndIdx(e);
+                setTrimWindow(s, e);
               }}
             />
           </div>
@@ -218,7 +210,7 @@ export function CyberdeckAnalyzeStage({
                     className="cyber-hud-input pin-input"
                     aria-label="Trim Start Pulse"
                     value={trimStartIdx}
-                    onChange={(e) => setTrimStartIdx(Number(e.target.value))}
+                    onChange={(e) => setTrimWindow(Number(e.target.value), trimEndIdx)}
                   />
                 </label>
                 <label className="cyberdeck-labeled-field">
@@ -230,7 +222,7 @@ export function CyberdeckAnalyzeStage({
                     className="cyber-hud-input pin-input"
                     aria-label="Trim End Pulse"
                     value={trimEndIdx}
-                    onChange={(e) => setTrimEndIdx(Number(e.target.value))}
+                    onChange={(e) => setTrimWindow(trimStartIdx, Number(e.target.value))}
                   />
                 </label>
                 <button
@@ -247,7 +239,7 @@ export function CyberdeckAnalyzeStage({
                 >
                   AUTO-TRIM NOISE
                 </button>
-                {signalStructure && signalStructure.frames.length > 0 && (
+                {analysis.signalStructure && analysis.signalStructure.frames.length > 0 && (
                   <button
                     type="button"
                     className="cyber-hud-btn btn-sm btn-primary"
@@ -274,7 +266,7 @@ export function CyberdeckAnalyzeStage({
                 </button>
                 <button
                   type="button"
-                  className={`cyber-hud-btn btn-sm ${signalStats?.has38kHzCarrier ? 'btn-primary' : ''}`}
+                  className={`cyber-hud-btn btn-sm ${analysis.signalStats?.has38kHzCarrier ? 'btn-primary' : ''}`}
                   onClick={() => void handleTransformSignal('demod38k')}
                   title="Merge <= 45 us carrier gaps from a raw 38 kHz IR LED tap into baseband marks"
                 >
@@ -291,13 +283,13 @@ export function CyberdeckAnalyzeStage({
                 <select
                   className="cyber-hud-select"
                   aria-label="Analyze Target Carrier"
-                  value={retargetKind}
-                  onChange={(e) => setRetargetKind(e.target.value as 'ir' | 'subghz')}
+                  value={retarget.kind}
+                  onChange={(e) => updateRetarget({ kind: e.target.value as 'ir' | 'subghz' })}
                 >
                   <option value="ir">Carrier: IR (38 kHz)</option>
                   <option value="subghz">Carrier: Sub-GHz (CC1101)</option>
                 </select>
-                {retargetKind === 'subghz' && (
+                {retarget.kind === 'subghz' && (
                   <>
                     <input
                       type="number"
@@ -306,14 +298,14 @@ export function CyberdeckAnalyzeStage({
                       max="928"
                       className="cyber-hud-input sdr-freq-input"
                       aria-label="Analyze Target Frequency MHz"
-                      value={retargetFreqMHz}
-                      onChange={(e) => setRetargetFreqMHz(Number(e.target.value))}
+                      value={retarget.freqMHz}
+                      onChange={(e) => updateRetarget({ freqMHz: Number(e.target.value) })}
                     />
                     <select
                       className="cyber-hud-select"
                       aria-label="Analyze Target Modulation"
-                      value={retargetMod}
-                      onChange={(e) => setRetargetMod(e.target.value as 'OOK' | '2-FSK')}
+                      value={retarget.mod}
+                      onChange={(e) => updateRetarget({ mod: e.target.value as 'OOK' | '2-FSK' })}
                     >
                       <option value="OOK">OOK</option>
                       <option value="2-FSK">2-FSK</option>
@@ -365,17 +357,17 @@ export function CyberdeckAnalyzeStage({
             )}
           </div>
 
-          {diffResult && <div className="cyberdeck-diff-summary">{diffResult.summary}</div>}
+          {analysis.diffResult && <div className="cyberdeck-diff-summary">{analysis.diffResult.summary}</div>}
 
-          <BitDiffPanel result={bitDiffResult} />
+          <BitDiffPanel result={analysis.bitDiffResult} />
 
           <BitMatrixPanel
-            matrix={bitMatrix}
+            matrix={analysis.bitMatrix}
             activeCaptureId={displayedCapture?.id}
             compareCaptureId={compareCaptureId}
             onSelectCapture={(id) => {
               const found = recentCaptures.find((c) => c.id === id);
-              if (found) setActiveCapture(found);
+              if (found) selectCapture(found);
             }}
             onToggleCompare={(id) => setCompareCaptureId((prev) => (prev === id ? '' : id))}
           />
@@ -383,24 +375,24 @@ export function CyberdeckAnalyzeStage({
           {displayedCapture && (
             <>
               <DecodedDataPanel
-                data={decodedData}
+                data={analysis.decodedData}
                 lsbFirst={decodeLsbFirst}
                 invertBits={decodeInvertBits}
                 onLsbFirstChange={setDecodeLsbFirst}
                 onInvertBitsChange={setDecodeInvertBits}
               />
               <FrameStructurePanel
-                structure={signalStructure}
+                structure={analysis.signalStructure}
                 onIsolate={(idx) => void handleIsolateFrame(idx)}
                 onExtractAll={() => void handleExtractAllUniqueFrames()}
               />
-              <TimingTelemetryPanel stats={signalStats} rawTimingsUs={displayedCapture.rawTimingsUs || []} />
+              <TimingTelemetryPanel stats={analysis.signalStats} rawTimingsUs={displayedCapture.rawTimingsUs || []} />
             </>
           )}
         </div>
       </section>
 
-      {showCopilot && renderCopilotDrawer()}
+      {copilotDrawer}
     </div>
   );
 }

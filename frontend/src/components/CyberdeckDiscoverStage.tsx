@@ -10,80 +10,69 @@ import { IotProtocolsView } from './IotProtocolsView';
 import { CollectorView } from './CollectorView';
 import { DISCOVER_SCENARIOS } from './cyberdeckFieldGuides';
 import { SUBGHZ_FREQ_PRESETS, type MainMode, type QuickhackDraftForm } from './cyberdeckModel';
-import type { BannerMessage } from './cyberdeckHooks';
 import type { DiscoverScenarioId } from './cyberdeckFieldGuides';
 import type { BusFramePreset } from './LogicAndBusView';
 import type { DeckDeviceInfo, QuickhackItem, SignalCapture } from '../types/cyberdeck';
 
 export interface CyberdeckDiscoverStageProps {
   busPreset: BusFramePreset | null;
+  copilotDrawer: React.ReactNode;
   deckStatus: DeckDeviceInfo;
   discoverScenario: DiscoverScenarioId;
   displayedCapture: SignalCapture | null;
+  goToMode: (mode: MainMode) => void;
+  goToScenario: (id: DiscoverScenarioId) => void;
   handleSimulateIRCapture: () => Promise<void>;
   handleSimulateSubGhzCapture: () => Promise<void>;
   handleToggleDirectCapture: (kind: 'ir' | 'subghz') => Promise<void>;
   handleTrimCapture: (auto: boolean) => Promise<void>;
+  importPanel: React.ReactNode;
+  ingestCaptures: (caps: SignalCapture[], opts?: { analyze?: boolean; banner?: string }) => void;
   onSaveToEvidence: ((title: string, category: string, content: string) => void) | undefined;
+  openBusPreset: (preset: BusFramePreset) => void;
+  openQuickhackDraft: (draft: QuickhackDraftForm) => void;
   openSaveCaptureAsQuickhack: (cap: SignalCapture) => void;
-  renderCopilotDrawer: () => React.ReactNode;
-  renderUniversalImportPanel: () => React.ReactNode;
-  setActiveCapture: React.Dispatch<React.SetStateAction<SignalCapture | null>>;
-  setBanner: React.Dispatch<React.SetStateAction<BannerMessage | null>>;
-  setBusPreset: React.Dispatch<React.SetStateAction<BusFramePreset | null>>;
-  setDiscoverScenario: React.Dispatch<React.SetStateAction<DiscoverScenarioId>>;
-  setEditingDraft: React.Dispatch<React.SetStateAction<QuickhackDraftForm | null>>;
-  setMainMode: React.Dispatch<React.SetStateAction<MainMode>>;
-  setQuickhacks: React.Dispatch<React.SetStateAction<QuickhackItem[]>>;
-  setRecentCaptures: React.Dispatch<React.SetStateAction<SignalCapture[]>>;
-  setShowSubImport: React.Dispatch<React.SetStateAction<boolean>>;
   setSubGhzFreqMHz: React.Dispatch<React.SetStateAction<number>>;
   setSubGhzModulation: React.Dispatch<React.SetStateAction<'OOK' | '2-FSK'>>;
-  setTrimEndIdx: React.Dispatch<React.SetStateAction<number>>;
-  setTrimStartIdx: React.Dispatch<React.SetStateAction<number>>;
-  showCopilot: boolean;
-  showSubImport: boolean;
+  setTrimWindow: (start: number, end: number) => void;
   subGhzFreqMHz: number;
   subGhzModulation: 'OOK' | '2-FSK';
+  toggleImport: () => void;
   trimEndIdx: number;
   trimStartIdx: number;
+  upsertQuickhack: (qh: QuickhackItem) => void;
 }
 
 export function CyberdeckDiscoverStage({
   busPreset,
+  copilotDrawer,
   deckStatus,
   discoverScenario,
   displayedCapture,
+  goToMode,
+  goToScenario,
   handleSimulateIRCapture,
   handleSimulateSubGhzCapture,
   handleToggleDirectCapture,
   handleTrimCapture,
+  importPanel,
+  ingestCaptures,
   onSaveToEvidence,
+  openBusPreset,
+  openQuickhackDraft,
   openSaveCaptureAsQuickhack,
-  renderCopilotDrawer,
-  renderUniversalImportPanel,
-  setActiveCapture,
-  setBanner,
-  setBusPreset,
-  setDiscoverScenario,
-  setEditingDraft,
-  setMainMode,
-  setQuickhacks,
-  setRecentCaptures,
-  setShowSubImport,
   setSubGhzFreqMHz,
   setSubGhzModulation,
-  setTrimEndIdx,
-  setTrimStartIdx,
-  showCopilot,
-  showSubImport,
+  setTrimWindow,
   subGhzFreqMHz,
   subGhzModulation,
+  toggleImport,
   trimEndIdx,
   trimStartIdx,
+  upsertQuickhack,
 }: CyberdeckDiscoverStageProps): React.JSX.Element {
   return (
-    <div className={`cyberdeck-workbench-split ${showCopilot ? 'with-copilot' : ''}`}>
+    <div className={`cyberdeck-workbench-split ${copilotDrawer ? 'with-copilot' : ''}`}>
       <section className="cyberdeck-panel cyberdeck-workbench-main" aria-label="Discover and Capture Workbench">
         <div className="cyberdeck-scenario-bar" role="tablist" aria-label="Discovery Scenarios">
           {DISCOVER_SCENARIOS.map((sc) => (
@@ -93,7 +82,7 @@ export function CyberdeckDiscoverStage({
               role="tab"
               aria-selected={discoverScenario === sc.id}
               className={`cyber-pill-btn ${discoverScenario === sc.id ? 'active' : ''}`}
-              onClick={() => setDiscoverScenario(sc.id)}
+              onClick={() => goToScenario(sc.id)}
             >
               <CyberIcon name={sc.icon} size={11} /> {sc.shortLabel}
             </button>
@@ -104,13 +93,7 @@ export function CyberdeckDiscoverStage({
           {discoverScenario === 'sdr-spectrum' ? (
             <SdrSpectrumView
               onExtractedCapture={(cap) => {
-                setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
-                setActiveCapture(cap);
-                setMainMode('analyze');
-                setBanner({
-                  kind: 'success',
-                  text: `Loaded ${cap.name} (${cap.pulseCount ?? 0} pulses) into 2 · ANALYZE.`,
-                });
+                ingestCaptures([cap], { analyze: true, banner: `Loaded ${cap.name} (${cap.pulseCount ?? 0} pulses) into 2 · ANALYZE.` });
               }}
             />
           ) : discoverScenario === 'blind-probe' || discoverScenario === 'bus-tools' ? (
@@ -119,24 +102,11 @@ export function CyberdeckDiscoverStage({
               section={discoverScenario === 'bus-tools' ? 'bus' : 'probe'}
               initialBusPreset={busPreset}
               onExtractedSignal={(cap) => {
-                setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
-                setActiveCapture(cap);
-                setMainMode('analyze');
-                setBanner({
-                  kind: 'success',
-                  text: `Extracted "${cap.name}" (${cap.protocol || 'RAW'} · ${cap.pulseCount ?? 0} pulses) into 2 · ANALYZE.`,
-                });
+                ingestCaptures([cap], { analyze: true, banner: `Extracted "${cap.name}" (${cap.protocol || 'RAW'} · ${cap.pulseCount ?? 0} pulses) into 2 · ANALYZE.` });
               }}
-              onSendBusPreset={(preset) => {
-                setBusPreset({ ...preset });
-                setDiscoverScenario('bus-tools');
-                setBanner({
-                  kind: 'success',
-                  text: `Loaded decoded ${preset.protocol} bytes (${preset.addressHex ? `${preset.addressHex} -> ` : ''}${preset.hexBytes}) into BUS TOOLS.`,
-                });
-              }}
+              onSendBusPreset={openBusPreset}
               onSaveBusQuickhack={(preset) => {
-                setEditingDraft({
+                openQuickhackDraft({
                   id: '',
                   name: `${preset.protocol}: ${preset.addressHex ? `${preset.addressHex} ` : ''}${preset.hexBytes || 'CMD'}`.slice(0, 48),
                   kind: 'bus',
@@ -159,14 +129,13 @@ export function CyberdeckDiscoverStage({
                         : '',
                   attachActiveCapture: false,
                 });
-                setMainMode('quickhacks');
               }}
             />
           ) : discoverScenario === 'rfid-nfc' ? (
             <RfidNfcView
               deckStatus={deckStatus}
               onSavedTagQuickhack={(qh) => {
-                setQuickhacks((prev) => [...prev.filter((x) => x.id !== qh.id), qh]);
+                upsertQuickhack(qh);
               }}
               onSaveToEvidence={onSaveToEvidence}
             />
@@ -174,7 +143,7 @@ export function CyberdeckDiscoverStage({
             <WirelessAuditView
               deckStatus={deckStatus}
               onSavedQuickhack={(qh) => {
-                setQuickhacks((prev) => [...prev.filter((x) => x.id !== qh.id), qh]);
+                upsertQuickhack(qh);
               }}
               onSaveToEvidence={onSaveToEvidence}
             />
@@ -188,15 +157,7 @@ export function CyberdeckDiscoverStage({
             <CollectorView
               deckStatus={deckStatus}
               onImportedCaptures={(captures, summary) => {
-                if (captures.length > 0) {
-                  setRecentCaptures((prev) => {
-                    const ids = new Set(captures.map((c) => c.id));
-                    return [...captures, ...prev.filter((c) => !ids.has(c.id))].slice(0, 64);
-                  });
-                  setActiveCapture(captures[0]);
-                  setMainMode('analyze');
-                  setBanner({ kind: 'success', text: summary });
-                }
+                ingestCaptures(captures, { analyze: true, banner: summary });
               }}
               onSaveToEvidence={onSaveToEvidence}
             />
@@ -280,7 +241,7 @@ export function CyberdeckDiscoverStage({
                 <button
                   type="button"
                   className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-                  onClick={() => setShowSubImport((prev) => !prev)}
+                  onClick={() => toggleImport()}
                 >
                   <CyberIcon name="download" size={13} /> IMPORT CSV / .SUB
                 </button>
@@ -290,7 +251,7 @@ export function CyberdeckDiscoverStage({
                     <button
                       type="button"
                       className="cyber-hud-btn btn-sm"
-                      onClick={() => setMainMode('analyze')}
+                      onClick={() => goToMode('analyze')}
                     >
                       <CyberIcon name="wave" size={12} /> INSPECT IN 2 · ANALYZE
                     </button>
@@ -305,15 +266,14 @@ export function CyberdeckDiscoverStage({
                 )}
               </div>
 
-              {showSubImport && renderUniversalImportPanel()}
+              {importPanel}
 
               <div className="cyberdeck-analyzer-wrap">
                 <SignalAnalyzerView
                   mode="pulse"
                   pulseCapture={displayedCapture}
                   onPulseRangeSelect={(s, e) => {
-                    setTrimStartIdx(s);
-                    setTrimEndIdx(e);
+                    setTrimWindow(s, e);
                   }}
                 />
               </div>
@@ -332,7 +292,7 @@ export function CyberdeckDiscoverStage({
                       className="cyber-hud-input pin-input"
                       aria-label="Discover Crop Start Pulse"
                       value={trimStartIdx}
-                      onChange={(e) => setTrimStartIdx(Number(e.target.value))}
+                      onChange={(e) => setTrimWindow(Number(e.target.value), trimEndIdx)}
                     />
                   </label>
                   <label className="cyberdeck-labeled-field">
@@ -344,7 +304,7 @@ export function CyberdeckDiscoverStage({
                       className="cyber-hud-input pin-input"
                       aria-label="Discover Crop End Pulse"
                       value={trimEndIdx}
-                      onChange={(e) => setTrimEndIdx(Number(e.target.value))}
+                      onChange={(e) => setTrimWindow(trimStartIdx, Number(e.target.value))}
                     />
                   </label>
                   <button
@@ -368,7 +328,7 @@ export function CyberdeckDiscoverStage({
         </div>
       </section>
 
-      {showCopilot && renderCopilotDrawer()}
+      {copilotDrawer}
     </div>
   );
 }

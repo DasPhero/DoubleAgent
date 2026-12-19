@@ -2,62 +2,49 @@
 import React from 'react';
 import { CyberIcon } from './CyberIcon';
 import { SignalForgeView } from './SignalForgeView';
-import { emptyDraftForm, type MainMode, type QuickhackDraftForm } from './cyberdeckModel';
+import { emptyDraftForm, type QuickhackDraftForm } from './cyberdeckModel';
 import type { DiscoverScenarioId } from './cyberdeckFieldGuides';
 import type { DeckDeviceInfo, SignalCapture } from '../types/cyberdeck';
 
 export interface CyberdeckForgeStageProps {
+  copilotDrawer: React.ReactNode;
   deckStatus: DeckDeviceInfo;
   displayedCapture: SignalCapture | null;
+  flashSlotsPanel: React.ReactNode;
+  goToScenario: (id: DiscoverScenarioId) => void;
   handleReplayCapture: (cap?: SignalCapture | null) => Promise<void>;
+  importPanel: React.ReactNode;
+  ingestCaptures: (caps: SignalCapture[], opts?: { analyze?: boolean; banner?: string }) => void;
+  openQuickhackDraft: (draft: QuickhackDraftForm) => void;
   openSaveCaptureAsQuickhack: (cap: SignalCapture) => void;
-  renderCopilotDrawer: () => React.ReactNode;
-  renderFlashSlotsPanel: () => React.ReactNode;
-  renderUniversalImportPanel: () => React.ReactNode;
-  setActiveCapture: React.Dispatch<React.SetStateAction<SignalCapture | null>>;
-  setDiscoverScenario: React.Dispatch<React.SetStateAction<DiscoverScenarioId>>;
-  setEditingDraft: React.Dispatch<React.SetStateAction<QuickhackDraftForm | null>>;
-  setMainMode: React.Dispatch<React.SetStateAction<MainMode>>;
-  setRecentCaptures: React.Dispatch<React.SetStateAction<SignalCapture[]>>;
-  setShowSubImport: React.Dispatch<React.SetStateAction<boolean>>;
-  showCopilot: boolean;
-  showSubImport: boolean;
+  toggleImport: () => void;
 }
 
 export function CyberdeckForgeStage({
+  copilotDrawer,
   deckStatus,
   displayedCapture,
+  flashSlotsPanel,
+  goToScenario,
   handleReplayCapture,
+  importPanel,
+  ingestCaptures,
+  openQuickhackDraft,
   openSaveCaptureAsQuickhack,
-  renderCopilotDrawer,
-  renderFlashSlotsPanel,
-  renderUniversalImportPanel,
-  setActiveCapture,
-  setDiscoverScenario,
-  setEditingDraft,
-  setMainMode,
-  setRecentCaptures,
-  setShowSubImport,
-  showCopilot,
-  showSubImport,
+  toggleImport,
 }: CyberdeckForgeStageProps): React.JSX.Element {
   return (
-    <div className={`cyberdeck-workbench-split ${showCopilot ? 'with-copilot' : ''}`}>
+    <div className={`cyberdeck-workbench-split ${copilotDrawer ? 'with-copilot' : ''}`}>
       <section className="cyberdeck-panel cyberdeck-workbench-main" aria-label="Signal Forge and Encoder">
         <div className="cyberdeck-workbench-scroll cyberdeck-forge-scroll">
           <SignalForgeView
             deckStatus={deckStatus}
             onSignalForged={(cap, openAnalyze) => {
-              setRecentCaptures((prev) => [cap, ...prev.filter((c) => c.id !== cap.id)].slice(0, 64));
-              setActiveCapture(cap);
-              if (openAnalyze) setMainMode('analyze');
+              ingestCaptures([cap], { analyze: openAnalyze });
             }}
             onReplayCapture={(cap) => void handleReplayCapture(cap)}
             onSaveAsQuickhack={(cap) => openSaveCaptureAsQuickhack(cap)}
-            onOpenRfidMagic={() => {
-              setDiscoverScenario('rfid-nfc');
-              setMainMode('discover');
-            }}
+            onOpenRfidMagic={() => goToScenario('rfid-nfc')}
           />
 
           <div className="cyber-hud-card cyberdeck-subcard">
@@ -71,50 +58,41 @@ export function CyberdeckForgeStage({
               <button
                 type="button"
                 className="cyber-btn cyber-btn-sm cyber-btn-primary"
-                onClick={() => {
-                  setEditingDraft(emptyDraftForm('subghz', Boolean(displayedCapture)));
-                  setMainMode('quickhacks');
-                }}
+                onClick={() => openQuickhackDraft(emptyDraftForm('subghz', Boolean(displayedCapture)))}
               >
                 <CyberIcon name="plus" size={12} /> FORGE CUSTOM QUICKHACK
               </button>
               <button
                 type="button"
                 className="cyber-btn cyber-btn-sm cyber-btn-secondary"
-                onClick={() => setShowSubImport((prev) => !prev)}
+                onClick={() => toggleImport()}
               >
                 <CyberIcon name="download" size={12} /> IMPORT CSV / .SUB
               </button>
               <button
                 type="button"
                 className="cyber-hud-btn btn-sm"
-                onClick={() => {
-                  setDiscoverScenario('bus-tools');
-                  setMainMode('discover');
-                }}
+                onClick={() => goToScenario('bus-tools')}
               >
                 <CyberIcon name="serial" size={12} /> BUS TOOLS (I2C/SPI/UART)
               </button>
               <button
                 type="button"
                 className="cyber-hud-btn btn-sm"
-                onClick={() => {
-                  setDiscoverScenario('rfid-nfc');
-                  setMainMode('discover');
-                }}
+                onClick={() => goToScenario('rfid-nfc')}
               >
                 <CyberIcon name="key" size={12} /> RFID / NFC / MAGIC
               </button>
             </div>
 
-            {showSubImport && renderUniversalImportPanel()}
+            {importPanel}
           </div>
 
-          {renderFlashSlotsPanel()}
+          {flashSlotsPanel}
         </div>
       </section>
 
-      {showCopilot && renderCopilotDrawer()}
+      {copilotDrawer}
     </div>
   );
 }

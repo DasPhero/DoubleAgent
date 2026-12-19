@@ -14,7 +14,7 @@ export interface CyberdeckCopilotDrawerProps {
   mainMode: MainMode;
   pinBoardId: string;
   pinDraft: Record<string, number>;
-  renderPinsPanel: () => React.ReactNode;
+  pinsPanel: React.ReactNode;
   setCopilotTab: React.Dispatch<React.SetStateAction<'guide' | 'wire' | 'pins'>>;
   subGhzFreqMHz: number;
   subGhzModulation: 'OOK' | '2-FSK';
@@ -29,7 +29,7 @@ export function CyberdeckCopilotDrawer({
   mainMode,
   pinBoardId,
   pinDraft,
-  renderPinsPanel,
+  pinsPanel,
   setCopilotTab,
   subGhzFreqMHz,
   subGhzModulation,
@@ -207,7 +207,7 @@ export function CyberdeckCopilotDrawer({
         </div>
       )}
 
-      {copilotTab === 'pins' && renderPinsPanel()}
+      {copilotTab === 'pins' && pinsPanel}
     </div>
   </aside>
   );

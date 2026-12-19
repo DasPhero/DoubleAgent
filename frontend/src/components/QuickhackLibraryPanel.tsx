@@ -1,7 +1,7 @@
 // QuickhackLibraryPanel: extracted from CyberdeckView (F-50). Props mirror the parent's state 1:1.
 import React from 'react';
 import { CyberIcon } from './CyberIcon';
-import { emptyDraftForm, kindToIcon, SIGNAL_KIND_FILTERS, type MainMode, type QuickhackDraftForm } from './cyberdeckModel';
+import { emptyDraftForm, kindToIcon, SIGNAL_KIND_FILTERS, type QuickhackDraftForm } from './cyberdeckModel';
 import type { QuickhackItem, SignalCapture, SignalKind } from '../types/cyberdeck';
 
 export interface QuickhackLibraryPanelProps {
@@ -13,19 +13,18 @@ export interface QuickhackLibraryPanelProps {
   handleListKeyDown: (e: React.KeyboardEvent) => void;
   kindFilter: 'all' | SignalKind;
   leftTab: 'quickhacks' | 'signals';
+  openQuickhackDraft: (draft: QuickhackDraftForm) => void;
   openSaveCaptureAsQuickhack: (cap: SignalCapture) => void;
   quickhacks: QuickhackItem[];
   recentCaptures: SignalCapture[];
   searchQuery: string;
+  selectCapture: (cap: SignalCapture | null, opts?: { analyze?: boolean }) => void;
+  selectQuickhack: (id: string) => void;
   selectedQuickhack: QuickhackItem | null;
-  setActiveCapture: React.Dispatch<React.SetStateAction<SignalCapture | null>>;
   setConfirmDeleteQhId: React.Dispatch<React.SetStateAction<string>>;
-  setEditingDraft: React.Dispatch<React.SetStateAction<QuickhackDraftForm | null>>;
   setKindFilter: React.Dispatch<React.SetStateAction<'all' | SignalKind>>;
   setLeftTab: React.Dispatch<React.SetStateAction<'quickhacks' | 'signals'>>;
-  setMainMode: React.Dispatch<React.SetStateAction<MainMode>>;
   setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
-  setSelectedId: React.Dispatch<React.SetStateAction<string>>;
   setSourceFilter: React.Dispatch<React.SetStateAction<'all' | 'custom' | 'builtin'>>;
   sourceFilter: 'all' | 'custom' | 'builtin';
 }
@@ -39,19 +38,18 @@ export function QuickhackLibraryPanel({
   handleListKeyDown,
   kindFilter,
   leftTab,
+  openQuickhackDraft,
   openSaveCaptureAsQuickhack,
   quickhacks,
   recentCaptures,
   searchQuery,
+  selectCapture,
+  selectQuickhack,
   selectedQuickhack,
-  setActiveCapture,
   setConfirmDeleteQhId,
-  setEditingDraft,
   setKindFilter,
   setLeftTab,
-  setMainMode,
   setSearchQuery,
-  setSelectedId,
   setSourceFilter,
   sourceFilter,
 }: QuickhackLibraryPanelProps): React.JSX.Element {
@@ -81,7 +79,7 @@ export function QuickhackLibraryPanel({
         <button
           type="button"
           className="cyber-hud-btn btn-sm btn-primary"
-          onClick={() => setEditingDraft(emptyDraftForm('ir', false))}
+          onClick={() => openQuickhackDraft(emptyDraftForm('ir', false))}
           title="Create a new custom Quickhack with full description, wiring & parameters"
         >
           <CyberIcon name="plus" size={11} /> NEW
@@ -157,15 +155,12 @@ export function QuickhackLibraryPanel({
                     tabIndex={0}
                     className={`cyberdeck-qh-card ${isSelected ? 'is-selected' : ''}`}
                     onClick={() => {
-                      setSelectedId(qh.id);
-                      setEditingDraft(null);
-                      setConfirmDeleteQhId('');
+                      selectQuickhack(qh.id);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        setSelectedId(qh.id);
-                        setEditingDraft(null);
+                        selectQuickhack(qh.id);
                       }
                     }}
                   >
@@ -227,7 +222,7 @@ export function QuickhackLibraryPanel({
               <div
                 key={cap.id}
                 className={`cyberdeck-qh-card ${activeCapture?.id === cap.id ? 'is-selected' : ''}`}
-                onClick={() => setActiveCapture(cap)}
+                onClick={() => selectCapture(cap)}
               >
                 <div className="cyberdeck-qh-card-main">
                   <div className="cyberdeck-qh-name">{cap.name}</div>
@@ -244,8 +239,7 @@ export function QuickhackLibraryPanel({
                     title="Inspect in 2 · ANALYZE"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setActiveCapture(cap);
-                      setMainMode('analyze');
+                      selectCapture(cap, { analyze: true });
                     }}
                   >
                     ANALYZE
