@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -10,6 +11,7 @@ import (
 // GenerateQuickhackCode deterministically generates DA-BRIDGE wire JSON, an Arduino/ESP32 sketch,
 // and Flipper-compatible signal exports without requiring any external AI service (F-50).
 func GenerateQuickhackCode(qh QuickhackItem, boardID string, pins map[string]int) QuickhackCodeBundle {
+	qh = sanitizeQuickhackForCodegen(qh)
 	spec, ok := FindCyberdeckBoard(boardID)
 	if !ok {
 		spec, _ = FindCyberdeckBoard("esp32")
@@ -328,7 +330,8 @@ func buildFlipperExport(qh QuickhackItem) (string, string) {
 		return "# Capture a signal first to generate a Flipper-compatible .ir or .sub export.\n", ".txt"
 	}
 	c := NormalizeSignalCapture(*qh.Capture)
-	safeName := strings.ReplaceAll(strings.TrimSpace(qh.Name), " ", "_")
+	// Flipper signal names are a single token: keep [A-Za-z0-9_-] only.
+	safeName := strings.Trim(codegenFlipperName.ReplaceAllString(strings.ReplaceAll(strings.TrimSpace(qh.Name), " ", "_"), ""), "_")
 	if safeName == "" {
 		safeName = "Signal"
 	}
@@ -425,4 +428,52 @@ func buildRawSignalSummary(qh QuickhackItem) string {
 		sb.WriteString(fmt.Sprintf("\nRAW_HEX:\n%s\n", c.RawHex))
 	}
 	return sb.String()
+}
+
+var (
+	codegenHexValue    = regexp.MustCompile(`^0x[0-9A-Fa-f]{1,8}$`)
+	codegenProtocol    = regexp.MustCompile(`^[A-Za-z0-9_+-]{1,24}$`)
+	codegenHexStream   = regexp.MustCompile(`[^0-9A-Fa-f ]`)
+	codegenFlipperName = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+)
+
+// sanitizeQuickhackForCodegen makes every user-controlled string safe to embed in
+// generated C/Arduino source and Flipper files. Quickhacks can be imported or
+// shared, so a crafted Address like `0);system(x);//` must never reach a sketch.
+func sanitizeQuickhackForCodegen(qh QuickhackItem) QuickhackItem {
+	qh.Name = sanitizeCodegenText(qh.Name, 64)
+	if qh.Capture != nil {
+		c := *qh.Capture
+		if !codegenHexValue.MatchString(c.Address) {
+			c.Address = ""
+		}
+		if !codegenHexValue.MatchString(c.Command) {
+			c.Command = ""
+		}
+		if c.Protocol != "" && !codegenProtocol.MatchString(c.Protocol) {
+			c.Protocol = "RAW"
+		}
+		c.Modulation = sanitizeCodegenText(c.Modulation, 16)
+		c.RawHex = codegenHexStream.ReplaceAllString(c.RawHex, "")
+		c.Name = sanitizeCodegenText(c.Name, 64)
+		qh.Capture = &c
+	}
+	return qh
+}
+
+// sanitizeCodegenText keeps a single printable line without comment terminators.
+func sanitizeCodegenText(s string, max int) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	out := strings.NewReplacer("*/", "", "/*", "", "\\", "", "\"", "'").Replace(b.String())
+	out = strings.TrimSpace(out)
+	if len([]rune(out)) > max {
+		out = string([]rune(out)[:max])
+	}
+	return out
 }

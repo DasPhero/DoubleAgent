@@ -16826,44 +16826,6 @@ export function App({
 
                 {(() => {
                   const q = paletteQuery.toLowerCase();
-                  const showCyberdeck =
-                    !q ||
-                    'cyberdeck'.includes(q) ||
-                    'quickhack'.includes(q) ||
-                    'signal'.includes(q) ||
-                    'infrared'.includes(q) ||
-                    'esp32'.includes(q) ||
-                    'pico'.includes(q) ||
-                    'rfid'.includes(q) ||
-                    'nfc'.includes(q) ||
-                    '433'.includes(q);
-                  if (!showCyberdeck) return null;
-                  return (
-                    <button
-                      type="button"
-                      className="palette-item"
-                      onClick={() => {
-                        setShowCommandPalette(false);
-                        setPaletteQuery('');
-                        openCyberdeckTab();
-                      }}
-                    >
-                      <div className="palette-item-main">
-                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                          <CyberIcon name="wave" size={14} />
-                          <span>Cyberdeck // Signal &amp; Hardware Ops</span>
-                        </strong>
-                        <span>Quickhack library, live microsecond signal analyzer, board pinouts, onboard flash slots &amp; code export</span>
-                      </div>
-                      <div className="palette-tags">
-                        <span className="kbd-badge">Open View <CyberIcon name="return" size={14} /></span>
-                      </div>
-                    </button>
-                  );
-                })()}
-
-                {(() => {
-                  const q = paletteQuery.toLowerCase();
                   const showWinrm =
                     !q ||
                     'winrm'.includes(q) ||

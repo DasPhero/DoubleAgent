@@ -1,169 +1,167 @@
 // ============================================================================
-// DoubleAgent Cyberbox Enclosure (F-50) — Parametric OpenSCAD Design
-// Tailored 1:1 to Carrier PCB (100x80mm) & Bambu Lab A1 Mini (180x180mm)
+// DoubleAgent Cyberbox Enclosure v1.1 (F-50) - parametric OpenSCAD model
+// Matches docs/hardware/cyberbox-pcb/cyberbox-carrier.kicad_pcb (Rev 1.1).
+// Print: Bambu Lab A1 mini (180 x 180 mm), PETG / PLA+, no supports.
 // ============================================================================
-// Change PART to "bottom", "lid", or "assembly" before rendering (F6) & STL export.
-
-PART = "assembly"; // "bottom" | "lid" | "assembly"
-ENABLE_EMBOSSED_TEXT = true;
+// PART = "bottom" | "lid" | "assembly"   ->  F6, then File > Export > STL
+PART = "assembly";
+LABELS = true;          // engraved labels (needs the "Liberation Mono" font)
 $fn = 48;
 
-// --- Master Dimensions (mm) ---
-L = 124.0;
-W = 100.0;
-H_BOT = 37.0;
+// ---- carrier PCB (KiCad coordinates: x right, y DOWN, origin top-left) --------
+PCB_W = 100.0;  PCB_D = 80.0;  PCB_T = 1.6;
+PCB_HOLES = [[3.5, 3.5], [96.5, 3.5], [3.5, 76.5], [96.5, 76.5]];   // M3
+EXT2 = [10.16, 38.10];     // x of pin 12 .. pin 1, right-angle socket, north edge
+EXT1 = [67.31, 90.17];     // x of pin 10 .. pin 1
+ESP_USB_X  = 20.955;       // DevKitC-1 centre (two USB-C ports, south edge)
+PICO_USB_X = 78.74;        // Pico micro-USB centre (south edge)
+
+// ---- shell --------------------------------------------------------------------
+WALL = 2.6;  FLOOR = 2.6;
+BAY  = 18.0;                         // side bays for radio modules (west / east)
+STANDOFF_H = 5.0;                    // room for THT leads under the PCB
+CLEAR_S = 0.3;                       // PCB south edge -> south wall
+CLEAR_N = 0.1;                       // socket faces (0.4 mm proud of the PCB) -> north wall
+H_BOT = 36.0;                        // floor .. lid seat
 H_LID = 3.0;
-WALL = 2.6;
-FLOOR = 2.6;
 
-// Carrier PCB origin inside Bottom Case (100x80mm)
-PCB_X0 = 12.0;
-PCB_Y0 = 6.0;
-PCB_H = 80.0;
-STANDOFF_H = 5.0;
+PCB_X0 = WALL + BAY;                 // enclosure X of PCB x = 0
+PCB_Y0 = WALL + CLEAR_S;             // enclosure Y of the PCB south edge (KiCad y = 80)
+L = PCB_X0 + PCB_W + BAY + WALL;     // outer length (X)
+W = PCB_Y0 + PCB_D + 0.4 + CLEAR_N + WALL;   // outer depth (Y)
+PCB_Z = FLOOR + STANDOFF_H;          // PCB bottom
+PCB_TOP = PCB_Z + PCB_T;
+IR_Z = 30.0;                         // IR parts sit above the Dupont plugs on J2/J3
 
-ESP_USB_X = 36.129999999999995;
-PICO_USB_X = 84.39;
-USB_Z = 20.5;
+function ex(x) = PCB_X0 + x;                 // KiCad x -> enclosure X
+function ey(y) = PCB_Y0 + (PCB_D - y);       // KiCad y -> enclosure Y
 
-EXT2_X = 36.129999999999995;
-EXT1_X = 86.93;
-EXT_Y = 82.19;
+CORNERS = [[7, 7], [L - 7, 7], [7, W - 7], [L - 7, W - 7]];
+INSERT_D = 4.0;          // hole for M3 x 5.7 heat-set inserts (insert OD is 4.6 mm!)
+INSERT_DEPTH = 6.5;
+SCREW_CLR = 3.4;         // M3 clearance in the lid
 
-PCB_HOLES = [
-  [16.5, 81.5],
-  [107.5, 81.5],
-  [16.5, 10.5],
-  [107.5, 10.5]
-];
+echo(str("Cyberbox outer size: ", L, " x ", W, " x ", H_BOT + H_LID, " mm"));
 
-CORNER_INSERTS = [
-  [7.0, 7.0],
-  [117.0, 7.0],
-  [7.0, 93.0],
-  [117.0, 93.0]
-];
+module sma_d_hole(depth) {               // SMA bulkhead (1/4"-36): D-hole 6.5 / 5.8 flat
+    intersection() {
+        cylinder(d = 6.5, h = depth);
+        translate([-3.25, -2.9, -0.1]) cube([6.5, 5.8, depth + 0.2]);
+    }
+}
 
-module sma_d_hole_x(y_pos, z_pos, wall_t=WALL+2) {
-  translate([-1, y_pos, z_pos])
-    rotate([0, 90, 0])
-      intersection() {
-        cylinder(d=6.5, h=wall_t);
-        translate([-4, -3.25, -0.5]) cube([8, 5.8, wall_t+1]);
-      }
+module wall_hole_x(x_face, y, z, d) {    // round hole through a west/east wall
+    translate([x_face - 1, y, z]) rotate([0, 90, 0]) cylinder(d = d, h = WALL + 2);
+}
+module wall_sma_x(x_face, y, z) {
+    translate([x_face - 1, y, z]) rotate([0, 90, 0]) sma_d_hole(WALL + 2);
+}
+
+module engrave_y(txt, x, z, size, face_y, rot = 0) {   // text on the north (outer) face
+    translate([x, face_y + 0.01, z]) rotate([90, rot, 180])
+        linear_extrude(0.5) text(txt, size = size, halign = "center", valign = "center",
+                                 font = "Liberation Mono:style=Bold");
 }
 
 module bottom_case() {
-  difference() {
-    union() {
-      // Outer shell
-      difference() {
-        cube([L, W, H_BOT]);
-        translate([WALL, WALL, FLOOR]) cube([L - 2*WALL, W - 2*WALL, H_BOT]);
-      }
-      // 4x PCB M3 Standoffs
-      for (p = PCB_HOLES) {
-        translate([p[0], p[1], FLOOR - 0.1])
-          cylinder(d=6.8, h=STANDOFF_H + 0.1);
-      }
-      // 4x Corner M3 Heat-Set Insert Bosses
-      for (c = CORNER_INSERTS) {
-        translate([c[0] - 4.4, c[1] - 4.4, FLOOR - 0.1])
-          cube([8.8, 8.8, H_BOT - FLOOR + 0.1]);
-      }
-      // Internal IR Optical Light Baffle (between IR-RX X=24 & IR-TX X=40)
-      translate([31.2, W - 13.0, FLOOR - 0.1])
-        cube([1.8, 13.0 - WALL + 0.1, 28.5]);
+    difference() {
+        union() {
+            difference() {
+                cube([L, W, H_BOT]);
+                translate([WALL, WALL, FLOOR]) cube([L - 2 * WALL, W - 2 * WALL, H_BOT]);
+            }
+            for (h = PCB_HOLES)                                   // PCB standoffs
+                translate([ex(h[0]), ey(h[1]), FLOOR - 0.1]) cylinder(d = 7.0, h = STANDOFF_H + 0.1);
+            for (c = CORNERS)                                     // lid insert bosses
+                translate([c[0] - 4.4, c[1] - 4.4, FLOOR - 0.1]) cube([8.8, 8.8, H_BOT - FLOOR + 0.1]);
+            // IR light baffle between receiver and LED (north wall, inside)
+            translate([ex(52.0) - 0.9, W - WALL - 8, IR_Z - 5]) cube([1.8, 8 + 0.1, 10]);
+        }
+        for (h = PCB_HOLES)                                       // M3 heat-set inserts in the standoffs
+            translate([ex(h[0]), ey(h[1]), FLOOR + STANDOFF_H - INSERT_DEPTH + 0.01])
+                cylinder(d = INSERT_D, h = INSERT_DEPTH + 0.1);
+        for (c = CORNERS)
+            translate([c[0], c[1], H_BOT - INSERT_DEPTH]) cylinder(d = INSERT_D, h = INSERT_DEPTH + 1);
+
+        // ---- south wall: USB (both connectors sit at the PCB edge) -------------
+        usb_c_z = PCB_TOP + 8.5 + 1.6 + 1.6;      // socket + DevKit PCB + half receptacle
+        translate([ex(ESP_USB_X) - 13.5, -1, usb_c_z - 5.5]) cube([27.0, WALL + 2, 11.0]);
+        usb_m_z = PCB_TOP + 8.5 + 1.0 + 1.4;
+        translate([ex(PICO_USB_X) - 7.0, -1, usb_m_z - 5.0]) cube([14.0, WALL + 2, 10.0]);
+
+        // ---- north wall: Flipper-style EXT sockets (Dupont housings slide in) ---
+        for (e = [EXT2, EXT1])
+            translate([ex(e[0]) - 1.27 - 0.4, W - WALL - 1, PCB_TOP - 0.3])
+                cube([e[1] - e[0] + 2.54 + 0.8, WALL + 2, 3.5]);
+        // IR receiver (TSOP4838 / VS1838B) and 5 mm IR LED, between the sockets
+        for (h = [[45.0, 7.6], [59.0, 5.3]])
+            translate([ex(h[0]), W - WALL - 1, IR_Z]) rotate([-90, 0, 0]) cylinder(d = h[1], h = WALL + 2);
+
+        // ---- west wall: CC1101 433/868 MHz + LoRa 868 MHz SMA ---------------------
+        wall_sma_x(0, W * 0.30, 22);
+        wall_sma_x(0, W * 0.68, 22);
+        // ---- east wall: nRF24 2.4 GHz SMA, microSD slot, 2 panel buttons ----------
+        wall_sma_x(L - WALL, W * 0.68, 22);
+        translate([L - WALL - 1, W * 0.18, PCB_TOP + 4]) cube([WALL + 2, 14.5, 3.8]);
+        wall_hole_x(L - WALL, W * 0.40, 27, 7.2);                 // PBS-110: ESP_BTN
+        wall_hole_x(L - WALL, W * 0.52, 27, 7.2);                 // PBS-110: PICO_BTN
+
+        if (LABELS) {
+            // pin 1 marker (pin 1 = EAST end of each socket = leftmost seen from outside)
+            engrave_y("1", ex(EXT2[1]), PCB_TOP + 5.6, 2.2, W - 0.5);
+            engrave_y("1", ex(EXT1[1]), PCB_TOP + 5.6, 2.2, W - 0.5);
+            engrave_y("EXT2 BUS", ex((EXT2[0] + EXT2[1]) / 2), PCB_TOP + 10.5, 3.0, W - 0.5);
+            engrave_y("EXT1 LOGIC", ex((EXT1[0] + EXT1[1]) / 2), PCB_TOP + 10.5, 3.0, W - 0.5);
+            engrave_y("IR", ex(52.0), IR_Z - 6.5, 2.5, W - 0.5);
+        }
     }
-
-    // PCB M3 Standoff pilot bores
-    for (p = PCB_HOLES) {
-      translate([p[0], p[1], FLOOR + 0.5])
-        cylinder(d=2.9, h=STANDOFF_H + 1);
-    }
-    // 4x M3 Heat-Set Insert bores (Ø 4.6mm x 6.5mm deep)
-    for (c = CORNER_INSERTS) {
-      translate([c[0], c[1], H_BOT - 6.5])
-        cylinder(d=4.6, h=7.5);
-    }
-
-    // Left Wall: 2x SMA Bulkhead D-Holes (CC1101 + LoRa 868, 28mm spacing)
-    sma_d_hole_x(32.0, 20.0);
-    sma_d_hole_x(60.0, 20.0);
-
-    // Right Wall: SMA #3 (nRF24) + MicroSD Slot
-    translate([L - WALL, 0, 0]) sma_d_hole_x(36.0, 20.0);
-    translate([L - WALL - 1, 62.0, 14.0]) cube([WALL + 2, 14.5, 3.8]);
-
-    // South Wall: Direct ESP32-C6 (dual USB-C) & Pi Pico USB slots
-    translate([ESP_USB_X - 12.0, -1, USB_Z - 5.5]) cube([24.0, WALL + 2, 11.0]);
-    translate([PICO_USB_X - 8.0, -1, USB_Z - 5.5]) cube([16.0, WALL + 2, 11.0]);
-
-    // North Wall: IR-RX (7.6mm), IR-TX (5.3mm), Status LED (3.2mm), 2x PBS-110 Panel Buttons (7.2mm)
-    for (h = [[24.0, 7.6], [40.0, 5.3], [54.0, 3.2], [78.0, 7.2], [96.0, 7.2]]) {
-      translate([h[0], W - WALL - 1, 22.0])
-        rotate([-90, 0, 0]) cylinder(d=h[1], h=WALL + 2);
-    }
-  }
 }
 
-module top_lid_print_orientation() {
-  // Printed upside-down (outer top face on Z=0 PEI sheet, zero supports!)
-  difference() {
-    union() {
-      cube([L, W, H_LID]);
-      // Inner centering rim (clears corner bosses)
-      translate([14.0, WALL + 0.3, H_LID - 0.1]) cube([L - 28.0, 1.8, 2.3]);
-      translate([14.0, W - WALL - 2.1, H_LID - 0.1]) cube([L - 28.0, 1.8, 2.3]);
-      translate([WALL + 0.3, 14.0, H_LID - 0.1]) cube([1.8, W - 28.0, 2.3]);
-      translate([L - WALL - 2.1, 14.0, H_LID - 0.1]) cube([1.8, W - 28.0, 2.3]);
+// Lid, modelled upside-down (outer face on Z = 0) so it prints without supports.
+NFC_POCKET  = [57.0, 35.0, 44.0, 41.0];  // KiCad x, y(north edge), w, d: PN532 V3 over the Pico half
+RFID_POCKET = [-2.0, 38.0, 48.0, 38.0];  // 125 kHz coil over the ESP half, clear of its antenna
+module lid_print() {
+    // mirror(X): when flipped the lid's X runs the other way
+    function lx(x) = L - x;
+    difference() {
+        union() {
+            cube([L, W, H_LID]);
+            for (r = [[14, WALL + 0.3, L - 28, 1.8], [14, W - WALL - 2.1, L - 28, 1.8]])
+                translate([r[0], r[1], H_LID - 0.1]) cube([r[2], r[3], 2.3]);
+            for (r = [[WALL + 0.3, 14, 1.8, W - 28], [L - WALL - 2.1, 14, 1.8, W - 28]])
+                translate([r[0], r[1], H_LID - 0.1]) cube([r[2], r[3], 2.3]);
+        }
+        for (c = CORNERS) {
+            translate([lx(c[0]), c[1], -0.5]) cylinder(d = SCREW_CLR, h = H_LID + 2);
+            translate([lx(c[0]), c[1], -0.1]) cylinder(d = 6.2, h = 1.6);     // head recess
+        }
+        // RF-transparent pockets, 1.2 mm ceiling: PN532 (13.56 MHz) and RDM6300 coil (125 kHz)
+        for (p = [NFC_POCKET, RFID_POCKET])
+            translate([lx(ex(p[0]) + p[2]), ey(p[1] + p[3]), 1.2]) cube([p[2], p[3], H_LID]);
+        // vents above the LM1117 (U3 at KiCad x 45.7..50.8, y 76), between both pockets
+        for (i = [0 : 3])
+            translate([lx(ex(56.5)), ey(78) + 1 + i * 4, -0.5]) cube([10, 2.0, H_LID + 2]);
+        if (LABELS) {
+            translate([lx(ex(NFC_POCKET[0] + NFC_POCKET[2] / 2)), ey(NFC_POCKET[1] + NFC_POCKET[3] / 2), -0.05])
+                mirror([1, 0, 0]) linear_extrude(0.45)
+                    text("NFC 13.56", size = 4, halign = "center", valign = "center", font = "Liberation Mono:style=Bold");
+            translate([lx(ex(RFID_POCKET[0] + RFID_POCKET[2] / 2)), ey(RFID_POCKET[1] + RFID_POCKET[3] / 2), -0.05])
+                mirror([1, 0, 0]) linear_extrude(0.45)
+                    text("RFID 125K", size = 4, halign = "center", valign = "center", font = "Liberation Mono:style=Bold");
+        }
     }
+}
 
-    // 4x M3 Screw Through-Holes + Counterbores
-    for (c = CORNER_INSERTS) {
-      translate([L - c[0], c[1], -0.5]) cylinder(d=3.4, h=H_LID + 2);
-      translate([L - c[0], c[1], -0.1]) cylinder(d=6.2, h=1.4);
-    }
-
-    // Flipper-Style Pin-Header Slots (mirrored X for upside-down print)
-    translate([L - EXT2_X - 15.8, EXT_Y - 1.6, -0.5]) cube([31.6, 3.2, H_LID + 2]);
-    translate([L - EXT1_X - 13.25, EXT_Y - 1.6, -0.5]) cube([26.5, 3.2, H_LID + 2]);
-
-    // 4x Ventilation Slots over 3.3V Buck Regulator
-    for (vy = [12.0, 16.0, 20.0, 24.0]) {
-      translate([L - 68.0, vy - 1.0, -0.5]) cube([16.0, 2.0, H_LID + 2]);
-    }
-
-    // Inner RF-Transparent Pockets (1.2mm ceiling left for PN532 NFC & RDM6300 125 kHz coil)
-    translate([L - 60.0, 28.0, 1.2]) cube([46.0, 43.0, H_LID]);
-    translate([L - 112.0, 28.0, 1.2]) cube([44.0, 46.0, H_LID]);
-
-    // Subtle 0.4mm embossed top labels (readable when flipped right-side up!)
-    if (ENABLE_EMBOSSED_TEXT) {
-      translate([L - EXT2_X, EXT_Y + 4.8, -0.05])
-        mirror([1, 0, 0]) linear_extrude(0.45)
-          text("EXT2 BUS", size=3.2, halign="center", valign="center", font="Liberation Mono:style=Bold");
-      translate([L - EXT1_X, EXT_Y + 4.8, -0.05])
-        mirror([1, 0, 0]) linear_extrude(0.45)
-          text("EXT1 LOGIC", size=3.2, halign="center", valign="center", font="Liberation Mono:style=Bold");
-      translate([L - 37.0, 49.5, -0.05])
-        mirror([1, 0, 0]) linear_extrude(0.45)
-          text("NFC 13.56", size=4.0, halign="center", valign="center", font="Liberation Mono:style=Bold");
-      translate([L - 90.0, 51.0, -0.05])
-        mirror([1, 0, 0]) linear_extrude(0.45)
-          text("RFID 125K", size=4.0, halign="center", valign="center", font="Liberation Mono:style=Bold");
-    }
-  }
+module pcb_ghost() {     // assembly preview only
+    color("darkgreen") translate([PCB_X0, PCB_Y0, PCB_Z]) cube([PCB_W, PCB_D, PCB_T]);
 }
 
 if (PART == "bottom") {
-  bottom_case();
+    bottom_case();
 } else if (PART == "lid") {
-  top_lid_print_orientation();
+    lid_print();
 } else {
-  color("#112233") bottom_case();
-  color("#1d3557", 0.75)
-    translate([L, 0, H_BOT + H_LID + 6])
-      rotate([0, 180, 0])
-        top_lid_print_orientation();
+    color("#1b263b") bottom_case();
+    pcb_ghost();
+    color("#415a77", 0.6) translate([L, 0, H_BOT + H_LID + 8]) rotate([0, 180, 0]) lid_print();
 }

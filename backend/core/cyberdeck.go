@@ -253,12 +253,12 @@ func ListCyberdeckBoards() []BoardSpec {
 				"rfid_rx":     4,
 				"rfid_tx":     5,
 				"lora_cs":     11,
-				"lora_rst":    14,
+				"lora_rst":    15, // GPIO14 is not broken out on the ESP32-C6-DevKitC-1
 				"lora_dio0":   1,
 				"nrf24_ce":    0,
 				"nrf24_csn":   22,
-				"wiegand_d0":  16,
-				"wiegand_d1":  17,
+				"wiegand_d0":  -1, // GPIO16/17 = UART0 of the DevKit USB-UART bridge
+				"wiegand_d1":  -1,
 				"sd_cs":       23,
 				"button":      9,
 			},

@@ -18,6 +18,7 @@ public:
 
   void scanI2C(JsonArray outAddrs, uint32_t clockHz = 100000) {
 #if defined(ARDUINO_ARCH_RP2040)
+    Wire.end();  // arduino-pico panics on pin changes while the bus runs
     Wire.setSDA(sdaPin_);
     Wire.setSCL(sclPin_);
     Wire.begin();
@@ -43,6 +44,7 @@ public:
       return false;
     }
 #if defined(ARDUINO_ARCH_RP2040)
+    Wire.end();  // arduino-pico panics on pin changes while the bus runs
     Wire.setSDA(sdaPin_);
     Wire.setSCL(sclPin_);
     Wire.begin();

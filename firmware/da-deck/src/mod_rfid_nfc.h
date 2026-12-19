@@ -5,6 +5,15 @@
 #include <Wire.h>
 
 // Zero-dependency 125 kHz RDM6300 UART + 13.56 MHz PN532 I2C (0x24) driver for DA-Deck (F-50).
+
+#if defined(ESP32)
+  // ESP32-C3/C6/H2 only have two HP UARTs (UART0 = console) -> use Serial1 there.
+  #if defined(CONFIG_IDF_TARGET_ESP32C6) || defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32H2)
+    #define DA_RFID_UART Serial1
+  #else
+    #define DA_RFID_UART Serial2
+  #endif
+#endif
 class DeckRfidNfcModule {
 public:
   static constexpr uint8_t PN532_I2C_ADDR = 0x24;
@@ -17,7 +26,7 @@ public:
 
 #if defined(ESP32)
     if (rfidRxPin_ >= 0) {
-      Serial2.begin(9600, SERIAL_8N1, rfidRxPin_, rfidTxPin_);
+      DA_RFID_UART.begin(9600, SERIAL_8N1, rfidRxPin_, rfidTxPin_);
     }
 #elif defined(ARDUINO_ARCH_RP2040)
     if (rfidRxPin_ >= 0) {
@@ -262,7 +271,7 @@ private:
 
   Stream* rfidPort() {
 #if defined(ESP32)
-    return (rfidRxPin_ >= 0) ? &Serial2 : nullptr;
+    return (rfidRxPin_ >= 0) ? &DA_RFID_UART : nullptr;
 #elif defined(ARDUINO_ARCH_RP2040)
     return (rfidRxPin_ >= 0) ? &Serial1 : nullptr;
 #else
@@ -273,6 +282,7 @@ private:
   void initWire() {
 #if defined(ARDUINO_ARCH_RP2040)
     if (sdaPin_ >= 0 && sclPin_ >= 0) {
+      Wire.end();  // arduino-pico panics on pin changes while the bus runs
       Wire.setSDA(sdaPin_);
       Wire.setSCL(sclPin_);
       Wire.begin();

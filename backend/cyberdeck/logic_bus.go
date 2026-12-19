@@ -73,6 +73,14 @@ func (m *Manager) RunLogicCapture(ctx context.Context, rawReq core.LogicCaptureR
 		}
 	}
 
+	// Use the sample rate the firmware actually achieved (older firmware does not
+	// report it). Decoding UART/I2C/SPI on the requested rate gives wrong timings
+	// whenever the capture loop cannot keep up.
+	rate := req.SampleRateHz
+	if resp.ActualRateHz > 0 {
+		rate = resp.ActualRateHz
+	}
+
 	chNames := make([]string, req.Channels)
 	for i := 0; i < req.Channels; i++ {
 		chNames[i] = fmt.Sprintf("CH%d: GP%d", i, i+2)
@@ -82,11 +90,11 @@ func (m *Manager) RunLogicCapture(ctx context.Context, rawReq core.LogicCaptureR
 		ID:           randomCaptureID(),
 		CapturedAt:   time.Now().UTC().Format(time.RFC3339),
 		BoardID:      st.BoardID,
-		SampleRateHz: req.SampleRateHz,
+		SampleRateHz: rate,
 		ChannelCount: req.Channels,
 		ChannelNames: chNames,
 		TriggerIndex: resp.TriggerIdx,
-		DurationUS:   math.Round((float64(len(samples))*1_000_000.0/float64(req.SampleRateHz))*10) / 10,
+		DurationUS:   math.Round((float64(len(samples))*1_000_000.0/float64(rate))*10) / 10,
 		Samples:      samples,
 	}, nil
 }

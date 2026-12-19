@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import type {
   FirmwareImageInfo,
@@ -28,6 +28,15 @@ function getWailsRuntime(): WailsRuntimeEvents | undefined {
   return win.runtime;
 }
 
+/** Parses a flash offset like "0x10000"; returns null unless it is plain hex, 4 KB aligned and below 16 MB. */
+export function parseFlashOffset(input: string): number | null {
+  const text = input.trim().replace(/^0x/i, '');
+  if (!/^[0-9a-f]{1,7}$/i.test(text)) return null;
+  const value = parseInt(text, 16);
+  if (value % 0x1000 !== 0 || value >= 0x1000000) return null;
+  return value;
+}
+
 export interface CyberdeckFlashModalProps {
   onClose: () => void;
 }
@@ -43,6 +52,12 @@ export function CyberdeckFlashModal({ onClose }: CyberdeckFlashModalProps): Reac
   const [useEsptoolFallback, setUseEsptoolFallback] = useState<boolean>(false);
   const [progress, setProgress] = useState<FlashProgressEvent | null>(null);
   const [flashing, setFlashing] = useState<boolean>(false);
+  const selectedTargetRef = useRef(selectedTarget);
+  const firmwarePathRef = useRef(firmwarePath);
+  useEffect(() => {
+    selectedTargetRef.current = selectedTarget;
+    firmwarePathRef.current = firmwarePath;
+  }, [selectedTarget, firmwarePath]);
 
   const refreshAll = useCallback(async () => {
     const api = getFlasherApi();
@@ -53,16 +68,17 @@ export function CyberdeckFlashModal({ onClose }: CyberdeckFlashModalProps): Reac
     ]);
     setTargets(tgts || []);
     setImages(imgs || []);
-    if (tgts && tgts.length > 0 && !selectedTarget) {
+    if (tgts && tgts.length > 0 && !selectedTargetRef.current) {
       setSelectedTarget(tgts[0].portOrMount);
       setBoardId(tgts[0].boardId);
       setMethod(tgts[0].method === 'uf2' ? 'uf2' : 'slip');
     }
-    if (imgs && imgs.length > 0 && !firmwarePath) {
+    if (imgs && imgs.length > 0 && !firmwarePathRef.current) {
       setFirmwarePath(imgs[0].filePath);
       if (imgs[0].offsetHex) setOffsetHex(imgs[0].offsetHex);
     }
-  }, [selectedTarget, firmwarePath]);
+    // Stable identity: typing a firmware path must not re-run target detection.
+  }, []);
 
   useEffect(() => {
     void refreshAll();
@@ -96,17 +112,27 @@ export function CyberdeckFlashModal({ onClose }: CyberdeckFlashModalProps): Reac
     e.preventDefault();
     const api = getFlasherApi();
     if (!api?.FlashCyberdeckFirmware) return;
+    const parsedOffset = method === 'slip' ? parseFlashOffset(offsetHex) : 0;
+    if (parsedOffset === null) {
+      setProgress({
+        stage: 'error',
+        percent: 0,
+        message: `Invalid flash offset "${offsetHex}". Use a 4 KB aligned hex value such as 0x10000 or 0x0.`,
+        done: true,
+        error: 'invalid offset',
+      });
+      return;
+    }
     setFlashing(true);
     setProgress({ stage: 'detect', percent: 2, message: 'Preparing firmware flash...', done: false });
     try {
-      const parsedOffset = parseInt(offsetHex.replace(/^0x/i, ''), 16) || 0;
       await api.FlashCyberdeckFirmware({
         boardId,
         method,
         portOrMount: selectedTarget,
         firmwarePath,
         baudRate: 115200,
-        offset: method === 'slip' ? parsedOffset : 0,
+        offset: parsedOffset,
         useEsptoolFallback: method === 'slip' && useEsptoolFallback,
       });
     } catch (err: unknown) {
@@ -118,9 +144,13 @@ export function CyberdeckFlashModal({ onClose }: CyberdeckFlashModalProps): Reac
   };
 
   const activeTargetObj = targets.find((t) => t.portOrMount === selectedTarget);
+  // Never close while a flash is running: progress would be lost while the write continues.
+  const handleClose = () => {
+    if (!flashing) onClose();
+  };
 
   return (
-    <div className="cyber-modal-backdrop" onClick={onClose}>
+    <div className="cyber-modal-backdrop" onClick={handleClose}>
       <div
         className="cyber-totp-container is-modal-view cyberdeck-flash-modal"
         role="dialog"
@@ -155,7 +185,8 @@ export function CyberdeckFlashModal({ onClose }: CyberdeckFlashModalProps): Reac
             <button
               type="button"
               className="cyber-btn-close"
-              onClick={onClose}
+              onClick={handleClose}
+              disabled={flashing}
               aria-label="Close Firmware Flasher"
             >
               <CyberIcon name="close" size={14} />

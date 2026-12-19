@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CyberIcon, type CyberIconName } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import { SdrSpectrumView } from './SdrSpectrumView';
@@ -328,6 +328,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
 
   const [banner, setBanner] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  const replayBusyRef = useRef<boolean>(false);
 
   // Auto-dismiss green success banners after 4.5s; keep error banners visible until dismissed
   useEffect(() => {
@@ -358,8 +359,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       setRecentCaptures(caps || []);
       setPinProfiles(profiles || []);
 
-      if (ports && ports.length > 0 && !selectedPort) {
-        setSelectedPort(ports[0].port);
+      if (ports && ports.length > 0) {
+        setSelectedPort((prev) => prev || ports[0].port);
       }
       if (qList && qList.length > 0) {
         setSelectedId((prev) => prev || qList[0].id);
@@ -372,7 +373,8 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       const msg = err instanceof Error ? err.message : String(err);
       setBanner({ kind: 'error', text: `Failed to initialize Cyberdeck: ${msg}` });
     }
-  }, [selectedPort]);
+    // Load once: picking another serial port must not wipe unsaved pin edits.
+  }, []);
 
   useEffect(() => {
     void loadInitialState();
@@ -775,15 +777,23 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       setBanner({ kind: 'error', text: 'No signal capture available to transmit.' });
       return;
     }
+    if (!api.ReplayCyberdeckCapture) {
+      setBanner({ kind: 'error', text: 'Replay is not available in this build.' });
+      return;
+    }
+    if (replayBusyRef.current) return;
+    replayBusyRef.current = true;
     setBanner(null);
     try {
-      await api.ReplayCyberdeckCapture?.(target, 1);
+      await api.ReplayCyberdeckCapture(target, 1);
       setBanner({
         kind: 'success',
         text: `Transmitted ${target.protocol || target.kind.toUpperCase()} frame (${target.pulseCount ?? 0} pulses).`,
       });
     } catch (err: unknown) {
       setBanner({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      replayBusyRef.current = false;
     }
   };
 

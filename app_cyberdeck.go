@@ -63,6 +63,9 @@ func (a *App) GetCyberdeckStatus() core.DeckDeviceInfo {
 
 // ConnectCyberdeck opens a serial port running DA-BRIDGE v1 firmware and queries board capabilities (F-50).
 func (a *App) ConnectCyberdeck(port string, baudRate uint32) (core.DeckDeviceInfo, error) {
+	if err := core.ValidateSerialDevicePath(port); err != nil {
+		return core.DeckDeviceInfo{}, err
+	}
 	ctx := a.ctx
 	if ctx == nil {
 		ctx = context.Background()

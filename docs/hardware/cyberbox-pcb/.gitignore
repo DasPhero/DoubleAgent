@@ -1,0 +1,7 @@
+# local / transient KiCad + generator files
+*.kicad_prl
+*-backups/
+fp-info-cache
+tools/__pycache__/
+out/ripup.json
+fab/gerber/

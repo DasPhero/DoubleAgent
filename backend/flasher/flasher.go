@@ -262,6 +262,11 @@ func (m *Manager) Flash(ctx context.Context, req core.FlashRequest, onProgress f
 		return err
 	}
 
+	if err := core.ValidateFlashRequest(req); err != nil {
+		emit("error", 0, err.Error(), true, err.Error())
+		return err
+	}
+
 	method := strings.ToLower(strings.TrimSpace(req.Method))
 	if method == "" {
 		if strings.EqualFold(filepath.Ext(req.FirmwarePath), ".uf2") || req.BoardID == "pico" {
@@ -298,7 +303,7 @@ func (m *Manager) flashUF2(
 	emit func(stage string, pct int, msg string, done bool, errStr string),
 ) error {
 	emit("detect", 10, fmt.Sprintf("Validating UF2 image %s...", filepath.Base(req.FirmwarePath)), false, "")
-	data, err := os.ReadFile(req.FirmwarePath)
+	data, err := readFirmwareImage(req.FirmwarePath)
 	if err != nil {
 		return fmt.Errorf("read UF2 firmware: %w", err)
 	}
@@ -349,7 +354,7 @@ func (m *Manager) flashEspSerialSLIP(
 	req core.FlashRequest,
 	emit func(stage string, pct int, msg string, done bool, errStr string),
 ) error {
-	firmware, err := os.ReadFile(req.FirmwarePath)
+	firmware, err := readFirmwareImage(req.FirmwarePath)
 	if err != nil {
 		return fmt.Errorf("read ESP firmware: %w", err)
 	}
@@ -445,4 +450,25 @@ func FlashStreamSLIP(
 	onProgress func(stage string, pct int, msg string),
 ) error {
 	return espSLIPFlash(ctx, rw, boardID, firmware, offset, onProgress)
+}
+
+// readFirmwareImage reads a regular file of at most core.MaxFirmwareImageBytes
+// (refuses devices/FIFOs such as /dev/zero and oversized files).
+func readFirmwareImage(path string) ([]byte, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	if st.Size() > core.MaxFirmwareImageBytes {
+		return nil, fmt.Errorf("%s is %d bytes, larger than the %d byte limit", path, st.Size(), core.MaxFirmwareImageBytes)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, core.MaxFirmwareImageBytes+1))
 }

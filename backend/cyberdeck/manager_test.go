@@ -176,3 +176,12 @@ func TestCyberdeck_BridgeWireProtocolEndToEnd_F50(t *testing.T) {
 		t.Fatal("expected deck status disconnected after Disconnect")
 	}
 }
+
+func TestF50TypedParamSendsNumbersAsJSONNumbers(t *testing.T) {
+	cases := map[string]any{"868.35": 868.35, "433": int64(433), " 15 ": int64(15), "OOK": "OOK", "0x45": "0x45", "NaN": "NaN", "": ""}
+	for in, want := range cases {
+		if got := typedParam(in); got != want {
+			t.Errorf("typedParam(%q) = %#v, want %#v", in, got, want)
+		}
+	}
+}

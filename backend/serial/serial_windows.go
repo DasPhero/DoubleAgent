@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -41,21 +42,38 @@ type winSerialPort struct {
 func (p *winSerialPort) ID() string               { return p.id }
 func (p *winSerialPort) Config() core.SerialConfig { return p.cfg }
 
+// Read blocks until at least one byte arrives or the port is closed. The COMM
+// timeouts make ReadFile return every 100 ms with 0 bytes; returning (0, nil)
+// to callers breaks bufio.Scanner (io.ErrNoProgress after 100 empty reads,
+// i.e. ~10 s of line silence), so we keep waiting here like the Unix driver.
 func (p *winSerialPort) Read(b []byte) (int, error) {
-	p.mu.Lock()
-	if p.closed {
+	if len(b) == 0 {
+		return 0, nil
+	}
+	for {
+		p.mu.Lock()
+		if p.closed {
+			p.mu.Unlock()
+			return 0, io.EOF
+		}
+		h := p.handle
 		p.mu.Unlock()
-		return 0, errors.New("serial port closed")
-	}
-	h := p.handle
-	p.mu.Unlock()
 
-	var done uint32
-	err := windows.ReadFile(h, b, &done, nil)
-	if err != nil {
-		return int(done), err
+		var done uint32
+		err := windows.ReadFile(h, b, &done, nil)
+		if err != nil {
+			p.mu.Lock()
+			wasClosed := p.closed
+			p.mu.Unlock()
+			if wasClosed {
+				return 0, io.EOF
+			}
+			return int(done), err
+		}
+		if done > 0 {
+			return int(done), nil
+		}
 	}
-	return int(done), nil
 }
 
 func (p *winSerialPort) Write(b []byte) (int, error) {

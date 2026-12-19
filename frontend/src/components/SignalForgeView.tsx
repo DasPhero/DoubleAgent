@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import type {
@@ -103,6 +103,8 @@ export function SignalForgeView({
   // Tab D: USB-HID DuckyScript (RP2040)
   const [hidScript, setHidScript] = useState<string>('STRING echo doubleagent\nENTER');
   const [hidArmed, setHidArmed] = useState<boolean>(false);
+  const [txBusy, setTxBusy] = useState<boolean>(false);
+  const txBusyRef = useRef<boolean>(false);
   const [hidSlotNum, setHidSlotNum] = useState<number>(1);
   const [hidSlotTrigger, setHidSlotTrigger] = useState<'button' | 'boot' | 'interval'>('button');
   const hasHid = (deckStatus.modules || []).includes('hid');
@@ -128,7 +130,9 @@ export function SignalForgeView({
 
   const handleSendWiegand = async () => {
     const api = getForgeApi();
-    if (!api?.SendCyberdeckWiegand) return;
+    if (!api?.SendCyberdeckWiegand || txBusyRef.current) return;
+    txBusyRef.current = true;
+    setTxBusy(true);
     setMsg(null);
     try {
       const f = await api.SendCyberdeckWiegand({
@@ -142,6 +146,9 @@ export function SignalForgeView({
       setMsg({ kind: 'success', text: `Transmitted Wiegand D0/D1: ${f.summary}` });
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      txBusyRef.current = false;
+      setTxBusy(false);
     }
   };
 
@@ -151,7 +158,9 @@ export function SignalForgeView({
 
   const handleRunHid = async () => {
     const api = getForgeApi();
-    if (!api?.ExecuteCyberdeckHidMacro) return;
+    if (!api?.ExecuteCyberdeckHidMacro || txBusyRef.current) return;
+    txBusyRef.current = true;
+    setTxBusy(true);
     setMsg(null);
     try {
       await api.ExecuteCyberdeckHidMacro({
@@ -163,6 +172,11 @@ export function SignalForgeView({
       setMsg({ kind: 'success', text: 'USB-HID macro executed on Pi Pico.' });
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      // One arm = one run: keystroke injection always needs a fresh confirmation.
+      setHidArmed(false);
+      txBusyRef.current = false;
+      setTxBusy(false);
     }
   };
 
@@ -784,7 +798,7 @@ export function SignalForgeView({
             <button
               type="button"
               className="cyber-hud-btn btn-sm btn-danger"
-              disabled={!deckStatus.connected || !hasHid || !hidArmed}
+              disabled={!deckStatus.connected || !hasHid || !hidArmed || txBusy}
               onClick={() => void handleRunHid()}
             >
               <CyberIcon name="play" size={12} /> RUN HID MACRO
@@ -878,7 +892,7 @@ export function SignalForgeView({
             <button
               type="button"
               className="cyber-hud-btn btn-sm btn-primary"
-              disabled={!deckStatus.connected}
+              disabled={!deckStatus.connected || txBusy}
               onClick={() => void handleSendWiegand()}
             >
               <CyberIcon name="play" size={12} /> TX VIA D0/D1 GPIOS

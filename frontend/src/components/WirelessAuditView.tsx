@@ -134,6 +134,7 @@ export function WirelessAuditView({
   };
 
   const targetDeauthFromAp = (bssid: string, channel: number) => {
+    setConfirmDeauth(false); // a new target always needs a fresh authorization
     setDeauthBssid(bssid);
     if (channel >= 1 && channel <= 14) {
       setDeauthChannel(channel);
@@ -165,6 +166,7 @@ export function WirelessAuditView({
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
+      setConfirmDeauth(false); // one confirmation = one burst
       setBusy(false);
     }
   };
@@ -258,6 +260,7 @@ export function WirelessAuditView({
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
+      setConfirmBleWrite(false);
       setBusy(false);
     }
   };
@@ -456,7 +459,10 @@ export function WirelessAuditView({
               aria-label="Target BSSID"
               placeholder="Target BSSID (AA:BB:CC:DD:EE:FF)"
               value={deauthBssid}
-              onChange={(e) => setDeauthBssid(e.target.value)}
+              onChange={(e) => {
+                  setConfirmDeauth(false);
+                  setDeauthBssid(e.target.value);
+                }}
             />
             <input
               type="text"
@@ -464,7 +470,10 @@ export function WirelessAuditView({
               aria-label="Client MAC"
               placeholder="Client MAC (blank = all)"
               value={deauthClient}
-              onChange={(e) => setDeauthClient(e.target.value)}
+              onChange={(e) => {
+                setConfirmDeauth(false);
+                setDeauthClient(e.target.value);
+              }}
             />
           </div>
           <div className="cyberdeck-slot-upload-row">
@@ -477,7 +486,10 @@ export function WirelessAuditView({
                 min={1}
                 max={14}
                 value={deauthChannel}
-                onChange={(e) => setDeauthChannel(Number(e.target.value))}
+                onChange={(e) => {
+                  setConfirmDeauth(false);
+                  setDeauthChannel(Number(e.target.value));
+                }}
               />
             </label>
             <label className="cyberdeck-labeled-field">
@@ -580,7 +592,10 @@ export function WirelessAuditView({
                   key={d.address}
                   type="button"
                   className={`cyberdeck-recent-pill ${selectedBleAddr === d.address ? 'active' : ''}`}
-                  onClick={() => setSelectedBleAddr(d.address)}
+                  onClick={() => {
+                    setConfirmBleWrite(false);
+                    setSelectedBleAddr(d.address);
+                  }}
                 >
                   <span>{d.name} ({d.address})</span>
                   <span>{d.rssi} dBm</span>

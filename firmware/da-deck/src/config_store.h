@@ -3,6 +3,19 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 
+#ifndef DA_DEFAULT_I2C_SDA
+  #define DA_DEFAULT_I2C_SDA -1
+#endif
+#ifndef DA_DEFAULT_I2C_SCL
+  #define DA_DEFAULT_I2C_SCL -1
+#endif
+#ifndef DA_DEFAULT_RFID_RX
+  #define DA_DEFAULT_RFID_RX -1
+#endif
+#ifndef DA_DEFAULT_RFID_TX
+  #define DA_DEFAULT_RFID_TX -1
+#endif
+
 #if defined(ESP32)
   #include <Preferences.h>
 #else
@@ -26,6 +39,10 @@ struct DeckPinConfig {
   int wiegandD1 = DA_DEFAULT_WIEGAND_D1;
   int sdCs = DA_DEFAULT_SD_CS;
   int button = DA_DEFAULT_BTN;
+  int i2cSda = DA_DEFAULT_I2C_SDA;   // PN532 + bus.i2c.*
+  int i2cScl = DA_DEFAULT_I2C_SCL;
+  int rfidRx = DA_DEFAULT_RFID_RX;   // RDM6300 TX (through a 5V->3.3V divider)
+  int rfidTx = DA_DEFAULT_RFID_TX;   // optional T5577 R/W module
 };
 
 struct DeckSlotRecord {
@@ -68,6 +85,10 @@ public:
     pins_.wiegandD1 = prefs_.getInt("pin_wg_d1", DA_DEFAULT_WIEGAND_D1);
     pins_.sdCs = prefs_.getInt("pin_sd_cs", DA_DEFAULT_SD_CS);
     pins_.button = prefs_.getInt("pin_btn", DA_DEFAULT_BTN);
+    pins_.i2cSda = prefs_.getInt("pin_i2c_sda", DA_DEFAULT_I2C_SDA);
+    pins_.i2cScl = prefs_.getInt("pin_i2c_scl", DA_DEFAULT_I2C_SCL);
+    pins_.rfidRx = prefs_.getInt("pin_rfid_rx", DA_DEFAULT_RFID_RX);
+    pins_.rfidTx = prefs_.getInt("pin_rfid_tx", DA_DEFAULT_RFID_TX);
 #else
     if (LittleFS.exists("/pins.json")) {
       File f = LittleFS.open("/pins.json", "r");
@@ -90,6 +111,10 @@ public:
           pins_.wiegandD1 = doc["wiegand_d1"] | DA_DEFAULT_WIEGAND_D1;
           pins_.sdCs = doc["sd_cs"] | DA_DEFAULT_SD_CS;
           pins_.button = doc["button"] | DA_DEFAULT_BTN;
+          pins_.i2cSda = doc["i2c_sda"] | DA_DEFAULT_I2C_SDA;
+          pins_.i2cScl = doc["i2c_scl"] | DA_DEFAULT_I2C_SCL;
+          pins_.rfidRx = doc["rfid_rx"] | DA_DEFAULT_RFID_RX;
+          pins_.rfidTx = doc["rfid_tx"] | DA_DEFAULT_RFID_TX;
         }
         f.close();
       }
@@ -116,6 +141,10 @@ public:
     prefs_.putInt("pin_wg_d1", pins_.wiegandD1);
     prefs_.putInt("pin_sd_cs", pins_.sdCs);
     prefs_.putInt("pin_btn", pins_.button);
+    prefs_.putInt("pin_i2c_sda", pins_.i2cSda);
+    prefs_.putInt("pin_i2c_scl", pins_.i2cScl);
+    prefs_.putInt("pin_rfid_rx", pins_.rfidRx);
+    prefs_.putInt("pin_rfid_tx", pins_.rfidTx);
 #else
     JsonDocument doc;
     doc["ir_rx"] = pins_.irRx;
@@ -134,6 +163,10 @@ public:
     doc["wiegand_d1"] = pins_.wiegandD1;
     doc["sd_cs"] = pins_.sdCs;
     doc["button"] = pins_.button;
+    doc["i2c_sda"] = pins_.i2cSda;
+    doc["i2c_scl"] = pins_.i2cScl;
+    doc["rfid_rx"] = pins_.rfidRx;
+    doc["rfid_tx"] = pins_.rfidTx;
     File f = LittleFS.open("/pins.json", "w");
     if (f) {
       serializeJson(doc, f);

@@ -2,6 +2,8 @@
 #include <ArduinoJson.h>
 #include <Keyboard.h>
 #include <LittleFS.h>
+#include <SPI.h>
+#include <initializer_list>
 
 #include "mod_bus.h"
 #include "mod_logic.h"
@@ -28,6 +30,39 @@ static int gPinNrfCe = 13;
 static int gPinNrfCsn = 21;
 static int gPinWiegandD0 = 2;
 static int gPinWiegandD1 = 3;
+
+// Numeric fields may arrive as numbers or numeric strings from older hosts.
+static long jsonInt(JsonVariantConst v, long def) {
+  if (v.is<long>() || v.is<float>()) return v.as<long>();
+  const char* s = v.as<const char*>();
+  if (s && *s) {
+    char* end = nullptr;
+    long n = strtol(s, &end, 10);
+    if (end && end != s) return n;
+  }
+  return def;
+}
+
+// SPI0 must be routed before LoRa/nRF24 register access (it used to happen
+// only inside bus.spi.xfer, so both radios stayed dead until then).
+// arduino-pico panics on pin changes while the bus runs or on non-SPI0 pins.
+static bool gSpiStarted = false;
+static bool spi0PinsValid(int sck, int miso, int mosi) {
+  auto in = [](int p, std::initializer_list<int> ok) {
+    for (int v : ok) if (p == v) return true;
+    return false;
+  };
+  return in(sck, {2, 6, 18, 22}) && in(miso, {0, 4, 16, 20}) && in(mosi, {3, 7, 19, 23});
+}
+static void initSpiBus() {
+  if (!spi0PinsValid(gPinSck, gPinMiso, gPinMosi)) return;
+  if (gSpiStarted) SPI.end();
+  SPI.setSCK(gPinSck);
+  SPI.setRX(gPinMiso);
+  SPI.setTX(gPinMosi);
+  SPI.begin();
+  gSpiStarted = true;
+}
 
 static String picoSlotPath(int slot) {
   return String("/slot_") + String(slot) + String(".json");
@@ -202,7 +237,7 @@ static bool executePicoSlot(int slot) {
   String kind = doc["kind"] | "hid";
   if (kind == "hid") {
     String script = doc["script"] | "";
-    int delayMs = doc["key_delay_ms"] | 15;
+    int delayMs = jsonInt(doc["key_delay_ms"], 15);
     if (delayMs < 5) delayMs = 5;
     if (delayMs > 200) delayMs = 200;
     if (script.length() > 0) {
@@ -248,6 +283,7 @@ static void processLine(const String& line) {
       if (pins["wiegand_d1"].is<int>()) gPinWiegandD1 = pins["wiegand_d1"].as<int>();
       gBus.begin(gPinSda, gPinScl, gPinSck, gPinMiso, gPinMosi, gPinCs);
       gRfExt.begin(gPinLoraCs, gPinLoraRst, gPinLoraDio0, gPinNrfCe, gPinNrfCsn, gPinWiegandD0, gPinWiegandD1);
+      initSpiBus();
     }
     sendOk(id);
     return;
@@ -261,7 +297,8 @@ static void processLine(const String& line) {
 
     String hexSamples;
     int trigIdx = 0;
-    if (!gLogic.capture(rate, count, trigCh, trigEdge, hexSamples, trigIdx)) {
+    uint32_t actualRate = 0;
+    if (!gLogic.capture(rate, count, trigCh, trigEdge, hexSamples, trigIdx, actualRate)) {
       sendErr(id, "logic trigger timed out (3s)");
       return;
     }
@@ -271,6 +308,7 @@ static void processLine(const String& line) {
     resp["ok"] = true;
     resp["sample_width"] = 1;
     resp["trigger_idx"] = trigIdx;
+    resp["actual_rate_hz"] = actualRate;
     resp["samples_hex"] = hexSamples;
     serializeJson(resp, Serial);
     Serial.println();
@@ -352,7 +390,7 @@ static void processLine(const String& line) {
 
   if (cmd == "hid.run") {
     String script = req["script"] | "";
-    int delayMs = req["key_delay_ms"] | 15;
+    int delayMs = jsonInt(req["key_delay_ms"], 15);
     if (delayMs < 5) delayMs = 5;
     if (delayMs > 200) delayMs = 200;
     runHidScript(script, delayMs);
@@ -557,6 +595,7 @@ void setup() {
   gBus.begin(gPinSda, gPinScl, gPinSck, gPinMiso, gPinMosi, gPinCs);
   gRfidNfc.begin(1, 0, gPinSda, gPinScl);
   gRfExt.begin(gPinLoraCs, gPinLoraRst, gPinLoraDio0, gPinNrfCe, gPinNrfCsn, gPinWiegandD0, gPinWiegandD1);
+  initSpiBus();
 
   // Execute any standalone "boot" slots persisted in RP2040 LittleFS
   for (int s = 1; s <= DA_SLOT_CAPACITY; s++) {

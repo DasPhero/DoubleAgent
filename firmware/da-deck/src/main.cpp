@@ -46,6 +46,27 @@ static void sendErr(uint64_t id, const char* msg) {
   Serial.println();
 }
 
+// Numeric request fields may arrive as JSON numbers or as numeric strings
+// (older hosts sent "868.35"); `req[k] | 433.92f` alone ignores strings.
+static float jsonFloat(JsonVariantConst v, float def) {
+  if (v.is<float>() || v.is<int>()) return v.as<float>();
+  const char* s = v.as<const char*>();
+  if (s && *s) {
+    char* end = nullptr;
+    float f = strtof(s, &end);
+    if (end && end != s) return f;
+  }
+  return def;
+}
+
+// The bus tools and the PN532/RDM6300 driver must use the configured pins
+// (they used to keep the classic-ESP32 defaults 21/22/18/19/23/5, which are
+// SPI/CS lines on the ESP32-C6).
+static void beginBusAndRfid(const DeckPinConfig& p) {
+  gBus.begin(p.i2cSda, p.i2cScl, p.spiSck, p.spiMiso, p.spiMosi, -1);
+  gRfidNfc.begin(p.rfidRx, p.rfidTx, p.i2cSda, p.i2cScl);
+}
+
 static void handleCaps(uint64_t id) {
   JsonDocument resp;
   resp["id"] = id;
@@ -89,6 +110,10 @@ static void handleCaps(uint64_t id) {
   pins["wiegand_d1"] = gStore.pins().wiegandD1;
   pins["sd_cs"] = gStore.pins().sdCs;
   pins["button"] = gStore.pins().button;
+  pins["i2c_sda"] = gStore.pins().i2cSda;
+  pins["i2c_scl"] = gStore.pins().i2cScl;
+  pins["rfid_rx"] = gStore.pins().rfidRx;
+  pins["rfid_tx"] = gStore.pins().rfidTx;
 
   JsonArray slots = resp["slots"].to<JsonArray>();
   for (int s = 1; s <= DA_SLOT_CAPACITY; s++) {
@@ -126,8 +151,9 @@ static bool executeSlot(int slot) {
     return gIr.transmitRaw(doc["raw_us"].as<JsonArrayConst>(), carrier, 1);
   }
   if (kind == "subghz") {
-    float freq = doc["freq_mhz"] | 433.92f;
-    return gSubGhz.transmitRaw(doc["raw_us"].as<JsonArrayConst>(), freq, 1);
+    float freq = jsonFloat(doc["freq_mhz"], 433.92f);
+    String mod = doc["modulation"] | "OOK";
+    return gSubGhz.transmitRaw(doc["raw_us"].as<JsonArrayConst>(), freq, 1, mod);
   }
   return false;
 }
@@ -171,6 +197,10 @@ static void processLine(const String& line) {
       if (pins["wiegand_d1"].is<int>()) next.wiegandD1 = pins["wiegand_d1"].as<int>();
       if (pins["sd_cs"].is<int>()) next.sdCs = pins["sd_cs"].as<int>();
       if (pins["button"].is<int>()) next.button = pins["button"].as<int>();
+      if (pins["i2c_sda"].is<int>()) next.i2cSda = pins["i2c_sda"].as<int>();
+      if (pins["i2c_scl"].is<int>()) next.i2cScl = pins["i2c_scl"].as<int>();
+      if (pins["rfid_rx"].is<int>()) next.rfidRx = pins["rfid_rx"].as<int>();
+      if (pins["rfid_tx"].is<int>()) next.rfidTx = pins["rfid_tx"].as<int>();
     }
     gStore.savePins(next);
     if (next.sdCs >= 0) {
@@ -181,6 +211,7 @@ static void processLine(const String& line) {
     gIr.begin(next.irRx, next.irTx);
     gSubGhz.begin(next.cc1101Cs, next.cc1101Gdo0, next.spiSck, next.spiMiso, next.spiMosi);
     gCollector.begin(next.sdCs);
+    beginBusAndRfid(next);
     if (next.button >= 0) {
       pinMode(next.button, INPUT_PULLUP);
     }
@@ -216,7 +247,7 @@ static void processLine(const String& line) {
       sendErr(id, "CC1101 transceiver not detected on configured SPI pins");
       return;
     }
-    float freq = req["freq_mhz"] | 433.92f;
+    float freq = jsonFloat(req["freq_mhz"], 433.92f);
     String mod = req["modulation"] | "OOK";
     gSubGhz.startCapture(freq, mod);
     sendOk(id);
@@ -234,7 +265,7 @@ static void processLine(const String& line) {
       sendErr(id, "CC1101 transceiver not detected on configured SPI pins");
       return;
     }
-    float freq = req["freq_mhz"] | 433.92f;
+    float freq = jsonFloat(req["freq_mhz"], 433.92f);
     int repeats = req["repeats"] | 1;
     String mod = req["modulation"] | "OOK";
     if (gSubGhz.transmitRaw(req["raw_us"].as<JsonArrayConst>(), freq, repeats, mod)) {
@@ -678,6 +709,7 @@ void setup() {
     gStore.pins().spiMosi
   );
   gCollector.begin(gStore.pins().sdCs);
+  beginBusAndRfid(gStore.pins());
   gBootMs = millis();
   if (gStore.pins().button >= 0) {
     pinMode(gStore.pins().button, INPUT_PULLUP);

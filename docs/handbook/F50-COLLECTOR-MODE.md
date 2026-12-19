@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **Implementation Status: Implemented (`F-50`).**
-> Autonomous MicroSD **Collector Mode** is built across ESP32 / ESP32-C6 firmware (`firmware/da-deck/src/mod_collector.h` + `da-deck-esp32.bin` / `da-deck-esp32c6.bin`), the Go `DA-BRIDGE` backend + Simulator (`backend/core/cyberdeck_collector.go`, `backend/cyberdeck/collector.go`, `app_cyberdeck.go` with automatic `F-49` Remote Daemon parity), and the **`1 · DISCOVER → SD COLLECTOR`** view (`CollectorView.tsx`). Default `sd_cs` is **`GPIO 23`** on ESP32-C6 (conflict-free alongside `nrf24_csn = 22`) and runtime-remappable to **`GPIO 22`** via `PINS` for Cyberbox builds.
+> Autonomous MicroSD **Collector Mode** is built across ESP32 / ESP32-C6 firmware (`firmware/da-deck/src/mod_collector.h` + `da-deck-esp32.bin` / `da-deck-esp32c6.bin`), the Go `DA-BRIDGE` backend + Simulator (`backend/core/cyberdeck_collector.go`, `backend/cyberdeck/collector.go`, `app_cyberdeck.go` with automatic `F-49` Remote Daemon parity), and the **`1 · DISCOVER → SD COLLECTOR`** view (`CollectorView.tsx`). Default `sd_cs` is **`GPIO 23`** on ESP32-C6 (conflict-free alongside `nrf24_csn = 22`) which is also what the Cyberbox carrier (Rev 1.1) wires; it stays runtime-remappable via `PINS`.
 
 ---
 
@@ -31,17 +31,17 @@ Collector Mode runs on **Board A (ESP32-C6)** because it hosts all RF/wireless/I
 | Component | Pin | ESP32-C6 GPIO | Notes |
 |---|---|---|---|
 | **Shared SPI Bus** | `SCK / MOSI / MISO` | `GPIO 21 / 19 / 20` | Shared by CC1101, LoRa SX1276, and MicroSD |
-| **MicroSD Module (3.3 V)** | `CS` | **`GPIO 22`** (`sd_cs`) | **Mandatory `10 kΩ` pull-up resistor to `3.3 V`** so SD does not fight CC1101/LoRa on boot |
+| **MicroSD Module (3.3 V)** | `CS` | **`GPIO 23`** (`sd_cs`) | **Mandatory `10 kΩ` pull-up resistor to `3.3 V`** so SD does not fight CC1101/LoRa on boot. Use a 3.3 V module **without** level shifter (74LVC125 boards do not release MISO) |
 | **CC1101 (Sub-GHz)** | `CSN` / `GDO0` | `GPIO 18 / 10` | `10 kΩ` pull-up on `CSN` |
-| **LoRa SX1276** | `NSS` / `RST` / `DIO0` | `GPIO 11 / 14 / 1` | `10 kΩ` pull-up on `NSS` |
+| **LoRa SX1276** | `NSS` / `RST` / `DIO0` | `GPIO 11 / 15 / 1` | `10 kΩ` pull-up on `NSS`; GPIO 14 is not broken out on the DevKitC-1 (set `lora_rst = 15`) |
 | **IR Receiver (TSOP/VS1838B)** | `OUT` | `GPIO 2` | Always-on interrupt-driven capture |
-| **PN532 (NFC 13.56 MHz)** | `SDA / SCL` | `GPIO 6 / 7` | I2C (`0x24`), polled every `500 ms` |
+| **PN532 (NFC 13.56 MHz)** | `SDA / SCL` | `GPIO 6 / 7` | I2C (`0x24`), polled every `500 ms`. `i2c_sda`/`i2c_scl` are persisted in NVS like every other pin |
 | **RDM6300 (RFID 125 kHz)** | `TX` | `GPIO 4` | **Via `1 kΩ / 2 kΩ` divider (5 V → 3.3 V)** |
 | **Mode / Slot Button** | `BTN` | `GPIO 9` | Internal pull-up; short-press = marker/slot, 3 s hold = toggle Collector Mode |
 | **Status LED (Onboard RGB/LED)** | `LED` | Board LED (`GPIO 8` on DevKitC-1) | Visual feedback for SD mount, active capture, and low-space/error states |
 
 > [!WARNING]
-> **SPI Bus Contention Rule (Critical):** Never assert more than one `CS` pin (`GPIO 18`, `GPIO 11`, `GPIO 22`) LOW at the same time. Every peripheral `CS` must have a physical `10 kΩ` pull-up to `3.3 V`, and the firmware must initialize all three `CS` lines `HIGH` in `setup()` **before** calling `SPI.begin()` or `SD.begin()`. During active `GDO0` microsecond edge interrupts, buffer pulses in RAM (`int32_t ring[2048]`) first — **never call `SD.open()` or `file.write()` inside an ISR**, and always flush to SD only *after* a burst ends and CC1101 is put back in IDLE.
+> **SPI Bus Contention Rule (Critical):** Never assert more than one `CS` pin (`GPIO 18`, `GPIO 11`, `GPIO 23`) LOW at the same time. Every peripheral `CS` must have a physical `10 kΩ` pull-up to `3.3 V`, and the firmware must initialize all three `CS` lines `HIGH` in `setup()` **before** calling `SPI.begin()` or `SD.begin()`. During active `GDO0` microsecond edge interrupts, buffer pulses in RAM (`int32_t ring[2048]`) first — **never call `SD.open()` or `file.write()` inside an ISR**, and always flush to SD only *after* a burst ends and CC1101 is put back in IDLE.
 
 ### MicroSD Card Preparation
 - Format as **FAT32** (up to 32 GB recommended; 8–16 GB industrial/endurance card is ideal).
@@ -205,7 +205,7 @@ You have **two ways** to bring captures into DoubleAgent:
 When implementing Collector Mode in DoubleAgent (`F-50`), build it in **three clean vertical slices** following `AGENTS.md`:
 
 ### Slice 1 — Firmware (`firmware/da-deck/src/mod_collector.h` + `main.cpp`)
-1. Add `sd_cs` (default `22` on `esp32c6`, `-1` on `esp8266`) to `DeckPinConfig` in [config_store.h](../../firmware/da-deck/src/config_store.h) and `config.set` / `caps`.
+1. Add `sd_cs` (default `23` on `esp32c6`, `-1` on `esp8266`) to `DeckPinConfig` in [config_store.h](../../firmware/da-deck/src/config_store.h) and `config.set` / `caps`.
 2. Implement `DeckCollectorModule` (`firmware/da-deck/src/mod_collector.h`) using ESP-Arduino built-in `<SD.h>` + `<SPI.h>` (zero new external dependencies):
    - Always drive `cc1101_cs`, `lora_cs`, and `sd_cs` HIGH before `SPI.begin()`.
    - Non-blocking `poll()` state machine cycling between CC1101 RSSI/GDO0 capture, IR interrupt buffer drain, optional LoRa RX window, periodic PN532/RDM6300 poll, and throttled passive Wi-Fi/BLE/802.15.4 scans.

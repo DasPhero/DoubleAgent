@@ -2,7 +2,10 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <hardware/clocks.h>
 #include <hardware/structs/sio.h>
+#include <hardware/structs/systick.h>
+#include <hardware/timer.h>
 
 // Fast 8-channel RP2040 digital logic capture across GP2..GP9 (CH0=GP2 .. CH7=GP9).
 class PicoLogicModule {
@@ -22,15 +25,16 @@ public:
     int triggerCh,
     const String& triggerEdge,
     String& outHex,
-    int& outTriggerIdx
+    int& outTriggerIdx,
+    uint32_t& outActualRateHz
   ) {
     if (sampleCount < 64) sampleCount = 64;
     if (sampleCount > MAX_SAMPLES) sampleCount = MAX_SAMPLES;
     if (sampleRateHz < 10000) sampleRateHz = 10000;
     if (sampleRateHz > 2000000) sampleRateHz = 2000000;
 
-    uint32_t periodUs = (sampleRateHz >= 1000000) ? 0 : (1000000UL / sampleRateHz);
     outTriggerIdx = 0;
+    outActualRateHz = 0;
 
     // Optional edge trigger wait (bounded to 3 seconds so the deck never hangs)
     if (triggerCh >= 0 && triggerCh < 8 && triggerEdge != "none") {
@@ -59,14 +63,33 @@ public:
       }
     }
 
+    // Pace samples on the CPU cycle counter (SysTick, free-running 24 bit) with
+    // drift-free accumulation, and measure the real rate with the 1 MHz timer.
+    // If the loop cannot keep up, samples run back-to-back and the reported
+    // rate is the measured one -- never the requested one (old code claimed
+    // 1-2 MHz while sampling as fast as the CPU could).
+    const uint32_t cyclesPerSample = clock_get_hz(clk_sys) / sampleRateHz;
+    systick_hw->rvr = 0x00FFFFFF;
+    systick_hw->cvr = 0;
+    systick_hw->csr = 0x5;  // enable, processor clock, no interrupt
     noInterrupts();
+    const uint64_t t0 = time_us_64();
+    uint32_t last = systick_hw->cvr;
+    uint32_t acc = 0;
     for (uint16_t i = 0; i < sampleCount; i++) {
-      buf_[i] = read8();
-      if (periodUs > 0) {
-        delayMicroseconds(periodUs);
+      for (;;) {
+        const uint32_t now = systick_hw->cvr;
+        acc += (last - now) & 0x00FFFFFF;  // SysTick counts down
+        last = now;
+        if (acc >= cyclesPerSample) break;
       }
+      acc -= cyclesPerSample;
+      buf_[i] = read8();
     }
+    const uint64_t t1 = time_us_64();
     interrupts();
+    const uint64_t elapsed = (t1 > t0) ? (t1 - t0) : 1;
+    outActualRateHz = (uint32_t)(((uint64_t)sampleCount * 1000000ULL) / elapsed);
 
     static const char hexChars[] = "0123456789ABCDEF";
     outHex = "";

@@ -32,14 +32,10 @@ class DeckRfExtModule {
       pinMode(nrfCsn_, OUTPUT);
       digitalWrite(nrfCsn_, HIGH);
     }
-    if (wiegandD0_ >= 0) {
-      pinMode(wiegandD0_, OUTPUT);
-      digitalWrite(wiegandD0_, HIGH);
-    }
-    if (wiegandD1_ >= 0) {
-      pinMode(wiegandD1_, OUTPUT);
-      digitalWrite(wiegandD1_, HIGH);
-    }
+    // Idle = high impedance. The reader's pull-ups hold D0/D1 high; on the Pico
+    // the same pins are logic-analyzer inputs CH0/CH1 and must not be driven.
+    if (wiegandD0_ >= 0) pinMode(wiegandD0_, INPUT);
+    if (wiegandD1_ >= 0) pinMode(wiegandD1_, INPUT);
   }
 
   // Transmit active-low Wiegand bits over D0 (bit '0') and D1 (bit '1') GPIOs.
@@ -65,6 +61,8 @@ class DeckRfExtModule {
       digitalWrite(pin, HIGH);
       delayMicroseconds(intervalUs);
     }
+    pinMode(wiegandD0_, INPUT);
+    pinMode(wiegandD1_, INPUT);
     return true;
   }
 

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -63,6 +65,7 @@ type bridgeResponse struct {
 	SamplesHex   string `json:"samples_hex,omitempty"`
 	SampleWidth  int    `json:"sample_width,omitempty"` // 1 (8ch) or 2 (16ch)
 	TriggerIdx   int    `json:"trigger_idx,omitempty"`
+	ActualRateHz int    `json:"actual_rate_hz,omitempty"` // measured by the firmware; may differ from the request
 	Addrs        []int  `json:"addrs,omitempty"`
 	RxHex        string `json:"rx_hex,omitempty"`
 	GpioValue    int    `json:"val,omitempty"`
@@ -104,6 +107,7 @@ type Manager struct {
 	opener    StreamOpener
 	callbacks EventCallbacks
 
+	connectMu          sync.Mutex // serialises Connect so a concurrent call cannot leak a stream
 	mu                 sync.Mutex
 	stream             io.ReadWriteCloser
 	writeMu            sync.Mutex
@@ -226,6 +230,8 @@ func (m *Manager) Connect(ctx context.Context, port string, baudRate uint32) (co
 		baudRate = defaultBridgeBaud
 	}
 
+	m.connectMu.Lock()
+	defer m.connectMu.Unlock()
 	_ = m.Disconnect()
 
 	stream, err := m.opener(ctx, port, baudRate)
@@ -436,7 +442,9 @@ func (m *Manager) readLoop(stream io.ReadWriteCloser) {
 		}
 	}
 
-	// Stream ended: mark disconnected if still owning this stream
+	// Stream ended (EOF, read error, or a line above maxBridgeLineBytes): always
+	// release the OS handle, otherwise the port stays busy and reconnects fail.
+	_ = stream.Close()
 	m.mu.Lock()
 	if m.stream == stream {
 		m.stream = nil
@@ -564,7 +572,7 @@ func (m *Manager) StartCapture(ctx context.Context, kind core.SignalKind, params
 	cmdName := fmt.Sprintf("%s.rx.start", kind)
 	payload := map[string]any{"cmd": cmdName}
 	for k, v := range params {
-		payload[k] = v
+		payload[k] = typedParam(v)
 	}
 	if _, err := m.sendCommand(ctx, payload); err != nil {
 		return err
@@ -608,6 +616,9 @@ func (m *Manager) StopCapture(ctx context.Context) error {
 // ReplayCapture transmits a normalized IR or Sub-GHz capture through the connected deck.
 func (m *Manager) ReplayCapture(ctx context.Context, capture core.SignalCapture, repeats int) error {
 	norm := core.NormalizeSignalCapture(capture)
+	if norm.Kind != core.SignalIR && norm.Kind != core.SignalSubGHz {
+		return fmt.Errorf("replay is only supported for IR and Sub-GHz captures, not %q", norm.Kind)
+	}
 	if repeats < 1 {
 		repeats = 1
 	}
@@ -679,7 +690,12 @@ func (m *Manager) UploadSlot(ctx context.Context, slot int, qh core.QuickhackIte
 		sizeBytes += len(script)
 	}
 	if keyDelay := strings.TrimSpace(qh.Parameters["key_delay_ms"]); keyDelay != "" {
-		payload["key_delay_ms"] = keyDelay
+		payload["key_delay_ms"] = typedParam(keyDelay)
+	}
+	if mod := strings.TrimSpace(qh.Parameters["modulation"]); mod != "" {
+		payload["modulation"] = mod
+	} else if qh.Capture != nil && qh.Capture.Modulation != "" {
+		payload["modulation"] = qh.Capture.Modulation
 	}
 
 	if _, err := m.sendCommand(ctx, payload); err != nil {
@@ -768,4 +784,21 @@ func (m *Manager) InjectSimulatedCapture(capture core.SignalCapture) {
 	saved := m.recordCaptureLocked(capture)
 	m.mu.Unlock()
 	m.emitSignal(saved)
+}
+
+// typedParam sends numeric UI parameters as JSON numbers. The firmware reads
+// e.g. `req["freq_mhz"] | 433.92f`, and ArduinoJson only accepts real numbers
+// there: a string "868.35" silently fell back to the default 433.92 MHz.
+func typedParam(v string) any {
+	t := strings.TrimSpace(v)
+	if t == "" {
+		return v
+	}
+	if i, err := strconv.ParseInt(t, 10, 64); err == nil {
+		return i
+	}
+	if f, err := strconv.ParseFloat(t, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+		return f
+	}
+	return v
 }

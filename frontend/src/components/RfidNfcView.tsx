@@ -99,6 +99,7 @@ export function RfidNfcView({
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
+      setRfidConfirmWrite(false); // one confirmation = one write
       setBusy(false);
     }
   };
@@ -140,6 +141,7 @@ export function RfidNfcView({
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
+      setNfcConfirmWrite(false); // one confirmation = one write
       setBusy(false);
     }
   };
@@ -186,6 +188,7 @@ export function RfidNfcView({
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     } finally {
+      setMagicConfirmWrite(false); // one confirmation = one write
       setBusy(false);
     }
   };

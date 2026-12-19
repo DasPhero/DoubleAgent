@@ -252,7 +252,7 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
       setPackets((prev) => [pkt, ...prev.filter((p) => p.id !== pkt.id)].slice(0, 60));
     });
     const offStatus = rt.EventsOn('cyberdeck:sdr-status', (payload: unknown) => {
-      if (!payload || typeof payload === 'object') {
+      if (payload && typeof payload === 'object') {
         setStatus(payload as SdrStatus);
       }
     });

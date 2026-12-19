@@ -1,154 +1,268 @@
-# DoubleAgent Cyberbox — Einkaufsplan (BOM), Flipper-Style Pin-Header & Schaltplan
+# DoubleAgent Cyberbox — Bill of Materials, Pinout & Schematic (Rev 1.1)
 
-Dieses Dokument beschreibt den Bau einer kompakten **All-in-One Cyberbox** auf Basis von **1× ESP32-C6** + **1× Raspberry Pi Pico (RP2040)** mit dauerhaft verdrahteten Funk-, IR-, RFID/NFC- und Bus-Modulen sowie **zwei nach außen geführten Flipper-Style GPIO/Probe/Bus-Buchsenleisten**. Alle Pinbelegungen entsprechen **1:1 den DoubleAgent-Standardprofilen** (`PINS` im Cyberdeck).
+The Cyberbox is a compact all-in-one hardware unit for the Cyberdeck (`F-50`):
+**1× ESP32-C6-DevKitC-1** (radio side: Wi-Fi 6, BLE, 802.15.4, Sub-GHz, LoRa, IR, NFC, RFID, microSD) and
+**1× Raspberry Pi Pico** (8-channel logic analyzer, Wiegand, I²C/SPI/UART/1-Wire, nRF24L01+) on a shared
+**100 × 80 mm carrier PCB** with two **Flipper-style sockets** at the enclosure edge.
 
-> **3,3 V Logic-Regel:** Sowohl der **ESP32-C6**, der **Raspberry Pi Pico** als auch **CC1101, SX1276/SX1262 (LoRa) und nRF24L01+** sind **strikt 3,3 V** (nicht 5 V-tolerant). 5 V-Signale (z. B. RDM6300 TX oder 5 V-Wiegand-Leser) dürfen nur über einen Spannungsteiler (`1 kΩ / 2 kΩ`) an einen GPIO!
-
----
-
-## 0. Verdrahtungsplan (Übersichts-Blueprint & Pin-exakter Vektor-Schaltplan)
-
-- **Gehäuse- & Verdrahtungs-Übersicht:** [`cyberbox-wiring-overview.jpg`](cyberbox-wiring-overview.jpg)
-- **Pin-exakter Vektor-Schaltplan (zoombar für exakte GPIO-Nummern beim Löten):** [`cyberbox-wiring-diagram.svg`](cyberbox-wiring-diagram.svg)
-
-![DoubleAgent Cyberbox Wiring Overview](cyberbox-wiring-overview.jpg)
-
-![DoubleAgent Cyberbox Pin-Exact Wiring Diagram](cyberbox-wiring-diagram.svg)
-
----
-
-## 1. Einkaufsplan (BOM)
-
-### A) Vorhandene Kern-Hardware (bereits vorhanden)
-| Bauteil | Rolle in der Box | Hinweis |
+| What | Where | Status |
 |---|---|---|
-| **ESP32-C6 DevKit** | Haupt-Funk-Controller (Wi-Fi 6, BLE 5.3, **802.15.4/Zigbee**, IR, CC1101, LoRa, NFC, RFID, MicroSD) | Alternativ klassischer ESP32 (falls Zigbee nicht gebraucht wird) |
-| **Raspberry Pi Pico (RP2040)** | 8-Kanal Logic Analyzer (`BLIND PROBE`), Wiegand, I2C/SPI/UART/1-Wire Bus-Master, nRF24L01+ | Auf Buchsenleisten steckbar machen, falls er mal als Solo-HID genutzt werden soll |
-| **CC1101 (433 MHz / 868 MHz Modul)** | Sub-GHz OOK / 2-FSK RX & TX (Keyfinder, CAME, NICE FLO, KeeLoq, Funksteckdosen) | **3,3 V only!** Antenne über SMA-Pigtail nach außen |
-| **IR-Empfänger (VS1838B / TSOP4838)** | 38 kHz Infrarot-RX | Pinbelegung im Datenblatt prüfen (VS1838B ≠ TSOP4838!) |
-| **RDM6300 (125 kHz EM4100 + Spule)** | 125 kHz LF-RFID Lesen | Braucht **5 V VCC**, TX zwingend über `1 kΩ / 2 kΩ`-Teiler an ESP RX! |
-| **RTL-SDR + ALFA AWUS036ACHM** | Extern per USB am Laptop / Remote-Daemon (oder über internen USB-Hub) | Besser extern/ansteckbar halten (Wärme + HF-Abstand) |
+| Schematic (KiCad 8, real symbols) | [`cyberbox-pcb/cyberbox-carrier.kicad_sch`](cyberbox-pcb/cyberbox-carrier.kicad_sch) · [PDF](cyberbox-pcb/out/cyberbox-carrier-schematic.pdf) | ERC: 0 errors / 0 warnings |
+| PCB (2 layers, THT) + Gerbers | [`cyberbox-pcb/`](cyberbox-pcb/README.md) | DRC: 0 violations, 0 unrouted nets, schematic parity OK |
+| Enclosure (OpenSCAD + STL) | [`cyberbox-enclosure/`](cyberbox-enclosure/README.md) | STLs watertight (0 non-manifold edges) |
+| BOM (CSV, generated from the netlist) | [`cyberbox-pcb/out/cyberbox-carrier-bom.csv`](cyberbox-pcb/out/cyberbox-carrier-bom.csv) | — |
 
-### B) Empfohlene Ergänzungsmodule (noch besorgen)
-| Bauteil | Zweck | Ca.-Preis | Worauf achten? |
-|---|---|---|---|
-| **PN532 NFC Modul (rot/blau, V3)** | 13,56 MHz NFC / NDEF / MIFARE Classic Dump & Magic-Write | ~5–8 € | DIP-Schalter auf **I2C** stellen (`SEL0=1, SEL1=0`), 3,3 V Betrieb |
-| **LoRa Modul SX1276 / RFM95 (868 MHz)** *(oder SX1262)* | 868 MHz LoRa / LoRaWAN / Meshtastic RX & TX | ~6–10 € | **868 MHz EU-Variante** kaufen, **mit u.FL / SMA-Anschluss** |
-| **nRF24L01+ Modul (2,4 GHz)** *(am besten mit PA/LNA + SMA)* | 2,4 GHz Enhanced ShockBurst (126-Kanal-Scan, ESB/HID) | ~2–5 € | **Zwingend 10 µF Elko + 100 nF Kerko** direkt an VCC/GND löten! |
-| **MicroSD-Kartenmodul (SPI, 3,3 V)** *(optional für Field-Recorder)* | Standalone-Aufzeichnung am **ESP32-C6** (Wi-Fi/BLE/Zigbee/Sub-GHz/LoRa/RFID ohne Laptop). *(Weder ESP32-C6 noch Pi Pico haben einen eigenen SD-Slot — 1 Modul am ESP reicht!)* | ~1,50 € | Version für 3,3 V, `SD_CS = GPIO 22` + `10 kΩ` Pull-Up |
-| **3,3 V Step-Down Buck-Regler (mind. 1,5 A, z. B. MP1584 / Pololu D24V10F3)** | Saubere, eigene 3,3 V-Versorgung für alle Funkmodule | ~2–4 € | **Vor dem Anlöten auf exakt 3,30 V messen/einstellen!** |
-| **Mini 4-Port USB-2.0-Hub-Platine** *(z. B. FE1.1s Modul)* | 1× USB-C-Kabel nach außen für ESP32-C6 + Pi Pico gleichzeitig | ~3–5 € | Plus 2 kurze interne USB-Pigtails (USB-A auf USB-C / Micro-USB) |
+![Schematic](cyberbox-pcb/out/preview-schematic.png)
 
-### C) Kleinteile, Flipper-Style Header, Schutzbeschaltung & Gehäuse
-| Bauteil | Menge | Ca.-Preis | Zweck |
-|---|---|---|---|
-| **940 nm IR-LED + NPN-Transistor (2N2222 / BC547)** | 1 Set | ~1 € | Kräftiger IR-Sender (`100 Ω` an 5 V + `1 kΩ` Basiswiderstand) |
-| **Widerstands-Sortiment (`100 Ω`, `1 kΩ`, `2 kΩ`, `4,7 kΩ`, `10 kΩ`)** | 1 Set | ~3 € | `10 kΩ` SPI-CS Pull-Ups, `4,7 kΩ` 1-Wire Pull-Up, `1k/2k` 5V→3,3V Teiler, 8× `1 kΩ` Probe-Schutz |
-| **Kondensatoren: `10 µF` Elko + `100 nF` Keramik** | je 5× | ~2 € | Entstörung direkt an VCC/GND von CC1101, LoRa & nRF24L01+ |
-| **SMA-Buchsen-Pigtails (IPEX/u.FL → SMA) + 433/868/2400 MHz Antennen** | 2–3 Sets | ~8–12 € | Antennen sauber aus dem Gehäuse führen (**nie ohne Antenne senden!**) |
-| **2,54 mm Female Pin-Header (1× 10-Pin + 1× 12-Pin) + Dupont/Krokoklemmen-Set** | 1 Set | ~5 € | **Flipper-Style Außen-Ports** für Logic/Wiegand Probes & I2C/SPI/UART/1-Wire |
-| **Lochrasterplatine (z. B. 7×9 cm) + kompaktes Kunststoffgehäuse (ABS, kein Metall!)** | 1 Set | ~6–10 € | **Kein Metallgehäuse**, da interne PN532/RDM6300/ESP-Antennen sonst abgeschirmt werden |
-| **Kippschalter + 2× Taster (Slot-Trigger / Recorder-Mode)** *(optional)* | 1 Set | ~2 € | Hardware-Trigger für Flash-Slots & Standalone-Recorder |
-
-**Gesamtkosten Box-Innenleben (ohne bereits vorhandene Teile):** ca. **35–55 €**.
-
-### D) Sinnvolle externe USB-Upgrades (separat ansteckbar — nicht fest in die Box löten)
-| Bauteil | Zweck / Mehrwert | Ca.-Preis | Kauf-Hinweis |
-|---|---|---|---|
-| **Proxmark3 Easy (512 KB Flash)** | Profi-RFID & NFC (125 kHz + 13,56 MHz): MIFARE Classic Key-Recovery (Nested/Hardnested), T5577 Klonen, HID Prox, aktives Leser-Sniffing & Karten-Emulation | ~35–50 € | **Unbedingt 512 KB Flash-Version** für aktuelle **Iceman/RRG-Firmware** kaufen (nicht 256 KB!) |
-| **TI CC2652P USB-Stick** *(z. B. Sonoff ZBDongle-P mit Sniffle-FW)* **oder Nordic nRF52840 Dongle** | Echtes **BLE 5.x Connection-Following & Extended Advertising** + **Zigbee / 802.15.4 PCAP-Sniffing** (Wireshark) — **klar besser & günstiger als Ubertooth One!** | ~12–25 € | CC2652P hat externe SMA-Antenne und läuft top mit *Sniffle* |
-| **HackRF One** *(optionales Langzeit-Upgrade)* | Wideband SDR **RX & TX** (`1 MHz – 6 GHz`, Half-Duplex) für komplexe Modulationen, Replay & Spektrum-Forschung *(optional mit PortaPack H2/H4)* | ~120–280 € | Erst sinnvoll, wenn RTL-SDR (RX) + CC1101/LoRa nicht mehr reichen |
+> [!WARNING]
+> **3.3 V logic rule.** ESP32-C6, RP2040, CC1101, SX1276/SX1262 and nRF24L01+ are **not 5 V tolerant**.
+> Feed 5 V signals (RDM6300 TX, 5 V Wiegand readers, 5 V UART targets) into a GPIO only through a voltage divider
+> (`1 kΩ / 2 kΩ`) or the `1 kΩ` series resistors on EXT1. The series resistors only limit the current when
+> something is miswired; they are **not** a level shifter for a permanent 5 V signal.
 
 ---
 
-## 2. Flipper-Style Außen-Header (für Probes, Busse & Sensoren)
+## 1. Architecture & power
 
-Genau wie beim Flipper Zero werden **zwei versenkte 2,54 mm Female Pin-Header** sauber nach außen an die Gehäuseoberseite geführt und beschriftet — einfach Dupont-Kabel oder Logic-Analyzer-Clips einstecken:
-
-### EXT HEADER 1 — `8-CH LOGIC & WIEGAND PROBE` (10-Pin, am Pi Pico)
-| Header-Pin | Signal | Pico GPIO | Schutz / Verwendung |
-|---|---|---|---|
-| **Pin 1** | **GND** | `GND` | **Immer zuerst an Target-Masse klemmen!** |
-| **Pin 2** | **CH0 / WIEGAND D0** | `GP2` | über `1 kΩ` Schutzwiderstand (`BLIND PROBE` / Wiegand D0) |
-| **Pin 3** | **CH1 / WIEGAND D1** | `GP3` | über `1 kΩ` Schutzwiderstand (`BLIND PROBE` / Wiegand D1) |
-| **Pin 4** | **CH2** | `GP4` | über `1 kΩ` Schutzwiderstand |
-| **Pin 5** | **CH3** | `GP5` | über `1 kΩ` Schutzwiderstand |
-| **Pin 6** | **CH4** | `GP6` | über `1 kΩ` Schutzwiderstand |
-| **Pin 7** | **CH5** | `GP7` | über `1 kΩ` Schutzwiderstand |
-| **Pin 8** | **CH6** | `GP8` | über `1 kΩ` Schutzwiderstand |
-| **Pin 9** | **CH7** | `GP9` | über `1 kΩ` Schutzwiderstand |
-| **Pin 10** | **GND** | `GND` | Zweite Referenzmasse |
-
-### EXT HEADER 2 — `FLIPPER-STYLE BUS & EXPANSION PORT` (12-Pin, am Pi Pico)
-| Header-Pin | Signal | Pico GPIO / Rail | Verwendung |
-|---|---|---|---|
-| **Pin 1** | **3.3V OUT** | `3.3V Buck` | Stromversorgung für externe 3,3 V Sensoren/EEPROMs (max. 300 mA) |
-| **Pin 2** | **5V OUT** | `5V VBUS` | Nur Ausgang für 5 V Target-Module (niemals an GPIOs brücken!) |
-| **Pin 3** | **GND** | `GND` | Gemeinsame Masse |
-| **Pin 4** | **I2C SDA** | `GP26` *(in `PINS` setzen!)* | Komplett frei von CH0..CH7 — externe I2C-Sensoren / EEPROMs |
-| **Pin 5** | **I2C SCL** | `GP27` *(in `PINS` setzen!)* | I2C Clock |
-| **Pin 6** | **UART TX** | `GP0` | 3,3 V Debug-UART Ausgang (an Target RX) |
-| **Pin 7** | **UART RX** | `GP1` | 3,3 V Debug-UART Eingang (an Target TX; bei 5 V Target `1k/2k` Teiler!) |
-| **Pin 8** | **SPI SCK** | `GP18` | Externer SPI-Flash-Dump (W25Q32/64) — teilt sich SPI mit nRF24 |
-| **Pin 9** | **SPI MOSI** | `GP19` | Externer SPI MOSI |
-| **Pin 10** | **SPI MISO** | `GP16` | Externer SPI MISO |
-| **Pin 11** | **SPI CS EXT** | `GP20` | Eigener Chip-Select für externe SPI-Chips (`10 kΩ` Pull-Up an 3,3 V) |
-| **Pin 12** | **1-WIRE / iButton** | `GP14` | `4,7 kΩ` Pull-Up an 3,3 V (DS1990A iButton / DS18B20) |
-
----
-
-## 3. Interne Pin-zu-Pin-Verdrahtung (Board A: ESP32-C6 & Board B: Pi Pico)
-
-### Board A: ESP32-C6 (Wireless, Sub-GHz, LoRa, IR, NFC, RFID, SD)
-| Funktion / Modul | Modul-Pin | ESP32-C6 GPIO | DoubleAgent Pin-Role | Schutz / Hinweis |
-|---|---|---|---|---|
-| **Shared SPI Bus** | `SCK / MOSI / MISO` | **GPIO 21 / 19 / 20** | `spi_sck` / `spi_mosi` / `spi_miso` | Geht an CC1101 + LoRa (+ opt. MicroSD) |
-| **CC1101** | `CSN` / `GDO0` | **GPIO 18 / 10** | `cc1101_cs` / `cc1101_gdo0` | `10 kΩ` Pull-Up auf `CSN`, `10 µF + 100 nF` an 3,3 V |
-| **LoRa SX1276** | `NSS` / `RST` / `DIO0` | **GPIO 11 / 15 / 1** | `lora_cs` / `lora_rst` / `lora_dio0` | `10 kΩ` Pull-Up auf `NSS`; **GPIO 15** nutzen (GPIO 14 fehlt auf DevKitC-1!); **nie ohne Antenne TX!** |
-| **MicroSD (Opt.)** | `CS` | **GPIO 23** *(oder 22 via Jumper)* | `sd_cs` *(Field Recorder)* | `10 kΩ` Pull-Up auf `CS`, 3,3 V — Standard-FW nutzt `GPIO 23` |
-| **PN532 (NFC)** | `SDA / SCL` | **GPIO 6 / 7** | `i2c_sda` / `i2c_scl` | DIP-Schalter auf **I2C** (`0x24`), 3,3 V |
-| **RDM6300 (125 kHz)** | `TX (5 V!)` | **GPIO 4** | `rfid_rx` | **Zwingend `1 kΩ / 2 kΩ` Teiler!** VCC = 5 V |
-| **IR-Empfänger** | `OUT` | **GPIO 2** | `ir_rx` | 3,3 V + GND |
-| **IR-LED Sender** | `Basis (NPN)` | **GPIO 3** | `ir_tx` | `GP3 → 1 kΩ → BC547/2N2222 Basis`, `+5V → 100 Ω → IR-LED → Kollektor` |
-| **Slot-Taster** | `Button` | **GPIO 9** | `button` | Gegen GND (interner Pull-Up) |
-
-### Board B: Raspberry Pi Pico (Internes Funkmodul)
-| Funktion / Modul | Modul-Pin | Pico GPIO | DoubleAgent Pin-Role | Schutz / Hinweis |
-|---|---|---|---|---|
-| **nRF24L01+ SPI** | `SCK / MOSI / MISO` | **GP18 / GP19 / GP16** | `spi_sck` / `spi_mosi` / `spi_miso` | **10 µF + 100 nF direkt am Modul!** |
-| **nRF24L01+ Control** | `CE / CSN` | **GP13 / GP21** | `nrf24_ce` / `nrf24_csn` | `10 kΩ` Pull-Up auf `CSN` (`GP21`) |
-| **Slot-Taster** | `Button` | **GP22** | `button` | Gegen GND |
-
----
-
-## 4. Schutzschaltungen zum Nachlöten
-
-### A) 5 V → 3,3 V Spannungsteiler (RDM6300 TX & 5 V Wiegand/UART Probes)
 ```text
-5V Ausgang (z.B. RDM6300 TX) ──[ 1 kΩ ]──┬──> ESP/Pico GPIO (max. 3,33 V)
-                                         │
-                                      [ 2 kΩ ]
-                                         │
-                                        GND
+ ESP USB (DevKit 5V pin) ──────────────────────┬──────────── +5V rail ── RDM6300, IR LED, F1 → EXT2 5V
+ Pico USB (VBUS) ──[D2 1N5819]──────────────────┤                  │
+ J1 external 5 V ──[D3 1N5819]──────────────────┘                  ├─[D1 1N5819]── Pico VSYS
+                                                                   └─[U3 LM1117T-3.3]── +3V3 rail
+                                                                        CC1101 · LoRa · nRF24 · SD · PN532 · IR RX · pull-ups · EXT2 3V3
 ```
 
-### B) Kräftige IR-LED-Treiberstufe (> 8 m Reichweite)
+- **Diode-OR:** any of the three sources can power the whole box. With only the Pico plugged in, the ESP and all
+  modules still run (via D2 → DevKit 5V pin).
+- **Dedicated 3.3 V rail (U3):** all radios run from the LM1117 (800 mA max, low noise, THT).
+  The **DevKit's 3V3 pin is deliberately left unconnected.** Two regulators on the same net (DevKit LDO + box
+  regulator) fight each other; Rev 1.0 had exactly this bug.
+- **Alternative to the LDO:** leave U3 out and feed a 3.3 V buck module (set to exactly 3.30 V first) into
+  `J1-3 (3V3)` / `J1-4 (GND)`.
+- **Polyfuse F1 (0.5 A):** protects the USB port if the EXT2 5 V pin is shorted.
+
+> [!CAUTION]
+> **Still to verify (DevKit schematic):** whether the two USB-C ports of the ESP32-C6-DevKitC-1 are diode-isolated
+> from its 5V pin has not been checked. Until it is: **do not use J1 (external 5 V) while an ESP USB cable is
+> plugged in.** Laptop USB on both ESP and Pico at the same time is fine (same source, ~5 V).
+
+---
+
+## 2. Shopping list
+
+### A) Core hardware (already available)
+| Part | Role | Note |
+|---|---|---|
+| **ESP32-C6-DevKitC-1** (v1.2 or later) | main radio controller | row pitch **22.86 mm**, plugs into 2× 1×16 female sockets |
+| **Raspberry Pi Pico** (RP2040) | logic analyzer, bus master, nRF24, HID | solder male headers, plug into 2× 1×20 sockets (17.78 mm) |
+| **CC1101 module** (433 or 868 MHz) | Sub-GHz OOK/2-FSK RX/TX | 3.3 V; antenna via pigtail to SMA #1 |
+| **IR receiver** TSOP4838 or VS1838B | 38 kHz IR RX | both are **OUT–GND–VS** (check the datasheet; KY-022 modules and TSOP17xx differ!) |
+| **RDM6300** + 125 kHz coil | read EM4100 | VCC = **5 V**; TX goes through the 1k/2k divider on the PCB |
+| RTL-SDR, ALFA AWUS036ACHM | external via USB | do not build into the box (heat, RF separation) |
+
+### B) Add-on modules
+| Part | Purpose | approx. | What to look for |
+|---|---|---|---|
+| **PN532 V3** (Elechouse layout) | 13.56 MHz NFC / MIFARE | €5–8 | DIP switches to **I²C: SEL0 = ON, SEL1 = OFF** (address `0x24`); I²C header order GND VCC SDA SCL = J5 |
+| **LoRa SX1276/RFM95 breakout**, 868 MHz | LoRa / Meshtastic RX/TX | €6–10 | EU-868 variant with u.FL/SMA; a bare RFM95 has 2 mm pitch and needs a breakout |
+| **nRF24L01+ PA/LNA** with SMA | 2.4 GHz ESB | €3–5 | plugs straight into J8 (standard 2×4 pinout); 10 µF + 100 nF are on the PCB |
+| **3.3 V microSD module *without* level shifter** | Collector Mode | ~€2 | Modules with a 74LVC125/AMS1117 (the common 5 V "Catalex" boards) **do not release MISO** and block the shared SPI bus (CC1101/LoRa). Use directly wired 3.3 V modules only |
+
+### C) Carrier PCB parts (THT)
+The complete grouped list with footprints is
+[`cyberbox-carrier-bom.csv`](cyberbox-pcb/out/cyberbox-carrier-bom.csv). Summary:
+
+| Qty | Part | References |
+|---|---|---|
+| 1 | LM1117T-3.3 (TO-220) | U3 |
+| 3 | 1N5819 Schottky | D1 D2 D3 |
+| 1 | Polyfuse Bourns MF-RHT050 (0.5 A hold) | F1 |
+| 1 | BC547 (TO-92, C-B-E) | Q1; a 2N2222A is **E-B-C** and must be inserted rotated by 180° |
+| 10 | 1 kΩ | R6 R8, R15–R22 (EXT1 protection) |
+| 1 | 2 kΩ | R7 |
+| 1 | 100 Ω | R9 (IR LED, ≈ 35 mA) |
+| 5 | 10 kΩ | R1–R5 (SPI CS pull-ups) |
+| 5 | 4.7 kΩ | R10 (1-Wire), R11/R12 (Pico I²C), R13/R14 (ESP I²C; optional if the PN532 board already has pull-ups) |
+| 4 | 100 nF ceramic (5 mm pitch) | C1 C2 C3 C9 |
+| 4 | 10 µF / 16 V electrolytic (Ø 5 mm, 2 mm pitch) | C4 C5 C6 C7 |
+| 1 | 22 µF / 10 V electrolytic | C8 |
+| 2 | 6 × 6 mm THT push button | SW1 SW2 |
+| 2+2 | female header 1×16 + 1×20 (2.54 mm) | sockets for DevKit and Pico |
+| 2 | **right-angle** female header 1×12 and 1×10 | J10 EXT2, J9 EXT1 |
+| 1 | female header 2×4 | J8 nRF24 |
+| — | male headers 1×3 … 1×8 | J1–J7, J11, J12 |
+
+### D) Enclosure & wiring
+| Part | Qty | Note |
+|---|---|---|
+| M3 × 5.7 heat-set inserts (e.g. Ruthex) | 8 | 4× lid, 4× PCB standoffs; hole in the model **Ø 4.0 mm** (Ø 4.6 mm is the insert's outer diameter!) |
+| M3 × 8 countersunk + M3 × 6 cap screws | 4 each | lid / PCB |
+| SMA female bulkhead → u.FL pigtail (RG178, 10–15 cm) | 3 | **standard SMA** (not RP-SMA) for all three, plus matching SMA male antennas for 433/868/2400 MHz |
+| PBS-110 panel push buttons (Ø 7 mm) | 2 | to J11, in parallel with SW1/SW2 |
+| Dupont jumpers F-F, 10–15 cm | ~30 | modules in the side bays ↔ pin headers |
+
+**Optional USB tools** (external, not in the box): Proxmark3 Easy **512 KB** (Iceman firmware),
+Sonoff ZBDongle-P / nRF52840 dongle (Sniffle, Zigbee PCAP), HackRF One.
+
+---
+
+## 3. Flipper-style external sockets (north edge)
+
+Both are **right-angle female sockets** at the board edge; Dupont plugs go in **sideways through the enclosure
+wall**. Pin 1 is at the **east** end of each socket, i.e. **leftmost when seen from outside**.
+
+### EXT1 — 8-CH LOGIC / WIEGAND (J9, 10 pins, Pico)
+| Pin | Signal | Pico | Note |
+|---|---|---|---|
+| 1 | GND | GND | clip to target ground first |
+| 2 | CH0 / Wiegand D0 | GP2 | via 1 kΩ (R15) |
+| 3 | CH1 / Wiegand D1 | GP3 | via 1 kΩ (R16) |
+| 4–9 | CH2 … CH7 | GP4 … GP9 | 1 kΩ each (R17–R22) |
+| 10 | GND | GND | |
+
+### EXT2 — BUS PORT (J10, 12 pins, Pico)
+| Pin | Signal | Pico / rail | Note |
+|---|---|---|---|
+| 1 | 3V3 OUT | +3V3 (U3) | for external sensors/EEPROMs, ≤ 300 mA recommended |
+| 2 | 5V OUT | +5V via F1 (0.5 A) | supply only, never to a GPIO |
+| 3 | GND | GND | |
+| 4 | I²C SDA | GP26 | 4.7 kΩ pull-up (R11) |
+| 5 | I²C SCL | GP27 | 4.7 kΩ pull-up (R12) |
+| 6 | UART TX | GP0 | → target RX |
+| 7 | UART RX | GP1 | ← target TX (5 V target: 1k/2k divider!) |
+| 8 | SPI SCK | GP18 | shared with nRF24 |
+| 9 | SPI MOSI | GP19 | |
+| 10 | SPI MISO | GP16 | |
+| 11 | SPI CS (external) | GP20 | 10 kΩ pull-up (R5) |
+| 12 | 1-Wire / iButton | GP14 | 4.7 kΩ pull-up (R10). See firmware gaps: no 1-Wire driver yet |
+
+---
+
+## 4. Internal wiring (identical to schematic and PCB)
+
+### ESP32-C6-DevKitC-1 (header J1 = pins 1–16, J3 = pins 17–32)
+| Function | Module pin | GPIO (header pin) | PINS role | Note |
+|---|---|---|---|---|
+| SPI SCK / MOSI / MISO | — | **IO21 (J3-7) / IO19 (J3-9) / IO20 (J3-8)** | `spi_sck/mosi/miso` | shared by CC1101, LoRa, microSD |
+| CC1101 CSN / GDO0 | J2-6 / J2-7 | IO18 (J3-10) / IO10 (J1-10) | `cc1101_cs` / `cc1101_gdo0` | 10 kΩ pull-up R1 |
+| LoRa NSS / RST / DIO0 | J3-6/7/8 | IO11 (J1-11) / **IO15 (J3-4)** / IO1 (J1-8) | `lora_cs/rst/dio0` | IO14 is **not** broken out on the DevKitC-1. IO15 is a strapping pin (harmless as an output to RST) |
+| microSD CS | J4-6 | **IO23 (J3-5)** | `sd_cs` | = firmware default, 10 kΩ pull-up R3 |
+| PN532 SDA / SCL | J5-3 / J5-4 | IO6 (J1-5) / IO7 (J1-6) | `i2c_sda/scl` | I²C `0x24`, also used by `bus.i2c.*` |
+| RDM6300 TX | J6-3 → R6/R7 | IO4 (J1-3) | `rfid_rx` | 1k/2k divider → max. 3.33 V; IO4 = strapping pin MTMS (idle high is harmless) |
+| IR receiver OUT | J7-3 | IO2 (J1-12) | `ir_rx` | VS = 3.3 V |
+| IR LED (via Q1) | J7-4/5 | IO3 (J1-13) → R8 1 kΩ → base | `ir_tx` | +5V → R9 100 Ω → LED → Q1 |
+| Button | SW1 / J11-1 | IO9 (J3-11) | `button` | = DevKit BOOT button (strapping): held during reset → download mode |
+| Spare | J12 | IO0, IO5, IO22 | — | free for extensions |
+| not used | — | IO8 (RGB LED, strapping), IO12/13 (USB), IO16/17 (UART0 of the USB-UART bridge) | — | left free on purpose |
+
+### Raspberry Pi Pico
+| Function | GPIO (pin) | PINS role | Note |
+|---|---|---|---|
+| Logic CH0–CH7 | GP2–GP9 (4–7, 9–12) | fixed in firmware | via R15–R22 to EXT1 |
+| nRF24 SCK / MOSI / MISO | GP18 / GP19 / GP16 (24 / 25 / 21) | `spi_sck/mosi/miso` | shares SPI0 with EXT2 |
+| nRF24 CE / CSN | GP13 (17) / GP21 (27) | `nrf24_ce/csn` | 10 kΩ pull-up R4 |
+| I²C (EXT2) | GP26 / GP27 (31 / 32) | `i2c_sda/scl` | **must be set in PINS** (default 4/5 collides with CH2/CH3) |
+| UART (EXT2) | GP0 / GP1 (1 / 2) | — | firmware `Serial1` (the RDM6300 driver uses the same pins) |
+| external SPI CS | GP20 (26) | `cc1101_cs` | that is the name of the generic SPI CS role in the Pico firmware |
+| 1-Wire | GP14 (19) | — | pull-up R10 |
+| Button | GP22 (29) | — | SW2 / J11-3 |
+| Power | VSYS (39) ← D1, VBUS (40) → D2 | — | 3V3_OUT (36) left open |
+
+### Module headers on the PCB
+| Ref | Module | Pin order (pin 1 → n) |
+|---|---|---|
+| J2 | CC1101 | 3V3 · GND · MOSI · MISO · SCK · CSN · GDO0 |
+| J3 | LoRa SX1276 | 3V3 · GND · MOSI · MISO · SCK · NSS · RST · DIO0 |
+| J4 | microSD | 3V3 · GND · SCK · MOSI · MISO · CS |
+| J5 | PN532 (I²C) | GND · VCC(3V3) · SDA · SCL |
+| J6 | RDM6300 | 5V · GND · TX |
+| J7 | IR | VS(3V3) · GND · OUT · LED+ · LED− |
+| J8 | nRF24L01+ (2×4) | 1 GND · 2 VCC · 3 CE · 4 CSN · 5 SCK · 6 MOSI · 7 MISO · 8 IRQ (n.c.) |
+| J1 | Power | 5V input (via D3) · GND · 3V3 · GND |
+| J11 | Panel buttons | ESP_BTN · GND · PICO_BTN · GND |
+| J12 | ESP spare | 3V3 · GND · IO0 · IO5 · IO22 |
+
+---
+
+## 5. Protection circuits
+
 ```text
-+5V ──[ 100 Ω ]──[ 940nm IR-LED (+ / -) ]──> Kollektor (BC547 / 2N2222)
-                                              │
-ESP GPIO 3 (IR_TX) ──[ 1 kΩ ]───────────────> Basis
-                                              │
-                                            Emitter ──> GND
+RDM6300 TX (5 V) ──[R6 1 kΩ]──┬──► IO4  (5 V · 2k/3k = 3.33 V)
+                              └─[R7 2 kΩ]── GND
+
++5V ──[R9 100 Ω]──► LED+ ─(940 nm IR LED)─ LED− ──► Q1 collector (BC547)
+IO3 ──[R8 1 kΩ]──► Q1 base   (I_B ≈ 2.6 mA)       Q1 emitter ── GND
+I_LED ≈ (5 V − 1.35 V − 0.2 V) / 100 Ω ≈ 35 mA (pulsed with the 38 kHz carrier)
+```
+
+Range depends on LED and receiver; with 35 mA expect a few metres. For more range drop R9 to 47 Ω
+(≈ 70 mA pulsed). The BC547 handles that (I_C max. 100 mA); check the LED's ratings in its datasheet.
+
+---
+
+## 6. Recommended PINS profiles (Cyberdeck → `PINS` → `APPLY TO DECK`)
+
+**`Cyberbox-ESP32C6`**
+```text
+ir_rx=2  ir_tx=3  spi_sck=21 spi_mosi=19 spi_miso=20  cc1101_cs=18 cc1101_gdo0=10
+lora_cs=11 lora_rst=15 lora_dio0=1  sd_cs=23  button=9
+nrf24_ce=-1 nrf24_csn=-1  wiegand_d0=-1 wiegand_d1=-1      # not fitted -> do not drive these pins
+i2c_sda=6 i2c_scl=7 rfid_rx=4 rfid_tx=5                    # PN532 + RDM6300 (firmware >= this branch)
+```
+**`Cyberbox-Pico`** (re-apply after **every** Pico restart, see F5)
+```text
+i2c_sda=26 i2c_scl=27  spi_sck=18 spi_mosi=19 spi_miso=16  cc1101_cs=20
+nrf24_ce=13 nrf24_csn=21  wiegand_d0=2 wiegand_d1=3  lora_cs=-1 lora_rst=-1 lora_dio0=-1
 ```
 
 ---
 
-## 5. Sichere Inbetriebnahme-Checkliste (vor dem ersten Einstecken!)
+## 7. Firmware and app gaps found while reviewing
 
-1. **Ohne Mikrocontroller & Funkmodule zuerst:** 3,3 V-Buck-Regler an 5 V anschließen und mit Multimeter exakt **`3,30 V`** messen/einstellen.
-2. **Durchgangsprüfung:** Zwischen `5 V ↔ GND` und `3,3 V ↔ GND` prüfen, dass kein Kurzschluss besteht.
-3. **Antennen aufschrauben:** SMA-Antennen auf CC1101, LoRa und nRF24L01+ aufschrauben, **bevor** Strom angelegt wird.
-4. **Spannungsteiler testen:** RDM6300 TX im Ruhezustand messen → am GPIO-Pin dürfen max. **3,3 V** anliegen.
-5. **In DoubleAgent testen:**
-   - Pico per `FLASH FIRMWARE` (`da-deck-pico.uf2`) flashen → in `PINS` `i2c_sda = 26`, `i2c_scl = 27` setzen & als Profil `Cyberbox-Pico` speichern → `I2C SCAN` & `NRF24 SCAN` testen.
-   - ESP32-C6 flashen → `PINS` Profil als `Cyberbox-ESP32C6` speichern → `IR`, `CC1101`, `PN532`, `LoRa` testen.
+Fixed on this branch (re-flash the board with the rebuilt images in `build/firmware/` to get them):
+
+| # | Problem | Fix |
+|---|---|---|
+| F1 | esp32c6 default `LORA_RST` was **14** (not broken out on the DevKitC-1) | default is now 15 (firmware + app board profile) |
+| F2 | ESP firmware never initialised the PN532/RDM6300 driver or the bus tools; no `i2c_sda/scl`, `rfid_rx/tx` pins; `bus.i2c.*`/`bus.spi.xfer` drove classic-ESP32 pins (SPI/CS lines on the C6); `Serial2` on the C6 | pins are now part of the NVS config (`config.set`/`caps`), drivers start at boot and on every `config.set`; the C6 uses `Serial1` for the RDM6300 |
+| F3 | esp32c6 Wiegand defaults 16/17 (UART0 of the USB-UART bridge) were driven at boot | defaults are now `-1` |
+| F4 | Pico drove Wiegand D0/D1 (= logic CH0/CH1) OUTPUT HIGH at boot | Wiegand pins stay high-impedance and are only driven during `wiegand.tx` (ESP and Pico) |
+| — | Sub-GHz frequency was sent as a string, firmware silently used 433.92 MHz | host sends numbers, firmware also accepts numeric strings |
+| — | Pico LoRa/nRF24 had no `SPI.begin()` | SPI0 is routed at boot and on `config.set` |
+| — | Pico logic analyzer reported the requested rate, not the real one | cycle-paced sampling; the measured rate is returned and used by the decoders |
+
+Still open:
+
+| # | Where | Problem | Workaround |
+|---|---|---|---|
+| F5 | `firmware/da-deck-pico/src/main.cpp` | Pico pins live in RAM only; default `i2c 4/5` = CH2/CH3 | `APPLY TO DECK` after every reconnect |
+| F6 | Pico firmware | no 1-Wire driver | EXT2 pin 12 only usable via `gpio.set` |
+| F7 | esp32c6 firmware defaults | `nrf24_ce/csn = 0/22` are still driven at boot | set them to `-1` in the profile (harmless on the carrier: J12 spare pins) |
+
+---
+
+## 8. Bring-up (before the first power-on)
+
+1. **Bare PCB:** measure continuity `+5V ↔ GND` and `+3V3 ↔ GND` — there must be no short.
+2. **Only U3 + capacitors fitted:** apply 5 V to J1, measure **3.3 V ± 2 %** at `J1-3`.
+3. **Check the divider:** plug in the RDM6300; IO4 (DevKit socket J1-3) must not exceed 3.3 V at idle.
+4. **Antennas** on every SMA connector **before** transmitting (mandatory for CC1101, LoRa, nRF24 PA).
+5. **Plug in DevKit and Pico** (both USB connectors face the board edge), flash (`FLASH FIRMWARE`), create and apply
+   both PINS profiles from section 6.
+6. Test: Pico `I2C SCAN` (EXT2), `NRF24 SCAN`, `LOGIC CAPTURE`; ESP `IR`, `CC1101`, `LoRa`, `SD`.
+   `NFC READ` (PN532) and `RFID READ` (RDM6300) need the firmware built from this branch.
+
+---
+
+## 9. Errata versus Rev 1.0 (what was fixed)
+
+| Rev 1.0 | Problem | Rev 1.1 |
+|---|---|---|
+| KiCad "schematic" | contained **0 symbols and 0 wires**, only text boxes and labels — ERC and "Update PCB from Schematic" were impossible | real schematic with library symbols, ERC-clean, netlist cross-checked automatically |
+| PCB README: "0 unrouted nets, 0 shorts" | real KiCad DRC: **12 unrouted connections** (3V3, GND, LORA_CS, PICO_SPI_MISO, PICO_SPI_CSEXT), **5 clearance violations** (vias 0.12 mm from pads), broken footprints (6×6 button with 2 instead of 4 pins, 100 nF footprint "P5.00" with 2.54 mm pads) | DRC 0 / 0, stock KiCad footprints |
+| EXT1 | the 8× 1 kΩ protection resistors promised in the BOM were missing on the PCB | R15–R22 |
+| EXT2 I²C | no pull-ups | R11/R12 4.7 kΩ |
+| Power | DevKit 3V3 pin tied directly to the buck output (two regulators fighting) | separated; diode-OR; LDO; polyfuse |
+| Mechanics | ESP USB-C pointed straight at the CC1101/LoRa headers (~4 mm) — no cable fits | DevKit and Pico flush with the south edge |
+| Enclosure | EXT headers ~19 mm below the lid slot (Dupont cannot reach them); insert hole Ø 4.6 mm (= outer diameter); PN532 pocket right above the ESP antenna; 8 non-manifold edges in the bottom part | right-angle sockets through the north wall, Ø 4.0 mm, pockets away from the antenna, STLs watertight |
+| Docs | `SD_CS` sometimes 22, sometimes 23; wiring SVG said `LORA_RST = GPIO 14`; "VS1838B ≠ TSOP4838" (both are OUT-GND-VS); old STL requirements doc (150 × 98 mm, USB hub) contradicted the finished enclosure | unified (`SD_CS = 23`, `LORA_RST = 15`); old images/requirements removed, the KiCad schematic and this document are authoritative |
