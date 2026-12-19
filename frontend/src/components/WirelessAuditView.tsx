@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { getWailsApp, useBanner } from './cyberdeckHooks';
 import type {
   BleDeviceEntry,
   BleGattCharacteristic,
@@ -26,8 +27,7 @@ interface WirelessWailsApi {
 }
 
 function getWirelessApi(): WirelessWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: WirelessWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<WirelessWailsApi>();
 }
 
 export interface WirelessAuditViewProps {
@@ -80,14 +80,9 @@ export function WirelessAuditView({
   const [confirmDeauth, setConfirmDeauth] = useState<boolean>(false);
   const [deauthResult, setDeauthResult] = useState<WifiDeauthResult | null>(null);
 
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [msg, setMsg] = useBanner();
   const [busy, setBusy] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!msg || msg.kind !== 'success') return;
-    const timer = window.setTimeout(() => setMsg(null), 4500);
-    return () => window.clearTimeout(timer);
-  }, [msg]);
 
   useEffect(() => {
     const api = getWirelessApi();

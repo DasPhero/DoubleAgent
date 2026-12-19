@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { getWailsApp, getWailsRuntime } from './cyberdeckHooks';
 import type {
   FirmwareImageInfo,
   FlashProgressEvent,
@@ -14,19 +15,11 @@ interface FlasherWailsApi {
   FlashCyberdeckFirmware?: (req: FlashRequest) => Promise<void>;
 }
 
-interface WailsRuntimeEvents {
-  EventsOn?: (eventName: string, callback: (...data: unknown[]) => void) => () => void;
-}
 
 function getFlasherApi(): FlasherWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: FlasherWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<FlasherWailsApi>();
 }
 
-function getWailsRuntime(): WailsRuntimeEvents | undefined {
-  const win = window as unknown as { runtime?: WailsRuntimeEvents };
-  return win.runtime;
-}
 
 /** Parses a flash offset like "0x10000"; returns null unless it is plain hex, 4 KB aligned and below 16 MB. */
 export function parseFlashOffset(input: string): number | null {

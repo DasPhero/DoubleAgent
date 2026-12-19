@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { getWailsApp } from './cyberdeckHooks';
 import type {
   CollectorConfig,
   CollectorImportResult,
@@ -20,8 +21,7 @@ interface CollectorWailsApi {
 }
 
 function getCollectorApi(): CollectorWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: CollectorWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<CollectorWailsApi>();
 }
 
 const DEFAULT_CFG: CollectorConfig = {

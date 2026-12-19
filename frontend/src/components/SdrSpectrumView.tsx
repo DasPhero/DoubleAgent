@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { getWailsApp, getWailsRuntime, useBanner } from './cyberdeckHooks';
 import type {
   SdrDecodedPacket,
   SdrExtractRequest,
@@ -25,19 +26,11 @@ interface SdrWailsApi {
   ListSdrDecodedPackets?: () => Promise<SdrDecodedPacket[]>;
 }
 
-interface WailsRuntimeEvents {
-  EventsOn?: (eventName: string, callback: (...data: unknown[]) => void) => () => void;
-}
 
 function getSdrApi(): SdrWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: SdrWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<SdrWailsApi>();
 }
 
-function getWailsRuntime(): WailsRuntimeEvents | undefined {
-  const win = window as unknown as { runtime?: WailsRuntimeEvents };
-  return win.runtime;
-}
 
 export interface SdrSpectrumViewProps {
   onExtractedCapture: (capture: SignalCapture) => void;
@@ -82,14 +75,9 @@ export function SdrSpectrumView({ onExtractedCapture }: SdrSpectrumViewProps): R
   const [tcpAddr, setTcpAddr] = useState<string>('127.0.0.1:1234');
   const [peakInfo, setPeakInfo] = useState<{ peakFreq: number; peakDb: number; noiseDb: number } | null>(null);
   const [packets, setPackets] = useState<SdrDecodedPacket[]>([]);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useBanner();
   const [extracting, setExtracting] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!message || message.kind !== 'success') return;
-    const timer = window.setTimeout(() => setMessage(null), 4500);
-    return () => window.clearTimeout(timer);
-  }, [message]);
 
   useEffect(() => {
     const api = getSdrApi();

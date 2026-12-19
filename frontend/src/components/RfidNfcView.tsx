@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { getWailsApp, useBanner } from './cyberdeckHooks';
 import type {
   DeckDeviceInfo,
   MifareDumpResult,
@@ -22,8 +23,7 @@ interface RfidNfcWailsApi {
 }
 
 function getRfidNfcApi(): RfidNfcWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: RfidNfcWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<RfidNfcWailsApi>();
 }
 
 export interface RfidNfcViewProps {
@@ -53,14 +53,9 @@ export function RfidNfcView({
   const [magicBlock0, setMagicBlock0] = useState<string>('04A23F11880804006263646566676869');
   const [magicConfirmWrite, setMagicConfirmWrite] = useState<boolean>(false);
 
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [msg, setMsg] = useBanner();
   const [busy, setBusy] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!msg || msg.kind !== 'success') return;
-    const timer = window.setTimeout(() => setMsg(null), 4500);
-    return () => window.clearTimeout(timer);
-  }, [msg]);
 
   const handleReadRfid = async () => {
     const api = getRfidNfcApi();

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { getWailsApp, useBanner } from './cyberdeckHooks';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import type {
   BusI2CScanResult,
@@ -61,8 +62,7 @@ const SPI_PRESETS = [
 ];
 
 function getLogicBusApi(): LogicBusWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: LogicBusWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<LogicBusWailsApi>();
 }
 
 export interface BusFramePreset {
@@ -133,14 +133,9 @@ export function LogicAndBusView({
   const [gpioVal, setGpioVal] = useState<number>(1);
   const [gpioLast, setGpioLast] = useState<GpioPinState | null>(null);
 
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [msg, setMsg] = useBanner();
   const [busy, setBusy] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!msg || msg.kind !== 'success') return;
-    const timer = window.setTimeout(() => setMsg(null), 4500);
-    return () => window.clearTimeout(timer);
-  }, [msg]);
 
   // Apply incoming decoded bus preset when jumping from BLIND PROBE -> BUS TOOLS
   useEffect(() => {

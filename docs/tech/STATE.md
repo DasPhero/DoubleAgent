@@ -1,6 +1,7 @@
 # Project State (`STATE.md`)
 
 - **Current Milestone:** Cyberdeck — Signal & Hardware Ops Phases 0–6 (`F-50`, `ADR-0011`) on branch `feat/f50-cyberdeck-signal-ops` (built on `F-49` Remote Daemon Mode and 13 Dark HUD themes). Phase 6 adds active, confirmation-gated Wi-Fi deauthentication (dual-use; Rule 5 "Wi-Fi read-only" lifted).
+- **F-50 review hardening (2026-12):** serial/flasher/SDR reliability, bound-method input validation, codegen sanitising, DA-BRIDGE typed params + per-command timeouts, quickhack vault buffer, ESP/Pico firmware driver fixes, Pico pin persistence + 1-Wire scan, shared Cyberdeck frontend hooks and safety-gate tests; Cyberbox hardware Rev 1.1 (KiCad, ERC/DRC clean). Details: `docs/tech/F50-CYBERDECK-ARCHITECTURE.md` §6, `docs/hardware/`.
 - **Set aside:** The `F-47` HTTP/S Intercepting Web Proxy and `F-48` Isolated Remote Browser feature was **not merged**; it lives only on branch `feat/f47-f48-web-proxy-remote-browser` for possible later revival.
 - **Next Milestone:** Merge review for `feat/f50-cyberdeck-signal-ops`.
 - **Planned / Backlog (noted for later):** Dedicated **Web Recon View** covering directory/path discovery (`subdir`), subdomain enumeration (`subdomain`), and parameter/header `fuzzing`.

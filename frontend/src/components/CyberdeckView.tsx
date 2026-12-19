@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CyberIcon, type CyberIconName } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
+import { getWailsApp, getWailsRuntime, useAsyncValue, useBanner } from './cyberdeckHooks';
+import {
+  BitDiffPanel,
+  BitMatrixPanel,
+  DecodedDataPanel,
+  FrameStructurePanel,
+  TimingTelemetryPanel,
+} from './CyberdeckAnalyzePanels';
 import { SdrSpectrumView } from './SdrSpectrumView';
 import { LogicAndBusView, type BusFramePreset } from './LogicAndBusView';
 import { RfidNfcView } from './RfidNfcView';
@@ -125,19 +133,10 @@ interface CyberdeckWailsApi {
   LoadCyberdeckDemoSignal?: (preset: string) => Promise<SignalImportResult>;
 }
 
-interface WailsRuntimeEvents {
-  EventsOn?: (eventName: string, callback: (...data: unknown[]) => void) => () => void;
-}
-
 function getCyberdeckApi(): CyberdeckWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: CyberdeckWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<CyberdeckWailsApi>();
 }
 
-function getWailsRuntime(): WailsRuntimeEvents | undefined {
-  const win = window as unknown as { runtime?: WailsRuntimeEvents };
-  return win.runtime;
-}
 
 export interface CyberdeckViewProps {
   onSaveToEvidence?: (title: string, category: string, content: string) => void;
@@ -276,19 +275,14 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [recentCaptures, setRecentCaptures] = useState<SignalCapture[]>([]);
   const [activeCapture, setActiveCapture] = useState<SignalCapture | null>(null);
   const [compareCaptureId, setCompareCaptureId] = useState<string>('');
-  const [diffResult, setDiffResult] = useState<PulseDiffResult | null>(null);
   const [trimStartIdx, setTrimStartIdx] = useState<number>(0);
   const [trimEndIdx, setTrimEndIdx] = useState<number>(0);
-  const [signalStats, setSignalStats] = useState<SignalTimingStats | null>(null);
-  const [decodedData, setDecodedData] = useState<SignalDecodedData | null>(null);
   const [decodeLsbFirst, setDecodeLsbFirst] = useState<boolean>(false);
   const [decodeInvertBits, setDecodeInvertBits] = useState<boolean>(false);
-  const [copiedDecoded, setCopiedDecoded] = useState<string>('');
   const [busPreset, setBusPreset] = useState<BusFramePreset | null>(null);
   const [retargetKind, setRetargetKind] = useState<'ir' | 'subghz'>('ir');
   const [retargetFreqMHz, setRetargetFreqMHz] = useState<number>(433.92);
   const [retargetMod, setRetargetMod] = useState<'OOK' | '2-FSK'>('OOK');
-  const [copiedRawUs, setCopiedRawUs] = useState<boolean>(false);
 
   // Sub-GHz tuning
   const [subGhzFreqMHz, setSubGhzFreqMHz] = useState<number>(433.92);
@@ -306,17 +300,12 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [importAutoSplit, setImportAutoSplit] = useState<boolean>(true);
   const [importAutoCondition, setImportAutoCondition] = useState<boolean>(true);
   const [demoPreset, setDemoPreset] = useState<string>('433-multibutton');
-  const [signalStructure, setSignalStructure] = useState<SignalStructureAnalysis | null>(null);
-  const [bitDiffResult, setBitDiffResult] = useState<SignalBitDiffResult | null>(null);
-  const [bitMatrix, setBitMatrix] = useState<MultiSignalBitMatrix | null>(null);
   const [codeFormat, setCodeFormat] = useState<'bridge' | 'arduino' | 'flipper' | 'raw'>('bridge');
-  const [codeBundle, setCodeBundle] = useState<QuickhackCodeBundle | null>(null);
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
 
   // Pins configurator
   const [pinBoardId, setPinBoardId] = useState<string>('esp32');
   const [pinDraft, setPinDraft] = useState<Record<string, number>>({});
-  const [pinIssues, setPinIssues] = useState<PinValidationIssue[]>([]);
   const [pinProfiles, setPinProfiles] = useState<BoardPinoutProfile[]>([]);
   const [newPinProfileName, setNewPinProfileName] = useState<string>('');
   const [pinAppliedMsg, setPinAppliedMsg] = useState<string>('');
@@ -326,16 +315,10 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
   const [uploadTriggerMode, setUploadTriggerMode] = useState<string>('button');
   const [uploadIntervalSec, setUploadIntervalSec] = useState<number>(30);
 
-  const [banner, setBanner] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [banner, setBanner] = useBanner();
   const [busy, setBusy] = useState<boolean>(false);
   const replayBusyRef = useRef<boolean>(false);
 
-  // Auto-dismiss green success banners after 4.5s; keep error banners visible until dismissed
-  useEffect(() => {
-    if (!banner || banner.kind !== 'success') return;
-    const timer = window.setTimeout(() => setBanner(null), 4500);
-    return () => window.clearTimeout(timer);
-  }, [banner]);
 
   const loadInitialState = useCallback(async () => {
     const api = getCyberdeckApi();
@@ -374,7 +357,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       setBanner({ kind: 'error', text: `Failed to initialize Cyberdeck: ${msg}` });
     }
     // Load once: picking another serial port must not wipe unsaved pin edits.
-  }, []);
+  }, [setBanner]);
 
   useEffect(() => {
     void loadInitialState();
@@ -414,7 +397,7 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
       offSignal?.();
       offQuickhacks?.();
     };
-  }, []);
+  }, [setBanner]);
 
   const filteredQuickhacks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -448,123 +431,116 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
     return activeCapture || selectedQuickhack?.capture || null;
   }, [mainMode, activeCapture, selectedQuickhack]);
 
+  // Reset trim window / retarget defaults whenever the inspected capture changes.
   useEffect(() => {
     const count = displayedCapture?.rawTimingsUs?.length || 0;
     setTrimStartIdx(0);
     setTrimEndIdx(count > 0 ? count - 1 : 0);
-    if (!displayedCapture) {
-      setSignalStats(null);
-      return;
-    }
+    if (!displayedCapture) return;
     setRetargetKind(displayedCapture.kind === 'subghz' ? 'subghz' : 'ir');
     setRetargetFreqMHz(displayedCapture.frequencyMHz || 433.92);
     setRetargetMod(displayedCapture.modulation === '2-FSK' ? '2-FSK' : 'OOK');
-    const api = getCyberdeckApi();
-    if (api?.AnalyzeCyberdeckSignalStats && count > 0) {
-      void api
-        .AnalyzeCyberdeckSignalStats(displayedCapture)
-        .then((st) => setSignalStats(st))
-        .catch(() => setSignalStats(null));
-    } else {
-      setSignalStats(null);
-    }
   }, [displayedCapture]);
 
-  useEffect(() => {
-    const api = getCyberdeckApi();
-    if (!displayedCapture || !api?.DecodeCyberdeckSignalData || (displayedCapture.rawTimingsUs?.length || 0) === 0) {
-      setDecodedData(null);
-      return;
-    }
-    void api
-      .DecodeCyberdeckSignalData(displayedCapture, decodeLsbFirst, decodeInvertBits)
-      .then((res) => setDecodedData(res))
-      .catch(() => setDecodedData(null));
-  }, [displayedCapture, decodeLsbFirst, decodeInvertBits]);
+  // Backend-derived analysis. useAsyncValue drops responses for stale inputs, so a
+  // slow result for an older capture can never overwrite the current one.
+  const pulseCount = displayedCapture?.rawTimingsUs?.length || 0;
+  const signalStats = useAsyncValue<SignalTimingStats>(
+    () => {
+      const api = getCyberdeckApi();
+      return displayedCapture && pulseCount > 0 && api?.AnalyzeCyberdeckSignalStats
+        ? api.AnalyzeCyberdeckSignalStats(displayedCapture)
+        : Promise.reject(new Error('n/a'));
+    },
+    [displayedCapture],
+  );
 
-  useEffect(() => {
-    const api = getCyberdeckApi();
-    if (
-      !displayedCapture ||
-      !api?.AnalyzeCyberdeckSignalStructure ||
-      (displayedCapture.rawTimingsUs?.length || 0) < 4
-    ) {
-      setSignalStructure(null);
-      return;
-    }
-    void api
-      .AnalyzeCyberdeckSignalStructure(displayedCapture, decodeLsbFirst, decodeInvertBits)
-      .then((res) => setSignalStructure(res))
-      .catch(() => setSignalStructure(null));
-  }, [displayedCapture, decodeLsbFirst, decodeInvertBits]);
+  const decodedData = useAsyncValue<SignalDecodedData>(
+    () => {
+      const api = getCyberdeckApi();
+      return displayedCapture && pulseCount > 0 && api?.DecodeCyberdeckSignalData
+        ? api.DecodeCyberdeckSignalData(displayedCapture, decodeLsbFirst, decodeInvertBits)
+        : Promise.reject(new Error('n/a'));
+    },
+    [displayedCapture, decodeLsbFirst, decodeInvertBits],
+  );
+
+  const signalStructure = useAsyncValue<SignalStructureAnalysis>(
+    () => {
+      const api = getCyberdeckApi();
+      return displayedCapture && pulseCount >= 4 && api?.AnalyzeCyberdeckSignalStructure
+        ? api.AnalyzeCyberdeckSignalStructure(displayedCapture, decodeLsbFirst, decodeInvertBits)
+        : Promise.reject(new Error('n/a'));
+    },
+    [displayedCapture, decodeLsbFirst, decodeInvertBits],
+  );
 
   const compareCapture = useMemo(() => {
     if (!compareCaptureId) return null;
     return recentCaptures.find((c) => c.id === compareCaptureId) || null;
   }, [compareCaptureId, recentCaptures]);
 
-  useEffect(() => {
-    const api = getCyberdeckApi();
-    if (!displayedCapture || !compareCapture) {
-      setDiffResult(null);
-      setBitDiffResult(null);
-      return;
-    }
-    if (api?.DiffCyberdeckCaptures) {
-      void api.DiffCyberdeckCaptures(displayedCapture, compareCapture).then(setDiffResult).catch(() => {
-        setDiffResult(null);
-      });
-    } else {
-      setDiffResult(null);
-    }
-    if (api?.DiffCyberdeckSignalBits) {
-      void api
-        .DiffCyberdeckSignalBits(displayedCapture, compareCapture, decodeLsbFirst, decodeInvertBits)
-        .then(setBitDiffResult)
-        .catch(() => setBitDiffResult(null));
-    } else {
-      setBitDiffResult(null);
-    }
-  }, [displayedCapture, compareCapture, decodeLsbFirst, decodeInvertBits]);
+  const diffResult = useAsyncValue<PulseDiffResult>(
+    () => {
+      const api = getCyberdeckApi();
+      return displayedCapture && compareCapture && api?.DiffCyberdeckCaptures
+        ? api.DiffCyberdeckCaptures(displayedCapture, compareCapture)
+        : Promise.reject(new Error('n/a'));
+    },
+    [displayedCapture, compareCapture],
+  );
 
-  useEffect(() => {
-    const api = getCyberdeckApi();
-    if (!api?.BuildCyberdeckBitMatrix || recentCaptures.length < 2) {
-      setBitMatrix(null);
-      return;
-    }
-    const ordered = displayedCapture
-      ? [displayedCapture, ...recentCaptures.filter((c) => c.id !== displayedCapture.id)]
-      : recentCaptures;
-    void api
-      .BuildCyberdeckBitMatrix(ordered.slice(0, 12), decodeLsbFirst, decodeInvertBits)
-      .then((mat) => setBitMatrix(mat && mat.rows && mat.rows.length >= 2 ? mat : null))
-      .catch(() => setBitMatrix(null));
-  }, [recentCaptures, displayedCapture, decodeLsbFirst, decodeInvertBits]);
+  const bitDiffResult = useAsyncValue<SignalBitDiffResult>(
+    () => {
+      const api = getCyberdeckApi();
+      return displayedCapture && compareCapture && api?.DiffCyberdeckSignalBits
+        ? api.DiffCyberdeckSignalBits(displayedCapture, compareCapture, decodeLsbFirst, decodeInvertBits)
+        : Promise.reject(new Error('n/a'));
+    },
+    [displayedCapture, compareCapture, decodeLsbFirst, decodeInvertBits],
+  );
 
-  useEffect(() => {
-    const api = getCyberdeckApi();
-    if (!api?.GenerateCyberdeckCode || !selectedQuickhack) {
-      setCodeBundle(null);
-      return;
-    }
-    const effectiveQH: QuickhackItem = displayedCapture
-      ? { ...selectedQuickhack, capture: displayedCapture }
-      : selectedQuickhack;
-    void api
-      .GenerateCyberdeckCode(effectiveQH, pinBoardId, pinDraft)
-      .then(setCodeBundle)
-      .catch(() => setCodeBundle(null));
-  }, [selectedQuickhack, displayedCapture, pinBoardId, pinDraft]);
+  // Rebuilt for every incoming capture -> debounce bursts of live signals.
+  const bitMatrix = useAsyncValue<MultiSignalBitMatrix | null>(
+    () => {
+      const api = getCyberdeckApi();
+      if (!api?.BuildCyberdeckBitMatrix || recentCaptures.length < 2) return Promise.reject(new Error('n/a'));
+      const ordered = displayedCapture
+        ? [displayedCapture, ...recentCaptures.filter((c) => c.id !== displayedCapture.id)]
+        : recentCaptures;
+      return api
+        .BuildCyberdeckBitMatrix(ordered.slice(0, 12), decodeLsbFirst, decodeInvertBits)
+        .then((mat) => (mat && mat.rows && mat.rows.length >= 2 ? mat : null));
+    },
+    [recentCaptures, displayedCapture, decodeLsbFirst, decodeInvertBits],
+    150,
+  );
 
-  useEffect(() => {
-    const api = getCyberdeckApi();
-    if (!api?.ValidateCyberdeckPinout || !pinBoardId) return;
-    void api
-      .ValidateCyberdeckPinout(pinBoardId, pinDraft)
-      .then((issues) => setPinIssues(issues || []))
-      .catch(() => setPinIssues([]));
-  }, [pinBoardId, pinDraft]);
+  // Pin edits fire on every keystroke -> debounce code generation and validation.
+  const codeBundle = useAsyncValue<QuickhackCodeBundle>(
+    () => {
+      const api = getCyberdeckApi();
+      if (!api?.GenerateCyberdeckCode || !selectedQuickhack) return Promise.reject(new Error('n/a'));
+      const effectiveQH: QuickhackItem = displayedCapture
+        ? { ...selectedQuickhack, capture: displayedCapture }
+        : selectedQuickhack;
+      return api.GenerateCyberdeckCode(effectiveQH, pinBoardId, pinDraft);
+    },
+    [selectedQuickhack, displayedCapture, pinBoardId, pinDraft],
+    250,
+  );
+
+  const pinIssues =
+    useAsyncValue<PinValidationIssue[]>(
+      () => {
+        const api = getCyberdeckApi();
+        return api?.ValidateCyberdeckPinout && pinBoardId
+          ? api.ValidateCyberdeckPinout(pinBoardId, pinDraft).then((issues) => issues || [])
+          : Promise.reject(new Error('n/a'));
+      },
+      [pinBoardId, pinDraft],
+      250,
+    ) || [];
 
   const getQuickhackStatus = useCallback(
     (qh: QuickhackItem): { label: string; led: string; ready: boolean } => {
@@ -1230,30 +1206,6 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
     const khz = Math.round((displayedCapture.carrierHz || 38000) / 1000);
     return `TX VIA IR_TX (GPIO ${pin} · ${khz} KHZ)`;
   }, [displayedCapture, pinDraft.ir_tx, deckStatus.pins?.ir_tx]);
-
-  const renderColoredBitStrip = (bits: string, mask: string) => {
-    const elements: React.ReactNode[] = [];
-    for (let i = 0; i < bits.length; i++) {
-      if (i > 0 && i % 4 === 0) {
-        elements.push(
-          <span key={`sp-${i}`} className="cyberdeck-bit-gap">
-            {i % 8 === 0 ? '  ' : ' '}
-          </span>
-        );
-      }
-      const changed = i < mask.length && mask[i] === '^';
-      elements.push(
-        <span
-          key={`b-${i}`}
-          className={changed ? 'cyberdeck-bit-changed' : 'cyberdeck-bit-static'}
-          title={`Bit ${i}${changed ? ' (CHANGED)' : ' (STATIC)'}`}
-        >
-          {bits[i]}
-        </span>
-      );
-    }
-    return <span className="cyberdeck-bit-strip">{elements}</span>;
-  };
 
   const renderUniversalImportPanel = () => (
     <form className="cyberdeck-import-card" onSubmit={(e) => void handleImportSubSubmit(e)}>
@@ -3142,368 +3094,35 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
 
               {diffResult && <div className="cyberdeck-diff-summary">{diffResult.summary}</div>}
 
-              {/* Bit-Level Diff (A vs B) */}
-              {bitDiffResult && bitDiffResult.comparedBits > 0 && (
-                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
-                  <div className="cyberdeck-subcard-title">
-                    <CyberIcon name="radar" size={12} /> BIT-LEVEL DIFF ({bitDiffResult.comparedBits} BITS ·{' '}
-                    {bitDiffResult.changedBitCount} CHANGED)
-                    <span className="cyberdeck-kv-badge" style={{ marginLeft: 'auto' }}>
-                      XOR {bitDiffResult.xorHex}
-                    </span>
-                  </div>
-                  <div className="cyberdeck-muted-note">{bitDiffResult.summary}</div>
-                  <div className="cyberdeck-bitdiff-rows">
-                    <div className="cyberdeck-bitdiff-row">
-                      <span className="cyberdeck-bitdiff-label" title={bitDiffResult.labelA}>
-                        A · {bitDiffResult.hexA}
-                      </span>
-                      {renderColoredBitStrip(bitDiffResult.bitsA, bitDiffResult.diffMask)}
-                    </div>
-                    <div className="cyberdeck-bitdiff-row">
-                      <span className="cyberdeck-bitdiff-label" title={bitDiffResult.labelB}>
-                        B · {bitDiffResult.hexB}
-                      </span>
-                      {renderColoredBitStrip(bitDiffResult.bitsB, bitDiffResult.diffMask)}
-                    </div>
-                  </div>
-                  {bitDiffResult.ranges && bitDiffResult.ranges.length > 0 && (
-                    <div className="cyberdeck-bitrange-list">
-                      {bitDiffResult.ranges.map((r, idx) => (
-                        <span
-                          key={`rg-${idx}`}
-                          className={`cyberdeck-bitrange-chip ${r.changed ? 'changed' : 'static'}`}
-                          title={r.hint}
-                        >
-                          Bits {r.startBit}..{r.endBit} {r.changed ? 'CHANGED' : 'STATIC'}:{' '}
-                          {r.changed ? `${r.hexA || r.bitsA} -> ${r.hexB || r.bitsB}` : r.hexA || r.bitsA}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <BitDiffPanel result={bitDiffResult} />
 
-              {/* Multi-Signal Aligned Bit Matrix (2+ equal-width captures) */}
-              {bitMatrix && bitMatrix.rows.length >= 2 && (
-                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
-                  <div className="cyberdeck-subcard-title">
-                    <CyberIcon name="chart" size={12} /> MULTI-SIGNAL BIT MATRIX ({bitMatrix.rows.length} CAPTURES ·{' '}
-                    {bitMatrix.bitCount} BITS)
-                    <span className="cyberdeck-kv-badge" style={{ marginLeft: 'auto' }}>
-                      {bitMatrix.staticCount} STATIC · {bitMatrix.dynamicCount} DYNAMIC
-                    </span>
-                  </div>
-                  <div className="cyberdeck-muted-note">
-                    {bitMatrix.summary} · Highlighted bits vary across captures (Button / Key / Counter); muted bits are constant (Device ID / Header).
-                  </div>
-                  {bitMatrix.rollingNote && (
-                    <div
-                      className={`cyberdeck-rolling-verdict ${
-                        bitMatrix.rollingVerdict === 'ROLLING_CODE' || bitMatrix.rollingVerdict === 'ENCRYPTED_OR_ROLLING'
-                          ? 'rolling'
-                          : 'fixed'
-                      }`}
-                    >
-                      <CyberIcon name="shield" size={12} /> {bitMatrix.rollingNote}
-                    </div>
-                  )}
-                  <div className="cyberdeck-bitmatrix-table">
-                    {bitMatrix.rows.map((row) => {
-                      const isActive = displayedCapture?.id === row.captureId;
-                      const isComp = compareCaptureId === row.captureId;
-                      return (
-                        <div
-                          key={row.captureId}
-                          className={`cyberdeck-bitmatrix-row ${isActive ? 'active' : ''}`}
-                        >
-                          <button
-                            type="button"
-                            className="cyberdeck-bitmatrix-name"
-                            onClick={() => {
-                              const found = recentCaptures.find((c) => c.id === row.captureId);
-                              if (found) setActiveCapture(found);
-                            }}
-                            title={`Select ${row.name}`}
-                          >
-                            {row.name}
-                          </button>
-                          <span className="cyberdeck-bitmatrix-hex">{row.hexBytes}</span>
-                          {renderColoredBitStrip(row.bits, bitMatrix.changedColumns)}
-                          <button
-                            type="button"
-                            className={`cyber-hud-btn btn-sm ${isComp ? 'btn-primary' : ''}`}
-                            onClick={() => setCompareCaptureId(isComp ? '' : row.captureId)}
-                            title="Use this capture in Compare Diff"
-                          >
-                            {isComp ? 'DIFFING' : 'DIFF'}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {bitMatrix.ranges && bitMatrix.ranges.length > 0 && (
-                    <div className="cyberdeck-bitrange-list">
-                      {bitMatrix.ranges.map((r, idx) => (
-                        <span
-                          key={`mrg-${idx}`}
-                          className={`cyberdeck-bitrange-chip ${r.changed ? 'changed' : 'static'}`}
-                          title={r.hint}
-                        >
-                          Bits {r.startBit}..{r.endBit} {r.changed ? 'DYNAMIC' : 'STATIC'}:{' '}
-                          {r.changed ? r.hint : r.hexA || r.bitsA}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              <BitMatrixPanel
+                matrix={bitMatrix}
+                activeCaptureId={displayedCapture?.id}
+                compareCaptureId={compareCaptureId}
+                onSelectCapture={(id) => {
+                  const found = recentCaptures.find((c) => c.id === id);
+                  if (found) setActiveCapture(found);
+                }}
+                onToggleCompare={(id) => setCompareCaptureId((prev) => (prev === id ? '' : id))}
+              />
 
-              {/* Decoded Data: Bits / Hex / Decimal / ASCII + Exact Bit 0 / Bit 1 Symbol Timings */}
-              {decodedData && displayedCapture && (
-                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
-                  <div className="cyberdeck-subcard-title">
-                    <CyberIcon name="terminal" size={12} /> DECODED DATA ({decodedData.bitCount} BITS · {decodedData.protocol})
-                    <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
-                      <input
-                        type="checkbox"
-                        checked={decodeLsbFirst}
-                        onChange={(e) => setDecodeLsbFirst(e.target.checked)}
-                      />
-                      <span>LSB-first</span>
-                    </label>
-                    <label className="cyberdeck-flash-checkbox" style={{ paddingBottom: 0 }}>
-                      <input
-                        type="checkbox"
-                        checked={decodeInvertBits}
-                        onChange={(e) => setDecodeInvertBits(e.target.checked)}
-                      />
-                      <span>Invert (0/1)</span>
-                    </label>
-                    {decodedData.hexBytes && (
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm"
-                        style={{ marginLeft: 'auto' }}
-                        onClick={() => {
-                          void navigator.clipboard.writeText(decodedData.hexBytes).then(() => {
-                            setCopiedDecoded('hex');
-                            setTimeout(() => setCopiedDecoded(''), 1400);
-                          });
-                        }}
-                      >
-                        <CyberIcon name={copiedDecoded === 'hex' ? 'check' : 'copy'} size={11} />{' '}
-                        {copiedDecoded === 'hex' ? 'COPIED' : 'COPY HEX'}
-                      </button>
-                    )}
-                    {decodedData.asciiText && (
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(decodedData.asciiText).then(() => {
-                            setCopiedDecoded('ascii');
-                            setTimeout(() => setCopiedDecoded(''), 1400);
-                          });
-                        }}
-                      >
-                        <CyberIcon name={copiedDecoded === 'ascii' ? 'check' : 'copy'} size={11} />{' '}
-                        {copiedDecoded === 'ascii' ? 'COPIED' : 'COPY ASCII'}
-                      </button>
-                    )}
-                  </div>
-                  <div className="cyberdeck-muted-note">
-                    {decodedData.encoding}
-                    {decodedData.note ? ` · ${decodedData.note}` : ''}
-                  </div>
-                  {(decodedData.bit0Timing || decodedData.bit1Timing || decodedData.headerTiming) && (
-                    <div className="cyberdeck-telemetry-grid">
-                      {decodedData.bit0Timing && (
-                        <div className="cyberdeck-telem-cell">
-                          <span>BIT 0 (+HIGH / -LOW)</span>
-                          <strong>{decodedData.bit0Timing}</strong>
-                        </div>
-                      )}
-                      {decodedData.bit1Timing && (
-                        <div className="cyberdeck-telem-cell">
-                          <span>BIT 1 (+HIGH / -LOW)</span>
-                          <strong>{decodedData.bit1Timing}</strong>
-                        </div>
-                      )}
-                      {decodedData.bitPeriodUs ? (
-                        <div className="cyberdeck-telem-cell">
-                          <span>BIT PERIOD</span>
-                          <strong>~{decodedData.bitPeriodUs} us</strong>
-                        </div>
-                      ) : null}
-                      {decodedData.headerTiming && (
-                        <div className="cyberdeck-telem-cell">
-                          <span>PREAMBLE / HEADER</span>
-                          <strong>{decodedData.headerTiming}</strong>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <div className="cyberdeck-telemetry-grid">
-                    {decodedData.addressSummary && (
-                      <div className="cyberdeck-telem-cell">
-                        <span>ADDRESS</span>
-                        <strong>{decodedData.addressSummary}</strong>
-                      </div>
-                    )}
-                    {decodedData.commandSummary && (
-                      <div className="cyberdeck-telem-cell">
-                        <span>COMMAND / KEY</span>
-                        <strong>{decodedData.commandSummary}</strong>
-                      </div>
-                    )}
-                    <div className="cyberdeck-telem-cell">
-                      <span>HEX BYTES</span>
-                      <strong>{decodedData.hexBytes || '-'}</strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>DECIMAL</span>
-                      <strong>{decodedData.decimalValues || '-'}</strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>ASCII TEXT</span>
-                      <strong>{decodedData.asciiText || '-'}</strong>
-                    </div>
-                  </div>
-                  {decodedData.bits && (
-                    <div className="cyberdeck-raw-box">BITS: {decodedData.bits}</div>
-                  )}
-                </div>
-              )}
-
-              {/* Frame Structure, Preamble & Repeat Auto-Splitter (stacked directly above Timing Telemetry) */}
-              {signalStructure && displayedCapture && signalStructure.frames.length > 0 && (
-                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
-                  <div className="cyberdeck-subcard-title">
-                    <CyberIcon name="wave" size={12} /> FRAME STRUCTURE &amp; PREAMBLE ({signalStructure.totalFrames}{' '}
-                    FRAMES · {signalStructure.uniqueFrameCount} UNIQUE)
-                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.35rem' }}>
-                      <button
-                        type="button"
-                        className="cyber-hud-btn btn-sm btn-primary"
-                        onClick={() => void handleIsolateFrame(-1)}
-                      >
-                        <CyberIcon name="target" size={11} /> AUTO-ISOLATE BEST
-                      </button>
-                      {signalStructure.uniqueFrameCount > 1 && (
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          onClick={() => void handleExtractAllUniqueFrames()}
-                        >
-                          <CyberIcon name="download" size={11} /> EXTRACT ALL UNIQUE ({signalStructure.uniqueFrameCount})
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="cyberdeck-telemetry-grid">
-                    <div className="cyberdeck-telem-cell">
-                      <span>UNIT TIME (Te)</span>
-                      <strong>{signalStructure.unitTimeUs > 0 ? `~${signalStructure.unitTimeUs} us` : '-'}</strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>PREAMBLE / HEADER</span>
-                      <strong>{signalStructure.preambleSummary || 'None'}</strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>SYNC / FRAME GAP</span>
-                      <strong>{signalStructure.syncGapUs > 0 ? `${signalStructure.syncGapUs} us` : 'None'}</strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>BURSTS / ENCODING</span>
-                      <strong>
-                        {signalStructure.totalBursts} burst(s) · {signalStructure.encodingHint}
-                      </strong>
-                    </div>
-                  </div>
-                  <div className="cyberdeck-frame-table">
-                    {signalStructure.frames.slice(0, 8).map((fr) => (
-                      <div
-                        key={`fr-${fr.index}`}
-                        className={`cyberdeck-frame-row ${fr.index === signalStructure.bestFrameIndex ? 'best' : ''}`}
-                      >
-                        <span className="cyberdeck-kv-badge">#{fr.index + 1}</span>
-                        <span className="cyberdeck-kv-badge">x{fr.repeatCount}</span>
-                        <span className="file-backed-badge">
-                          {fr.isRepeatStub ? 'REPEAT STUB' : fr.protocol || 'RAW'}
-                        </span>
-                        <span className="cyberdeck-frame-hex">
-                          {fr.hexBytes || `${fr.pulseCount} pulses`} ({fr.bitCount}b · {fr.pulseCount}p)
-                        </span>
-                        <span className="cyberdeck-frame-pre">{fr.preambleInfo}</span>
-                        <button
-                          type="button"
-                          className="cyber-hud-btn btn-sm"
-                          onClick={() => void handleIsolateFrame(fr.index)}
-                        >
-                          ISOLATE
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Timing Telemetry & Raw Pulse Inspector */}
-              {signalStats && displayedCapture && (
-                <div className="cyber-hud-card cyberdeck-subcard" style={{ margin: '0 0.65rem 0.65rem' }}>
-                  <div className="cyberdeck-subcard-title">
-                    <CyberIcon name="chart" size={12} /> TIMING TELEMETRY &amp; RAW PULSES
-                    {signalStats.has38kHzCarrier && (
-                      <span className="file-backed-badge">38 KHZ CARRIER DETECTED</span>
-                    )}
-                    <button
-                      type="button"
-                      className="cyber-hud-btn btn-sm"
-                      style={{ marginLeft: 'auto' }}
-                      onClick={() => {
-                        const rawText = (displayedCapture.rawTimingsUs || []).join(' ');
-                        void navigator.clipboard.writeText(rawText).then(() => {
-                          setCopiedRawUs(true);
-                          setTimeout(() => setCopiedRawUs(false), 1400);
-                        });
-                      }}
-                    >
-                      <CyberIcon name={copiedRawUs ? 'check' : 'copy'} size={11} />{' '}
-                      {copiedRawUs ? 'COPIED' : 'COPY RAW US'}
-                    </button>
-                  </div>
-                  <div className="cyberdeck-telemetry-grid">
-                    <div className="cyberdeck-telem-cell">
-                      <span>PULSES / DUR</span>
-                      <strong>
-                        {signalStats.pulseCount}p · {signalStats.durationMs} ms
-                      </strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>MARK (+HIGH) MIN / AVG / MAX</span>
-                      <strong>
-                        {signalStats.markMinUs} / {signalStats.markAvgUs} / {signalStats.markMaxUs} us
-                      </strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>SPACE (-LOW) MIN / AVG / MAX</span>
-                      <strong>
-                        {signalStats.spaceMinUs} / {signalStats.spaceAvgUs} / {signalStats.spaceMaxUs} us
-                      </strong>
-                    </div>
-                    <div className="cyberdeck-telem-cell">
-                      <span>DUTY / EST RATE</span>
-                      <strong>
-                        {signalStats.dutyPercent}% ·{' '}
-                        {signalStats.estBitrateBps >= 1000
-                          ? `${(signalStats.estBitrateBps / 1000).toFixed(1)} kbps`
-                          : `${signalStats.estBitrateBps} bps`}
-                      </strong>
-                    </div>
-                  </div>
-                  <div className="cyberdeck-raw-box">{signalStats.rawPreview}</div>
-                </div>
+              {displayedCapture && (
+                <>
+                  <DecodedDataPanel
+                    data={decodedData}
+                    lsbFirst={decodeLsbFirst}
+                    invertBits={decodeInvertBits}
+                    onLsbFirstChange={setDecodeLsbFirst}
+                    onInvertBitsChange={setDecodeInvertBits}
+                  />
+                  <FrameStructurePanel
+                    structure={signalStructure}
+                    onIsolate={(idx) => void handleIsolateFrame(idx)}
+                    onExtractAll={() => void handleExtractAllUniqueFrames()}
+                  />
+                  <TimingTelemetryPanel stats={signalStats} rawTimingsUs={displayedCapture.rawTimingsUs || []} />
+                </>
               )}
             </div>
           </section>

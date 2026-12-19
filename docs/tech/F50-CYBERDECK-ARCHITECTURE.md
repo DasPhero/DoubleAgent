@@ -162,3 +162,25 @@ This invokes PlatformIO (`pio`) inside `.devcontainer/` and writes ready-to-flas
 - **Raspberry Pi Pico (RP2040):** Best for deterministic digital timing (8–16ch Logic Analyzer, I2C/SPI/UART/GPIO/PWM, native USB-HID) plus optional CC1101/IR/RFID/NFC bridging; has no Wi-Fi/BLE/Zigbee radio.
 - **RTL-SDR (USB on Host or `F-49` Linux Daemon):** Wideband RX only (24 MHz – 1.7 GHz, ~2.048 MHz instantaneous span; wider ranges covered via `RunSdrSweep`).
 - **RDM6300 vs. T5577 vs. PN532 vs. Proxmark3:** RDM6300 is 125 kHz **read-only**; writing 125 kHz requires a T5577 R/W module. PN532 handles 13.56 MHz NTAG/NDEF, MIFARE Classic default/known-key dumps, and Gen2 CUID Magic Cards; low-level analog RFID attacks (Nested/Darkside, HID Prox/iCLASS/DESFire emulation) physically require dedicated FPGA hardware such as a Proxmark3.
+
+---
+
+## 6. Review hardening (2026-12)
+
+What changed after the full-branch review, and why. Owner decisions recorded here so they are not re-raised: TX/write actions stay gated by **single-use UI confirmations** forwarded to Go (no Go-issued arming token, no firmware band table); the F-49 daemon exposes **all** Cyberdeck methods; GPL tools are allowed (AGENTS.md rule 5).
+
+| Area | Change | Where |
+|---|---|---|
+| Serial | Windows `Read` blocks until data (no `(0,nil)` every 100 ms → `bufio.Scanner` gave up after ~10 s); `readLoop` always closes the stream; `Connect` serialised | `backend/serial/serial_windows.go`, `backend/cyberdeck/manager.go` |
+| Bound-method inputs | serial device paths only (`core.ValidateSerialDevicePath`), firmware images regular `.bin/.uf2` ≤ 16 MB, 4 KB-aligned offsets (`core.ValidateFlashRequest`) | `backend/core/cyberdeck_flasher.go`, `backend/flasher/flasher.go`, `app_cyberdeck.go` |
+| DA-BRIDGE | numeric params sent as JSON numbers (`typedParam`); per-command reply timeouts (`commandTimeout`); one command in flight (`cmdSlot`); replay limited to IR/Sub-GHz; logic captures use the firmware-measured `actual_rate_hz` | `backend/cyberdeck/manager.go`, `logic_bus.go` |
+| Codegen | `sanitizeQuickhackForCodegen`: Address/Command must be hex, names single-line without comment terminators, Flipper names `[A-Za-z0-9_-]` | `backend/core/cyberdeck_codegen.go` |
+| Flasher | single long-lived SLIP reader, SPI_FLASH_MD5 verify, ESP32-C6 5-word FLASH_BEGIN | `backend/flasher/esp_slip.go` |
+| SDR | serialised Start/Stop, per-run generation, `rtl_sdr` reaped after its pipe is drained, no CWD-relative tool lookup | `backend/sdr/engine.go` |
+| Quickhacks | `quickhacks.json` only while the vault is locked; migrated on unlock (`migrateQuickhacksIntoVault`) | `app_cyberdeck.go`, `app.go` |
+| ESP firmware | persistent `i2c_sda/scl`, `rfid_rx/tx`; PN532/RDM6300/bus drivers initialised; `Serial1` for RDM6300 on C6; RDM6300 XOR + PN532 ACK/LCS/DCS checks; CC1101 needs a known VERSION; SX1276 LDRO/AGC, airtime TX timeout, CRC drop; 8 KB RX buffer | `firmware/da-deck/src/*` |
+| Pico firmware | SPI0 routed at boot; cycle-paced logic capture reporting the real rate; pins persisted in LittleFS; I²C default GP26/27; Wiegand pins high-Z unless transmitting; `onewire.search` (bit-banged 1-Wire, default GP14) | `firmware/da-deck-pico/src/*` |
+| Frontend | shared `cyberdeckHooks.ts` (`getWailsApp`, `useBanner`, `useAsyncValue` = stale-safe + debounced backend values); 2 · ANALYZE panels moved to `CyberdeckAnalyzePanels.tsx`; busy guards + single-use confirmations; flash modal offset parsing / no close while flashing | `frontend/src/components/*` |
+| Tests | path/flash validation, codegen injection, typed params, command timeouts, SLIP retries + MD5 mismatch, SDR restart race, quickhack vault buffer, 1-Wire CRC (Maxim AN27), UI safety gates (`CyberdeckSafetyGates.test.tsx`), 1-Wire UI | `*_test.go`, `*.test.tsx` |
+
+Known gaps (not done on purpose): no Go-side arming token or firmware band/duty-cycle table (owner decision); `CyberdeckView.tsx` is still ~3.2k lines (Discover/Forge stages are the next split candidates); `make tools-win` downloads the latest rtl_433 release without a pinned checksum.

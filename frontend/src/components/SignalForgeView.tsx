@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { getWailsApp, useBanner } from './cyberdeckHooks';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import type {
   DeckDeviceInfo,
@@ -40,8 +41,7 @@ const DUCKY_SNIPPETS = [
 ];
 
 function getForgeApi(): ForgeWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: ForgeWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<ForgeWailsApi>();
 }
 
 export interface SignalForgeViewProps {
@@ -60,13 +60,8 @@ export function SignalForgeView({
   onOpenRfidMagic,
 }: SignalForgeViewProps): React.JSX.Element {
   const [forgeTab, setForgeTab] = useState<'protocol' | 'message' | 'mifare' | 'hid' | 'wiegand'>('protocol');
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [msg, setMsg] = useBanner();
 
-  useEffect(() => {
-    if (!msg || msg.kind !== 'success') return;
-    const timer = window.setTimeout(() => setMsg(null), 4500);
-    return () => window.clearTimeout(timer);
-  }, [msg]);
 
   // Tab A: Protocol Frame Builder
   type ForgeProto = 'NEC' | 'SAMSUNG32' | 'SONY_SIRC12' | 'RC5' | 'EV1527' | 'CAME12' | 'CAME24' | 'NICE_FLO12' | 'NICE_FLO24';

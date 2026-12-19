@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
+import { getWailsApp } from './cyberdeckHooks';
 import type {
   DeckDeviceInfo,
   LoRaAirtimeResult,
@@ -38,8 +39,7 @@ interface IotProtocolsWailsApi {
 }
 
 function getIotApi(): IotProtocolsWailsApi | undefined {
-  const win = window as unknown as { go?: { main?: { App?: IotProtocolsWailsApi } } };
-  return win.go?.main?.App;
+  return getWailsApp<IotProtocolsWailsApi>();
 }
 
 export interface IotProtocolsViewProps {
