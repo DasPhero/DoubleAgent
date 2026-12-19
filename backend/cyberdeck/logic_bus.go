@@ -493,3 +493,48 @@ func (m *Manager) RunBusUartXfer(ctx context.Context, req core.BusUartXferReques
 		Summary:  fmt.Sprintf("UART @ %d baud: sent %dB, received %dB", baud, len(txBytes), len(rxBytes)),
 	}, nil
 }
+
+// RunBusOneWireScan runs a 1-Wire SEARCH ROM on the deck's onewire pin (Pico, EXT2 pin 12) (F-50).
+func (m *Manager) RunBusOneWireScan(ctx context.Context) (core.BusOneWireScanResult, error) {
+	st := m.Status()
+	if !st.Connected {
+		return core.BusOneWireScanResult{}, errors.New("cyberdeck is not connected")
+	}
+	res := core.BusOneWireScanResult{
+		BoardID:   st.BoardID,
+		Pin:       st.Pins["onewire"],
+		Devices:   []core.BusOneWireDevice{},
+		ScannedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	if st.Simulated {
+		// AN27 iButton example + a DS18B20 (valid CRCs)
+		for _, rom := range []string{"021CB801000000A2", simulatedDS18B20ROM()} {
+			if dev, err := core.DecodeOneWireROM(rom); err == nil {
+				res.Devices = append(res.Devices, dev)
+			}
+		}
+		if res.Pin == 0 {
+			res.Pin = 14
+		}
+		return res, nil
+	}
+	resp, err := m.sendCommand(ctx, map[string]any{"cmd": "onewire.search"})
+	if err != nil {
+		return core.BusOneWireScanResult{}, err
+	}
+	if resp.Pin > 0 {
+		res.Pin = resp.Pin
+	}
+	for _, rom := range resp.Roms {
+		if dev, err := core.DecodeOneWireROM(rom); err == nil {
+			res.Devices = append(res.Devices, dev)
+		}
+	}
+	return res, nil
+}
+
+func simulatedDS18B20ROM() string {
+	rom := []byte{0x28, 0xFF, 0x4C, 0x60, 0x91, 0x16, 0x04}
+	rom = append(rom, core.OneWireCRC8(rom))
+	return strings.ToUpper(hex.EncodeToString(rom))
+}

@@ -547,6 +547,8 @@ export function RunCyberdeckLogicCapture(arg1:core.LogicCaptureRequest):Promise<
 
 export function RunCyberdeckNrf24Scan():Promise<core.Nrf24ScanResult>;
 
+export function RunCyberdeckOneWireScan():Promise<core.BusOneWireScanResult>;
+
 export function RunCyberdeckPassiveIotDiscovery(arg1:number,arg2:boolean):Promise<core.PassiveIotDiscoveryResult>;
 
 export function RunCyberdeckSpiTransfer(arg1:core.BusSpiTransferRequest):Promise<core.BusSpiTransferResult>;

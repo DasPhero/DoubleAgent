@@ -1090,6 +1090,10 @@ export function RunCyberdeckNrf24Scan() {
   return window['go']['main']['App']['RunCyberdeckNrf24Scan']();
 }
 
+export function RunCyberdeckOneWireScan() {
+  return window['go']['main']['App']['RunCyberdeckOneWireScan']();
+}
+
 export function RunCyberdeckPassiveIotDiscovery(arg1, arg2) {
   return window['go']['main']['App']['RunCyberdeckPassiveIotDiscovery'](arg1, arg2);
 }

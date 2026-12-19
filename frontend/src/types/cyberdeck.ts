@@ -280,6 +280,22 @@ export interface BusI2CScanResult {
   scannedAt: string;
 }
 
+export interface BusOneWireDevice {
+  romHex: string;
+  familyCode: number;
+  familyHex: string;
+  serialHex: string;
+  knownDevice: string;
+  crcOk: boolean;
+}
+
+export interface BusOneWireScanResult {
+  boardId?: string;
+  pin: number;
+  devices: BusOneWireDevice[];
+  scannedAt: string;
+}
+
 export interface BusSpiTransferRequest {
   txHex: string;
   clockHz?: number;

@@ -3,6 +3,7 @@ import { CyberIcon } from './CyberIcon';
 import { SignalAnalyzerView } from './SignalAnalyzerView';
 import type {
   BusI2CScanResult,
+  BusOneWireScanResult,
   BusI2CXferRequest,
   BusI2CXferResult,
   BusSpiTransferRequest,
@@ -45,6 +46,7 @@ interface LogicBusWailsApi {
     name: string
   ) => Promise<SignalCapture>;
   RunCyberdeckI2CScan?: () => Promise<BusI2CScanResult>;
+  RunCyberdeckOneWireScan?: () => Promise<BusOneWireScanResult>;
   RunCyberdeckI2CXfer?: (req: BusI2CXferRequest) => Promise<BusI2CXferResult>;
   RunCyberdeckSpiTransfer?: (req: BusSpiTransferRequest) => Promise<BusSpiTransferResult>;
   RunCyberdeckUartXfer?: (req: BusUartXferRequest) => Promise<BusUartXferResult>;
@@ -112,6 +114,7 @@ export function LogicAndBusView({
   const [decodeBaud, setDecodeBaud] = useState<number>(115200);
 
   const [i2cScan, setI2cScan] = useState<BusI2CScanResult | null>(null);
+  const [oneWireScan, setOneWireScan] = useState<BusOneWireScanResult | null>(null);
   const [i2cAddrHex, setI2cAddrHex] = useState<string>('0x76');
   const [i2cWriteHex, setI2cWriteHex] = useState<string>('D0');
   const [i2cReadLen, setI2cReadLen] = useState<number>(1);
@@ -409,6 +412,23 @@ export function LogicAndBusView({
       const res = await api.RunCyberdeckI2CScan();
       setI2cScan(res);
       setMsg({ kind: 'success', text: `I2C scan complete: ${res.devices.length} device(s) found.` });
+    } catch (err: unknown) {
+      setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleOneWireScan = async () => {
+    const api = getLogicBusApi();
+    if (!api?.RunCyberdeckOneWireScan) return;
+    setMsg(null);
+    try {
+      const res = await api.RunCyberdeckOneWireScan();
+      setOneWireScan(res);
+      const bad = res.devices.filter((d) => !d.crcOk).length;
+      setMsg({
+        kind: bad > 0 ? 'error' : 'success',
+        text: `1-Wire scan on GP${res.pin}: ${res.devices.length} device(s)${bad > 0 ? `, ${bad} with CRC errors (check the 4.7k pull-up and wiring)` : ''}.`,
+      });
     } catch (err: unknown) {
       setMsg({ kind: 'error', text: err instanceof Error ? err.message : String(err) });
     }
@@ -905,6 +925,37 @@ export function LogicAndBusView({
       {/* Hardware Bus Deck (I2C, SPI, UART, GPIO) */}
       {showBus && (
       <div className="cyberdeck-subgrid">
+        {/* 1-Wire / iButton ROM scanner (Pico, EXT2 pin 12) */}
+        <div className="cyber-hud-card cyberdeck-subcard">
+          <div className="cyberdeck-subcard-title">
+            <CyberIcon name="serial" size={12} /> 1-WIRE / IBUTTON ROM SCANNER
+          </div>
+          <button
+            type="button"
+            className="cyber-hud-btn btn-sm btn-primary"
+            disabled={!deckStatus.connected}
+            onClick={() => void handleOneWireScan()}
+          >
+            SEARCH ROM (EXT2 PIN 12)
+          </button>
+          {oneWireScan && (
+            <div className="cyberdeck-recent-list">
+              {oneWireScan.devices.length === 0 ? (
+                <span className="cyberdeck-muted-note">No 1-Wire device answered the reset pulse.</span>
+              ) : (
+                oneWireScan.devices.map((d) => (
+                  <div key={d.romHex} className="cyberdeck-slot-chip occupied" title={`ROM ${d.romHex}`}>
+                    <span className="slot-idx">{d.familyHex}</span>
+                    <span className="slot-name">
+                      {d.knownDevice} · {d.serialHex} · {d.crcOk ? 'CRC OK' : 'CRC ERROR'}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
         {/* I2C Scanner + Register Read/Write */}
         <div className="cyber-hud-card cyberdeck-subcard">
           <div className="cyberdeck-subcard-title">

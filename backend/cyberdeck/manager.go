@@ -62,13 +62,15 @@ type bridgeResponse struct {
 	RawUS        []int             `json:"raw_us,omitempty"`
 	Meta         map[string]string `json:"meta,omitempty"`
 	// Phase 3: Logic analyzer & bus fields
-	SamplesHex   string `json:"samples_hex,omitempty"`
-	SampleWidth  int    `json:"sample_width,omitempty"` // 1 (8ch) or 2 (16ch)
-	TriggerIdx   int    `json:"trigger_idx,omitempty"`
-	ActualRateHz int    `json:"actual_rate_hz,omitempty"` // measured by the firmware; may differ from the request
-	Addrs        []int  `json:"addrs,omitempty"`
-	RxHex        string `json:"rx_hex,omitempty"`
-	GpioValue    int    `json:"val,omitempty"`
+	SamplesHex   string   `json:"samples_hex,omitempty"`
+	SampleWidth  int      `json:"sample_width,omitempty"` // 1 (8ch) or 2 (16ch)
+	TriggerIdx   int      `json:"trigger_idx,omitempty"`
+	ActualRateHz int      `json:"actual_rate_hz,omitempty"` // measured by the firmware; may differ from the request
+	Roms         []string `json:"roms,omitempty"`           // onewire.search ROM IDs (bus order hex)
+	Pin          int      `json:"pin,omitempty"`
+	Addrs        []int    `json:"addrs,omitempty"`
+	RxHex        string   `json:"rx_hex,omitempty"`
+	GpioValue    int      `json:"val,omitempty"`
 	// Phase 4: RFID / NFC fields
 	UIDHex        string                  `json:"uid_hex,omitempty"`
 	ATQAHex       string                  `json:"atqa_hex,omitempty"`
@@ -76,10 +78,10 @@ type bridgeResponse struct {
 	PagesHex      []string                `json:"pages_hex,omitempty"`
 	MifareSectors []core.MifareSectorDump `json:"mifare_sectors,omitempty"`
 	// Phase 5: Wireless / BLE / 802.15.4 fields
-	WifiAPs  []core.WifiAccessPoint      `json:"aps,omitempty"`
-	BleDevs  []core.BleDeviceEntry       `json:"ble_devs,omitempty"`
+	WifiAPs  []core.WifiAccessPoint       `json:"aps,omitempty"`
+	BleDevs  []core.BleDeviceEntry        `json:"ble_devs,omitempty"`
 	BleChars []core.BleGattCharacteristic `json:"gatt,omitempty"`
-	ZigbeeCh []core.ZigbeeChannelReport  `json:"zigbee_ch,omitempty"`
+	ZigbeeCh []core.ZigbeeChannelReport   `json:"zigbee_ch,omitempty"`
 	// Phase 6: Active Wi-Fi deauthentication field
 	DeauthSent int `json:"deauth_sent,omitempty"`
 	// Extended RF fields (LoRa / nRF24)
@@ -107,7 +109,7 @@ type Manager struct {
 	opener    StreamOpener
 	callbacks EventCallbacks
 
-	connectMu          sync.Mutex // serialises Connect so a concurrent call cannot leak a stream
+	connectMu          sync.Mutex    // serialises Connect so a concurrent call cannot leak a stream
 	cmdSlot            chan struct{} // one DA-BRIDGE command in flight at a time
 	mu                 sync.Mutex
 	stream             io.ReadWriteCloser

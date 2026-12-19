@@ -104,7 +104,7 @@ func TestCyberdeck_LogicFingerprintCropAndChannelToTxExtract_F50(t *testing.T) {
 		if us > 0 {
 			// Modulate at ~38.46 kHz (13 us HIGH, 13 us LOW)
 			for t := 0; t < us; t++ {
-				if (t%26) < 13 {
+				if (t % 26) < 13 {
 					samples = append(samples, 1<<1)
 				} else {
 					samples = append(samples, 0)
@@ -129,5 +129,25 @@ func TestCyberdeck_LogicFingerprintCropAndChannelToTxExtract_F50(t *testing.T) {
 	}
 	if extracted.Protocol != "NEC" || extracted.Address != "0x00" || extracted.Command != "0x45" {
 		t.Fatalf("expected extracted wired IR tap to auto-decode as NEC 0x00/0x45, got %+v", extracted)
+	}
+}
+
+func TestF50OneWireROMDecodeAndCRC(t *testing.T) {
+	// Maxim Application Note 27 worked example: family 0x02, serial 0x00000001B81C, CRC 0xA2.
+	dev, err := DecodeOneWireROM("02 1C B8 01 00 00 00 A2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dev.CrcOK || dev.FamilyCode != 0x02 || dev.SerialHex != "00000001B81C" {
+		t.Fatalf("unexpected decode: %+v", dev)
+	}
+	if bad, _ := DecodeOneWireROM("021CB801000000A3"); bad.CrcOK {
+		t.Fatal("a wrong CRC byte must be flagged")
+	}
+	if _, err := DecodeOneWireROM("021CB8"); err == nil {
+		t.Fatal("short ROM must be rejected")
+	}
+	if OneWireCRC8([]byte{0x02, 0x1C, 0xB8, 0x01, 0x00, 0x00, 0x00}) != 0xA2 {
+		t.Fatal("CRC-8 mismatch with AN27")
 	}
 }

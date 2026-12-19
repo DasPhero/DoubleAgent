@@ -147,7 +147,7 @@ export const DISCOVER_SCENARIOS: DiscoverScenarioDef[] = [
     summary: 'Scan unknown PCBs for 7-bit I2C chips, read/write I2C registers, transfer SPI flash hex (0x9F/0x05/0x03), run raw UART commands, or toggle GPIO/PWM.',
     safetyWarning: 'Match target logic voltage (3.3V only!). Disconnect target main power before clipping onto SPI flash chips if back-powering occurs.',
     buildWiring: (pins) => [
-      `I2C: SDA -> ${pinLabel(pins, 'i2c_sda', 'GP4 / GPIO 21')} · SCL -> ${pinLabel(pins, 'i2c_scl', 'GP5 / GPIO 22')} (4.7k pull-ups)`,
+      `I2C: SDA -> ${pinLabel(pins, 'i2c_sda', 'GP26 / GPIO 21')} · SCL -> ${pinLabel(pins, 'i2c_scl', 'GP27 / GPIO 22')} (4.7k pull-ups)`,
       `SPI: SCK -> ${pinLabel(pins, 'spi_sck', 'GP18')} · MOSI -> ${pinLabel(pins, 'spi_mosi', 'GP19')} · MISO -> ${pinLabel(pins, 'spi_miso', 'GP16')}`,
       'UART: Connect Target TX -> Deck RX and Target RX -> Deck TX with common GND',
     ],
@@ -171,7 +171,7 @@ export const DISCOVER_SCENARIOS: DiscoverScenarioDef[] = [
     safetyWarning: 'RDM6300 needs 5V power -> use a 1k/2k resistor divider on RDM6300 TX before wiring to 3.3V ESP32/Pico RX! Magic Card Block 0 writes enforce strict BCC check.',
     buildWiring: (pins) => [
       `125 kHz RDM6300 TX -> ${pinLabel(pins, 'rfid_rx', 'GPIO 16 / GP1')} (9600 baud, read-only)`,
-      `13.56 MHz PN532 (DIP switches I2C: SEL0=1, SEL1=0): SDA -> ${pinLabel(pins, 'i2c_sda', 'GPIO 21/GP4')} · SCL -> ${pinLabel(pins, 'i2c_scl', 'GPIO 22/GP5')}`,
+      `13.56 MHz PN532 (DIP switches I2C: SEL0=1, SEL1=0): SDA -> ${pinLabel(pins, 'i2c_sda', 'GPIO 21/GP26')} · SCL -> ${pinLabel(pins, 'i2c_scl', 'GPIO 22/GP27')}`,
       'Writing 125 kHz requires a T5577 R/W module; cloning MIFARE UID requires a Gen2 CUID or Gen1A Magic Card',
     ],
     whatToExpect: [

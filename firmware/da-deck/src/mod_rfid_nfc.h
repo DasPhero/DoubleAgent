@@ -37,6 +37,13 @@ public:
 #endif
   }
 
+  // Update only the PN532 I2C pins (re-running begin() would re-route the UART,
+  // which arduino-pico refuses while it is running).
+  void setI2cPins(int sdaPin, int sclPin) {
+    sdaPin_ = sdaPin;
+    sclPin_ = sclPin;
+  }
+
   // 10 hex chars (version + 4-byte tag) followed by 2 hex chars = XOR of the 5 bytes.
   // Without this check line noise on the 125 kHz UART was reported as a tag.
   static bool rdm6300ChecksumOk(const char* f) {

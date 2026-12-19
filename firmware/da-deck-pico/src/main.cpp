@@ -7,6 +7,7 @@
 
 #include "mod_bus.h"
 #include "mod_logic.h"
+#include "mod_onewire.h"
 #include "mod_rf_ext.h"
 #include "mod_rfid_nfc.h"
 
@@ -14,11 +15,13 @@ static PicoLogicModule gLogic;
 static DeckBusModule gBus;
 static DeckRfidNfcModule gRfidNfc;
 static DeckRfExtModule gRfExt;
+static DeckOneWire gOneWire;
 static String gLineBuf;
 static unsigned long gSlotLastRunMs[DA_SLOT_CAPACITY + 1] = {0};
 
-static int gPinSda = 4;
-static int gPinScl = 5;
+// I2C defaults GP26/GP27 (EXT2 on the Cyberbox): GP4/GP5 are logic channels CH2/CH3.
+static int gPinSda = 26;
+static int gPinScl = 27;
 static int gPinSck = 18;
 static int gPinMiso = 16;
 static int gPinMosi = 19;
@@ -30,6 +33,7 @@ static int gPinNrfCe = 13;
 static int gPinNrfCsn = 21;
 static int gPinWiegandD0 = 2;
 static int gPinWiegandD1 = 3;
+static int gPinOneWire = 14;  // EXT2 pin 12 (4.7k pull-up R10)
 
 // Numeric fields may arrive as numbers or numeric strings from older hosts.
 static long jsonInt(JsonVariantConst v, long def) {
@@ -62,6 +66,41 @@ static void initSpiBus() {
   SPI.setTX(gPinMosi);
   SPI.begin();
   gSpiStarted = true;
+}
+
+// Pin configuration persists in LittleFS (/pins.json) like the ESP NVS config;
+// it used to live in RAM only and fell back to defaults on every reconnect.
+static const char* kPinsPath = "/pins.json";
+struct PinBinding { const char* key; int* var; };
+static PinBinding kPinBindings[] = {
+  {"i2c_sda", &gPinSda}, {"i2c_scl", &gPinScl}, {"spi_sck", &gPinSck}, {"spi_miso", &gPinMiso},
+  {"spi_mosi", &gPinMosi}, {"cc1101_cs", &gPinCs}, {"lora_cs", &gPinLoraCs}, {"lora_rst", &gPinLoraRst},
+  {"lora_dio0", &gPinLoraDio0}, {"nrf24_ce", &gPinNrfCe}, {"nrf24_csn", &gPinNrfCsn},
+  {"wiegand_d0", &gPinWiegandD0}, {"wiegand_d1", &gPinWiegandD1}, {"onewire", &gPinOneWire},
+};
+
+static void applyPinsJson(JsonObjectConst pins) {
+  for (auto& b : kPinBindings) {
+    if (pins[b.key].is<int>()) *b.var = pins[b.key].as<int>();
+  }
+}
+
+static void loadPins() {
+  if (!LittleFS.exists(kPinsPath)) return;
+  File f = LittleFS.open(kPinsPath, "r");
+  if (!f) return;
+  JsonDocument doc;
+  if (!deserializeJson(doc, f)) applyPinsJson(doc.as<JsonObjectConst>());
+  f.close();
+}
+
+static void savePins() {
+  JsonDocument doc;
+  for (auto& b : kPinBindings) doc[b.key] = *b.var;
+  File f = LittleFS.open(kPinsPath, "w");
+  if (!f) return;
+  serializeJson(doc, f);
+  f.close();
 }
 
 static String picoSlotPath(int slot) {
@@ -103,6 +142,7 @@ static void handleCaps(uint64_t id) {
   mods.add("lora");
   mods.add("nrf24");
   mods.add("wiegand");
+  mods.add("onewire");
 
   JsonObject pins = resp["pins"].to<JsonObject>();
   pins["i2c_sda"] = gPinSda;
@@ -118,6 +158,7 @@ static void handleCaps(uint64_t id) {
   pins["nrf24_csn"] = gPinNrfCsn;
   pins["wiegand_d0"] = gPinWiegandD0;
   pins["wiegand_d1"] = gPinWiegandD1;
+  pins["onewire"] = gPinOneWire;
 
   JsonArray slots = resp["slots"].to<JsonArray>();
   for (int s = 1; s <= DA_SLOT_CAPACITY; s++) {
@@ -268,21 +309,12 @@ static void processLine(const String& line) {
   if (cmd == "config.set") {
     JsonObjectConst pins = req["pins"];
     if (!pins.isNull()) {
-      if (pins["i2c_sda"].is<int>()) gPinSda = pins["i2c_sda"].as<int>();
-      if (pins["i2c_scl"].is<int>()) gPinScl = pins["i2c_scl"].as<int>();
-      if (pins["spi_sck"].is<int>()) gPinSck = pins["spi_sck"].as<int>();
-      if (pins["spi_miso"].is<int>()) gPinMiso = pins["spi_miso"].as<int>();
-      if (pins["spi_mosi"].is<int>()) gPinMosi = pins["spi_mosi"].as<int>();
-      if (pins["cc1101_cs"].is<int>()) gPinCs = pins["cc1101_cs"].as<int>();
-      if (pins["lora_cs"].is<int>()) gPinLoraCs = pins["lora_cs"].as<int>();
-      if (pins["lora_rst"].is<int>()) gPinLoraRst = pins["lora_rst"].as<int>();
-      if (pins["lora_dio0"].is<int>()) gPinLoraDio0 = pins["lora_dio0"].as<int>();
-      if (pins["nrf24_ce"].is<int>()) gPinNrfCe = pins["nrf24_ce"].as<int>();
-      if (pins["nrf24_csn"].is<int>()) gPinNrfCsn = pins["nrf24_csn"].as<int>();
-      if (pins["wiegand_d0"].is<int>()) gPinWiegandD0 = pins["wiegand_d0"].as<int>();
-      if (pins["wiegand_d1"].is<int>()) gPinWiegandD1 = pins["wiegand_d1"].as<int>();
+      applyPinsJson(pins);
+      savePins();
       gBus.begin(gPinSda, gPinScl, gPinSck, gPinMiso, gPinMosi, gPinCs);
       gRfExt.begin(gPinLoraCs, gPinLoraRst, gPinLoraDio0, gPinNrfCe, gPinNrfCsn, gPinWiegandD0, gPinWiegandD1);
+      gRfidNfc.setI2cPins(gPinSda, gPinScl);
+      gOneWire.begin(gPinOneWire);
       initSpiBus();
     }
     sendOk(id);
@@ -360,6 +392,33 @@ static void processLine(const String& line) {
     resp["id"] = id;
     resp["ok"] = true;
     resp["rx_hex"] = rxHex;
+    serializeJson(resp, Serial);
+    Serial.println();
+    return;
+  }
+
+  if (cmd == "onewire.search") {
+    if (gOneWire.pin() < 0) {
+      sendErr(id, "1-Wire pin not configured (pins.onewire)");
+      return;
+    }
+    uint8_t roms[8][8];
+    int n = gOneWire.search(roms, 8);
+    JsonDocument resp;
+    resp["id"] = id;
+    resp["ok"] = true;
+    resp["pin"] = gOneWire.pin();
+    JsonArray arr = resp["roms"].to<JsonArray>();
+    static const char hexChars[] = "0123456789ABCDEF";
+    for (int r = 0; r < n; r++) {
+      char buf[17];
+      for (int i = 0; i < 8; i++) {
+        buf[2 * i] = hexChars[(roms[r][i] >> 4) & 0x0F];
+        buf[2 * i + 1] = hexChars[roms[r][i] & 0x0F];
+      }
+      buf[16] = 0;
+      arr.add(buf);
+    }
     serializeJson(resp, Serial);
     Serial.println();
     return;
@@ -591,10 +650,12 @@ static void processLine(const String& line) {
 void setup() {
   Serial.begin(115200);
   LittleFS.begin();
+  loadPins();
   gLogic.begin();
   gBus.begin(gPinSda, gPinScl, gPinSck, gPinMiso, gPinMosi, gPinCs);
   gRfidNfc.begin(1, 0, gPinSda, gPinScl);
   gRfExt.begin(gPinLoraCs, gPinLoraRst, gPinLoraDio0, gPinNrfCe, gPinNrfCsn, gPinWiegandD0, gPinWiegandD1);
+  gOneWire.begin(gPinOneWire);
   initSpiBus();
 
   // Execute any standalone "boot" slots persisted in RP2040 LittleFS

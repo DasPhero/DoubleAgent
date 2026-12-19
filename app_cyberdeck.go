@@ -701,6 +701,15 @@ func (a *App) DecodeCyberdeckLogic(res core.LogicCaptureResult, proto string, ch
 	}
 }
 
+// RunCyberdeckOneWireScan lists 1-Wire ROM IDs (iButtons, DS18B20, ...) on the deck's onewire pin (F-50).
+func (a *App) RunCyberdeckOneWireScan() (core.BusOneWireScanResult, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return a.ensureCyberdeck().RunBusOneWireScan(ctx)
+}
+
 // RunCyberdeckI2CScan sweeps 7-bit I2C addresses (0x08..0x77) on the connected deck (F-50).
 func (a *App) RunCyberdeckI2CScan() (core.BusI2CScanResult, error) {
 	ctx := a.ctx

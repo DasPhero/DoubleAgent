@@ -134,7 +134,7 @@ wall**. Pin 1 is at the **east** end of each socket, i.e. **leftmost when seen f
 | 9 | SPI MOSI | GP19 | |
 | 10 | SPI MISO | GP16 | |
 | 11 | SPI CS (external) | GP20 | 10 kΩ pull-up (R5) |
-| 12 | 1-Wire / iButton | GP14 | 4.7 kΩ pull-up (R10). See firmware gaps: no 1-Wire driver yet |
+| 12 | 1-Wire / iButton | GP14 | 4.7 kΩ pull-up (R10); `onewire.search` lists ROM IDs (DS1990A, DS18B20, ...) |
 
 ---
 
@@ -161,10 +161,10 @@ wall**. Pin 1 is at the **east** end of each socket, i.e. **leftmost when seen f
 | Logic CH0–CH7 | GP2–GP9 (4–7, 9–12) | fixed in firmware | via R15–R22 to EXT1 |
 | nRF24 SCK / MOSI / MISO | GP18 / GP19 / GP16 (24 / 25 / 21) | `spi_sck/mosi/miso` | shares SPI0 with EXT2 |
 | nRF24 CE / CSN | GP13 (17) / GP21 (27) | `nrf24_ce/csn` | 10 kΩ pull-up R4 |
-| I²C (EXT2) | GP26 / GP27 (31 / 32) | `i2c_sda/scl` | **must be set in PINS** (default 4/5 collides with CH2/CH3) |
+| I²C (EXT2) | GP26 / GP27 (31 / 32) | `i2c_sda/scl` | firmware default (older firmware used 4/5 = CH2/CH3) |
 | UART (EXT2) | GP0 / GP1 (1 / 2) | — | firmware `Serial1` (the RDM6300 driver uses the same pins) |
 | external SPI CS | GP20 (26) | `cc1101_cs` | that is the name of the generic SPI CS role in the Pico firmware |
-| 1-Wire | GP14 (19) | — | pull-up R10 |
+| 1-Wire | GP14 (19) | `onewire` | pull-up R10 |
 | Button | GP22 (29) | — | SW2 / J11-3 |
 | Power | VSYS (39) ← D1, VBUS (40) → D2 | — | 3V3_OUT (36) left open |
 
@@ -209,10 +209,10 @@ lora_cs=11 lora_rst=15 lora_dio0=1  sd_cs=23  button=9
 nrf24_ce=-1 nrf24_csn=-1  wiegand_d0=-1 wiegand_d1=-1      # not fitted -> do not drive these pins
 i2c_sda=6 i2c_scl=7 rfid_rx=4 rfid_tx=5                    # PN532 + RDM6300 (firmware >= this branch)
 ```
-**`Cyberbox-Pico`** (re-apply after **every** Pico restart, see F5)
+**`Cyberbox-Pico`** (stored on the Pico; these are also the new defaults)
 ```text
 i2c_sda=26 i2c_scl=27  spi_sck=18 spi_mosi=19 spi_miso=16  cc1101_cs=20
-nrf24_ce=13 nrf24_csn=21  wiegand_d0=2 wiegand_d1=3  lora_cs=-1 lora_rst=-1 lora_dio0=-1
+nrf24_ce=13 nrf24_csn=21  wiegand_d0=2 wiegand_d1=3  onewire=14  lora_cs=-1 lora_rst=-1 lora_dio0=-1
 ```
 
 ---
@@ -230,13 +230,13 @@ Fixed on this branch (re-flash the board with the rebuilt images in `build/firmw
 | — | Sub-GHz frequency was sent as a string, firmware silently used 433.92 MHz | host sends numbers, firmware also accepts numeric strings |
 | — | Pico LoRa/nRF24 had no `SPI.begin()` | SPI0 is routed at boot and on `config.set` |
 | — | Pico logic analyzer reported the requested rate, not the real one | cycle-paced sampling; the measured rate is returned and used by the decoders |
+| F5 | Pico pins lived in RAM only; default `i2c 4/5` = logic CH2/CH3 | pins persist in LittleFS (`/pins.json`); I²C defaults are now GP26/GP27 |
+| F6 | no 1-Wire driver on the Pico | `onewire.search` (SEARCH ROM + CRC-8) on pin `onewire` (default GP14 = EXT2 pin 12); UI: Bus tools → 1-WIRE / IBUTTON ROM SCANNER |
 
 Still open:
 
 | # | Where | Problem | Workaround |
 |---|---|---|---|
-| F5 | `firmware/da-deck-pico/src/main.cpp` | Pico pins live in RAM only; default `i2c 4/5` = CH2/CH3 | `APPLY TO DECK` after every reconnect |
-| F6 | Pico firmware | no 1-Wire driver | EXT2 pin 12 only usable via `gpio.set` |
 | F7 | esp32c6 firmware defaults | `nrf24_ce/csn = 0/22` are still driven at boot | set them to `-1` in the profile (harmless on the carrier: J12 spare pins) |
 
 ---

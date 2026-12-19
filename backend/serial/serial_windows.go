@@ -39,7 +39,7 @@ type winSerialPort struct {
 	closed bool
 }
 
-func (p *winSerialPort) ID() string               { return p.id }
+func (p *winSerialPort) ID() string                { return p.id }
 func (p *winSerialPort) Config() core.SerialConfig { return p.cfg }
 
 // Read blocks until at least one byte arrives or the port is closed. The COMM
@@ -438,7 +438,7 @@ func openPlatformPort(_ context.Context, cfg core.SerialConfig) (Port, error) {
 
 	switch cfg.FlowControl {
 	case core.FlowHardware:
-		dcb.Flags |= (1 << 2) // fOutxCtsFlow = 1
+		dcb.Flags |= (1 << 2)  // fOutxCtsFlow = 1
 		dcb.Flags |= (2 << 12) // fRtsControl = HANDSHAKE (2)
 	case core.FlowSoftware:
 		dcb.Flags |= (1 << 8) // fOutX = 1

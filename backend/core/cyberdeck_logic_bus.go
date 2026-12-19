@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -855,4 +856,80 @@ func ExtractLogicChannelToPulseCapture(
 		cap.Modulation = "OOK"
 	}
 	return NormalizeSignalCapture(cap), nil
+}
+
+// BusOneWireDevice is one 64-bit 1-Wire ROM ID found on the bus (F-50).
+type BusOneWireDevice struct {
+	RomHex      string `json:"romHex"`      // 16 hex chars, family code first (bus order)
+	FamilyCode  uint8  `json:"familyCode"`  // first ROM byte
+	FamilyHex   string `json:"familyHex"`   // e.g. "0x01"
+	SerialHex   string `json:"serialHex"`   // 48-bit serial, most significant byte first
+	KnownDevice string `json:"knownDevice"` // e.g. "DS1990A iButton"
+	CrcOK       bool   `json:"crcOk"`       // Dallas/Maxim CRC-8 over the first 7 bytes
+}
+
+// BusOneWireScanResult is the result of a 1-Wire SEARCH ROM sweep (F-50).
+type BusOneWireScanResult struct {
+	BoardID   string             `json:"boardId,omitempty"`
+	Pin       int                `json:"pin"`
+	Devices   []BusOneWireDevice `json:"devices"`
+	ScannedAt string             `json:"scannedAt"`
+}
+
+var oneWireFamilies = map[uint8]string{
+	0x01: "DS1990A iButton (serial number)",
+	0x02: "DS1991 MultiKey iButton",
+	0x08: "DS1992 1 kbit memory iButton",
+	0x0C: "DS1996 64 kbit memory iButton",
+	0x10: "DS18S20 temperature sensor",
+	0x14: "DS2430A 256 bit EEPROM",
+	0x22: "DS1822 temperature sensor",
+	0x23: "DS2433 4 kbit EEPROM",
+	0x26: "DS2438 battery monitor",
+	0x28: "DS18B20 temperature sensor",
+	0x2D: "DS2431 1 kbit EEPROM",
+	0x33: "DS2432 SHA-1 authenticator",
+	0x3B: "MAX31850 thermocouple",
+}
+
+// OneWireCRC8 is the Dallas/Maxim CRC-8 (polynomial x^8+x^5+x^4+1, reflected 0x8C).
+func OneWireCRC8(data []byte) uint8 {
+	var crc uint8
+	for _, in := range data {
+		for b := 0; b < 8; b++ {
+			mix := (crc ^ in) & 0x01
+			crc >>= 1
+			if mix != 0 {
+				crc ^= 0x8C
+			}
+			in >>= 1
+		}
+	}
+	return crc
+}
+
+// DecodeOneWireROM parses a 64-bit ROM ID given in bus order (family code
+// first, CRC last) as 16 hex characters, validating the CRC-8.
+func DecodeOneWireROM(romHex string) (BusOneWireDevice, error) {
+	clean := strings.ToUpper(strings.NewReplacer(" ", "", ":", "", "-", "").Replace(strings.TrimSpace(romHex)))
+	raw, err := hex.DecodeString(clean)
+	if err != nil || len(raw) != 8 {
+		return BusOneWireDevice{}, fmt.Errorf("1-Wire ROM must be 8 bytes of hex, got %q", romHex)
+	}
+	serial := make([]byte, 6)
+	for i := 0; i < 6; i++ {
+		serial[i] = raw[6-i] // bytes 1..6 are LSB first on the wire
+	}
+	dev := BusOneWireDevice{
+		RomHex:      clean,
+		FamilyCode:  raw[0],
+		FamilyHex:   fmt.Sprintf("0x%02X", raw[0]),
+		SerialHex:   strings.ToUpper(hex.EncodeToString(serial)),
+		KnownDevice: oneWireFamilies[raw[0]],
+		CrcOK:       OneWireCRC8(raw[:7]) == raw[7],
+	}
+	if dev.KnownDevice == "" {
+		dev.KnownDevice = "Unknown 1-Wire family"
+	}
+	return dev, nil
 }

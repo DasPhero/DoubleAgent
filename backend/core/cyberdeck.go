@@ -96,14 +96,14 @@ type SignalCapture struct {
 
 // PulseDiffResult compares two timing-based signal captures.
 type PulseDiffResult struct {
-	PulseCountA      int     `json:"pulseCountA"`
-	PulseCountB      int     `json:"pulseCountB"`
-	DurationDeltaMS  float64 `json:"durationDeltaMs"`
-	MaxDeviationUS   int     `json:"maxDeviationUs"`
-	AvgDeviationUS   float64 `json:"avgDeviationUs"`
-	MatchPercent     float64 `json:"matchPercent"`
-	ProtocolMatches  bool    `json:"protocolMatches"`
-	Summary          string  `json:"summary"`
+	PulseCountA     int     `json:"pulseCountA"`
+	PulseCountB     int     `json:"pulseCountB"`
+	DurationDeltaMS float64 `json:"durationDeltaMs"`
+	MaxDeviationUS  int     `json:"maxDeviationUs"`
+	AvgDeviationUS  float64 `json:"avgDeviationUs"`
+	MatchPercent    float64 `json:"matchPercent"`
+	ProtocolMatches bool    `json:"protocolMatches"`
+	Summary         string  `json:"summary"`
 }
 
 // QuickhackItem represents a saved or built-in hardware/signal quickhack in the Cyberdeck library (F-50).
@@ -120,7 +120,7 @@ type QuickhackItem struct {
 	RequiredPins    []string          `json:"requiredPins,omitempty"`
 	Action          string            `json:"action"` // "capture" | "replay" | "scan" | "inspect" | "audit"
 	ActiveTX        bool              `json:"activeTx,omitempty"`
-	DeckSlot        int               `json:"deckSlot,omitempty"` // 0 = not stored in deck flash, 1..N = flash slot
+	DeckSlot        int               `json:"deckSlot,omitempty"`    // 0 = not stored in deck flash, 1..N = flash slot
 	TriggerMode     string            `json:"triggerMode,omitempty"` // "manual" | "button" | "boot" | "interval"
 	IntervalSec     int               `json:"intervalSec,omitempty"` // standalone repeat interval when triggerMode == "interval"
 	Capture         *SignalCapture    `json:"capture,omitempty"`
@@ -189,19 +189,19 @@ type SignalBackend interface {
 func ListCyberdeckBoards() []BoardSpec {
 	return []BoardSpec{
 		{
-			ID:           "esp32",
-			Name:         "ESP32 (Classic Dual-Core)",
-			Architecture: "Xtensa LX6 Dual-Core 240 MHz",
-			LogicVoltage: "3.3V",
-			FlashSummary: "520 KB SRAM / 4 MB Flash",
-			FlashMethod:  "slip",
-			FlashNotes:   "Auto-reset via DTR/RTS on most DevKits; hold BOOT if sync times out.",
-			SlotCapacity: 8,
-			MinGPIO:      0,
-			MaxGPIO:      39,
-			InputOnlyPins: []int{34, 35, 36, 39},
-			ReservedPins:  []int{6, 7, 8, 9, 10, 11},
-			StrappingPins: []int{0, 2, 12, 15},
+			ID:               "esp32",
+			Name:             "ESP32 (Classic Dual-Core)",
+			Architecture:     "Xtensa LX6 Dual-Core 240 MHz",
+			LogicVoltage:     "3.3V",
+			FlashSummary:     "520 KB SRAM / 4 MB Flash",
+			FlashMethod:      "slip",
+			FlashNotes:       "Auto-reset via DTR/RTS on most DevKits; hold BOOT if sync times out.",
+			SlotCapacity:     8,
+			MinGPIO:          0,
+			MaxGPIO:          39,
+			InputOnlyPins:    []int{34, 35, 36, 39},
+			ReservedPins:     []int{6, 7, 8, 9, 10, 11},
+			StrappingPins:    []int{0, 2, 12, 15},
 			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "bus", "lora", "nrf24", "wiegand", "sd", "collector"},
 			DefaultPins: map[string]int{
 				"ir_rx":       15,
@@ -227,18 +227,18 @@ func ListCyberdeckBoards() []BoardSpec {
 			},
 		},
 		{
-			ID:           "esp32c6",
-			Name:         "ESP32-C6 (Wi-Fi 6 / BLE 5 / 802.15.4)",
-			Architecture: "RISC-V 160 MHz",
-			LogicVoltage: "3.3V",
-			FlashSummary: "512 KB SRAM / 4 MB Flash",
-			FlashMethod:  "slip",
-			FlashNotes:   "Native USB-Serial/JTAG CDC. Hold BOOT + tap RESET if bootloader does not auto-enter.",
-			SlotCapacity: 8,
-			MinGPIO:      0,
-			MaxGPIO:      23,
-			ReservedPins:  []int{12, 13}, // Native USB D-/D+
-			StrappingPins: []int{4, 5, 8, 9, 15},
+			ID:               "esp32c6",
+			Name:             "ESP32-C6 (Wi-Fi 6 / BLE 5 / 802.15.4)",
+			Architecture:     "RISC-V 160 MHz",
+			LogicVoltage:     "3.3V",
+			FlashSummary:     "512 KB SRAM / 4 MB Flash",
+			FlashMethod:      "slip",
+			FlashNotes:       "Native USB-Serial/JTAG CDC. Hold BOOT + tap RESET if bootloader does not auto-enter.",
+			SlotCapacity:     8,
+			MinGPIO:          0,
+			MaxGPIO:          23,
+			ReservedPins:     []int{12, 13}, // Native USB D-/D+
+			StrappingPins:    []int{4, 5, 8, 9, 15},
 			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "ble", "wifi", "zigbee", "bus", "lora", "nrf24", "wiegand", "sd", "collector"},
 			DefaultPins: map[string]int{
 				"ir_rx":       2,
@@ -264,18 +264,18 @@ func ListCyberdeckBoards() []BoardSpec {
 			},
 		},
 		{
-			ID:           "esp8266",
-			Name:         "ESP8266 (Standalone Node)",
-			Architecture: "Xtensa L106 80/160 MHz",
-			LogicVoltage: "3.3V",
-			FlashSummary: "80 KB SRAM / 4 MB Flash",
-			FlashMethod:  "slip",
-			FlashNotes:   "Connect via USB-UART (CH340/CP2102). Hold FLASH (GPIO0) low during reset if needed.",
-			SlotCapacity: 4,
-			MinGPIO:      0,
-			MaxGPIO:      16,
-			ReservedPins:  []int{6, 7, 8, 9, 10, 11},
-			StrappingPins: []int{0, 2, 15},
+			ID:               "esp8266",
+			Name:             "ESP8266 (Standalone Node)",
+			Architecture:     "Xtensa L106 80/160 MHz",
+			LogicVoltage:     "3.3V",
+			FlashSummary:     "80 KB SRAM / 4 MB Flash",
+			FlashMethod:      "slip",
+			FlashNotes:       "Connect via USB-UART (CH340/CP2102). Hold FLASH (GPIO0) low during reset if needed.",
+			SlotCapacity:     4,
+			MinGPIO:          0,
+			MaxGPIO:          16,
+			ReservedPins:     []int{6, 7, 8, 9, 10, 11},
+			StrappingPins:    []int{0, 2, 15},
 			SupportedModules: []string{"ir", "subghz", "wifi"},
 			DefaultPins: map[string]int{
 				"ir_rx":       16, // D0 (IRremote samples by timer, no pin interrupt needed)
@@ -289,28 +289,28 @@ func ListCyberdeckBoards() []BoardSpec {
 			},
 		},
 		{
-			ID:           "pico",
-			Name:         "Raspberry Pi Pico (RP2040)",
-			Architecture: "Dual ARM Cortex-M0+ 133 MHz + 8 PIO",
-			LogicVoltage: "3.3V (strictly non-5V tolerant)",
-			FlashSummary: "264 KB SRAM / 2 MB Flash",
-			FlashMethod:  "uf2",
-			FlashNotes:   "Hold BOOTSEL while plugging in USB until RPI-RP2 drive mounts, then copy UF2 firmware.",
-			SlotCapacity: 6,
-			MinGPIO:      0,
-			MaxGPIO:      28,
-			ReservedPins: []int{23, 24, 25}, // Internal SMPS/VBUS/LED
+			ID:               "pico",
+			Name:             "Raspberry Pi Pico (RP2040)",
+			Architecture:     "Dual ARM Cortex-M0+ 133 MHz + 8 PIO",
+			LogicVoltage:     "3.3V (strictly non-5V tolerant)",
+			FlashSummary:     "264 KB SRAM / 2 MB Flash",
+			FlashMethod:      "uf2",
+			FlashNotes:       "Hold BOOTSEL while plugging in USB until RPI-RP2 drive mounts, then copy UF2 firmware.",
+			SlotCapacity:     6,
+			MinGPIO:          0,
+			MaxGPIO:          28,
+			ReservedPins:     []int{23, 24, 25}, // Internal SMPS/VBUS/LED
 			SupportedModules: []string{"ir", "subghz", "rfid", "nfc", "logic", "bus", "hid", "lora", "nrf24", "wiegand"},
 			DefaultPins: map[string]int{
-				"ir_rx":       15,
-				"ir_tx":       14,
+				"ir_rx":       -1, // da-deck-pico has no IR driver
+				"ir_tx":       -1,
 				"cc1101_cs":   17,
 				"cc1101_gdo0": 20,
 				"spi_sck":     18,
 				"spi_mosi":    19,
 				"spi_miso":    16,
-				"i2c_sda":     4,
-				"i2c_scl":     5,
+				"i2c_sda":     26, // EXT2; GP4/GP5 are logic CH2/CH3
+				"i2c_scl":     27,
 				"rfid_rx":     1,
 				"rfid_tx":     0,
 				"lora_cs":     10,
@@ -321,6 +321,7 @@ func ListCyberdeckBoards() []BoardSpec {
 				"wiegand_d0":  2,
 				"wiegand_d1":  3,
 				"button":      22,
+				"onewire":     14, // EXT2 pin 12
 			},
 		},
 	}
@@ -348,7 +349,7 @@ func containsInt(list []int, v int) bool {
 
 func isOutputPinRole(role string) bool {
 	switch strings.ToLower(strings.TrimSpace(role)) {
-	case "ir_tx", "cc1101_cs", "spi_sck", "spi_mosi", "i2c_sda", "i2c_scl", "rfid_tx", "pwm_out", "led_data",
+	case "ir_tx", "cc1101_cs", "spi_sck", "spi_mosi", "i2c_sda", "i2c_scl", "rfid_tx", "pwm_out", "led_data", "onewire",
 		"sd_cs", "lora_cs", "lora_rst", "nrf24_ce", "nrf24_csn":
 		return true
 	default:

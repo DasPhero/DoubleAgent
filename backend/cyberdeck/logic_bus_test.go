@@ -79,3 +79,25 @@ func TestCyberdeck_PicoLogicBusAndHidWorkflow_F50(t *testing.T) {
 		t.Fatal("expected ExecuteHidMacro to fail on ESP32 without native USB-HID")
 	}
 }
+
+func TestF50OneWireScanSimulator(t *testing.T) {
+	mgr := NewManager(EventCallbacks{})
+	if _, err := mgr.ConnectSimulator("pico"); err != nil {
+		t.Fatalf("ConnectSimulator: %v", err)
+	}
+	res, err := mgr.RunBusOneWireScan(context.Background())
+	if err != nil {
+		t.Fatalf("RunBusOneWireScan: %v", err)
+	}
+	if res.Pin != 14 || len(res.Devices) != 2 {
+		t.Fatalf("unexpected scan result: %+v", res)
+	}
+	for _, d := range res.Devices {
+		if !d.CrcOK {
+			t.Fatalf("simulated ROM %s has a bad CRC", d.RomHex)
+		}
+	}
+	if res.Devices[0].FamilyCode != 0x02 || res.Devices[1].KnownDevice != "DS18B20 temperature sensor" {
+		t.Fatalf("unexpected devices: %+v", res.Devices)
+	}
+}
