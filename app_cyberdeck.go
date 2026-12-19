@@ -248,7 +248,8 @@ func (a *App) ListQuickhacks() ([]core.QuickhackItem, error) {
 	return out, nil
 }
 
-// SaveQuickhack persists a custom quickhack into the encrypted Vault (if unlocked) and external JSON store (F-50).
+// SaveQuickhack persists a custom quickhack into the encrypted Vault, or into the plaintext
+// quickhacks.json buffer while the vault is locked (migrated on unlock) (F-50).
 func (a *App) SaveQuickhack(qh core.QuickhackItem) (core.QuickhackItem, error) {
 	if err := core.ValidateQuickhack(qh); err != nil {
 		return core.QuickhackItem{}, err
@@ -294,29 +295,32 @@ func (a *App) SaveQuickhack(qh core.QuickhackItem) (core.QuickhackItem, error) {
 		savedVault = true
 	}
 
-	// Also sync to external quickhacks JSON when vault is locked or for portable template sharing
-	extPath := a.getQuickhacksFilePath()
-	extItems, _ := core.LoadQuickhacksFromFile(extPath)
-	replacedExt := false
-	for i := range extItems {
-		if extItems[i].ID == qh.ID {
-			extItems[i] = qh
-			replacedExt = true
-			break
+	// quickhacks.json is only a plaintext buffer while the vault is locked; it is
+	// migrated into the vault on unlock (migrateQuickhacksIntoVault).
+	if !savedVault {
+		extPath := a.getQuickhacksFilePath()
+		extItems, _ := core.LoadQuickhacksFromFile(extPath)
+		replacedExt := false
+		for i := range extItems {
+			if extItems[i].ID == qh.ID {
+				extItems[i] = qh
+				replacedExt = true
+				break
+			}
 		}
-	}
-	if !replacedExt {
-		extItems = append(extItems, qh)
-	}
-	if err := core.SaveQuickhacksToFile(extPath, extItems); err != nil && !savedVault {
-		return core.QuickhackItem{}, err
+		if !replacedExt {
+			extItems = append(extItems, qh)
+		}
+		if err := core.SaveQuickhacksToFile(extPath, extItems); err != nil {
+			return core.QuickhackItem{}, err
+		}
 	}
 
 	a.emit(a.ctx, "cyberdeck:quickhacks-updated", qh.ID)
 	return qh, nil
 }
 
-// DeleteQuickhack removes a custom quickhack from the Vault and external JSON store (F-50).
+// DeleteQuickhack removes a custom quickhack from the Vault and the locked-vault JSON buffer (F-50).
 func (a *App) DeleteQuickhack(id string) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -344,17 +348,72 @@ func (a *App) DeleteQuickhack(id string) error {
 	}
 
 	extPath := a.getQuickhacksFilePath()
+	removedExt := false
 	if extItems, err := core.LoadQuickhacksFromFile(extPath); err == nil {
 		filtered := make([]core.QuickhackItem, 0, len(extItems))
 		for _, item := range extItems {
 			if item.ID != id {
 				filtered = append(filtered, item)
+			} else {
+				removedExt = true
 			}
 		}
-		_ = core.SaveQuickhacksToFile(extPath, filtered)
+		if removedExt {
+			if err := core.SaveQuickhacksToFile(extPath, filtered); err != nil {
+				return err
+			}
+		}
+	}
+	// A vault entry cannot be removed while locked; pretending success made it
+	// reappear on the next unlock.
+	if !removedExt && (a.vaultStore == nil || a.vaultStore.IsLocked()) {
+		return errors.New("unlock the vault to delete this quickhack")
 	}
 
 	a.emit(a.ctx, "cyberdeck:quickhacks-updated", id)
+	return nil
+}
+
+// migrateQuickhacksIntoVault moves quickhacks saved while the vault was locked
+// from the plaintext buffer into the vault (newer UpdatedAt wins) and empties
+// the buffer. Called after every successful unlock (F-50).
+func (a *App) migrateQuickhacksIntoVault(ctx context.Context) error {
+	if a.vaultStore == nil || a.vaultStore.IsLocked() {
+		return nil
+	}
+	extPath := a.getQuickhacksFilePath()
+	extItems, err := core.LoadQuickhacksFromFile(extPath)
+	if err != nil || len(extItems) == 0 {
+		return nil
+	}
+	payload, err := a.vaultStore.GetPayload()
+	if err != nil {
+		return err
+	}
+	index := make(map[string]int, len(payload.Quickhacks))
+	for i, item := range payload.Quickhacks {
+		index[item.ID] = i
+	}
+	for _, item := range extItems {
+		if strings.TrimSpace(item.ID) == "" || item.BuiltIn {
+			continue
+		}
+		if i, ok := index[item.ID]; ok {
+			if item.UpdatedAt > payload.Quickhacks[i].UpdatedAt { // RFC3339 UTC sorts lexically
+				payload.Quickhacks[i] = item
+			}
+			continue
+		}
+		index[item.ID] = len(payload.Quickhacks)
+		payload.Quickhacks = append(payload.Quickhacks, item)
+	}
+	if err := a.vaultStore.SavePayload(ctx, payload); err != nil {
+		return err
+	}
+	if err := core.SaveQuickhacksToFile(extPath, []core.QuickhackItem{}); err != nil {
+		return err
+	}
+	a.emit(a.ctx, "cyberdeck:quickhacks-updated", "")
 	return nil
 }
 

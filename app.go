@@ -596,6 +596,7 @@ func (a *App) UnlockVault(masterPassword string) error {
 	if err := a.vaultStore.Unlock(a.ctx, masterPassword); err != nil {
 		return err
 	}
+	_ = a.migrateQuickhacksIntoVault(a.ctx) // best effort: the buffer stays if migration fails
 	a.emit(a.ctx, "vault:locked", false)
 	return nil
 }
@@ -615,6 +616,7 @@ func (a *App) UnlockVaultWithHello() error {
 	if err := a.vaultStore.UnlockWithQuickUnlock(a.ctx); err != nil {
 		return err
 	}
+	_ = a.migrateQuickhacksIntoVault(a.ctx)
 	a.emit(a.ctx, "vault:locked", false)
 	return nil
 }

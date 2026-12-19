@@ -630,3 +630,66 @@ func TestApp_CyberdeckCollectorWorkflow_F50(t *testing.T) {
 		t.Fatalf("DeleteCyberdeckSdPath failed: %v", err)
 	}
 }
+
+func TestApp_QuickhackJSONOnlyWhileVaultLocked_F50(t *testing.T) {
+	tmpDir := t.TempDir()
+	store := vault.NewStore(vault.StoreOptions{FilePath: filepath.Join(tmpDir, "test.vault")})
+	if err := store.Initialize(context.Background(), "MasterPass123!"); err != nil {
+		t.Fatalf("vault init: %v", err)
+	}
+	app := NewApp()
+	app.vaultStore = store
+	app.skipGlobalVaultPointer = true
+	app.quickhacksFilePath = filepath.Join(tmpDir, "quickhacks.json")
+	app.ctx = context.Background()
+	app.emit = func(context.Context, string, ...interface{}) {}
+
+	newQH := func(name string) core.QuickhackItem {
+		return core.QuickhackItem{Name: name, Kind: core.SignalIR, Action: "replay", Category: "IR",
+			Capture: &core.SignalCapture{Kind: core.SignalIR, Protocol: "NEC", Address: "0x01", Command: "0x02"}}
+	}
+	fileItems := func() []core.QuickhackItem {
+		items, _ := core.LoadQuickhacksFromFile(app.getQuickhacksFilePath())
+		return items
+	}
+
+	inVault, err := app.SaveQuickhack(newQH("Vault Item"))
+	if err != nil {
+		t.Fatalf("SaveQuickhack (unlocked): %v", err)
+	}
+	if len(fileItems()) != 0 {
+		t.Fatal("an unlocked vault must not write the plaintext quickhacks.json")
+	}
+
+	if err := app.LockVault(); err != nil {
+		t.Fatalf("LockVault: %v", err)
+	}
+	buffered, err := app.SaveQuickhack(newQH("Saved While Locked"))
+	if err != nil {
+		t.Fatalf("SaveQuickhack (locked): %v", err)
+	}
+	if items := fileItems(); len(items) != 1 || items[0].ID != buffered.ID {
+		t.Fatalf("locked save should land in the JSON buffer, got %+v", items)
+	}
+	if err := app.DeleteQuickhack(inVault.ID); err == nil {
+		t.Fatal("deleting a vault-only quickhack while locked must fail instead of silently succeeding")
+	}
+
+	if err := app.UnlockVault("MasterPass123!"); err != nil {
+		t.Fatalf("UnlockVault: %v", err)
+	}
+	if len(fileItems()) != 0 {
+		t.Fatal("unlock must migrate and empty the plaintext buffer")
+	}
+	payload, err := store.GetPayload()
+	if err != nil {
+		t.Fatalf("GetPayload: %v", err)
+	}
+	found := map[string]bool{}
+	for _, item := range payload.Quickhacks {
+		found[item.ID] = true
+	}
+	if !found[inVault.ID] || !found[buffered.ID] {
+		t.Fatalf("vault should hold both quickhacks after migration, got %+v", payload.Quickhacks)
+	}
+}
