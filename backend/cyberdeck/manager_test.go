@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -183,5 +184,24 @@ func TestF50TypedParamSendsNumbersAsJSONNumbers(t *testing.T) {
 		if got := typedParam(in); got != want {
 			t.Errorf("typedParam(%q) = %#v, want %#v", in, got, want)
 		}
+	}
+}
+
+func TestF50CommandTimeoutCoversLongRunningCommands(t *testing.T) {
+	if d := commandTimeout(map[string]any{"cmd": "caps"}); d != defaultCmdTimeout {
+		t.Fatalf("caps: %v", d)
+	}
+	if d := commandTimeout(map[string]any{"cmd": "nfc.read", "timeout_ms": 5000}); d < 8*time.Second {
+		t.Fatalf("nfc.read with a 5 s device timeout must wait longer than 5 s, got %v", d)
+	}
+	if d := commandTimeout(map[string]any{"cmd": "nfc.mifare.read"}); d < 30*time.Second {
+		t.Fatalf("MIFARE dump: %v", d)
+	}
+	if d := commandTimeout(map[string]any{"cmd": "lora.tx"}); d < 10*time.Second {
+		t.Fatalf("lora.tx: %v", d)
+	}
+	long := commandTimeout(map[string]any{"cmd": "hid.run", "script": strings.Repeat("STRING hello world\n", 200), "key_delay_ms": int64(15)})
+	if long <= commandTimeout(map[string]any{"cmd": "hid.run", "script": "ENTER"}) {
+		t.Fatalf("longer HID scripts need longer timeouts, got %v", long)
 	}
 }

@@ -683,6 +683,13 @@ static void processLine(const String& line) {
 }
 
 void setup() {
+  // The default 256 B RX buffer overflowed when the host sent a long slot or
+  // raw_us payload while the deck was busy; lines then arrived as broken JSON.
+#if defined(ESP32)
+  Serial.setRxBufferSize(8192);
+#elif defined(ESP8266)
+  Serial.setRxBufferSize(2048);
+#endif
   Serial.begin(115200);
   delay(150);
   gStore.begin();

@@ -94,6 +94,11 @@ class DeckRfExtModule {
     uint8_t crBits = (uint8_t)(((constrain(cr, 5, 8) - 4) & 0x07) << 1);
     loraWriteReg(0x1D, bwBits | crBits);
     loraWriteReg(0x1E, (uint8_t)(((constrain(sf, 7, 12) & 0x0F) << 4) | 0x04)); // CRC on
+    // RegModemConfig3: AgcAutoOn, plus LowDataRateOptimize when a symbol lasts
+    // longer than 16 ms (SF11/SF12 at 125 kHz) -- mandatory per the SX1276 datasheet.
+    float bwActual = (bwBits == 0x90) ? 500000.0f : (bwBits == 0x80) ? 250000.0f : 125000.0f;
+    float tSymMs = (float)(1UL << constrain(sf, 7, 12)) / bwActual * 1000.0f;
+    loraWriteReg(0x26, (uint8_t)(0x04 | (tSymMs > 16.0f ? 0x08 : 0x00)));
     loraWriteReg(0x39, syncWord);
     int pwr = constrain(txDbm, 2, 17);
     loraWriteReg(0x09, (uint8_t)(0x80 | (pwr - 2))); // PA_BOOST
@@ -110,11 +115,34 @@ class DeckRfExtModule {
     loraWriteReg(0x22, (uint8_t)len);
     loraWriteReg(0x12, 0xFF); // Clear IRQs
     loraWriteReg(0x01, 0x83); // TX mode
+    // Wait for TxDone for the real time-on-air (SF12/250 B is ~8 s, more than
+    // the old fixed 3 s) and report a failure instead of a silent success.
+    uint32_t limitMs = loraAirtimeMs(sf, bwKHz, cr, len) * 3 / 2 + 500;
     unsigned long t0 = millis();
-    while ((loraReadReg(0x12) & 0x08) == 0 && (millis() - t0) < 3000) delay(2);
+    bool done = false;
+    while ((millis() - t0) < limitMs) {
+      if (loraReadReg(0x12) & 0x08) {
+        done = true;
+        break;
+      }
+      delay(2);
+    }
     loraWriteReg(0x12, 0xFF);
     loraWriteReg(0x01, 0x81); // Standby
-    return true;
+    return done;
+  }
+
+  // Semtech time-on-air formula (explicit header, CRC on, 8 preamble symbols).
+  static uint32_t loraAirtimeMs(int sf, float bwKHz, int cr, size_t len) {
+    sf = constrain(sf, 7, 12);
+    float bw = (bwKHz >= 450) ? 500000.0f : (bwKHz >= 220) ? 250000.0f : 125000.0f;
+    float tSym = (float)(1UL << sf) / bw;
+    int de = (tSym > 0.016f) ? 1 : 0;
+    float num = 8.0f * (float)len - 4.0f * sf + 28.0f + 16.0f;
+    float den = 4.0f * (sf - 2 * de);
+    int payloadSym = 8 + max((int)ceilf(num / den) * constrain(cr, 5, 8), 0);
+    float total = (8 + 4.25f) * tSym + payloadSym * tSym;
+    return (uint32_t)(total * 1000.0f) + 1;
   }
 
   bool loraRxWindow(float freqMHz, int sf, float bwKHz, int cr, uint8_t syncWord, JsonArray& outPkts, uint32_t waitMs = 1500) {
@@ -126,7 +154,9 @@ class DeckRfExtModule {
     unsigned long t0 = millis();
     while ((millis() - t0) < waitMs) {
       uint8_t irq = loraReadReg(0x12);
-      if (irq & 0x40) { // RxDone
+      if ((irq & 0x40) && (irq & 0x20)) { // RxDone with PayloadCrcError: drop it
+        loraWriteReg(0x12, 0xFF);
+      } else if (irq & 0x40) { // RxDone, CRC ok
         uint8_t n = loraReadReg(0x13);
         uint8_t cur = loraReadReg(0x10);
         loraWriteReg(0x0D, cur);

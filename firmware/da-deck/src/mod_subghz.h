@@ -29,7 +29,9 @@ public:
     resetChip();
     uint8_t partnum = readStatusReg(0x30);
     uint8_t version = readStatusReg(0x31);
-    if (version == 0x14 || version == 0x04 || partnum == 0x00) {
+    // PARTNUM is 0x00 on every CC1101, so it proves nothing on its own: a missing
+    // module with MISO held low also reads 0x00. Require a known VERSION.
+    if (partnum == 0x00 && (version == 0x14 || version == 0x04)) {
       configureOokAsync(433.92f);
       ready_ = true;
     }

@@ -278,10 +278,10 @@ func ListCyberdeckBoards() []BoardSpec {
 			StrappingPins: []int{0, 2, 15},
 			SupportedModules: []string{"ir", "subghz", "wifi"},
 			DefaultPins: map[string]int{
-				"ir_rx":       5,  // D1
+				"ir_rx":       16, // D0 (IRremote samples by timer, no pin interrupt needed)
 				"ir_tx":       4,  // D2
 				"cc1101_cs":   15, // D8
-				"cc1101_gdo0": 16, // D0
+				"cc1101_gdo0": 5,  // D1 (GPIO16 has no interrupt; GDO0 capture needs one)
 				"spi_sck":     14, // D5
 				"spi_mosi":    13, // D7
 				"spi_miso":    12, // D6

@@ -37,6 +37,19 @@ public:
 #endif
   }
 
+  // 10 hex chars (version + 4-byte tag) followed by 2 hex chars = XOR of the 5 bytes.
+  // Without this check line noise on the 125 kHz UART was reported as a tag.
+  static bool rdm6300ChecksumOk(const char* f) {
+    uint8_t bytes[6];
+    for (int i = 0; i < 6; i++) {
+      char hi = f[2 * i], lo = f[2 * i + 1];
+      if (!isxdigit((unsigned char)hi) || !isxdigit((unsigned char)lo)) return false;
+      char tmp[3] = {hi, lo, 0};
+      bytes[i] = (uint8_t)strtoul(tmp, nullptr, 16);
+    }
+    return (uint8_t)(bytes[0] ^ bytes[1] ^ bytes[2] ^ bytes[3] ^ bytes[4]) == bytes[5];
+  }
+
   // Reads one 14-byte RDM6300 EM4100 frame (0x02 + 12 ASCII hex chars + 0x03).
   bool readRdm6300(uint32_t timeoutMs, String& outPayload12) {
     Stream* port = rfidPort();
@@ -49,7 +62,7 @@ public:
         char buf[13] = {0};
         size_t got = port->readBytes(buf, 12);
         int etx = port->read();
-        if (got == 12 && etx == 0x03) {
+        if (got == 12 && etx == 0x03 && rdm6300ChecksumOk(buf)) {
           outPayload12 = String(buf);
           return true;
         }
@@ -318,10 +331,13 @@ private:
     Wire.write(0x00);
     if (Wire.endTransmission() != 0) return false;
 
-    // Wait for ACK
+    // Wait for ACK: status 0x01 + 00 00 FF 00 FF 00 (a NACK/error frame must not pass)
     if (!pn532WaitReady(200)) return false;
     Wire.requestFrom(PN532_I2C_ADDR, (uint8_t)7);
-    for (int i = 0; i < 7 && Wire.available(); i++) Wire.read();
+    static const uint8_t kAck[7] = {0x01, 0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00};
+    for (int i = 0; i < 7; i++) {
+      if (!Wire.available() || Wire.read() != kAck[i]) return false;
+    }
 
     // Wait for response frame
     if (!pn532WaitReady(timeoutMs)) return false;
@@ -334,7 +350,11 @@ private:
     while (Wire.available() && n < sizeof(raw)) raw[n++] = Wire.read();
     if (n < 7 || raw[1] != 0x00 || raw[2] != 0xFF) return false;
     size_t frameLen = raw[3];
-    if (frameLen == 0 || 5 + frameLen > n || frameLen > maxOut) return false;
+    if (frameLen == 0 || 6 + frameLen > n || frameLen > maxOut) return false;
+    if ((uint8_t)(raw[3] + raw[4]) != 0) return false;  // LCS
+    uint8_t sum = raw[5 + frameLen];                     // DCS
+    for (size_t i = 0; i < frameLen; i++) sum += raw[5 + i];
+    if (sum != 0) return false;
     memcpy(out, &raw[5], frameLen);
     outLen = frameLen;
     return true;

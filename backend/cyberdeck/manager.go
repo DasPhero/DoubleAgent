@@ -108,6 +108,7 @@ type Manager struct {
 	callbacks EventCallbacks
 
 	connectMu          sync.Mutex // serialises Connect so a concurrent call cannot leak a stream
+	cmdSlot            chan struct{} // one DA-BRIDGE command in flight at a time
 	mu                 sync.Mutex
 	stream             io.ReadWriteCloser
 	writeMu            sync.Mutex
@@ -138,6 +139,7 @@ func NewManagerWithOpener(opener StreamOpener, callbacks EventCallbacks) *Manage
 		recentCaptures:  make([]core.SignalCapture, 0, 16),
 		simSlots:        make(map[int]core.QuickhackItem),
 		simCollectorCfg: core.DefaultCollectorConfig(),
+		cmdSlot:         make(chan struct{}, 1),
 	}
 }
 
@@ -475,6 +477,27 @@ func (m *Manager) sendCommand(ctx context.Context, payload map[string]any) (brid
 		return bridgeResponse{OK: true}, nil
 	}
 
+	m.mu.Unlock()
+	// The firmware handles one command at a time with a small RX buffer; queueing
+	// a second request while it blocks (lora.rx, MIFARE dump) overflowed it.
+	slotCtx := ctx
+	if slotCtx == nil {
+		slotCtx = context.Background()
+	}
+	select {
+	case m.cmdSlot <- struct{}{}:
+		defer func() { <-m.cmdSlot }()
+	case <-slotCtx.Done():
+		return bridgeResponse{}, fmt.Errorf("cyberdeck busy: %w", slotCtx.Err())
+	case <-time.After(60 * time.Second):
+		return bridgeResponse{}, errors.New("cyberdeck busy with a previous command")
+	}
+	m.mu.Lock()
+	if m.stream != stream {
+		m.mu.Unlock()
+		return bridgeResponse{}, errors.New("cyberdeck disconnected while awaiting the command slot")
+	}
+
 	reqID := m.nextReqID.Add(1)
 	payload["id"] = reqID
 	ch := make(chan bridgeResponse, 1)
@@ -506,7 +529,7 @@ func (m *Manager) sendCommand(ctx context.Context, payload map[string]any) (brid
 	}
 	var cancel context.CancelFunc
 	if _, hasDeadline := waitCtx.Deadline(); !hasDeadline {
-		waitCtx, cancel = context.WithTimeout(waitCtx, defaultCmdTimeout)
+		waitCtx, cancel = context.WithTimeout(waitCtx, commandTimeout(payload))
 		defer cancel()
 	}
 
@@ -801,4 +824,58 @@ func typedParam(v string) any {
 		return f
 	}
 	return v
+}
+
+// commandTimeout returns how long to wait for a reply. Several commands run far
+// longer on the device than the 4 s default (MIFARE dumps, logic triggers, LoRa
+// at SF12, HID macros), which used to surface as "timed out" instead of the
+// real result.
+func commandTimeout(payload map[string]any) time.Duration {
+	num := func(key string) int {
+		switch v := payload[key].(type) {
+		case int:
+			return v
+		case int64:
+			return int(v)
+		case float64:
+			return int(v)
+		case string:
+			n, _ := strconv.Atoi(strings.TrimSpace(v))
+			return n
+		}
+		return 0
+	}
+	withDeviceTimeout := func(def time.Duration) time.Duration {
+		if ms := num("timeout_ms"); ms > 0 {
+			return time.Duration(ms)*time.Millisecond + 3*time.Second
+		}
+		return def
+	}
+	cmd, _ := payload["cmd"].(string)
+	switch {
+	case cmd == "nfc.mifare.read":
+		return 45 * time.Second
+	case cmd == "rfid.read" || cmd == "nfc.read" || cmd == "lora.rx":
+		return withDeviceTimeout(10 * time.Second)
+	case cmd == "hid.run":
+		script, _ := payload["script"].(string)
+		delay := num("key_delay_ms")
+		if delay <= 0 {
+			delay = 15
+		}
+		d := 5*time.Second + time.Duration(len(script)*(delay*2+2))*time.Millisecond
+		if d > 3*time.Minute {
+			d = 3 * time.Minute
+		}
+		return d
+	case cmd == "logic.capture" || cmd == "nrf24.scan" || cmd == "nfc.mifare.write_magic":
+		return 12 * time.Second
+	case cmd == "lora.tx":
+		return 15 * time.Second // SF12 / 250 B is ~8 s of airtime
+	case cmd == "wifi.scan" || cmd == "ble.scan" || cmd == "zigbee.scan" || cmd == "ble.gatt.list":
+		return 20 * time.Second
+	case strings.HasSuffix(cmd, ".tx") || cmd == "slot.run" || strings.HasPrefix(cmd, "sd.") || strings.HasPrefix(cmd, "collector."):
+		return 15 * time.Second
+	}
+	return defaultCmdTimeout
 }
