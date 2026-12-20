@@ -14096,3 +14096,1066 @@ body.perf-low-latency .terminal-bg-layer {
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+
+/* ============================================================================
+   WEB RECON & FUZZER VIEW (F-51) — Cyberpunk Tactical HUD (All 13 Themes)
+   ============================================================================ */
+
+.webrecon-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-base);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+/* 1. Header */
+.webrecon-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 1.05rem;
+  background: var(--bg-glass);
+  border-bottom: 1px solid var(--border-accent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent-bright) 18%, transparent);
+  flex-shrink: 0;
+}
+
+.webrecon-title-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.webrecon-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.webrecon-hazard {
+  color: var(--accent-bright);
+  text-shadow: 0 0 8px var(--accent-glow);
+}
+
+.webrecon-delim {
+  color: var(--hud-amber);
+}
+
+.webrecon-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.webrecon-title-row .cyber-hud-title {
+  margin: 0;
+  font-size: 1.02rem;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+}
+
+/* 4-Mode Tactical Switcher */
+.webrecon-mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.webrecon-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.72rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.webrecon-mode-btn:hover {
+  color: var(--text-main);
+  border-color: color-mix(in srgb, var(--accent-bright) 50%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-card));
+  transform: translateY(-1px);
+}
+
+.webrecon-mode-btn.is-active {
+  color: var(--accent-bright);
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 16%, var(--bg-card));
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--accent-bright) 22%, transparent);
+}
+
+.webrecon-mode-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.webrecon-mode-sub {
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.webrecon-mode-btn.is-active .webrecon-mode-sub {
+  color: var(--accent-text);
+}
+
+.webrecon-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.webrecon-telemetry-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.webrecon-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* 2. Target & Control Deck */
+.webrecon-control-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.7rem 1.05rem;
+  background: color-mix(in srgb, var(--bg-card) 92%, var(--bg-base));
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.webrecon-deck-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.webrecon-wordlist-row {
+  align-items: center;
+}
+
+.webrecon-method-select {
+  width: 96px;
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.webrecon-field-grow {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.webrecon-field-mid {
+  flex: 0 1 220px;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.webrecon-field-route {
+  flex: 0 1 230px;
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.webrecon-run-cluster {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.webrecon-source-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  border-radius: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.webrecon-seg-btn {
+  padding: 0.36rem 0.62rem;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.webrecon-seg-btn:last-child {
+  border-right: none;
+}
+
+.webrecon-seg-btn:hover {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--accent-bright) 10%, transparent);
+}
+
+.webrecon-seg-btn.is-active {
+  color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 18%, transparent);
+}
+
+.webrecon-wordlist-picker {
+  flex: 1 1 260px;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+}
+
+.webrecon-wordlist-picker .cyber-hud-select {
+  width: 100%;
+}
+
+.webrecon-wordlist-file-bar {
+  flex: 1 1 360px;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.webrecon-sys-select {
+  max-width: 240px;
+  flex-shrink: 0;
+}
+
+.webrecon-quick-switches {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.webrecon-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.webrecon-toggle-chip:hover {
+  border-color: color-mix(in srgb, var(--accent-bright) 45%, transparent);
+  color: var(--text-main);
+}
+
+.webrecon-toggle-chip input[type='checkbox'] {
+  accent-color: var(--accent-bright);
+  margin: 0;
+}
+
+.webrecon-toggle-chip:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent-bright) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-base));
+  color: var(--accent-text);
+}
+
+.webrecon-custom-words-wrap {
+  display: flex;
+}
+
+.webrecon-custom-textarea,
+.webrecon-body-textarea {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+/* Collapsible Advanced Options Drawer */
+.webrecon-advanced-drawer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.65rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.webrecon-adv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--bg-base);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 22%, var(--border-subtle));
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
+.webrecon-adv-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.webrecon-adv-title {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+}
+
+.webrecon-adv-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.webrecon-adv-grid-2 > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.webrecon-adv-inline-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.webrecon-dual-mini {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+}
+
+.webrecon-auth-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.webrecon-headers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.webrecon-header-kv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+/* 3. Progress, Auto-Calibration & Banners */
+.webrecon-status-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5rem 1.05rem;
+  background: color-mix(in srgb, var(--bg-base) 96%, var(--bg-card));
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.webrecon-progress-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+
+.webrecon-progress-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.webrecon-state-tag {
+  color: var(--accent-bright);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.webrecon-err-count {
+  color: #fca5a5;
+  font-weight: 700;
+}
+
+.webrecon-depth-tag {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.webrecon-progress-track {
+  width: 100%;
+  height: 5px;
+  background: color-mix(in srgb, var(--accent-bright) 12%, var(--bg-card));
+  border: 1px solid var(--border-subtle);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.webrecon-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-primary), var(--accent-bright));
+  box-shadow: 0 0 10px var(--accent-glow);
+  transition: width 0.2s ease;
+}
+
+.webrecon-calibration-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--accent-text);
+}
+
+.webrecon-cal-label {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--accent-bright);
+}
+
+.webrecon-cal-chip {
+  padding: 0.14rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-card));
+  border-radius: 2px;
+  color: var(--accent-text);
+}
+
+.webrecon-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.36rem 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  border-radius: 2px;
+}
+
+.webrecon-banner-info {
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-card));
+  color: var(--accent-text);
+}
+
+.webrecon-banner-dismiss {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.15rem;
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.75;
+}
+
+.webrecon-banner-dismiss:hover {
+  opacity: 1;
+}
+
+/* 4. Split Main Workspace */
+.webrecon-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.85fr);
+  overflow: hidden;
+}
+
+@media (max-width: 980px) {
+  .webrecon-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(240px, 0.8fr);
+  }
+}
+
+/* Left: Results Pane */
+.webrecon-results-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+}
+
+.webrecon-table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.webrecon-search-box {
+  flex: 1 1 180px;
+  min-width: 140px;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.45rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  color: var(--text-muted);
+}
+
+.webrecon-search-box:focus-within {
+  border-color: var(--accent-bright);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+.webrecon-search-box .cyber-hud-input {
+  border: none;
+  background: transparent;
+  padding: 0.3rem 0.1rem;
+  clip-path: none;
+  box-shadow: none;
+  width: 100%;
+}
+
+.webrecon-bucket-pills {
+  display: inline-flex;
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.webrecon-pill-btn {
+  padding: 0.28rem 0.48rem;
+  background: var(--bg-base);
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.webrecon-pill-btn:last-child {
+  border-right: none;
+}
+
+.webrecon-pill-btn.is-active {
+  background: color-mix(in srgb, var(--accent-bright) 18%, var(--bg-base));
+  color: var(--accent-bright);
+}
+
+.webrecon-sort-select {
+  width: 132px;
+}
+
+.webrecon-history-select {
+  max-width: 200px;
+}
+
+.webrecon-table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.webrecon-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.webrecon-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.48rem 0.6rem;
+  text-align: left;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-accent);
+  white-space: nowrap;
+}
+
+.webrecon-table tbody tr {
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.webrecon-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent-bright) 8%, var(--bg-base));
+}
+
+.webrecon-table tbody tr.is-selected {
+  background: color-mix(in srgb, var(--accent-bright) 15%, var(--bg-base));
+  box-shadow: inset 3px 0 0 var(--accent-bright);
+}
+
+.webrecon-table tbody td {
+  padding: 0.42rem 0.6rem;
+  vertical-align: middle;
+  color: var(--text-main);
+}
+
+.wr-num-col {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.wr-act-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.wr-target-cell {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.wr-info-cell {
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 0.69rem;
+}
+
+.wr-records-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex-wrap: wrap;
+}
+
+.webrecon-inline-tag {
+  padding: 0.1rem 0.36rem;
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 28%, transparent);
+  border-radius: 2px;
+  font-size: 0.66rem;
+  color: var(--accent-text);
+}
+
+.webrecon-depth-mini {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 12%, transparent);
+  color: var(--accent-text);
+  font-size: 0.6rem;
+  font-weight: 700;
+  border-radius: 2px;
+}
+
+/* Semantic Status Badges (§3 fixed meaning) */
+.wr-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  padding: 0.14rem 0.38rem;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  border: 1px solid transparent;
+}
+
+.wr-status-2xx {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+.wr-status-3xx,
+.wr-status-dns {
+  color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent-bright) 42%, transparent);
+}
+
+.wr-status-warn {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.wr-status-4xx,
+.wr-status-5xx {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.webrecon-row-btn {
+  padding: 0.15rem 0.36rem;
+  margin-left: 0.24rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.webrecon-row-btn:hover {
+  color: var(--text-main);
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 14%, var(--bg-card));
+}
+
+.webrecon-row-btn.wr-row-accent {
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-bright) 38%, transparent);
+}
+
+/* Right: Tactical Inspector Pane */
+.webrecon-inspector-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-card);
+}
+
+.webrecon-inspector-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.72rem 0.85rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-glass) 88%, var(--bg-card));
+  flex-shrink: 0;
+}
+
+.webrecon-inspector-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.webrecon-method-tag {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--accent-text);
+  letter-spacing: 0.05em;
+}
+
+.webrecon-inspector-target {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.webrecon-inspector-metrics {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.webrecon-metric-pill {
+  padding: 0.14rem 0.42rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.webrecon-metric-pill.wr-metric-accent {
+  border-color: color-mix(in srgb, var(--accent-bright) 45%, transparent);
+  color: var(--accent-text);
+}
+
+.webrecon-inspector-subline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  min-width: 0;
+}
+
+.webrecon-subline-key {
+  color: var(--text-muted);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.webrecon-subline-val {
+  color: var(--accent-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.webrecon-inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.webrecon-inspector-tabs {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  flex-shrink: 0;
+}
+
+.webrecon-subtab {
+  padding: 0.48rem 0.8rem;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.webrecon-subtab:hover {
+  color: var(--text-main);
+}
+
+.webrecon-subtab.is-active {
+  color: var(--accent-bright);
+  border-bottom-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 8%, transparent);
+}
+
+.webrecon-inspector-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.webrecon-truncate-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.55rem;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fbbf24;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  border-radius: 2px;
+}
+
+.webrecon-code-pre {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  word-break: break-word;
+  flex: 1 1 auto;
+}
+
+.webrecon-dns-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.webrecon-dns-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.48rem 0.65rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-left: 2px solid var(--accent-bright);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.webrecon-dns-type {
+  min-width: 52px;
+  font-weight: 800;
+  color: var(--accent-bright);
+}
+
+.webrecon-dns-value {
+  color: var(--text-main);
+  word-break: break-all;
+}
+
+.webrecon-meta-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 0.45rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.webrecon-meta-grid dt {
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+}
+
+.webrecon-meta-grid dd {
+  margin: 0;
+  color: var(--text-main);
+  word-break: break-all;
+}
+
+/* Empty State */
+.webrecon-empty-state {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.55rem;
+  padding: 2rem 1.5rem;
+  color: var(--text-muted);
+}
+
+.webrecon-empty-state .cyber-svg-icon {
+  color: var(--accent-bright);
+  opacity: 0.75;
+}
+
+.webrecon-empty-title {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: var(--accent-text);
+  text-transform: uppercase;
+}
+
+.webrecon-empty-hint {
+  margin: 0;
+  max-width: 420px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.webrecon-muted-note {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+/* Low-latency / RDP opaque surface fallback */
+body.perf-low-latency .webrecon-header,
+body.perf-low-latency .webrecon-inspector-head {
+  background: var(--bg-card);
+}
