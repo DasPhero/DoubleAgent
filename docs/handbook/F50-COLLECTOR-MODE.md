@@ -12,8 +12,8 @@
 
 | Operating Mode | Trigger / Entry Condition | Active Behavior |
 |---|---|---|
-| **`BRIDGE` (Live USB Mode)** | Connected to a PC via USB-C **and** Collector toggle switch is `OFF` (or host sends `caps` over serial) | Standard `DA-BRIDGE v1` NDJSON command loop controlled by DoubleAgent (`1 · DISCOVER`, `2 · ANALYZE`, `3 · FORGE`). Also exposes `sd.*` and `collector.*` commands to configure and download SD captures. |
-| **`COLLECTOR` (Autonomous Field Mode)** | Powered by a 5 V USB powerbank (no serial host handshake within 3 s after boot) **or** hardware Collector switch / long-press `BOOT` (3 s) is engaged | Mounts the FAT32 MicroSD card, creates a new `/captures/session_NNN/` folder, and continuously logs Sub-GHz bursts, IR frames, LoRa packets, RFID/NFC tags, and passive Wi-Fi/BLE/802.15.4 beacons into clean, pre-split files for later offline analysis in DoubleAgent. |
+| **`BRIDGE` (Live USB Mode)** | Connected to a PC via USB-C (host sends `caps` over serial within 3 s of boot) | Standard `DA-BRIDGE v1` NDJSON command loop controlled by DoubleAgent (`1 · DISCOVER`, `2 · ANALYZE`, `3 · FORGE`). Also exposes `sd.*` and `collector.*` commands to configure and download SD captures. |
+| **`COLLECTOR` (Autonomous Field Mode)** | Powered by a 5 V USB powerbank (no serial host handshake within 3 s after boot), **or** a 3 s long-press of the deck button, **or** the `collector.start` command | Mounts the FAT32 MicroSD card, creates a new `/captures/session_NNN/` folder, and continuously logs Sub-GHz bursts, IR frames, LoRa packets, 13.56 MHz NFC tags, and a passive 2.4 GHz Wi-Fi survey into clean, pre-split files for later offline analysis in DoubleAgent. |
 
 **Why single-firmware dual-mode matters:**
 - No reflashing between desk lab use and field collection.
@@ -71,11 +71,9 @@ Every Collector Mode boot or start creates a monotonically numbered session dire
         ├── lora/
         │   └── packets.jsonl             # One JSON object per LoRa frame (freq, sf, bw, rssi, snr, hex)
         ├── rfid/
-        │   └── tags.jsonl                # Deduplicated 125 kHz EM4100 & 13.56 MHz NFC UIDs + ATQA/SAK
+        │   └── tags.jsonl                # Deduplicated 13.56 MHz PN532 NFC UIDs + ATQA/SAK
         └── wireless/
-            ├── wifi_aps.jsonl            # Deduplicated BSSID/SSID/Ch/RSSI/Security/PMF sightings
-            ├── ble_devices.jsonl         # Deduplicated BLE MAC/Name/ServiceUUID/RSSI/ManufacturerData
-            └── zigbee_pan.jsonl          # ESP32-C6 IEEE 802.15.4 channel energy & PAN beacons
+            └── wifi_aps.jsonl            # Deduplicated 2.4 GHz BSSID/SSID/Ch/RSSI sightings
 ```
 
 ### Example Sub-GHz `.sub` File (Directly Compatible with DoubleAgent `2 · ANALYZE`)
@@ -90,43 +88,29 @@ RAW_Data: 420 -1260 1260 -420 420 -1260 420 -1260 1260 -420 ...
 ```
 
 ### Example `collector.json` Configuration
+
+The on-disk file is a **flat JSON object** (same keys as the `collector.config.set` wire format). Only the keys below are read; anything else is ignored. If the file is missing, the firmware writes one with these defaults on first start.
+
 ```json
 {
-  "auto_start_no_usb_ms": 3000,
-  "subghz": {
-    "enabled": true,
-    "freqs_mhz": [433.92, 868.35, 315.0],
-    "dwell_ms": 400,
-    "rssi_squelch_dbm": -75,
-    "min_edges": 20,
-    "max_edges": 2048,
-    "silence_cutoff_ms": 250,
-    "modulation": "OOK"
-  },
-  "ir": {
-    "enabled": true,
-    "min_edges": 16,
-    "silence_cutoff_ms": 120
-  },
-  "lora": {
-    "enabled": true,
-    "freq_mhz": 868.1,
-    "sf": 7,
-    "bw_khz": 125.0,
-    "sync_word": 52,
-    "window_ms": 1500
-  },
-  "rfid_nfc": {
-    "enabled": true,
-    "poll_interval_ms": 500
-  },
-  "wireless": {
-    "wifi_scan_interval_s": 15,
-    "ble_scan_interval_s": 20,
-    "zigbee_scan_interval_s": 30
-  }
+  "autoStartNoUsbMs": 3000,
+  "subGhzEnabled": true,
+  "subGhzFreqsMHz": [433.92, 868.35],
+  "subGhzDwellMs": 400,
+  "subGhzRssiSquelch": -75,
+  "subGhzMinEdges": 20,
+  "subGhzSilenceMs": 250,
+  "subGhzModulation": "OOK",
+  "irEnabled": true,
+  "loRaEnabled": false,
+  "loRaFreqMHz": 868.1,
+  "loRaSF": 7,
+  "rfidNfcEnabled": true,
+  "wifiIntervalSec": 15
 }
 ```
+
+> To collect **only Sub-GHz**, set `irEnabled`, `loRaEnabled`, `rfidNfcEnabled` to `false` and `wifiIntervalSec` to `0`.
 
 ---
 
@@ -146,50 +130,41 @@ Raw receivers pick up constant background noise. Without gating, an autonomous l
    - When multiple frequencies are configured (e.g., `433.92 MHz` + `868.35 MHz`), CC1101 dwells on each frequency for `dwell_ms` (`400 ms`).
    - **Smart Dwell Hold:** If RSSI rises above squelch during a dwell slot, hopping pauses automatically until the burst finishes (`silence_cutoff_ms`), so a transmission is never clipped mid-frame.
 5. **Wireless & Tag Deduplication (RAM Hash Set):**
-   - **Wi-Fi / BLE / 802.15.4:** Keep a lightweight ring/hash table of recently seen `(BSSID/MAC, channel)` tuples. Write a new JSONL line only on first sighting, security/SSID change, or after a `60 s` cooldown with a significantly stronger RSSI (`+6 dBm`).
-   - **RFID / NFC:** Suppress repeated reads of the same UID within `5 s` so holding a badge near the coil logs one clean event instead of 50 duplicates.
+   - **Wi-Fi (2.4 GHz):** Keep a lightweight hash set of seen BSSIDs. Write a new JSONL line only on first sighting of each BSSID.
+   - **NFC (13.56 MHz):** Suppress repeated reads of the same UID within `5 s` so holding a badge near the PN532 logs one clean event instead of 50 duplicates.
 
 ---
 
-## 5. Power-Safe Writing & LED Status Codes
+## 5. Power-Safe Writing & Status
 
-Field devices get unplugged abruptly when a powerbank dies. To prevent FAT32 corruption:
-- **Write-and-Close per Event:** Open a file, write the complete `.sub` or `.jsonl` line, call `file.flush()` + `file.close()` immediately. Never leave a file handle open indefinitely.
-- **Atomic `.sub` Naming:** Write to `0001.tmp`, close, and `SD.rename("0001.tmp", "0001_OOK_433920000_r-62.sub")` so DoubleAgent never imports half-written files.
-- **Low-Space Guard:** Stop writing gracefully when free SD space drops below `32 MB` and signal the error LED pattern.
+Field devices get unplugged abruptly when a powerbank dies. To prevent FAT32 corruption, each event is written and closed immediately:
+- **Write-and-Close per Event:** open a file, write the complete `.sub` or `.jsonl` line, `close()` right away. No file handle is held open between events.
+- **Atomic `.sub` Naming:** write to `NNNN.tmp`, close, then `SD.rename()` to the final name, so DoubleAgent never imports a half-written file.
+- **Low-Space Guard:** at less than **32 MB** free, the collector refuses to start and every write stops (status shows `last_err`).
 
-### Onboard Status LED Patterns
-
-| LED Pattern | Meaning |
-|---|---|
-| **Solid Dim Blue / Cyan** | `BRIDGE` mode — connected to DoubleAgent over USB |
-| **Slow Green Pulse (1 Hz)** | `COLLECTOR` mode active, scanning / waiting for signals |
-| **Fast Bright Flash (3x)** | Valid capture written to MicroSD (Sub-GHz / IR / LoRa / RFID / NFC) |
-| **Double Amber Blink** | Wi-Fi / BLE / 802.15.4 passive sweep cycle running |
-| **Rapid Red Blink (5 Hz)** | MicroSD missing, mount failed, or `< 32 MB` free space |
-
----
+> [!NOTE]
+> **No onboard status LED yet.** The current firmware does not drive a status LED. Check state by reconnecting over USB and reading `collector.status` (SD mounted, active session, per-source counts, `last_err`) in the `SD COLLECTOR` view. A standalone LED indicator is a possible future addition.
 
 ## 6. Operator Workflow: From Field Walk to Replay
 
 ### Step A — Configure Collector Profile (at Desk)
 1. Connect the Cyberbox ESP32-C6 to DoubleAgent via USB-C.
-2. Open **Cyberdeck → `SD COLLECTOR`** (once implemented) — or edit `/collector.json` directly on the MicroSD card.
-3. Select target Sub-GHz frequencies (e.g., `433.92 MHz`, `868.35 MHz`), set RSSI squelch (`-75 dBm`), and enable/disable IR, LoRa, RFID/NFC, and passive Wi-Fi/BLE/Zigbee logging.
+2. Open **Cyberdeck → `1 · DISCOVER → SD COLLECTOR`** — or edit `/collector.json` directly on the MicroSD card.
+3. Select target Sub-GHz frequencies (e.g., `433.92 MHz`, `868.35 MHz`), set RSSI squelch (`-75 dBm`), and enable/disable IR, LoRa, NFC, and the passive Wi-Fi survey.
 4. Click **`SAVE PROFILE TO SD`** (`collector.config.set`).
 
 ### Step B — Autonomous Field Collection (No PC)
 1. Unplug from the laptop, verify all SMA antennas are attached, and plug the Cyberbox into a **5 V USB powerbank**.
-2. Wait ~3 seconds (or flip the Collector switch) → LED starts a **slow green pulse**.
+2. Wait ~3 seconds → the collector mounts the card and starts a new `session_NNN` (or hold the deck button for 3 s to start it manually).
 3. Walk through your test area or trigger target remotes/sensors/badges:
-   - Each valid Sub-GHz/IR/LoRa/RFID capture triggers a quick **3x LED flash** and lands in its own file under `/captures/session_NNN/`.
-   - Optional: Short-press the `BOOT` button (`GPIO 9`) to drop a timestamped `marker` entry into `manifest.json` so you know which captures belong to which room/device.
-4. When finished, hold `BOOT` for 3 seconds (or flip the switch `OFF`) and wait 1 second for the LED to stop pulsing before disconnecting power.
+   - Each valid Sub-GHz/IR/LoRa/NFC capture lands in its own file under `/captures/session_NNN/`.
+   - Optional: Short-press the deck button to drop a timestamped `marker` entry into `manifest.json` so you know which captures belong to which room/device.
+4. When finished, hold the deck button for 3 seconds to stop the session cleanly, then disconnect power.
 
 ### Step C — Sync & Reverse-Engineer in DoubleAgent
 You have **two ways** to bring captures into DoubleAgent:
 
-1. **Direct USB Sync (via `DA-BRIDGE` `sd.*` commands — planned):**
+1. **Direct USB Sync (via `DA-BRIDGE` `sd.*` commands):**
    - Plug the Cyberbox back into your PC and connect in DoubleAgent.
    - Open **`SD COLLECTOR`** → select `session_NNN` → browse the categorized captures (`Sub-GHz`, `IR`, `LoRa`, `RFID/NFC`, `Wireless`).
    - Click **`IMPORT TO ANALYZE`** on any capture (or batch-import an entire frequency folder) to load them straight into **`2 · ANALYZE`**, run **`AUTO-ISOLATE FRAME`**, compare them in the **`MULTI-SIGNAL BIT MATRIX`** (Fixed vs. Rolling Code detection), and jump to **`3 · FORGE`** or **`SAVE AS QUICKHACK`**.
@@ -200,18 +175,18 @@ You have **two ways** to bring captures into DoubleAgent:
 
 ---
 
-## 7. Technical Implementation Blueprint (For Developers / Agents)
+## 7. How It Is Built (For Developers / Agents)
 
-When implementing Collector Mode in DoubleAgent (`F-50`), build it in **three clean vertical slices** following `AGENTS.md`:
+> This section is the original design blueprint. Collector Mode is implemented across all three slices below; the layout is kept for orientation. Items that were planned but are **not yet built** are listed in section 9.
 
 ### Slice 1 — Firmware (`firmware/da-deck/src/mod_collector.h` + `main.cpp`)
 1. Add `sd_cs` (default `23` on `esp32c6`, `-1` on `esp8266`) to `DeckPinConfig` in [config_store.h](../../firmware/da-deck/src/config_store.h) and `config.set` / `caps`.
 2. Implement `DeckCollectorModule` (`firmware/da-deck/src/mod_collector.h`) using ESP-Arduino built-in `<SD.h>` + `<SPI.h>` (zero new external dependencies):
    - Always drive `cc1101_cs`, `lora_cs`, and `sd_cs` HIGH before `SPI.begin()`.
-   - Non-blocking `poll()` state machine cycling between CC1101 RSSI/GDO0 capture, IR interrupt buffer drain, optional LoRa RX window, periodic PN532/RDM6300 poll, and throttled passive Wi-Fi/BLE/802.15.4 scans.
+   - Non-blocking `poll()` state machine cycling between CC1101 RSSI/GDO0 capture, IR interrupt buffer drain, optional LoRa RX window, periodic PN532 NFC poll, and a throttled passive 2.4 GHz Wi-Fi scan.
    - Atomic `.tmp` → `.sub` rename and JSONL append with immediate `close()`.
 3. Add `DA-BRIDGE v1` NDJSON commands in [main.cpp](../../firmware/da-deck/src/main.cpp):
-   - `collector.status` → `{ ok, active, sd_mounted, free_mb, session, counts: { subghz, ir, lora, rfid, wifi, ble } }`
+   - `collector.status` → `{ ok, active, sd_mounted, free_mb, session, counts: { subghz, ir, lora, rfid, wifi } }`
    - `collector.start` / `collector.stop`
    - `collector.config.get` / `collector.config.set`
    - `sd.list` (`{ path }`) → `{ ok, entries: [{ name, path, size, is_dir }] }`
@@ -236,6 +211,19 @@ When implementing Collector Mode in DoubleAgent (`F-50`), build it in **three cl
 
 ## 8. Known Constraints & Honest Trade-Offs
 
-- **Single-Radio Time-Slicing:** The ESP32-C6 has one 2.4 GHz radio (shared between Wi-Fi, BLE, and 802.15.4) and one CC1101 chip (tuned to one Sub-GHz frequency at a time). Collector Mode therefore **time-slices** across frequencies/radios; ultra-short one-shot transmissions on an unmonitored frequency during another band's dwell window can be missed. For narrow high-value targets, configure **one** frequency (`freqs_mhz: [433.92]`) with Wi-Fi/BLE scans disabled for near-100% duty cycle.
+- **Single-Radio Time-Slicing:** The ESP32-C6 has one 2.4 GHz radio (shared between Wi-Fi, BLE, and 802.15.4) and one CC1101 chip (tuned to one Sub-GHz frequency at a time). Collector Mode therefore **time-slices** across frequencies/radios; ultra-short one-shot transmissions on an unmonitored frequency during another band's dwell window can be missed. For narrow high-value targets, configure **one** frequency (`subGhzFreqsMHz: [433.92]`) with the Wi-Fi scan disabled (`wifiIntervalSec: 0`) for near-100% duty cycle.
 - **5 GHz Wi-Fi Not Available on ESP32-C6:** Passive Wi-Fi collection on the ESP32-C6 covers **2.4 GHz (Wi-Fi 4/6)** only. For 5 GHz collection, use a Linux host / Raspberry Pi with the ALFA AWUS036ACHM via `F-49` Remote Daemon.
 - **No Active TX in Collector Mode:** Collector Mode is strictly **passive receive-only** (no active probes, no replay, no deauth) to keep power draw low, avoid RF interference with its own receivers, and guarantee safe unattended operation.
+
+---
+
+## 9. Not Yet Implemented (Honest Gap List)
+
+The firmware collects **Sub-GHz, IR, LoRa, 13.56 MHz NFC, and a 2.4 GHz Wi-Fi survey**. These were described in earlier drafts but are **not built**:
+
+- **BLE and 802.15.4 / Zigbee collection** — no `ble_devices.jsonl` / `zigbee_pan.jsonl` are written; `poll()` has no BLE or Zigbee scan.
+- **125 kHz RFID (RDM6300) in Collector Mode** — only the 13.56 MHz PN532 is polled; 125 kHz tags are not logged autonomously.
+- **Onboard status LED** — no LED patterns; use `collector.status` over USB (section 5).
+- **Hardware Collector toggle switch** — entry is via powerbank auto-start, a 3 s button long-press, or `collector.start`; there is no dedicated switch.
+
+These are candidates for post-merge follow-ups, driven by real field use rather than added speculatively.
