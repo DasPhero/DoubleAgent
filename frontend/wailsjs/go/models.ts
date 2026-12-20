@@ -7390,6 +7390,335 @@ export namespace core {
 	        this.conflictCount = source["conflictCount"];
 	    }
 	}
+	export class WebReconCalibrationRule {
+	    label: string;
+	    kind: string;
+	    statusCode?: number;
+	    sizeBytes?: number;
+	    sizeMinusInputLen?: number;
+	    matchAdjustedSize?: boolean;
+	    words?: number;
+	    lines?: number;
+	    dnsValues?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconCalibrationRule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.label = source["label"];
+	        this.kind = source["kind"];
+	        this.statusCode = source["statusCode"];
+	        this.sizeBytes = source["sizeBytes"];
+	        this.sizeMinusInputLen = source["sizeMinusInputLen"];
+	        this.matchAdjustedSize = source["matchAdjustedSize"];
+	        this.words = source["words"];
+	        this.lines = source["lines"];
+	        this.dnsValues = source["dnsValues"];
+	    }
+	}
+	export class WebReconFilter {
+	    matchStatus?: number[];
+	    filterStatus?: number[];
+	    matchSizes?: number[];
+	    filterSizes?: number[];
+	    matchWords?: number[];
+	    filterWords?: number[];
+	    matchLines?: number[];
+	    filterLines?: number[];
+	    matchRegex?: string;
+	    filterRegex?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconFilter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.matchStatus = source["matchStatus"];
+	        this.filterStatus = source["filterStatus"];
+	        this.matchSizes = source["matchSizes"];
+	        this.filterSizes = source["filterSizes"];
+	        this.matchWords = source["matchWords"];
+	        this.filterWords = source["filterWords"];
+	        this.matchLines = source["matchLines"];
+	        this.filterLines = source["filterLines"];
+	        this.matchRegex = source["matchRegex"];
+	        this.filterRegex = source["filterRegex"];
+	    }
+	}
+	export class WebReconFinding {
+	    id: string;
+	    scanId: string;
+	    mode: string;
+	    input: string;
+	    target: string;
+	    hostHeader?: string;
+	    method?: string;
+	    statusCode?: number;
+	    status?: string;
+	    sizeBytes?: number;
+	    words?: number;
+	    lines?: number;
+	    contentType?: string;
+	    redirectLocation?: string;
+	    durationMs: number;
+	    depth?: number;
+	    dnsRecords?: string[];
+	    headers?: Record<string, Array<string>>;
+	    rawHeaders?: string;
+	    bodyPreview?: string;
+	    bodyTruncated?: boolean;
+	    matchedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconFinding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.scanId = source["scanId"];
+	        this.mode = source["mode"];
+	        this.input = source["input"];
+	        this.target = source["target"];
+	        this.hostHeader = source["hostHeader"];
+	        this.method = source["method"];
+	        this.statusCode = source["statusCode"];
+	        this.status = source["status"];
+	        this.sizeBytes = source["sizeBytes"];
+	        this.words = source["words"];
+	        this.lines = source["lines"];
+	        this.contentType = source["contentType"];
+	        this.redirectLocation = source["redirectLocation"];
+	        this.durationMs = source["durationMs"];
+	        this.depth = source["depth"];
+	        this.dnsRecords = source["dnsRecords"];
+	        this.headers = source["headers"];
+	        this.rawHeaders = source["rawHeaders"];
+	        this.bodyPreview = source["bodyPreview"];
+	        this.bodyTruncated = source["bodyTruncated"];
+	        this.matchedAt = source["matchedAt"];
+	    }
+	}
+	export class WebReconScanConfig {
+	    scanId?: string;
+	    mode: string;
+	    engagementId?: string;
+	    envId?: string;
+	    target: string;
+	    domain?: string;
+	    method?: string;
+	    headers?: ApiKeyValue[];
+	    body?: string;
+	    auth?: ApiAuthConfig;
+	    variables?: ApiKeyValue[];
+	    routeId?: string;
+	    tlsSkipVerify?: boolean;
+	    followRedirects?: boolean;
+	    userAgent?: string;
+	    dnsServer?: string;
+	    wordlistSource: string;
+	    wordlistId?: string;
+	    wordlistPath?: string;
+	    customWords?: string[];
+	    extensions?: string[];
+	    recursion?: boolean;
+	    recursionDepth?: number;
+	    autoCalibrate: boolean;
+	    concurrency?: number;
+	    ratePerSec?: number;
+	    delayMs?: number;
+	    timeoutSec?: number;
+	    filter?: WebReconFilter;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconScanConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scanId = source["scanId"];
+	        this.mode = source["mode"];
+	        this.engagementId = source["engagementId"];
+	        this.envId = source["envId"];
+	        this.target = source["target"];
+	        this.domain = source["domain"];
+	        this.method = source["method"];
+	        this.headers = this.convertValues(source["headers"], ApiKeyValue);
+	        this.body = source["body"];
+	        this.auth = this.convertValues(source["auth"], ApiAuthConfig);
+	        this.variables = this.convertValues(source["variables"], ApiKeyValue);
+	        this.routeId = source["routeId"];
+	        this.tlsSkipVerify = source["tlsSkipVerify"];
+	        this.followRedirects = source["followRedirects"];
+	        this.userAgent = source["userAgent"];
+	        this.dnsServer = source["dnsServer"];
+	        this.wordlistSource = source["wordlistSource"];
+	        this.wordlistId = source["wordlistId"];
+	        this.wordlistPath = source["wordlistPath"];
+	        this.customWords = source["customWords"];
+	        this.extensions = source["extensions"];
+	        this.recursion = source["recursion"];
+	        this.recursionDepth = source["recursionDepth"];
+	        this.autoCalibrate = source["autoCalibrate"];
+	        this.concurrency = source["concurrency"];
+	        this.ratePerSec = source["ratePerSec"];
+	        this.delayMs = source["delayMs"];
+	        this.timeoutSec = source["timeoutSec"];
+	        this.filter = this.convertValues(source["filter"], WebReconFilter);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class WebReconScanStatus {
+	    scanId: string;
+	    mode: string;
+	    target: string;
+	    domain?: string;
+	    state: string;
+	    routeUsed?: string;
+	    wordlistLabel?: string;
+	    totalTasks: number;
+	    completed: number;
+	    findingsCount: number;
+	    filteredCount: number;
+	    errorCount: number;
+	    requestsPerSec: number;
+	    currentDepth?: number;
+	    queuedDirs?: number;
+	    calibration?: WebReconCalibrationRule[];
+	    lockoutWarning?: string;
+	    startedAt?: string;
+	    updatedAt?: string;
+	    finishedAt?: string;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconScanStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scanId = source["scanId"];
+	        this.mode = source["mode"];
+	        this.target = source["target"];
+	        this.domain = source["domain"];
+	        this.state = source["state"];
+	        this.routeUsed = source["routeUsed"];
+	        this.wordlistLabel = source["wordlistLabel"];
+	        this.totalTasks = source["totalTasks"];
+	        this.completed = source["completed"];
+	        this.findingsCount = source["findingsCount"];
+	        this.filteredCount = source["filteredCount"];
+	        this.errorCount = source["errorCount"];
+	        this.requestsPerSec = source["requestsPerSec"];
+	        this.currentDepth = source["currentDepth"];
+	        this.queuedDirs = source["queuedDirs"];
+	        this.calibration = this.convertValues(source["calibration"], WebReconCalibrationRule);
+	        this.lockoutWarning = source["lockoutWarning"];
+	        this.startedAt = source["startedAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.finishedAt = source["finishedAt"];
+	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class WebReconScanSnapshot {
+	    status: WebReconScanStatus;
+	    config: WebReconScanConfig;
+	    findings: WebReconFinding[];
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconScanSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = this.convertValues(source["status"], WebReconScanStatus);
+	        this.config = this.convertValues(source["config"], WebReconScanConfig);
+	        this.findings = this.convertValues(source["findings"], WebReconFinding);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class WebReconWordlistInfo {
+	    id: string;
+	    name: string;
+	    category: string;
+	    source: string;
+	    path?: string;
+	    description?: string;
+	    entryCount: number;
+	    sizeBytes?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconWordlistInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.category = source["category"];
+	        this.source = source["source"];
+	        this.path = source["path"];
+	        this.description = source["description"];
+	        this.entryCount = source["entryCount"];
+	        this.sizeBytes = source["sizeBytes"];
+	    }
+	}
 	export class WiegandFrame {
 	    bitLength: number;
 	    format: string;

@@ -34,6 +34,7 @@ import (
 	"doubleagent/backend/ssh"
 	"doubleagent/backend/transfer"
 	"doubleagent/backend/vault"
+	"doubleagent/backend/webrecon"
 	"doubleagent/backend/winrm"
 )
 
@@ -94,6 +95,7 @@ type App struct {
 	cyberdeckMgr                *cyberdeck.Manager
 	flasherMgr                  *flasher.Manager
 	sdrEngine                   *sdr.Engine
+	webReconEngine              *webrecon.Engine
 
 	remoteDaemonMu       sync.Mutex
 	remoteDaemonClient   *remotedaemon.Client
@@ -531,6 +533,9 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	if a.sdrEngine != nil {
 		a.sdrEngine.Close()
+	}
+	if a.webReconEngine != nil {
+		a.webReconEngine.StopAll()
 	}
 	if a.pivotMgr != nil {
 		a.pivotMgr.StopAll()
