@@ -48,7 +48,7 @@ Feature IDs (F-xx) trace to [docs/SPEC.md](./docs/SPEC.md) and the pentest-modul
 - **Keychain** (F-04) — generate Ed25519/RSA keys; import OpenSSH and PuTTY `.ppk`; copy the public key with one click.
 - **Agent integration** (F-05) — authenticate via the Windows OpenSSH agent, Pageant, or Unix `SSH_AUTH_SOCK` without keeping the key in the vault.
 - **Known hosts** (F-06) — first connection shows the SHA-256 fingerprint (TOFU); a changed host key blocks with a clear warning.
-- **Terminal** (F-07) — xterm.js; `vim`, `tmux`, `htop` and `mc` work cleanly; truecolor; 8 color themes with translucent glass HUD backgrounds; auto-detected low-latency RDP mode; resize and large output never freeze the UI.
+- **Terminal** (F-07) — xterm.js; `vim`, `tmux`, `htop` and `mc` work cleanly; truecolor; 13 Dark HUD color themes with translucent glass HUD backgrounds; auto-detected low-latency RDP mode; resize and large output never freeze the UI.
 - **Tabs & split panes** (F-08) — split horizontally/vertically, reorder tabs by drag, dock Notes / Network Map / tools into split panes, and move focus by keyboard.
 - **Tab groups by host** (F-09) — a host's sessions in one collapsible, color-coded group.
 - **New terminal in a directory** (F-10) — open in the default/home directory, the current directory, or as root in the current directory.
@@ -97,6 +97,26 @@ Feature IDs (F-xx) trace to [docs/SPEC.md](./docs/SPEC.md) and the pentest-modul
 - **Full Remote Daemon Mode & Session Tunnels** (F-49) — pure-Go static headless daemon (`doubleagent-daemon`, zero GTK/WebKit2GTK dependencies) that runs the entire backend persistently on a trusted remote Linux host while the local desktop app acts as a native thin-client GUI. Supports zero-port SSH Unix-socket attach (with SFTP auto-deploy) or Direct TLS 1.3 (SHA-256 fingerprint pinning + 256-bit token auth), detach/re-attach persistence, and built-in multiplexed Local (`-L`), Reverse (`-R`), and RFC 1928 SOCKS5 (remote DNS) session tunnels.
 - **WinRM / PowerShell remoting** (F-41) — direct pure-Go WinRM execution (HTTP 5985 / HTTPS 5986; NTLMv2, Pass-the-Hash, Basic; dockable interactive tab with Evil-WinRM parity) with command execution and chunked SHA-256 file transfer.
 - **Reporting export** — deterministic per-host or single-file report export from the evidence vault as editable Word (`.docx`), Markdown (`.md`), or XSS-safe HTML5 (`.html`) with customizable report templates and SHA-256 provenance manifests.
+- **Cyberdeck — Signal & Hardware Ops** (F-50) — hardware-agnostic signal capture, wideband RTL-SDR spectrum/range sweep, multi-protocol IR/Sub-GHz/Logic/RFID/NFC/MIFARE Classic/BLE/802.15.4 analysis & replay over the open `DA-BRIDGE v1` NDJSON-over-Serial protocol with prebuilt `.bin`/`.uf2` flashing (`make firmware`), runtime-configurable board pinouts, onboard standalone flash slots (button/boot/interval), deterministic `.ino`/`.ir`/`.sub` code generation, and full `F-49` Remote Daemon parity. See [F50-CYBERDECK-GUIDE.md](docs/handbook/F50-CYBERDECK-GUIDE.md) and [F50-CYBERDECK-ARCHITECTURE.md](docs/tech/F50-CYBERDECK-ARCHITECTURE.md).
+
+### Supported Hardware (Cyberdeck / Signal & Hardware Ops, `F-50`)
+
+DoubleAgent supports local USB-attached hardware as well as hardware connected to a remote Linux host via `F-49` Remote Daemon Mode:
+
+| Category | Hardware | Capabilities & Protocol Role |
+| --- | --- | --- |
+| **Wireless & RF Microcontrollers** | ESP32, ESP32-C6, ESP8266 | `DA-BRIDGE v1` serial bridge with runtime NVS pinouts and standalone flash quickhack slots; IR (RMT/timer), Sub-GHz (via CC1101), RFID/NFC (via external modules), BLE/Bluetooth (ESP32 / ESP32-C6), 2.4 GHz Wi-Fi recon, and IEEE 802.15.4 / Zigbee / Thread (ESP32-C6) |
+| **Logic, Bus & USB Microcontroller** | Raspberry Pi Pico (RP2040) | `DA-BRIDGE v1` + UF2 flashing; PIO-based multi-channel digital logic analyzer (SUMP), hardware bus protocols (UART, I2C, SPI, 1-Wire, GPIO, PWM), IR/CC1101/NFC/RFID bridging, and native USB-HID / USB-CDC |
+| **Infrared (IR)** | 38 kHz IR receiver (e.g., VS1838B / TSOP4838) & 940 nm IR LED emitter | Microsecond pulse capture, protocol decoding (NEC, RC5, Samsung, Sony, Raw), live replay, and deterministic code export |
+| **Sub-GHz Transceiver** | CC1101 (315 / 433 / 868 / 915 MHz, SPI) | OOK/ASK/2-FSK receive and transmit, RSSI telemetry, EV1527 / KeeLoq 66-bit rolling-code detection, raw timing capture/replay, and `.sub` / Saleae CSV import |
+| **LoRa Transceiver** | SX1276 / RFM95 / SX1262 (433 / 868 / 915 MHz, SPI) | LoRa / LoRaWAN 1.0 & 1.1 PHYPayload dissection (Join-Request, DevAddr, FCnt, FPort, MIC), Meshtastic header inspection, SF7–SF12 airtime calculation, RX/TX via `DA-BRIDGE` |
+| **2.4 GHz ShockBurst Transceiver** | nRF24L01+ (2400 – 2525 MHz, SPI) | 126-channel RPD carrier sweep, Nordic Enhanced ShockBurst (ESB) packet dissection with CRC-16-CCITT and Logitech/Microsoft 2.4 GHz HID classification, ESB TX |
+| **Access Control (Wiegand)** | Any 2-wire Wiegand reader (`D0`/`D1` + 3.3V divider on Pico/ESP) | Multi-channel `BLIND PROBE` Wiegand 26/34/37-bit decoding (Facility Code, Card Number, Even/Odd parity) plus 2-GPIO Wiegand emulation (`wiegand.tx`) |
+| **Software-Defined Radio (SDR)** | RTL-SDR (RTL2832U, USB) | Wideband spectrum & waterfall analysis (24 MHz – 1.7 GHz, pure-Go FFT via `rtl_tcp`/`rtl_sdr`), targeted channel OOK extraction, Wireless M-Bus (868.95 MHz) Smart-Meter dissection, and automatic protocol decoding via `rtl_433` |
+| **LF-RFID (125 kHz)** | RDM6300 (EM4100 UART read), 125 kHz T5577 R/W modules | 125 kHz tag reading, checksum validation, Vault storage, and T5577 read/write support |
+| **HF-NFC (13.56 MHz)** | PN532 (I2C / SPI) | ISO 14443A / NTAG213/215/216 / MIFARE Classic read & write, NDEF parsing/writing, and tag dump backup |
+| **Dual-Band Wi-Fi & Bluetooth** | Linux-compatible USB Wi-Fi adapters with Monitor Mode (e.g., ALFA AWUS036ACHM / MT7610U, 2.4 + 5 GHz), USB Bluetooth HCI dongles | Authorized dual-band Wi-Fi auditing (AP/client discovery, WPA2/WPA3/PMF checks, handshake/PMKID capture) and Bluetooth/BLE GATT & HCI inspection (locally on Linux or via `F-49` on a Linux VM / Raspberry Pi) |
+| **Remote Drop-In Host** | Linux VM or Raspberry Pi (e.g., Pi 3B+) running `doubleagent-daemon` (`F-49`) | Headless remote execution node for attached USB wireless, SDR, Bluetooth, or serial hardware over SSH or Direct TLS 1.3 |
 
 ### Remote Linux Execution Modes (`F-46` vs. `F-49`)
 
@@ -134,12 +154,17 @@ Feature IDs (F-xx) trace to [docs/SPEC.md](./docs/SPEC.md) and the pentest-modul
 │   ├── health/                 # OPSEC-throttled route health & live service probe engine
 │   ├── rawtcp/                 # Raw TCP client & reverse-shell listener manager
 │   ├── transfer/               # File staging servers & hash/one-liner generator
-│   ├── serial/                 # Serial/UART port discovery & terminal engine
+│   ├── serial/                 # Serial/UART port discovery & terminal engine (Windows Win32 + Linux termios)
+│   ├── cyberdeck/              # F-50 DA-BRIDGE v1 NDJSON hardware bridge, quickhack store & session manager
+│   ├── flasher/                # F-50 Pure-Go ESP32/C6/8266 SLIP & RP2040 UF2 firmware flasher
+│   ├── sdr/                    # F-50 Pure-Go RTL-SDR spectrum/waterfall FFT, OOK extractor & rtl_433 engine
+│   ├── wireless/               # F-50 Host & F-49 Linux Wi-Fi security posture & Bluetooth HCI scanner
 │   ├── winrm/                  # Pure-Go NTLMv2/PtH WS-Man WinRM & PowerShell remoting client
 │   ├── report/                 # Deterministic .docx, Markdown & HTML5 report exporter
 │   ├── remoteagent/            # F-46 NDJSON-RPC client/server & SCM_RIGHTS port elevation
 │   └── remotedaemon/           # F-49 multiplexed RPC/event transport, TLS 1.3 & SOCKS5/forward tunnels
 ├── frontend/                   # React + TypeScript + Vite + xterm.js UI
+├── firmware/                   # Modular DA-Deck companion firmware (PlatformIO: ESP32/C6/8266 + Pi Pico RP2040 UF2)
 ├── scripts/                    # Cross-platform build scripts (build-all.sh/.ps1) & Linux installer
 ├── build/                      # Packaging config & compiled standalone binaries (build/bin/)
 └── docs/

@@ -665,6 +665,26 @@ func MergeVaultPayloads(local, remote core.VaultPayload) (core.VaultPayload, cor
 		&report,
 	)
 
+	// 18. Quickhacks & DeckPinouts (F-50 Cyberdeck)
+	merged.Quickhacks = mergeSliceByID(
+		local.Quickhacks,
+		remote.Quickhacks,
+		func(v core.QuickhackItem) string { return v.ID },
+		func(v core.QuickhackItem) string { return v.Name },
+		func(v core.QuickhackItem) string { return fmt.Sprintf("%s (%s)", v.Kind, v.Action) },
+		"quickhack",
+		&report,
+	)
+	merged.DeckPinouts = mergeSliceByID(
+		local.DeckPinouts,
+		remote.DeckPinouts,
+		func(v core.BoardPinoutProfile) string { return v.ID },
+		func(v core.BoardPinoutProfile) string { return v.Name },
+		func(v core.BoardPinoutProfile) string { return fmt.Sprintf("%s (%d pins)", v.BoardID, len(v.Pins)) },
+		"deck_pinout",
+		&report,
+	)
+
 	return ensureNonNilSlices(merged), report
 }
 
@@ -1160,6 +1180,28 @@ func ResolveVaultConflicts(local, remote core.VaultPayload, resolutions map[stri
 		resolutions,
 		func(v core.ApiEnvironment) string { return v.ID },
 		func(v core.ApiEnvironment) core.ApiEnvironment {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			v.Name = fmt.Sprintf("%s (Synced)", v.Name)
+			return v
+		},
+	)
+	resolved.Quickhacks = resolveSliceConflictsByID(
+		resolved.Quickhacks,
+		remote.Quickhacks,
+		resolutions,
+		func(v core.QuickhackItem) string { return v.ID },
+		func(v core.QuickhackItem) core.QuickhackItem {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			v.Name = fmt.Sprintf("%s (Synced)", v.Name)
+			return v
+		},
+	)
+	resolved.DeckPinouts = resolveSliceConflictsByID(
+		resolved.DeckPinouts,
+		remote.DeckPinouts,
+		resolutions,
+		func(v core.BoardPinoutProfile) string { return v.ID },
+		func(v core.BoardPinoutProfile) core.BoardPinoutProfile {
 			v.ID = fmt.Sprintf("%s-synced", v.ID)
 			v.Name = fmt.Sprintf("%s (Synced)", v.Name)
 			return v

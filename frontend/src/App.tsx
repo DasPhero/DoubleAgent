@@ -65,6 +65,7 @@ import { CyberIcon } from './components/CyberIcon';
 import { NetworkMapView } from './components/NetworkMapView';
 import { ApiTesterView } from './components/ApiTesterView';
 import { HexRunnerView } from './components/HexRunnerView';
+import { CyberdeckView } from './components/CyberdeckView';
 import type { TopologyAttachedAgent, TopologyServiceChip } from './types/networkMap';
 import { RemoteSocketsModal } from './components/RemoteSocketsModal';
 import type { ApiRequestItem } from './types/apitester';
@@ -390,7 +391,7 @@ export interface TabItem {
   viaAgentLabel?: string;
   rootNode: WorkspaceNode;
   activePaneId: string;
-  tabType?: 'terminal' | 'sftp' | 'settings' | 'notes' | 'network-map' | 'editor' | 'winrm' | 'route-health' | 'api-tester' | 'hex-runner';
+  tabType?: 'terminal' | 'sftp' | 'settings' | 'notes' | 'network-map' | 'editor' | 'winrm' | 'route-health' | 'api-tester' | 'hex-runner' | 'cyberdeck';
   sftpSessionId?: string;
   notesHostId?: string;
   notesInitialNoteId?: string | null;
@@ -733,6 +734,7 @@ export function dockablePaneForToolTab(
     case 'route-health':
     case 'api-tester':
     case 'hex-runner':
+    case 'cyberdeck':
     case 'sftp':
     case 'editor':
       return 'unsupported';
@@ -3160,6 +3162,35 @@ export function App({
           id: paneId,
           sessionId: `hex-runner-${seq}`,
           title: 'Binary / Hex Payload Runner (No-PTY)',
+        },
+        activePaneId: paneId,
+      };
+      setActiveTabId(tabId);
+      return [...prev, newTab];
+    });
+  }, []);
+
+  const openCyberdeckTab = useCallback((): void => {
+    setTabs((prev) => {
+      const existingTab = prev.find((t) => t.tabType === 'cyberdeck');
+      if (existingTab) {
+        setActiveTabId(existingTab.id);
+        return prev;
+      }
+      tabCounterRef.current += 1;
+      const seq = tabCounterRef.current;
+      const tabId = `cyberdeck-tab-${seq}`;
+      const paneId = `cyberdeck-pane-${seq}-1`;
+      const newTab: TabItem = {
+        id: tabId,
+        title: 'Cyberdeck // Signal Ops',
+        color: '#ff2b4e',
+        tabType: 'cyberdeck',
+        rootNode: {
+          type: 'pane',
+          id: paneId,
+          sessionId: `cyberdeck-${seq}`,
+          title: 'Cyberdeck // Hardware & Signal Ops',
         },
         activePaneId: paneId,
       };
@@ -7237,6 +7268,7 @@ export function App({
       activeTab.tabType === 'route-health' ||
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'hex-runner' ||
+      activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
     ) {
       tabCounterRef.current += 1;
@@ -7948,6 +7980,7 @@ export function App({
       activeTab.tabType === 'route-health' ||
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'hex-runner' ||
+      activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
     ) {
       await handleConnectSavedHost(host);
@@ -8038,7 +8071,8 @@ export function App({
         activeTab.tabType === 'winrm' ||
         activeTab.tabType === 'route-health' ||
         activeTab.tabType === 'api-tester' ||
-        activeTab.tabType === 'hex-runner'
+        activeTab.tabType === 'hex-runner' ||
+        activeTab.tabType === 'cyberdeck'
       ) {
         await handleOpenLocalTerminal(shellType);
         return;
@@ -8163,6 +8197,7 @@ export function App({
       activeTab.tabType === 'route-health' ||
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'hex-runner' ||
+      activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
     ) {
       tabCounterRef.current += 1;
@@ -11721,6 +11756,7 @@ export function App({
 
                 <div className="nav-dropdown-divider" />
                 <div className="tools-sub-header">Hardware &amp; Direct Links</div>
+                {renderDropdownRow('cyberdeck', 'Cyberdeck // Signal & Hardware Ops', undefined, () => openCyberdeckTab(), false, false, 'DECK')}
                 {renderDropdownRow('serial', 'Hardware Bus & UART Logic', undefined, () => void handleOpenSerialModal())}
                 {renderDropdownRow('raw-tcp', 'Raw TCP / Netcat', undefined, () => setShowRawTcpModal(true))}
                 {renderDropdownRow('hex-runner', 'Binary / Hex Runner (No-PTY)', undefined, () => openHexRunnerTab())}
@@ -11762,6 +11798,7 @@ export function App({
                 {renderDropdownRow('nmap-import', 'Nmap XML Recon Ingest', undefined, () => setShowNmapImportModal(true), false, false, 'XML')}
                 {renderDropdownRow('api-tester', 'API Tester & HTTP Repeater', undefined, () => openApiTesterTab())}
                 {renderDropdownRow('hex-runner', 'Binary / Hex Runner (No-PTY)', undefined, () => openHexRunnerTab(), false, false, 'RAW')}
+                {renderDropdownRow('cyberdeck', 'Cyberdeck // Signal & Hardware Ops', undefined, () => openCyberdeckTab(), false, false, 'DECK')}
                 {renderDropdownRow('remote-sockets', 'Remote Sockets & Quick -L Tunnel', undefined, () => setShowRemoteSocketsModal(true), false, false, 'SSH')}
 
                 <div className="nav-dropdown-divider" />
@@ -15245,6 +15282,7 @@ export function App({
               activeTab.tabType !== 'route-health' &&
               activeTab.tabType !== 'api-tester' &&
               activeTab.tabType !== 'hex-runner' &&
+              activeTab.tabType !== 'cyberdeck' &&
               activeTab.tabType !== 'editor' && (
                 <div className="terminal-toolbar hud-command-strip">
                   <div className="hud-telemetry-readout" title={statusMessage}>
@@ -15891,6 +15929,24 @@ export function App({
                             type: 'text',
                             content,
                             source: 'hex-runner',
+                            inReport: true,
+                            severity: 'info',
+                            capturedAt: new Date().toISOString(),
+                          });
+                        }}
+                        onClose={() => void handleCloseTab(tab.id)}
+                      />
+                    ) : tab.tabType === 'cyberdeck' ? (
+                      <CyberdeckView
+                        onSaveToEvidence={async (title, category, content) => {
+                          await handleSaveSelectionEvidence({
+                            id: `ev-deck-${Date.now()}`,
+                            engagementId: activeEngagement?.id || '',
+                            category,
+                            title,
+                            type: 'text',
+                            content,
+                            source: 'cyberdeck',
                             inReport: true,
                             severity: 'info',
                             capturedAt: new Date().toISOString(),
@@ -16688,6 +16744,44 @@ export function App({
                           <span>API Tester &amp; HTTP Repeater</span>
                         </strong>
                         <span>HTTP/Raw Repeater, SOCKS5 pivots, Vault secrets, Param Replay, Diff &amp; AI Chat Mode</span>
+                      </div>
+                      <div className="palette-tags">
+                        <span className="kbd-badge">Open View <CyberIcon name="return" size={14} /></span>
+                      </div>
+                    </button>
+                  );
+                })()}
+
+                {(() => {
+                  const q = paletteQuery.toLowerCase();
+                  const showCyberdeck =
+                    !q ||
+                    'cyberdeck'.includes(q) ||
+                    'quickhack'.includes(q) ||
+                    'signal'.includes(q) ||
+                    'infrared'.includes(q) ||
+                    'esp32'.includes(q) ||
+                    'pico'.includes(q) ||
+                    'rfid'.includes(q) ||
+                    'nfc'.includes(q) ||
+                    '433'.includes(q);
+                  if (!showCyberdeck) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="palette-item"
+                      onClick={() => {
+                        setShowCommandPalette(false);
+                        setPaletteQuery('');
+                        openCyberdeckTab();
+                      }}
+                    >
+                      <div className="palette-item-main">
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <CyberIcon name="wave" size={14} />
+                          <span>Cyberdeck // Signal &amp; Hardware Ops</span>
+                        </strong>
+                        <span>Quickhack library, live microsecond signal analyzer, board pinouts, onboard flash slots &amp; code export</span>
                       </div>
                       <div className="palette-tags">
                         <span className="kbd-badge">Open View <CyberIcon name="return" size={14} /></span>

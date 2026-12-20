@@ -20,6 +20,8 @@ func identifyDeviceByHardwareID(hwID string) (chipName string, devType string, v
 		return "ESP32-S3/C3 (USB JTAG / Serial CDC)", "Microcontroller", "Espressif Systems"
 	case strings.Contains(hwUpper, "VID_303A&PID_1002"):
 		return "ESP32-S2 (USB CDC)", "Microcontroller", "Espressif Systems"
+	case strings.Contains(hwUpper, "VID_303A&PID_4001"):
+		return "ESP32-C6 (USB JTAG / Serial CDC)", "Microcontroller", "Espressif Systems"
 	case strings.Contains(hwUpper, "VID_303A"):
 		return "ESP32 USB Device", "Microcontroller", "Espressif Systems"
 
@@ -84,8 +86,18 @@ func identifyDeviceByHardwareID(hwID string) (chipName string, devType string, v
 		return "Raspberry Pi Debug Probe (Picoprobe)", "Debug Probe", "Raspberry Pi"
 	case strings.Contains(hwUpper, "VID_2E8A&PID_000A"):
 		return "Raspberry Pi Pico W Serial", "Microcontroller", "Raspberry Pi"
+	case strings.Contains(hwUpper, "VID_2E8A&PID_000F"):
+		return "Raspberry Pi Pico 2 (RP2350 CDC)", "Microcontroller", "Raspberry Pi"
 	case strings.Contains(hwUpper, "VID_2E8A"):
 		return "Raspberry Pi RP2040/RP2350 Device", "Microcontroller", "Raspberry Pi"
+
+	// RF / SDR / Hardware Security Peripherals
+	case strings.Contains(hwUpper, "VID_0BDA&PID_2838"):
+		return "RTL-SDR (RTL2832U)", "SDR Receiver", "Realtek"
+	case strings.Contains(hwUpper, "VID_0E8D&PID_7610"):
+		return "ALFA AWUS036ACHM (MediaTek MT7610U)", "Wi-Fi Adapter", "MediaTek"
+	case strings.Contains(hwUpper, "VID_9AC4&PID_4B8F"):
+		return "Proxmark3 RFID/NFC Tool", "RFID/NFC Tool", "Proxmark"
 
 	// Prolific
 	case strings.Contains(hwUpper, "VID_067B&PID_2303"):

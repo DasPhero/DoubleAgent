@@ -5,7 +5,15 @@ import {data} from '../models';
 
 export function AddEvidenceCategory(arg1:string,arg2:string):Promise<void>;
 
+export function AnalyzeCyberdeckLogicChannels(arg1:core.LogicCaptureResult):Promise<Array<core.LogicChannelFingerprint>>;
+
+export function AnalyzeCyberdeckSignalStats(arg1:core.SignalCapture):Promise<core.SignalTimingStats>;
+
+export function AnalyzeCyberdeckSignalStructure(arg1:core.SignalCapture,arg2:boolean,arg3:boolean):Promise<core.SignalStructureAnalysis>;
+
 export function AnswerSessionSudoPrompt(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
+export function ApplyCyberdeckPinout(arg1:Record<string, number>):Promise<core.DeckDeviceInfo>;
 
 export function AssignHostToEngagement(arg1:string,arg2:string):Promise<void>;
 
@@ -15,7 +23,15 @@ export function AttachRemoteDaemonTLS(arg1:core.RemoteDaemonTLSRequest):Promise<
 
 export function AutoDetectSerial(arg1:string):Promise<core.SerialAutoDetectResult>;
 
+export function AutoTrimCyberdeckCapture(arg1:core.SignalCapture):Promise<core.SignalCapture>;
+
 export function BroadcastInput(arg1:Array<string>,arg2:string):Promise<void>;
+
+export function BrowseFirmwareFile():Promise<string>;
+
+export function BuildCyberdeckBitMatrix(arg1:Array<core.SignalCapture>,arg2:boolean,arg3:boolean):Promise<core.MultiSignalBitMatrix>;
+
+export function BuildCyberdeckMifareBlock0(arg1:string,arg2:string,arg3:string,arg4:string):Promise<core.MifareBlock0Result>;
 
 export function BuildPivotCommands(arg1:core.NetworkRoute,arg2:string):Promise<core.PivotCommandSet>;
 
@@ -39,7 +55,13 @@ export function ClearWorkspace():Promise<void>;
 
 export function CloseRemoteEdit(arg1:string):Promise<void>;
 
+export function ComputeCyberdeckLoRaAirtime(arg1:core.LoRaConfig,arg2:number):Promise<core.LoRaAirtimeResult>;
+
 export function ConnectApiWebSocket(arg1:core.ApiWsConnectRequest):Promise<core.ApiWsConnectResult>;
+
+export function ConnectCyberdeck(arg1:string,arg2:number):Promise<core.DeckDeviceInfo>;
+
+export function ConnectCyberdeckSimulator(arg1:string):Promise<core.DeckDeviceInfo>;
 
 export function ConnectRawTcp(arg1:core.RawTcpConfig):Promise<string>;
 
@@ -53,11 +75,23 @@ export function ConnectWinrmSession(arg1:core.WinrmConnectRequest):Promise<core.
 
 export function CreateRemoteDir(arg1:string,arg2:string):Promise<void>;
 
+export function CropCyberdeckLogicCapture(arg1:core.LogicCaptureResult,arg2:number,arg3:number):Promise<core.LogicCaptureResult>;
+
+export function DecodeCyberdeckLogic(arg1:core.LogicCaptureResult,arg2:string,arg3:number,arg4:number,arg5:number,arg6:number):Promise<Array<core.DecodedBusFrame>>;
+
+export function DecodeCyberdeckSignalData(arg1:core.SignalCapture,arg2:boolean,arg3:boolean):Promise<core.SignalDecodedData>;
+
 export function DeleteApiEnvironment(arg1:string):Promise<void>;
 
 export function DeleteApiRequest(arg1:string):Promise<void>;
 
 export function DeleteCredential(arg1:string):Promise<void>;
+
+export function DeleteCyberdeckSdPath(arg1:string):Promise<void>;
+
+export function DeleteCyberdeckSlot(arg1:number):Promise<core.DeckDeviceInfo>;
+
+export function DeleteDeckPinoutProfile(arg1:string):Promise<void>;
 
 export function DeleteEngagement(arg1:string):Promise<void>;
 
@@ -83,6 +117,8 @@ export function DeletePayloadTemplate(arg1:string):Promise<void>;
 
 export function DeleteProxyProfile(arg1:string):Promise<void>;
 
+export function DeleteQuickhack(arg1:string):Promise<void>;
+
 export function DeleteRemoteItem(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteReportTemplateFromFile(arg1:string):Promise<void>;
@@ -105,13 +141,25 @@ export function DeleteWinrmProfile(arg1:string):Promise<void>;
 
 export function DetachRemoteDaemon():Promise<core.RemoteDaemonStatus>;
 
+export function DetectFlashTargets():Promise<Array<core.FlashTargetInfo>>;
+
 export function DetectPivotBinaries():Promise<Array<core.PivotBinaryStatus>>;
+
+export function DetectSdrTools():Promise<core.SdrToolStatus>;
 
 export function DetectWinrmTools():Promise<Array<core.WinrmToolStatus>>;
 
+export function DetectWirelessHostTools():Promise<core.WirelessHostStatus>;
+
 export function DiffApiResponses(arg1:core.ApiResponse,arg2:core.ApiResponse):Promise<core.ApiResponseDiff>;
 
+export function DiffCyberdeckCaptures(arg1:core.SignalCapture,arg2:core.SignalCapture):Promise<core.PulseDiffResult>;
+
+export function DiffCyberdeckSignalBits(arg1:core.SignalCapture,arg2:core.SignalCapture,arg3:boolean,arg4:boolean):Promise<core.SignalBitDiffResult>;
+
 export function DisconnectApiWebSocket(arg1:string):Promise<boolean>;
+
+export function DisconnectCyberdeck():Promise<void>;
 
 export function DisconnectSession(arg1:string):Promise<void>;
 
@@ -123,11 +171,17 @@ export function DuplicateSession(arg1:string,arg2:core.TerminalSize):Promise<str
 
 export function EnableQuickUnlock():Promise<void>;
 
+export function EncodeCyberdeckMessage(arg1:core.EncodeMessageRequest):Promise<core.EncodeMessageResult>;
+
+export function EncodeCyberdeckWiegand(arg1:number,arg2:number,arg3:number):Promise<core.WiegandFrame>;
+
 export function ExecuteApiAiChat(arg1:core.ApiAiChatRequest):Promise<core.ApiAiChatResult>;
 
 export function ExecuteApiParameterReplay(arg1:core.ApiReplayBatchRequest):Promise<core.ApiReplayBatchResult>;
 
 export function ExecuteApiRequest(arg1:core.ApiExecuteRequest):Promise<core.ApiResponse>;
+
+export function ExecuteCyberdeckHidMacro(arg1:core.HidMacroRequest):Promise<void>;
 
 export function ExecuteHexLocal(arg1:core.HexRunRequest):Promise<core.HexRunResult>;
 
@@ -149,15 +203,33 @@ export function ExportEvidenceReportToFile(arg1:core.ReportExportRequest,arg2:st
 
 export function ExportProxychainsConfig():Promise<string>;
 
+export function ExportQuickhackCodeToFile(arg1:string,arg2:string):Promise<string>;
+
 export function ExportSessionLog(arg1:string,arg2:string):Promise<void>;
 
 export function ExportSprayList(arg1:core.SprayExportOptions):Promise<core.SprayExportResult>;
 
 export function ExportTotpTokens(arg1:string):Promise<string>;
 
+export function ExtractCyberdeckLogicChannelToSignal(arg1:core.LogicCaptureResult,arg2:number,arg3:number,arg4:number,arg5:string,arg6:boolean,arg7:string):Promise<core.SignalCapture>;
+
+export function ExtractCyberdeckUniqueFrames(arg1:core.SignalCapture,arg2:boolean,arg3:boolean):Promise<Array<core.SignalCapture>>;
+
+export function ExtractSdrChannelOOK(arg1:core.SdrExtractRequest):Promise<core.SignalCapture>;
+
 export function FindCyclicOffset(arg1:string):Promise<number>;
 
+export function FlashCyberdeckFirmware(arg1:core.FlashRequest):Promise<void>;
+
+export function ForgeCyberdeckProtocolSignal(arg1:core.ForgeProtocolRequest):Promise<core.SignalCapture>;
+
+export function FormatCyberdeckMifareDump(arg1:core.MifareDumpResult):Promise<string>;
+
+export function FormatCyberdeckWifiReport(arg1:core.WifiAuditSummary):Promise<string>;
+
 export function GenerateApiCodeSnippet(arg1:core.ApiRequestItem,arg2:string,arg3:boolean):Promise<string>;
+
+export function GenerateCyberdeckCode(arg1:core.QuickhackItem,arg2:string,arg3:Record<string, number>):Promise<core.QuickhackCodeBundle>;
 
 export function GenerateCyclicPattern(arg1:number):Promise<string>;
 
@@ -180,6 +252,10 @@ export function GetActiveTransfers():Promise<Array<core.TransferTask>>;
 export function GetActiveTunnels():Promise<Array<core.ForwardTunnelStatus>>;
 
 export function GetAllTotpCodes():Promise<Array<core.TotpCodeResponse>>;
+
+export function GetCyberdeckCollectorStatus():Promise<core.CollectorStatus>;
+
+export function GetCyberdeckStatus():Promise<core.DeckDeviceInfo>;
 
 export function GetDefaultNetworkRoutes():Promise<Array<core.NetworkRoute>>;
 
@@ -219,6 +295,8 @@ export function GetRemoteDaemonStatus():Promise<core.RemoteDaemonStatus>;
 
 export function GetRemoteEditContent(arg1:string):Promise<string>;
 
+export function GetSdrStatus():Promise<core.SdrStatus>;
+
 export function GetSessionLogStatus(arg1:string):Promise<core.SessionLogStatus>;
 
 export function GetSessionWorkingDir(arg1:string,arg2:string):Promise<core.SessionWorkingDirInfo>;
@@ -249,9 +327,15 @@ export function HashHostedTransferFile(arg1:string,arg2:string):Promise<core.Hos
 
 export function HealthCheck():Promise<core.AppStatus>;
 
+export function ImportCyberdeckSdCapture(arg1:string):Promise<core.CollectorImportResult>;
+
+export function ImportCyberdeckSignalFile(arg1:string,arg2:core.SignalImportOptions):Promise<core.SignalImportResult>;
+
 export function ImportEngagementFile(arg1:string,arg2:string):Promise<core.EngagementPackage>;
 
 export function ImportEngagementPackage(arg1:string,arg2:string):Promise<core.EngagementPackage>;
+
+export function ImportFlipperSubFile(arg1:string):Promise<core.SignalCapture>;
 
 export function ImportNmapXML(arg1:core.NmapImportRequest):Promise<core.NmapImportSummary>;
 
@@ -275,9 +359,13 @@ export function InjectTotpCode(arg1:string,arg2:string):Promise<void>;
 
 export function InspectApiPayload(arg1:string,arg2:string):Promise<core.ApiDecodedPayload>;
 
+export function InspectCyberdeckBleGatt(arg1:string):Promise<Array<core.BleGattCharacteristic>>;
+
 export function InvokeRemoteDaemonRPC(arg1:string,arg2:string):Promise<string>;
 
 export function IsRemoteDisplayEnvironment():Promise<boolean>;
+
+export function IsolateCyberdeckSignalFrame(arg1:core.SignalCapture,arg2:number,arg3:boolean,arg4:boolean):Promise<core.SignalCapture>;
 
 export function LaunchTwoStepSshPivot(arg1:core.TwoStepSshPivotRequest):Promise<core.ForwardTunnelStatus>;
 
@@ -299,6 +387,16 @@ export function ListApiRoutes():Promise<Array<core.ApiRouteOption>>;
 
 export function ListCredentials(arg1:string,arg2:string):Promise<Array<core.CredentialEntry>>;
 
+export function ListCyberdeckBoards():Promise<Array<core.BoardSpec>>;
+
+export function ListCyberdeckRecentCaptures():Promise<Array<core.SignalCapture>>;
+
+export function ListCyberdeckSampleSmartMeters():Promise<Array<core.SmartMeterReading>>;
+
+export function ListCyberdeckSdFiles(arg1:string):Promise<Array<core.CollectorSdEntry>>;
+
+export function ListDeckPinoutProfiles():Promise<Array<core.BoardPinoutProfile>>;
+
 export function ListEngagements():Promise<Array<core.Engagement>>;
 
 export function ListEvidence(arg1:string,arg2:string):Promise<Array<core.EvidenceItem>>;
@@ -306,6 +404,8 @@ export function ListEvidence(arg1:string,arg2:string):Promise<Array<core.Evidenc
 export function ListFileTransferServers():Promise<Array<core.FileTransferServerInfo>>;
 
 export function ListFindings(arg1:string,arg2:string):Promise<Array<core.FindingItem>>;
+
+export function ListFirmwareImages():Promise<Array<core.FirmwareImageInfo>>;
 
 export function ListForwardRules():Promise<Array<core.ForwardRule>>;
 
@@ -329,6 +429,8 @@ export function ListPayloadTemplates():Promise<Array<core.PayloadTemplate>>;
 
 export function ListProxyProfiles():Promise<Array<core.ProxyProfileSummary>>;
 
+export function ListQuickhacks():Promise<Array<core.QuickhackItem>>;
+
 export function ListRawTcpListeners():Promise<Array<core.RawTcpListenerInfo>>;
 
 export function ListRemoteDaemonTunnels():Promise<Array<core.DaemonTunnelInfo>>;
@@ -336,6 +438,8 @@ export function ListRemoteDaemonTunnels():Promise<Array<core.DaemonTunnelInfo>>;
 export function ListRemoteDir(arg1:string,arg2:string):Promise<Array<core.FileItem>>;
 
 export function ListReportTemplates():Promise<Array<core.ReportTemplate>>;
+
+export function ListSdrDecodedPackets():Promise<Array<core.SdrDecodedPacket>>;
 
 export function ListSerialPorts():Promise<Array<core.SerialPortInfo>>;
 
@@ -353,6 +457,8 @@ export function ListTotpRecords():Promise<Array<core.TotpSummary>>;
 
 export function ListWinrmProfileSummaries():Promise<Array<core.WinrmProfileSummary>>;
 
+export function LoadCyberdeckDemoSignal(arg1:string):Promise<core.SignalImportResult>;
+
 export function LoadWorkspace():Promise<core.WorkspaceState>;
 
 export function LockVault():Promise<void>;
@@ -367,11 +473,19 @@ export function OpenTerminalWithOptions(arg1:string,arg2:core.TerminalSpawnOptio
 
 export function ParseApiCurl(arg1:string):Promise<core.ApiRequestItem>;
 
+export function ParseCyberdeckLoRaFrame(arg1:string,arg2:number,arg3:number,arg4:number,arg5:string):Promise<core.LoRaPacket>;
+
+export function ParseCyberdeckNrf24Packet(arg1:string,arg2:string,arg3:number,arg4:string):Promise<core.Nrf24Packet>;
+
+export function ParseCyberdeckWMBusFrame(arg1:string):Promise<core.SmartMeterReading>;
+
 export function ParseEngagementScopeRanges(arg1:string):Promise<Array<core.TargetRange>>;
 
 export function ParseOTPAuthURI(arg1:string):Promise<core.TotpRecord>;
 
 export function ParsePuTTYRegContent(arg1:string):Promise<core.ImportScanResult>;
+
+export function ParseRdm6300RawFrame(arg1:string):Promise<core.RfidNfcTag>;
 
 export function ParseRouteProbeTargets(arg1:string):Promise<Array<string>>;
 
@@ -385,11 +499,19 @@ export function QuickStartLocalForward(arg1:string,arg2:string,arg3:number,arg4:
 
 export function ReadClipboard():Promise<string>;
 
+export function ReadCyberdeckMifareClassic(arg1:Array<string>):Promise<core.MifareDumpResult>;
+
+export function ReadCyberdeckNfcTag():Promise<core.RfidNfcTag>;
+
+export function ReadCyberdeckRfid125k():Promise<core.RfidNfcTag>;
+
 export function ReadSessionLog(arg1:string):Promise<string>;
 
 export function RelocateVaultFile(arg1:string,arg2:boolean):Promise<void>;
 
 export function RenderPayload(arg1:core.PayloadRenderOptions):Promise<core.PayloadRenderResult>;
+
+export function ReplayCyberdeckCapture(arg1:core.SignalCapture,arg2:number):Promise<void>;
 
 export function ResetApiCookieJar(arg1:string):Promise<void>;
 
@@ -413,13 +535,43 @@ export function ResolveVaultConflicts(arg1:Record<string, string>,arg2:boolean):
 
 export function RevealPathInExplorer(arg1:string):Promise<void>;
 
+export function RunCyberdeckBleScan(arg1:string,arg2:number):Promise<Array<core.BleDeviceEntry>>;
+
+export function RunCyberdeckI2CScan():Promise<core.BusI2CScanResult>;
+
+export function RunCyberdeckI2CXfer(arg1:core.BusI2CXferRequest):Promise<core.BusI2CXferResult>;
+
+export function RunCyberdeckLoRaScan(arg1:core.LoRaConfig):Promise<Array<core.LoRaPacket>>;
+
+export function RunCyberdeckLogicCapture(arg1:core.LogicCaptureRequest):Promise<core.LogicCaptureResult>;
+
+export function RunCyberdeckNrf24Scan():Promise<core.Nrf24ScanResult>;
+
+export function RunCyberdeckOneWireScan():Promise<core.BusOneWireScanResult>;
+
+export function RunCyberdeckPassiveIotDiscovery(arg1:number,arg2:boolean):Promise<core.PassiveIotDiscoveryResult>;
+
+export function RunCyberdeckSpiTransfer(arg1:core.BusSpiTransferRequest):Promise<core.BusSpiTransferResult>;
+
+export function RunCyberdeckUartXfer(arg1:core.BusUartXferRequest):Promise<core.BusUartXferResult>;
+
+export function RunCyberdeckWifiAudit(arg1:string,arg2:string):Promise<core.WifiAuditSummary>;
+
+export function RunCyberdeckWifiDeauth(arg1:core.WifiDeauthRequest):Promise<core.WifiDeauthResult>;
+
+export function RunCyberdeckZigbeeScan():Promise<core.ZigbeeScanResult>;
+
 export function RunRouteHealthCheck(arg1:core.RouteCheckRequest):Promise<core.RouteHealthReport>;
+
+export function RunSdrSweep(arg1:core.SdrSweepConfig):Promise<core.SdrSweepResult>;
 
 export function SaveApiEnvironment(arg1:core.ApiEnvironment):Promise<core.ApiEnvironment>;
 
 export function SaveApiRequest(arg1:core.ApiRequestItem):Promise<core.ApiRequestItem>;
 
 export function SaveCredential(arg1:core.CredentialEntry):Promise<void>;
+
+export function SaveDeckPinoutProfile(arg1:core.BoardPinoutProfile):Promise<core.BoardPinoutProfile>;
 
 export function SaveEngagement(arg1:core.Engagement):Promise<void>;
 
@@ -450,6 +602,8 @@ export function SavePayloadTemplate(arg1:core.PayloadTemplate):Promise<void>;
 export function SaveProxyProfile(arg1:core.ProxyProfile):Promise<void>;
 
 export function SaveProxychainsFile(arg1:string,arg2:string):Promise<void>;
+
+export function SaveQuickhack(arg1:core.QuickhackItem):Promise<core.QuickhackItem>;
 
 export function SaveRemoteEditContent(arg1:string,arg2:string,arg3:boolean):Promise<core.RemoteEditResult>;
 
@@ -489,6 +643,12 @@ export function SelectFileDialog(arg1:string,arg2:string,arg3:string):Promise<st
 
 export function SendApiWebSocketFrame(arg1:core.ApiWsSendRequest):Promise<void>;
 
+export function SendCyberdeckLoRaPacket(arg1:core.LoRaTxRequest):Promise<core.LoRaPacket>;
+
+export function SendCyberdeckNrf24Packet(arg1:core.Nrf24TxRequest):Promise<core.Nrf24Packet>;
+
+export function SendCyberdeckWiegand(arg1:core.WiegandTxRequest):Promise<core.WiegandFrame>;
+
 export function SendPivotInput(arg1:string,arg2:string):Promise<void>;
 
 export function SendRawTcpHex(arg1:string,arg2:string):Promise<number>;
@@ -498,6 +658,12 @@ export function SendSerialBreak(arg1:string):Promise<void>;
 export function SetActiveEngagement(arg1:string):Promise<void>;
 
 export function SetActiveEngagementTarget(arg1:string,arg2:string,arg3:string):Promise<core.Engagement>;
+
+export function SetCyberdeckCollectorConfig(arg1:core.CollectorConfig):Promise<core.CollectorStatus>;
+
+export function SetCyberdeckGpio(arg1:number,arg2:string,arg3:number):Promise<core.GpioPinState>;
+
+export function SetCyberdeckPwm(arg1:core.PwmConfig):Promise<void>;
 
 export function SetManagedFilePath(arg1:string,arg2:string):Promise<core.ExternalManagedFileInfo>;
 
@@ -517,7 +683,13 @@ export function SetTemplatesDirectory(arg1:string):Promise<Array<core.ExternalMa
 
 export function SetWorkspaceStore(arg1:data.WorkspaceStore):Promise<void>;
 
+export function SimulateCyberdeckIRCapture(arg1:string,arg2:string):Promise<core.SignalCapture>;
+
 export function StabilizeShell(arg1:core.ShellStabilizeRequest):Promise<void>;
+
+export function StartCyberdeckCapture(arg1:string,arg2:Record<string, string>):Promise<void>;
+
+export function StartCyberdeckCollector():Promise<core.CollectorStatus>;
 
 export function StartFileTransferServer(arg1:core.FileTransferServerConfig):Promise<core.FileTransferServerInfo>;
 
@@ -535,11 +707,21 @@ export function StartRemoteEdit(arg1:string,arg2:string):Promise<core.RemoteEdit
 
 export function StartRemoteEditWithSudo(arg1:string,arg2:string,arg3:string):Promise<core.RemoteEditSession>;
 
+export function StartSdrRtl433(arg1:number):Promise<void>;
+
+export function StartSdrRtl433WithSource(arg1:number,arg2:string,arg3:string):Promise<void>;
+
+export function StartSdrSpectrum(arg1:core.SdrSpectrumConfig):Promise<void>;
+
 export function StartSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
 
 export function StartSftpDownload(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function StartSftpUpload(arg1:string,arg2:string,arg3:string):Promise<string>;
+
+export function StopCyberdeckCapture():Promise<void>;
+
+export function StopCyberdeckCollector():Promise<core.CollectorStatus>;
 
 export function StopFileTransferServer(arg1:string):Promise<void>;
 
@@ -557,16 +739,38 @@ export function StopRemoteDaemon():Promise<core.RemoteDaemonStatus>;
 
 export function StopRemoteDaemonTunnel(arg1:string):Promise<void>;
 
+export function StopSdrRtl433():Promise<void>;
+
+export function StopSdrSpectrum():Promise<void>;
+
 export function StopSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
 
 export function SuggestFreeLocalPort(arg1:number):Promise<number>;
+
+export function TransformCyberdeckSignal(arg1:core.SignalCapture,arg2:string,arg3:string,arg4:number,arg5:string):Promise<core.SignalCapture>;
+
+export function TriggerCyberdeckSlot(arg1:number):Promise<void>;
+
+export function TrimCyberdeckCapture(arg1:core.SignalCapture,arg2:number,arg3:number):Promise<core.SignalCapture>;
 
 export function UnlockVault(arg1:string):Promise<void>;
 
 export function UnlockVaultWithHello():Promise<void>;
 
+export function UploadCyberdeckSlot(arg1:number,arg2:core.QuickhackItem):Promise<core.DeckDeviceInfo>;
+
 export function UploadDroppedFileChunkToSession(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:number,arg7:boolean):Promise<core.TerminalFileDropResult>;
 
 export function UploadWinrmFile(arg1:string,arg2:string,arg3:string):Promise<core.WinrmTransferResult>;
+
+export function ValidateCyberdeckPinout(arg1:string,arg2:Record<string, number>):Promise<Array<core.PinValidationIssue>>;
+
+export function WriteCyberdeckBleGatt(arg1:core.BleGattWriteRequest):Promise<void>;
+
+export function WriteCyberdeckMifareMagic(arg1:core.MifareWriteMagicRequest):Promise<void>;
+
+export function WriteCyberdeckNfcNdef(arg1:core.NfcWriteNdefRequest):Promise<core.RfidNfcTag>;
+
+export function WriteCyberdeckRfid125k(arg1:core.RfidWriteRequest):Promise<core.RfidNfcTag>;
 
 export function WriteTerminal(arg1:string,arg2:string):Promise<void>;

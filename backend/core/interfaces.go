@@ -607,8 +607,10 @@ type VaultPayload struct {
 	Listeners     []ListenerProfile `json:"listeners,omitempty"`
 	NetworkRoutes   []NetworkRoute    `json:"networkRoutes,omitempty"`
 	WinrmProfiles   []WinrmProfile    `json:"winrmProfiles,omitempty"`
-	ApiRequests     []ApiRequestItem  `json:"apiRequests,omitempty"`
-	ApiEnvironments []ApiEnvironment  `json:"apiEnvironments,omitempty"`
+	ApiRequests     []ApiRequestItem     `json:"apiRequests,omitempty"`
+	ApiEnvironments []ApiEnvironment     `json:"apiEnvironments,omitempty"`
+	Quickhacks      []QuickhackItem      `json:"quickhacks,omitempty"`
+	DeckPinouts     []BoardPinoutProfile `json:"deckPinouts,omitempty"`
 }
 
 // RemoteEditStatus defines the synchronization status of a remote edited file (F-28).

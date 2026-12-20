@@ -792,6 +792,576 @@ export namespace core {
 	        this.quickUnlockReady = source["quickUnlockReady"];
 	    }
 	}
+	export class BleDeviceEntry {
+	    address: string;
+	    name: string;
+	    rssi: number;
+	    addressType?: string;
+	    connectable: boolean;
+	    manufacturer?: string;
+	    serviceUuids?: string[];
+	    lastSeen?: string;
+	    source?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BleDeviceEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.name = source["name"];
+	        this.rssi = source["rssi"];
+	        this.addressType = source["addressType"];
+	        this.connectable = source["connectable"];
+	        this.manufacturer = source["manufacturer"];
+	        this.serviceUuids = source["serviceUuids"];
+	        this.lastSeen = source["lastSeen"];
+	        this.source = source["source"];
+	    }
+	}
+	export class BleGattCharacteristic {
+	    serviceUuid: string;
+	    charUuid: string;
+	    knownName?: string;
+	    properties: string[];
+	    valueHex?: string;
+	    valueAscii?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BleGattCharacteristic(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.serviceUuid = source["serviceUuid"];
+	        this.charUuid = source["charUuid"];
+	        this.knownName = source["knownName"];
+	        this.properties = source["properties"];
+	        this.valueHex = source["valueHex"];
+	        this.valueAscii = source["valueAscii"];
+	    }
+	}
+	export class BleGattWriteRequest {
+	    address: string;
+	    serviceUuid: string;
+	    charUuid: string;
+	    valueHex: string;
+	    confirmWrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BleGattWriteRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.serviceUuid = source["serviceUuid"];
+	        this.charUuid = source["charUuid"];
+	        this.valueHex = source["valueHex"];
+	        this.confirmWrite = source["confirmWrite"];
+	    }
+	}
+	export class BoardPinoutProfile {
+	    id: string;
+	    name: string;
+	    boardId: string;
+	    pins: Record<string, number>;
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BoardPinoutProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.boardId = source["boardId"];
+	        this.pins = source["pins"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
+	export class BoardSpec {
+	    id: string;
+	    name: string;
+	    architecture: string;
+	    logicVoltage: string;
+	    flashSummary: string;
+	    flashMethod: string;
+	    flashNotes: string;
+	    slotCapacity: number;
+	    minGpio: number;
+	    maxGpio: number;
+	    inputOnlyPins?: number[];
+	    reservedPins?: number[];
+	    strappingPins?: number[];
+	    supportedModules: string[];
+	    defaultPins: Record<string, number>;
+	
+	    static createFrom(source: any = {}) {
+	        return new BoardSpec(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.architecture = source["architecture"];
+	        this.logicVoltage = source["logicVoltage"];
+	        this.flashSummary = source["flashSummary"];
+	        this.flashMethod = source["flashMethod"];
+	        this.flashNotes = source["flashNotes"];
+	        this.slotCapacity = source["slotCapacity"];
+	        this.minGpio = source["minGpio"];
+	        this.maxGpio = source["maxGpio"];
+	        this.inputOnlyPins = source["inputOnlyPins"];
+	        this.reservedPins = source["reservedPins"];
+	        this.strappingPins = source["strappingPins"];
+	        this.supportedModules = source["supportedModules"];
+	        this.defaultPins = source["defaultPins"];
+	    }
+	}
+	export class BusI2CDevice {
+	    address: number;
+	    addressHex: string;
+	    knownChip?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusI2CDevice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.addressHex = source["addressHex"];
+	        this.knownChip = source["knownChip"];
+	    }
+	}
+	export class BusI2CScanResult {
+	    boardId?: string;
+	    sdaPin: number;
+	    sclPin: number;
+	    clockHz: number;
+	    devices: BusI2CDevice[];
+	    scannedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusI2CScanResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.sdaPin = source["sdaPin"];
+	        this.sclPin = source["sclPin"];
+	        this.clockHz = source["clockHz"];
+	        this.devices = this.convertValues(source["devices"], BusI2CDevice);
+	        this.scannedAt = source["scannedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BusI2CXferRequest {
+	    address: number;
+	    writeHex?: string;
+	    readLen: number;
+	    clockHz: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusI2CXferRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.address = source["address"];
+	        this.writeHex = source["writeHex"];
+	        this.readLen = source["readLen"];
+	        this.clockHz = source["clockHz"];
+	    }
+	}
+	export class BusI2CXferResult {
+	    addressHex: string;
+	    txHex: string;
+	    rxHex: string;
+	    rxAscii: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusI2CXferResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.addressHex = source["addressHex"];
+	        this.txHex = source["txHex"];
+	        this.rxHex = source["rxHex"];
+	        this.rxAscii = source["rxAscii"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class BusOneWireDevice {
+	    romHex: string;
+	    familyCode: number;
+	    familyHex: string;
+	    serialHex: string;
+	    knownDevice: string;
+	    crcOk: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusOneWireDevice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.romHex = source["romHex"];
+	        this.familyCode = source["familyCode"];
+	        this.familyHex = source["familyHex"];
+	        this.serialHex = source["serialHex"];
+	        this.knownDevice = source["knownDevice"];
+	        this.crcOk = source["crcOk"];
+	    }
+	}
+	export class BusOneWireScanResult {
+	    boardId?: string;
+	    pin: number;
+	    devices: BusOneWireDevice[];
+	    scannedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusOneWireScanResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.pin = source["pin"];
+	        this.devices = this.convertValues(source["devices"], BusOneWireDevice);
+	        this.scannedAt = source["scannedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BusSpiTransferRequest {
+	    txHex: string;
+	    clockHz?: number;
+	    mode?: number;
+	    csPin?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusSpiTransferRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.txHex = source["txHex"];
+	        this.clockHz = source["clockHz"];
+	        this.mode = source["mode"];
+	        this.csPin = source["csPin"];
+	    }
+	}
+	export class BusSpiTransferResult {
+	    txHex: string;
+	    rxHex: string;
+	    length: number;
+	    summary?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusSpiTransferResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.txHex = source["txHex"];
+	        this.rxHex = source["rxHex"];
+	        this.length = source["length"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class BusUartXferRequest {
+	    txHex?: string;
+	    txText?: string;
+	    baudRate: number;
+	    timeoutMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusUartXferRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.txHex = source["txHex"];
+	        this.txText = source["txText"];
+	        this.baudRate = source["baudRate"];
+	        this.timeoutMs = source["timeoutMs"];
+	    }
+	}
+	export class BusUartXferResult {
+	    baudRate: number;
+	    txHex: string;
+	    rxHex: string;
+	    rxAscii: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BusUartXferResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.baudRate = source["baudRate"];
+	        this.txHex = source["txHex"];
+	        this.rxHex = source["rxHex"];
+	        this.rxAscii = source["rxAscii"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class CollectorConfig {
+	    autoStartNoUsbMs: number;
+	    subGhzEnabled: boolean;
+	    subGhzFreqsMHz: number[];
+	    subGhzDwellMs: number;
+	    subGhzRssiSquelch: number;
+	    subGhzMinEdges: number;
+	    subGhzSilenceMs: number;
+	    subGhzModulation: string;
+	    irEnabled: boolean;
+	    loRaEnabled: boolean;
+	    loRaFreqMHz: number;
+	    loRaSF: number;
+	    rfidNfcEnabled: boolean;
+	    wifiIntervalSec: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.autoStartNoUsbMs = source["autoStartNoUsbMs"];
+	        this.subGhzEnabled = source["subGhzEnabled"];
+	        this.subGhzFreqsMHz = source["subGhzFreqsMHz"];
+	        this.subGhzDwellMs = source["subGhzDwellMs"];
+	        this.subGhzRssiSquelch = source["subGhzRssiSquelch"];
+	        this.subGhzMinEdges = source["subGhzMinEdges"];
+	        this.subGhzSilenceMs = source["subGhzSilenceMs"];
+	        this.subGhzModulation = source["subGhzModulation"];
+	        this.irEnabled = source["irEnabled"];
+	        this.loRaEnabled = source["loRaEnabled"];
+	        this.loRaFreqMHz = source["loRaFreqMHz"];
+	        this.loRaSF = source["loRaSF"];
+	        this.rfidNfcEnabled = source["rfidNfcEnabled"];
+	        this.wifiIntervalSec = source["wifiIntervalSec"];
+	    }
+	}
+	export class CollectorCounts {
+	    subghz: number;
+	    ir: number;
+	    lora: number;
+	    rfid: number;
+	    wifi: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorCounts(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.subghz = source["subghz"];
+	        this.ir = source["ir"];
+	        this.lora = source["lora"];
+	        this.rfid = source["rfid"];
+	        this.wifi = source["wifi"];
+	    }
+	}
+	export class SignalCapture {
+	    id: string;
+	    kind: string;
+	    name: string;
+	    capturedAt: string;
+	    boardId?: string;
+	    source?: string;
+	    protocol?: string;
+	    address?: string;
+	    command?: string;
+	    rawHex?: string;
+	    carrierHz?: number;
+	    frequencyMHz?: number;
+	    modulation?: string;
+	    rssi?: number;
+	    rawTimingsUs?: number[];
+	    durationMs?: number;
+	    pulseCount?: number;
+	    metadata?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalCapture(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.capturedAt = source["capturedAt"];
+	        this.boardId = source["boardId"];
+	        this.source = source["source"];
+	        this.protocol = source["protocol"];
+	        this.address = source["address"];
+	        this.command = source["command"];
+	        this.rawHex = source["rawHex"];
+	        this.carrierHz = source["carrierHz"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.modulation = source["modulation"];
+	        this.rssi = source["rssi"];
+	        this.rawTimingsUs = source["rawTimingsUs"];
+	        this.durationMs = source["durationMs"];
+	        this.pulseCount = source["pulseCount"];
+	        this.metadata = source["metadata"];
+	    }
+	}
+	export class CollectorImportResult {
+	    path: string;
+	    kind: string;
+	    captures?: SignalCapture[];
+	    rawText?: string;
+	    records: number;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.kind = source["kind"];
+	        this.captures = this.convertValues(source["captures"], SignalCapture);
+	        this.rawText = source["rawText"];
+	        this.records = source["records"];
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CollectorSdEntry {
+	    name: string;
+	    path: string;
+	    size: number;
+	    isDir: boolean;
+	    category?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorSdEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.size = source["size"];
+	        this.isDir = source["isDir"];
+	        this.category = source["category"];
+	    }
+	}
+	export class CollectorStatus {
+	    supported: boolean;
+	    active: boolean;
+	    mode: string;
+	    sdMounted: boolean;
+	    sdCsPin: number;
+	    freeMB: number;
+	    totalMB: number;
+	    activeSession: string;
+	    counts: CollectorCounts;
+	    config: CollectorConfig;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CollectorStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.supported = source["supported"];
+	        this.active = source["active"];
+	        this.mode = source["mode"];
+	        this.sdMounted = source["sdMounted"];
+	        this.sdCsPin = source["sdCsPin"];
+	        this.freeMB = source["freeMB"];
+	        this.totalMB = source["totalMB"];
+	        this.activeSession = source["activeSession"];
+	        this.counts = this.convertValues(source["counts"], CollectorCounts);
+	        this.config = this.convertValues(source["config"], CollectorConfig);
+	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class QuickConnectTarget {
 	    user: string;
 	    address: string;
@@ -1122,6 +1692,179 @@ export namespace core {
 	        this.remoteAddr = source["remoteAddr"];
 	        this.remotePort = source["remotePort"];
 	    }
+	}
+	export class DeckSlotSummary {
+	    slot: number;
+	    occupied: boolean;
+	    name?: string;
+	    kind?: string;
+	    triggerMode?: string;
+	    intervalSec?: number;
+	    sizeBytes?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeckSlotSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.slot = source["slot"];
+	        this.occupied = source["occupied"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.triggerMode = source["triggerMode"];
+	        this.intervalSec = source["intervalSec"];
+	        this.sizeBytes = source["sizeBytes"];
+	    }
+	}
+	export class DeckDeviceInfo {
+	    connected: boolean;
+	    port?: string;
+	    baudRate?: number;
+	    boardId?: string;
+	    boardName?: string;
+	    firmwareVersion?: string;
+	    protocolVersion?: string;
+	    modules?: string[];
+	    pins?: Record<string, number>;
+	    slotCapacity: number;
+	    slots?: DeckSlotSummary[];
+	    captureActive: boolean;
+	    captureKind?: string;
+	    lastHeartbeat?: string;
+	    simulated?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeckDeviceInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.connected = source["connected"];
+	        this.port = source["port"];
+	        this.baudRate = source["baudRate"];
+	        this.boardId = source["boardId"];
+	        this.boardName = source["boardName"];
+	        this.firmwareVersion = source["firmwareVersion"];
+	        this.protocolVersion = source["protocolVersion"];
+	        this.modules = source["modules"];
+	        this.pins = source["pins"];
+	        this.slotCapacity = source["slotCapacity"];
+	        this.slots = this.convertValues(source["slots"], DeckSlotSummary);
+	        this.captureActive = source["captureActive"];
+	        this.captureKind = source["captureKind"];
+	        this.lastHeartbeat = source["lastHeartbeat"];
+	        this.simulated = source["simulated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class DecodedBusFrame {
+	    protocol: string;
+	    channel: number;
+	    startSample: number;
+	    endSample: number;
+	    label: string;
+	    hexValue?: string;
+	    kind?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DecodedBusFrame(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.channel = source["channel"];
+	        this.startSample = source["startSample"];
+	        this.endSample = source["endSample"];
+	        this.label = source["label"];
+	        this.hexValue = source["hexValue"];
+	        this.kind = source["kind"];
+	    }
+	}
+	export class EncodeMessageRequest {
+	    carrier: string;
+	    input: string;
+	    inputFormat: string;
+	    frequencyMHz: number;
+	    bitUs: number;
+	    addressHex: string;
+	    ndefType: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new EncodeMessageRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.carrier = source["carrier"];
+	        this.input = source["input"];
+	        this.inputFormat = source["inputFormat"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.bitUs = source["bitUs"];
+	        this.addressHex = source["addressHex"];
+	        this.ndefType = source["ndefType"];
+	        this.name = source["name"];
+	    }
+	}
+	export class EncodeMessageResult {
+	    carrier: string;
+	    byteCount: number;
+	    hexPayload: string;
+	    bitPreview: string;
+	    summary: string;
+	    capture?: SignalCapture;
+	
+	    static createFrom(source: any = {}) {
+	        return new EncodeMessageResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.carrier = source["carrier"];
+	        this.byteCount = source["byteCount"];
+	        this.hexPayload = source["hexPayload"];
+	        this.bitPreview = source["bitPreview"];
+	        this.summary = source["summary"];
+	        this.capture = this.convertValues(source["capture"], SignalCapture);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class LockoutPolicy {
 	    maxAttemptsPerUser: number;
@@ -2109,6 +2852,108 @@ export namespace core {
 		}
 	}
 	
+	export class FirmwareImageInfo {
+	    id: string;
+	    name: string;
+	    boardId: string;
+	    format: string;
+	    filePath: string;
+	    sizeBytes: number;
+	    exists: boolean;
+	    version?: string;
+	    description?: string;
+	    offsetHex?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FirmwareImageInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.boardId = source["boardId"];
+	        this.format = source["format"];
+	        this.filePath = source["filePath"];
+	        this.sizeBytes = source["sizeBytes"];
+	        this.exists = source["exists"];
+	        this.version = source["version"];
+	        this.description = source["description"];
+	        this.offsetHex = source["offsetHex"];
+	    }
+	}
+	export class FlashRequest {
+	    boardId: string;
+	    method: string;
+	    portOrMount: string;
+	    firmwarePath: string;
+	    baudRate?: number;
+	    offset?: number;
+	    useEsptoolFallback?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FlashRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.method = source["method"];
+	        this.portOrMount = source["portOrMount"];
+	        this.firmwarePath = source["firmwarePath"];
+	        this.baudRate = source["baudRate"];
+	        this.offset = source["offset"];
+	        this.useEsptoolFallback = source["useEsptoolFallback"];
+	    }
+	}
+	export class FlashTargetInfo {
+	    boardId: string;
+	    method: string;
+	    portOrMount: string;
+	    label: string;
+	    ready: boolean;
+	    hint?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FlashTargetInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.method = source["method"];
+	        this.portOrMount = source["portOrMount"];
+	        this.label = source["label"];
+	        this.ready = source["ready"];
+	        this.hint = source["hint"];
+	    }
+	}
+	export class ForgeProtocolRequest {
+	    protocol: string;
+	    addressHex: string;
+	    commandHex: string;
+	    codeHex: string;
+	    frequencyMHz: number;
+	    teUs: number;
+	    toggleBit: boolean;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ForgeProtocolRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.addressHex = source["addressHex"];
+	        this.commandHex = source["commandHex"];
+	        this.codeHex = source["codeHex"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.teUs = source["teUs"];
+	        this.toggleBit = source["toggleBit"];
+	        this.name = source["name"];
+	    }
+	}
 	
 	export class ForwardTunnelStatus {
 	    id: string;
@@ -2387,6 +3232,22 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class GpioPinState {
+	    pin: number;
+	    mode: string;
+	    value: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new GpioPinState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pin = source["pin"];
+	        this.mode = source["mode"];
+	        this.value = source["value"];
+	    }
+	}
 	export class GroupDefaults {
 	    port?: number;
 	    username?: string;
@@ -2565,6 +3426,24 @@ export namespace core {
 	        this.stderrBytes = source["stderrBytes"];
 	        this.truncated = source["truncated"];
 	        this.error = source["error"];
+	    }
+	}
+	export class HidMacroRequest {
+	    name: string;
+	    script: string;
+	    keyDelayMs?: number;
+	    confirmArmed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new HidMacroRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.script = source["script"];
+	        this.keyDelayMs = source["keyDelayMs"];
+	        this.confirmArmed = source["confirmArmed"];
 	    }
 	}
 	
@@ -2834,6 +3713,128 @@ export namespace core {
 	        this.createdAt = source["createdAt"];
 	    }
 	}
+	export class LoRaAirtimeResult {
+	    symbolMs: number;
+	    preambleMs: number;
+	    payloadMs: number;
+	    totalMs: number;
+	    estBitrateBps: number;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoRaAirtimeResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.symbolMs = source["symbolMs"];
+	        this.preambleMs = source["preambleMs"];
+	        this.payloadMs = source["payloadMs"];
+	        this.totalMs = source["totalMs"];
+	        this.estBitrateBps = source["estBitrateBps"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class LoRaConfig {
+	    frequencyMHz: number;
+	    spreadingFactor: number;
+	    bandwidthKHz: number;
+	    codingRate: number;
+	    syncWordHex: string;
+	    txPowerDbm: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoRaConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.spreadingFactor = source["spreadingFactor"];
+	        this.bandwidthKHz = source["bandwidthKHz"];
+	        this.codingRate = source["codingRate"];
+	        this.syncWordHex = source["syncWordHex"];
+	        this.txPowerDbm = source["txPowerDbm"];
+	    }
+	}
+	export class LoRaPacket {
+	    receivedAt: string;
+	    frequencyMHz: number;
+	    rssi: number;
+	    snr: number;
+	    protocol: string;
+	    mtype: string;
+	    devAddr?: string;
+	    fcnt?: number;
+	    fport?: number;
+	    adr?: boolean;
+	    ack?: boolean;
+	    mic?: string;
+	    payloadHex: string;
+	    payloadAscii?: string;
+	    rawHex: string;
+	    securityNote?: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoRaPacket(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.receivedAt = source["receivedAt"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.rssi = source["rssi"];
+	        this.snr = source["snr"];
+	        this.protocol = source["protocol"];
+	        this.mtype = source["mtype"];
+	        this.devAddr = source["devAddr"];
+	        this.fcnt = source["fcnt"];
+	        this.fport = source["fport"];
+	        this.adr = source["adr"];
+	        this.ack = source["ack"];
+	        this.mic = source["mic"];
+	        this.payloadHex = source["payloadHex"];
+	        this.payloadAscii = source["payloadAscii"];
+	        this.rawHex = source["rawHex"];
+	        this.securityNote = source["securityNote"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class LoRaTxRequest {
+	    config: LoRaConfig;
+	    payloadHex?: string;
+	    payloadText?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LoRaTxRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.config = this.convertValues(source["config"], LoRaConfig);
+	        this.payloadHex = source["payloadHex"];
+	        this.payloadText = source["payloadText"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class LocalSshKeyFile {
 	    name: string;
 	    path: string;
@@ -2853,6 +3854,316 @@ export namespace core {
 	    }
 	}
 	
+	export class LogicCaptureRequest {
+	    channels: number;
+	    sampleRateHz: number;
+	    sampleCount: number;
+	    triggerChannel: number;
+	    triggerEdge: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LogicCaptureRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channels = source["channels"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.sampleCount = source["sampleCount"];
+	        this.triggerChannel = source["triggerChannel"];
+	        this.triggerEdge = source["triggerEdge"];
+	    }
+	}
+	export class LogicCaptureResult {
+	    id: string;
+	    capturedAt: string;
+	    boardId?: string;
+	    sampleRateHz: number;
+	    channelCount: number;
+	    channelNames?: string[];
+	    triggerIndex: number;
+	    durationUs: number;
+	    samples: number[];
+	    decodedFrames?: DecodedBusFrame[];
+	
+	    static createFrom(source: any = {}) {
+	        return new LogicCaptureResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.capturedAt = source["capturedAt"];
+	        this.boardId = source["boardId"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.channelCount = source["channelCount"];
+	        this.channelNames = source["channelNames"];
+	        this.triggerIndex = source["triggerIndex"];
+	        this.durationUs = source["durationUs"];
+	        this.samples = source["samples"];
+	        this.decodedFrames = this.convertValues(source["decodedFrames"], DecodedBusFrame);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LogicChannelFingerprint {
+	    channel: number;
+	    name: string;
+	    active: boolean;
+	    transitions: number;
+	    dutyPercent: number;
+	    minPulseUs: number;
+	    maxPulseUs: number;
+	    estFreqHz: number;
+	    likelyType: string;
+	    hint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LogicChannelFingerprint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.name = source["name"];
+	        this.active = source["active"];
+	        this.transitions = source["transitions"];
+	        this.dutyPercent = source["dutyPercent"];
+	        this.minPulseUs = source["minPulseUs"];
+	        this.maxPulseUs = source["maxPulseUs"];
+	        this.estFreqHz = source["estFreqHz"];
+	        this.likelyType = source["likelyType"];
+	        this.hint = source["hint"];
+	    }
+	}
+	
+	export class MifareBlock0Result {
+	    uidHex: string;
+	    bccHex: string;
+	    sakHex: string;
+	    atqaHex: string;
+	    block0Hex: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MifareBlock0Result(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uidHex = source["uidHex"];
+	        this.bccHex = source["bccHex"];
+	        this.sakHex = source["sakHex"];
+	        this.atqaHex = source["atqaHex"];
+	        this.block0Hex = source["block0Hex"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class MifareSectorDump {
+	    sector: number;
+	    keyA?: string;
+	    keyB?: string;
+	    access?: string;
+	    blocks: string[];
+	    locked?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MifareSectorDump(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sector = source["sector"];
+	        this.keyA = source["keyA"];
+	        this.keyB = source["keyB"];
+	        this.access = source["access"];
+	        this.blocks = source["blocks"];
+	        this.locked = source["locked"];
+	    }
+	}
+	export class MifareDumpResult {
+	    uid: string;
+	    atqa: string;
+	    sak: string;
+	    cardType: string;
+	    totalSectors: number;
+	    unlockedSectors: number;
+	    keysTested: number;
+	    sectors: MifareSectorDump[];
+	    mfdHex: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MifareDumpResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.uid = source["uid"];
+	        this.atqa = source["atqa"];
+	        this.sak = source["sak"];
+	        this.cardType = source["cardType"];
+	        this.totalSectors = source["totalSectors"];
+	        this.unlockedSectors = source["unlockedSectors"];
+	        this.keysTested = source["keysTested"];
+	        this.sectors = this.convertValues(source["sectors"], MifareSectorDump);
+	        this.mfdHex = source["mfdHex"];
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class MifareWriteMagicRequest {
+	    magicType: string;
+	    block0Hex: string;
+	    sectorBlocks?: string[];
+	    confirmWrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MifareWriteMagicRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.magicType = source["magicType"];
+	        this.block0Hex = source["block0Hex"];
+	        this.sectorBlocks = source["sectorBlocks"];
+	        this.confirmWrite = source["confirmWrite"];
+	    }
+	}
+	export class SignalBitRange {
+	    startBit: number;
+	    endBit: number;
+	    length: number;
+	    changed: boolean;
+	    bitsA: string;
+	    bitsB?: string;
+	    hexA?: string;
+	    hexB?: string;
+	    hint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalBitRange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startBit = source["startBit"];
+	        this.endBit = source["endBit"];
+	        this.length = source["length"];
+	        this.changed = source["changed"];
+	        this.bitsA = source["bitsA"];
+	        this.bitsB = source["bitsB"];
+	        this.hexA = source["hexA"];
+	        this.hexB = source["hexB"];
+	        this.hint = source["hint"];
+	    }
+	}
+	export class MultiSignalBitRow {
+	    captureId: string;
+	    name: string;
+	    protocol: string;
+	    bitCount: number;
+	    bits: string;
+	    hexBytes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MultiSignalBitRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.captureId = source["captureId"];
+	        this.name = source["name"];
+	        this.protocol = source["protocol"];
+	        this.bitCount = source["bitCount"];
+	        this.bits = source["bits"];
+	        this.hexBytes = source["hexBytes"];
+	    }
+	}
+	export class MultiSignalBitMatrix {
+	    bitCount: number;
+	    changedColumns: string;
+	    staticCount: number;
+	    dynamicCount: number;
+	    staticMaskHex: string;
+	    dynamicMaskHex: string;
+	    rollingVerdict?: string;
+	    rollingNote?: string;
+	    rows: MultiSignalBitRow[];
+	    ranges: SignalBitRange[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MultiSignalBitMatrix(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bitCount = source["bitCount"];
+	        this.changedColumns = source["changedColumns"];
+	        this.staticCount = source["staticCount"];
+	        this.dynamicCount = source["dynamicCount"];
+	        this.staticMaskHex = source["staticMaskHex"];
+	        this.dynamicMaskHex = source["dynamicMaskHex"];
+	        this.rollingVerdict = source["rollingVerdict"];
+	        this.rollingNote = source["rollingNote"];
+	        this.rows = this.convertValues(source["rows"], MultiSignalBitRow);
+	        this.ranges = this.convertValues(source["ranges"], SignalBitRange);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	export class NetworkInterfaceIP {
 	    interface: string;
@@ -2873,6 +4184,24 @@ export namespace core {
 	    }
 	}
 	
+	export class NfcWriteNdefRequest {
+	    recordType: string;
+	    content: string;
+	    language?: string;
+	    confirmWrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new NfcWriteNdefRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.recordType = source["recordType"];
+	        this.content = source["content"];
+	        this.language = source["language"];
+	        this.confirmWrite = source["confirmWrite"];
+	    }
+	}
 	export class NmapImportOptions {
 	    engagementId?: string;
 	    groupId?: string;
@@ -3186,6 +4515,112 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class Nrf24ChannelActivity {
+	    channel: number;
+	    freqMHz: number;
+	    energyHits: number;
+	    addresses?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Nrf24ChannelActivity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.freqMHz = source["freqMHz"];
+	        this.energyHits = source["energyHits"];
+	        this.addresses = source["addresses"];
+	    }
+	}
+	export class Nrf24Packet {
+	    receivedAt: string;
+	    channel: number;
+	    freqMHz: number;
+	    addressHex: string;
+	    dataRate: string;
+	    payloadHex: string;
+	    payloadAscii: string;
+	    crc16Hex: string;
+	    deviceHint: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Nrf24Packet(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.receivedAt = source["receivedAt"];
+	        this.channel = source["channel"];
+	        this.freqMHz = source["freqMHz"];
+	        this.addressHex = source["addressHex"];
+	        this.dataRate = source["dataRate"];
+	        this.payloadHex = source["payloadHex"];
+	        this.payloadAscii = source["payloadAscii"];
+	        this.crc16Hex = source["crc16Hex"];
+	        this.deviceHint = source["deviceHint"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class Nrf24ScanResult {
+	    scannedAt: string;
+	    boardId?: string;
+	    activeChannels: Nrf24ChannelActivity[];
+	    detectedDevices: Nrf24Packet[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Nrf24ScanResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scannedAt = source["scannedAt"];
+	        this.boardId = source["boardId"];
+	        this.activeChannels = this.convertValues(source["activeChannels"], Nrf24ChannelActivity);
+	        this.detectedDevices = this.convertValues(source["detectedDevices"], Nrf24Packet);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Nrf24TxRequest {
+	    channel: number;
+	    addressHex: string;
+	    dataRate: string;
+	    payloadHex?: string;
+	    payloadText?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Nrf24TxRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.addressHex = source["addressHex"];
+	        this.dataRate = source["dataRate"];
+	        this.payloadHex = source["payloadHex"];
+	        this.payloadText = source["payloadText"];
+	    }
+	}
 	
 	export class PaneItem {
 	    id: string;
@@ -3219,6 +4654,82 @@ export namespace core {
 	}
 	
 	
+	export class PassiveIotDevice {
+	    id: string;
+	    protocol: string;
+	    name: string;
+	    ip?: string;
+	    port?: number;
+	    category: string;
+	    vendor?: string;
+	    endpoints?: string[];
+	    details?: string;
+	    securityHints?: string[];
+	    discoveredAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PassiveIotDevice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.protocol = source["protocol"];
+	        this.name = source["name"];
+	        this.ip = source["ip"];
+	        this.port = source["port"];
+	        this.category = source["category"];
+	        this.vendor = source["vendor"];
+	        this.endpoints = source["endpoints"];
+	        this.details = source["details"];
+	        this.securityHints = source["securityHints"];
+	        this.discoveredAt = source["discoveredAt"];
+	    }
+	}
+	export class PassiveIotDiscoveryResult {
+	    scannedAt: string;
+	    source: string;
+	    durationMs: number;
+	    cameraCount: number;
+	    smartIotCount: number;
+	    beaconCount: number;
+	    devices: PassiveIotDevice[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PassiveIotDiscoveryResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scannedAt = source["scannedAt"];
+	        this.source = source["source"];
+	        this.durationMs = source["durationMs"];
+	        this.cameraCount = source["cameraCount"];
+	        this.smartIotCount = source["smartIotCount"];
+	        this.beaconCount = source["beaconCount"];
+	        this.devices = this.convertValues(source["devices"], PassiveIotDevice);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class PayloadFileConfig {
 	    filePath: string;
 	    templateCount: number;
@@ -3330,6 +4841,24 @@ export namespace core {
 		    }
 		    return a;
 		}
+	}
+	export class PinValidationIssue {
+	    role: string;
+	    pin: number;
+	    severity: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PinValidationIssue(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.role = source["role"];
+	        this.pin = source["pin"];
+	        this.severity = source["severity"];
+	        this.message = source["message"];
+	    }
 	}
 	export class PivotBinaryStatus {
 	    tool: string;
@@ -3504,6 +5033,48 @@ export namespace core {
 		}
 	}
 	
+	export class PulseDiffResult {
+	    pulseCountA: number;
+	    pulseCountB: number;
+	    durationDeltaMs: number;
+	    maxDeviationUs: number;
+	    avgDeviationUs: number;
+	    matchPercent: number;
+	    protocolMatches: boolean;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PulseDiffResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pulseCountA = source["pulseCountA"];
+	        this.pulseCountB = source["pulseCountB"];
+	        this.durationDeltaMs = source["durationDeltaMs"];
+	        this.maxDeviationUs = source["maxDeviationUs"];
+	        this.avgDeviationUs = source["avgDeviationUs"];
+	        this.matchPercent = source["matchPercent"];
+	        this.protocolMatches = source["protocolMatches"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class PwmConfig {
+	    pin: number;
+	    freqHz: number;
+	    dutyPct: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PwmConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pin = source["pin"];
+	        this.freqHz = source["freqHz"];
+	        this.dutyPct = source["dutyPct"];
+	    }
+	}
 	
 	export class QuickForwardResult {
 	    tunnelId: string;
@@ -3528,6 +5099,92 @@ export namespace core {
 	        this.targetPort = source["targetPort"];
 	        this.savedRule = source["savedRule"];
 	    }
+	}
+	export class QuickhackCodeBundle {
+	    bridgeJson: string;
+	    arduinoIno: string;
+	    flipperExport: string;
+	    flipperExt: string;
+	    rawSummary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new QuickhackCodeBundle(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bridgeJson = source["bridgeJson"];
+	        this.arduinoIno = source["arduinoIno"];
+	        this.flipperExport = source["flipperExport"];
+	        this.flipperExt = source["flipperExt"];
+	        this.rawSummary = source["rawSummary"];
+	    }
+	}
+	export class QuickhackItem {
+	    id: string;
+	    name: string;
+	    kind: string;
+	    category: string;
+	    builtIn?: boolean;
+	    description: string;
+	    howItWorks: string;
+	    setupNotes?: string;
+	    requiredModules?: string[];
+	    requiredPins?: string[];
+	    action: string;
+	    activeTx?: boolean;
+	    deckSlot?: number;
+	    triggerMode?: string;
+	    intervalSec?: number;
+	    capture?: SignalCapture;
+	    parameters?: Record<string, string>;
+	    tags?: string[];
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new QuickhackItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.category = source["category"];
+	        this.builtIn = source["builtIn"];
+	        this.description = source["description"];
+	        this.howItWorks = source["howItWorks"];
+	        this.setupNotes = source["setupNotes"];
+	        this.requiredModules = source["requiredModules"];
+	        this.requiredPins = source["requiredPins"];
+	        this.action = source["action"];
+	        this.activeTx = source["activeTx"];
+	        this.deckSlot = source["deckSlot"];
+	        this.triggerMode = source["triggerMode"];
+	        this.intervalSec = source["intervalSec"];
+	        this.capture = this.convertValues(source["capture"], SignalCapture);
+	        this.parameters = source["parameters"];
+	        this.tags = source["tags"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class RawTcpConfig {
 	    host: string;
@@ -4035,6 +5692,66 @@ export namespace core {
 	}
 	
 	
+	export class RfidNfcTag {
+	    id: string;
+	    band: string;
+	    standard: string;
+	    uidHex: string;
+	    atqaHex?: string;
+	    sakHex?: string;
+	    facilityCode?: number;
+	    cardNumber?: number;
+	    checksumValid: boolean;
+	    writable: boolean;
+	    ndefType?: string;
+	    ndefSummary?: string;
+	    ndefPayload?: string;
+	    pagesHex?: string[];
+	    rawHex?: string;
+	    readAt?: string;
+	    boardId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RfidNfcTag(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.band = source["band"];
+	        this.standard = source["standard"];
+	        this.uidHex = source["uidHex"];
+	        this.atqaHex = source["atqaHex"];
+	        this.sakHex = source["sakHex"];
+	        this.facilityCode = source["facilityCode"];
+	        this.cardNumber = source["cardNumber"];
+	        this.checksumValid = source["checksumValid"];
+	        this.writable = source["writable"];
+	        this.ndefType = source["ndefType"];
+	        this.ndefSummary = source["ndefSummary"];
+	        this.ndefPayload = source["ndefPayload"];
+	        this.pagesHex = source["pagesHex"];
+	        this.rawHex = source["rawHex"];
+	        this.readAt = source["readAt"];
+	        this.boardId = source["boardId"];
+	    }
+	}
+	export class RfidWriteRequest {
+	    standard: string;
+	    uidHex: string;
+	    confirmWrite: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RfidWriteRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.standard = source["standard"];
+	        this.uidHex = source["uidHex"];
+	        this.confirmWrite = source["confirmWrite"];
+	    }
+	}
 	export class RouteCheckRequest {
 	    routeIds?: string[];
 	    engagementId?: string;
@@ -4235,6 +5952,246 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class SdrDecodedPacket {
+	    id: string;
+	    timestamp: string;
+	    model: string;
+	    protocol?: string;
+	    frequencyMHz: number;
+	    modulation?: string;
+	    rssi?: number;
+	    summary: string;
+	    fields?: Record<string, string>;
+	    rawJson?: string;
+	    capture?: SignalCapture;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrDecodedPacket(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.timestamp = source["timestamp"];
+	        this.model = source["model"];
+	        this.protocol = source["protocol"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.modulation = source["modulation"];
+	        this.rssi = source["rssi"];
+	        this.summary = source["summary"];
+	        this.fields = source["fields"];
+	        this.rawJson = source["rawJson"];
+	        this.capture = this.convertValues(source["capture"], SignalCapture);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SdrExtractRequest {
+	    centerFreqMHz: number;
+	    targetFreqMHz: number;
+	    sampleRateHz: number;
+	    bandwidthHz?: number;
+	    durationMs?: number;
+	    source: string;
+	    tcpAddr?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrExtractRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.centerFreqMHz = source["centerFreqMHz"];
+	        this.targetFreqMHz = source["targetFreqMHz"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.bandwidthHz = source["bandwidthHz"];
+	        this.durationMs = source["durationMs"];
+	        this.source = source["source"];
+	        this.tcpAddr = source["tcpAddr"];
+	    }
+	}
+	export class SdrSpectrumConfig {
+	    centerFreqMHz: number;
+	    sampleRateHz: number;
+	    gainDb: number;
+	    fftSize: number;
+	    source: string;
+	    tcpAddr?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrSpectrumConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.centerFreqMHz = source["centerFreqMHz"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.gainDb = source["gainDb"];
+	        this.fftSize = source["fftSize"];
+	        this.source = source["source"];
+	        this.tcpAddr = source["tcpAddr"];
+	    }
+	}
+	export class SdrStatus {
+	    spectrumRunning: boolean;
+	    rtl433Running: boolean;
+	    activeConfig: SdrSpectrumConfig;
+	    rtl433FreqMHz?: number;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.spectrumRunning = source["spectrumRunning"];
+	        this.rtl433Running = source["rtl433Running"];
+	        this.activeConfig = this.convertValues(source["activeConfig"], SdrSpectrumConfig);
+	        this.rtl433FreqMHz = source["rtl433FreqMHz"];
+	        this.lastError = source["lastError"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SdrSweepConfig {
+	    startFreqMHz: number;
+	    stopFreqMHz: number;
+	    stepMHz: number;
+	    sampleRateHz: number;
+	    source: string;
+	    tcpAddr?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrSweepConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startFreqMHz = source["startFreqMHz"];
+	        this.stopFreqMHz = source["stopFreqMHz"];
+	        this.stepMHz = source["stepMHz"];
+	        this.sampleRateHz = source["sampleRateHz"];
+	        this.source = source["source"];
+	        this.tcpAddr = source["tcpAddr"];
+	    }
+	}
+	export class SdrSweepPoint {
+	    freqMHz: number;
+	    peakDb: number;
+	    noiseDb: number;
+	    snrDb: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrSweepPoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.freqMHz = source["freqMHz"];
+	        this.peakDb = source["peakDb"];
+	        this.noiseDb = source["noiseDb"];
+	        this.snrDb = source["snrDb"];
+	    }
+	}
+	export class SdrSweepResult {
+	    startFreqMHz: number;
+	    stopFreqMHz: number;
+	    stepMHz: number;
+	    source: string;
+	    points: SdrSweepPoint[];
+	    topPeaks: SdrSweepPoint[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrSweepResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startFreqMHz = source["startFreqMHz"];
+	        this.stopFreqMHz = source["stopFreqMHz"];
+	        this.stepMHz = source["stepMHz"];
+	        this.source = source["source"];
+	        this.points = this.convertValues(source["points"], SdrSweepPoint);
+	        this.topPeaks = this.convertValues(source["topPeaks"], SdrSweepPoint);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SdrToolStatus {
+	    rtl433Found: boolean;
+	    rtl433Path?: string;
+	    rtlSdrFound: boolean;
+	    rtlSdrPath?: string;
+	    rtlTcpFound: boolean;
+	    rtlTcpPath?: string;
+	    setupHint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SdrToolStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rtl433Found = source["rtl433Found"];
+	        this.rtl433Path = source["rtl433Path"];
+	        this.rtlSdrFound = source["rtlSdrFound"];
+	        this.rtlSdrPath = source["rtlSdrPath"];
+	        this.rtlTcpFound = source["rtlTcpFound"];
+	        this.rtlTcpPath = source["rtlTcpPath"];
+	        this.setupHint = source["setupHint"];
+	    }
+	}
 	export class SerialAutoDetectResult {
 	    port: string;
 	    baudRate: number;
@@ -4427,6 +6384,350 @@ export namespace core {
 	        this.lhost = source["lhost"];
 	        this.lport = source["lport"];
 	        this.resetTerminal = source["resetTerminal"];
+	    }
+	}
+	export class SignalBitDiffResult {
+	    labelA: string;
+	    labelB: string;
+	    bitCountA: number;
+	    bitCountB: number;
+	    comparedBits: number;
+	    changedBitCount: number;
+	    staticBitCount: number;
+	    similarityPct: number;
+	    bitsA: string;
+	    bitsB: string;
+	    diffMask: string;
+	    hexA: string;
+	    hexB: string;
+	    xorHex: string;
+	    ranges: SignalBitRange[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalBitDiffResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.labelA = source["labelA"];
+	        this.labelB = source["labelB"];
+	        this.bitCountA = source["bitCountA"];
+	        this.bitCountB = source["bitCountB"];
+	        this.comparedBits = source["comparedBits"];
+	        this.changedBitCount = source["changedBitCount"];
+	        this.staticBitCount = source["staticBitCount"];
+	        this.similarityPct = source["similarityPct"];
+	        this.bitsA = source["bitsA"];
+	        this.bitsB = source["bitsB"];
+	        this.diffMask = source["diffMask"];
+	        this.hexA = source["hexA"];
+	        this.hexB = source["hexB"];
+	        this.xorHex = source["xorHex"];
+	        this.ranges = this.convertValues(source["ranges"], SignalBitRange);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	export class SignalDecodedData {
+	    protocol: string;
+	    encoding: string;
+	    bitCount: number;
+	    bits: string;
+	    hexBytes: string;
+	    decimalValues: string;
+	    asciiText: string;
+	    addressSummary?: string;
+	    commandSummary?: string;
+	    thresholdUs?: number;
+	    bit0Timing?: string;
+	    bit1Timing?: string;
+	    bitPeriodUs?: number;
+	    headerTiming?: string;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalDecodedData(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.protocol = source["protocol"];
+	        this.encoding = source["encoding"];
+	        this.bitCount = source["bitCount"];
+	        this.bits = source["bits"];
+	        this.hexBytes = source["hexBytes"];
+	        this.decimalValues = source["decimalValues"];
+	        this.asciiText = source["asciiText"];
+	        this.addressSummary = source["addressSummary"];
+	        this.commandSummary = source["commandSummary"];
+	        this.thresholdUs = source["thresholdUs"];
+	        this.bit0Timing = source["bit0Timing"];
+	        this.bit1Timing = source["bit1Timing"];
+	        this.bitPeriodUs = source["bitPeriodUs"];
+	        this.headerTiming = source["headerTiming"];
+	        this.note = source["note"];
+	    }
+	}
+	export class SignalFrameSummary {
+	    index: number;
+	    burstIndex: number;
+	    startPulse: number;
+	    endPulse: number;
+	    pulseCount: number;
+	    repeatCount: number;
+	    durationMs: number;
+	    bitCount: number;
+	    protocol: string;
+	    encoding: string;
+	    address?: string;
+	    command?: string;
+	    hexBytes: string;
+	    bits: string;
+	    preambleInfo: string;
+	    syncGapUs: number;
+	    unitTimeUs: number;
+	    isRepeatStub?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalFrameSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.burstIndex = source["burstIndex"];
+	        this.startPulse = source["startPulse"];
+	        this.endPulse = source["endPulse"];
+	        this.pulseCount = source["pulseCount"];
+	        this.repeatCount = source["repeatCount"];
+	        this.durationMs = source["durationMs"];
+	        this.bitCount = source["bitCount"];
+	        this.protocol = source["protocol"];
+	        this.encoding = source["encoding"];
+	        this.address = source["address"];
+	        this.command = source["command"];
+	        this.hexBytes = source["hexBytes"];
+	        this.bits = source["bits"];
+	        this.preambleInfo = source["preambleInfo"];
+	        this.syncGapUs = source["syncGapUs"];
+	        this.unitTimeUs = source["unitTimeUs"];
+	        this.isRepeatStub = source["isRepeatStub"];
+	    }
+	}
+	export class SignalImportOptions {
+	    name: string;
+	    kind: string;
+	    frequencyMHz: number;
+	    modulation: string;
+	    channelIndex: number;
+	    invert: boolean;
+	    autoSplit: boolean;
+	    skipAutoCondition: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalImportOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.frequencyMHz = source["frequencyMHz"];
+	        this.modulation = source["modulation"];
+	        this.channelIndex = source["channelIndex"];
+	        this.invert = source["invert"];
+	        this.autoSplit = source["autoSplit"];
+	        this.skipAutoCondition = source["skipAutoCondition"];
+	    }
+	}
+	export class SignalImportResult {
+	    detectedFormat: string;
+	    detectedChannels?: string[];
+	    selectedChannel?: string;
+	    totalEdges: number;
+	    burstCount: number;
+	    autoInverted?: boolean;
+	    autoDemodulatedHz?: number;
+	    primaryCapture: SignalCapture;
+	    captures: SignalCapture[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.detectedFormat = source["detectedFormat"];
+	        this.detectedChannels = source["detectedChannels"];
+	        this.selectedChannel = source["selectedChannel"];
+	        this.totalEdges = source["totalEdges"];
+	        this.burstCount = source["burstCount"];
+	        this.autoInverted = source["autoInverted"];
+	        this.autoDemodulatedHz = source["autoDemodulatedHz"];
+	        this.primaryCapture = this.convertValues(source["primaryCapture"], SignalCapture);
+	        this.captures = this.convertValues(source["captures"], SignalCapture);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SignalStructureAnalysis {
+	    totalPulses: number;
+	    totalBursts: number;
+	    totalFrames: number;
+	    uniqueFrameCount: number;
+	    unitTimeUs: number;
+	    encodingHint: string;
+	    preambleSummary: string;
+	    syncGapUs: number;
+	    bestFrameIndex: number;
+	    frames: SignalFrameSummary[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalStructureAnalysis(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.totalPulses = source["totalPulses"];
+	        this.totalBursts = source["totalBursts"];
+	        this.totalFrames = source["totalFrames"];
+	        this.uniqueFrameCount = source["uniqueFrameCount"];
+	        this.unitTimeUs = source["unitTimeUs"];
+	        this.encodingHint = source["encodingHint"];
+	        this.preambleSummary = source["preambleSummary"];
+	        this.syncGapUs = source["syncGapUs"];
+	        this.bestFrameIndex = source["bestFrameIndex"];
+	        this.frames = this.convertValues(source["frames"], SignalFrameSummary);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SignalTimingStats {
+	    pulseCount: number;
+	    durationMs: number;
+	    markCount: number;
+	    spaceCount: number;
+	    markMinUs: number;
+	    markAvgUs: number;
+	    markMaxUs: number;
+	    spaceMinUs: number;
+	    spaceAvgUs: number;
+	    spaceMaxUs: number;
+	    dutyPercent: number;
+	    estBitrateBps: number;
+	    has38kHzCarrier: boolean;
+	    rawPreview: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SignalTimingStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pulseCount = source["pulseCount"];
+	        this.durationMs = source["durationMs"];
+	        this.markCount = source["markCount"];
+	        this.spaceCount = source["spaceCount"];
+	        this.markMinUs = source["markMinUs"];
+	        this.markAvgUs = source["markAvgUs"];
+	        this.markMaxUs = source["markMaxUs"];
+	        this.spaceMinUs = source["spaceMinUs"];
+	        this.spaceAvgUs = source["spaceAvgUs"];
+	        this.spaceMaxUs = source["spaceMaxUs"];
+	        this.dutyPercent = source["dutyPercent"];
+	        this.estBitrateBps = source["estBitrateBps"];
+	        this.has38kHzCarrier = source["has38kHzCarrier"];
+	        this.rawPreview = source["rawPreview"];
+	    }
+	}
+	export class SmartMeterReading {
+	    standard: string;
+	    manufacturer: string;
+	    serialNumber: string;
+	    deviceType: string;
+	    version: number;
+	    controlField: string;
+	    accessNumber: number;
+	    encrypted: boolean;
+	    encryptionMode: string;
+	    readings?: string[];
+	    rawHex: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SmartMeterReading(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.standard = source["standard"];
+	        this.manufacturer = source["manufacturer"];
+	        this.serialNumber = source["serialNumber"];
+	        this.deviceType = source["deviceType"];
+	        this.version = source["version"];
+	        this.controlField = source["controlField"];
+	        this.accessNumber = source["accessNumber"];
+	        this.encrypted = source["encrypted"];
+	        this.encryptionMode = source["encryptionMode"];
+	        this.readings = source["readings"];
+	        this.rawHex = source["rawHex"];
+	        this.summary = source["summary"];
 	    }
 	}
 	
@@ -5089,6 +7390,188 @@ export namespace core {
 	        this.conflictCount = source["conflictCount"];
 	    }
 	}
+	export class WiegandFrame {
+	    bitLength: number;
+	    format: string;
+	    facilityCode: number;
+	    cardNumber: number;
+	    rawHex: string;
+	    rawBits: string;
+	    parityValid: boolean;
+	    evenParityOk: boolean;
+	    oddParityOk: boolean;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WiegandFrame(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bitLength = source["bitLength"];
+	        this.format = source["format"];
+	        this.facilityCode = source["facilityCode"];
+	        this.cardNumber = source["cardNumber"];
+	        this.rawHex = source["rawHex"];
+	        this.rawBits = source["rawBits"];
+	        this.parityValid = source["parityValid"];
+	        this.evenParityOk = source["evenParityOk"];
+	        this.oddParityOk = source["oddParityOk"];
+	        this.summary = source["summary"];
+	    }
+	}
+	export class WiegandTxRequest {
+	    bitLength: number;
+	    facilityCode: number;
+	    cardNumber: number;
+	    rawBits?: string;
+	    pulseUs: number;
+	    intervalUs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WiegandTxRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bitLength = source["bitLength"];
+	        this.facilityCode = source["facilityCode"];
+	        this.cardNumber = source["cardNumber"];
+	        this.rawBits = source["rawBits"];
+	        this.pulseUs = source["pulseUs"];
+	        this.intervalUs = source["intervalUs"];
+	    }
+	}
+	export class WifiAccessPoint {
+	    bssid: string;
+	    ssid: string;
+	    hidden: boolean;
+	    channel: number;
+	    band: string;
+	    freqMHz: number;
+	    rssi: number;
+	    security: string;
+	    pmf: string;
+	    wpsEnabled: boolean;
+	    riskLevel: string;
+	    auditNotes?: string[];
+	    source?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiAccessPoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bssid = source["bssid"];
+	        this.ssid = source["ssid"];
+	        this.hidden = source["hidden"];
+	        this.channel = source["channel"];
+	        this.band = source["band"];
+	        this.freqMHz = source["freqMHz"];
+	        this.rssi = source["rssi"];
+	        this.security = source["security"];
+	        this.pmf = source["pmf"];
+	        this.wpsEnabled = source["wpsEnabled"];
+	        this.riskLevel = source["riskLevel"];
+	        this.auditNotes = source["auditNotes"];
+	        this.source = source["source"];
+	    }
+	}
+	export class WifiAuditSummary {
+	    scannedAt: string;
+	    source: string;
+	    interface?: string;
+	    totalAps: number;
+	    band24Count: number;
+	    band5Count: number;
+	    weakSecurityCount: number;
+	    pmfProtectedCount: number;
+	    accessPoints: WifiAccessPoint[];
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiAuditSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scannedAt = source["scannedAt"];
+	        this.source = source["source"];
+	        this.interface = source["interface"];
+	        this.totalAps = source["totalAps"];
+	        this.band24Count = source["band24Count"];
+	        this.band5Count = source["band5Count"];
+	        this.weakSecurityCount = source["weakSecurityCount"];
+	        this.pmfProtectedCount = source["pmfProtectedCount"];
+	        this.accessPoints = this.convertValues(source["accessPoints"], WifiAccessPoint);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class WifiDeauthRequest {
+	    bssid: string;
+	    clientMac?: string;
+	    channel: number;
+	    count: number;
+	    reasonCode?: number;
+	    confirmDeauth: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiDeauthRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bssid = source["bssid"];
+	        this.clientMac = source["clientMac"];
+	        this.channel = source["channel"];
+	        this.count = source["count"];
+	        this.reasonCode = source["reasonCode"];
+	        this.confirmDeauth = source["confirmDeauth"];
+	    }
+	}
+	export class WifiDeauthResult {
+	    bssid: string;
+	    clientMac: string;
+	    channel: number;
+	    reasonCode: number;
+	    framesSent: number;
+	    broadcast: boolean;
+	    executedAt: string;
+	    source: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiDeauthResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.bssid = source["bssid"];
+	        this.clientMac = source["clientMac"];
+	        this.channel = source["channel"];
+	        this.reasonCode = source["reasonCode"];
+	        this.framesSent = source["framesSent"];
+	        this.broadcast = source["broadcast"];
+	        this.executedAt = source["executedAt"];
+	        this.source = source["source"];
+	    }
+	}
 	export class WinrmConnectRequest {
 	    profileId?: string;
 	    hostId?: string;
@@ -5247,6 +7730,28 @@ export namespace core {
 	        this.durationMs = source["durationMs"];
 	    }
 	}
+	export class WirelessHostStatus {
+	    linuxHost: boolean;
+	    iwFound: boolean;
+	    bluetoothctlFound: boolean;
+	    wirelessInterfaces: string[];
+	    bluetoothAdapters: string[];
+	    setupHint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WirelessHostStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.linuxHost = source["linuxHost"];
+	        this.iwFound = source["iwFound"];
+	        this.bluetoothctlFound = source["bluetoothctlFound"];
+	        this.wirelessInterfaces = source["wirelessInterfaces"];
+	        this.bluetoothAdapters = source["bluetoothAdapters"];
+	        this.setupHint = source["setupHint"];
+	    }
+	}
 	
 	export class WorkspaceState {
 	    version: number;
@@ -5267,6 +7772,64 @@ export namespace core {
 	        this.tabs = this.convertValues(source["tabs"], TabItem);
 	        this.autoRestore = source["autoRestore"];
 	        this.savedAt = this.convertValues(source["savedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ZigbeeChannelReport {
+	    channel: number;
+	    freqMHz: number;
+	    energyDbm: number;
+	    panIds?: string[];
+	    beaconCount: number;
+	    protocolHint: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ZigbeeChannelReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.channel = source["channel"];
+	        this.freqMHz = source["freqMHz"];
+	        this.energyDbm = source["energyDbm"];
+	        this.panIds = source["panIds"];
+	        this.beaconCount = source["beaconCount"];
+	        this.protocolHint = source["protocolHint"];
+	    }
+	}
+	export class ZigbeeScanResult {
+	    boardId?: string;
+	    scannedAt: string;
+	    channels: ZigbeeChannelReport[];
+	    totalBeacons: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ZigbeeScanResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.boardId = source["boardId"];
+	        this.scannedAt = source["scannedAt"];
+	        this.channels = this.convertValues(source["channels"], ZigbeeChannelReport);
+	        this.totalBeacons = source["totalBeacons"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

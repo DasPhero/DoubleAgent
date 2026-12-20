@@ -1,0 +1,5 @@
+(version 1)
+# Hand-solderable thermal reliefs: one resolved spoke into a GND pour is enough.
+(rule "thermal_min_spokes"
+  (condition "A.Type == 'Pad'")
+  (constraint min_resolved_spokes 1))

@@ -1,0 +1,30 @@
+Qty,References,Value,Footprint,Notes
+4,C4 C5 C6 C7,10uF/16V,Capacitor_THT:CP_Radial_D5.0mm_P2.00mm,
+1,C8,22uF/10V,Capacitor_THT:CP_Radial_D5.0mm_P2.00mm,
+4,C1 C2 C3 C9,100nF,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,
+3,D1 D2 D3,1N5819,Diode_THT:D_DO-41_SOD81_P7.62mm_Horizontal,
+1,F1,MF-RHT050 (0.5A),Fuse:Fuse_Bourns_MF-RHT050,
+1,J1,PWR_IN,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,1=5V in (via D3)  2=GND  3=3V3 (test / external buck if U3 not fitted)  4=GND
+1,J2,CC1101,Connector_PinHeader_2.54mm:PinHeader_1x07_P2.54mm_Vertical,
+1,J3,LoRa_SX1276,Connector_PinHeader_2.54mm:PinHeader_1x08_P2.54mm_Vertical,
+1,J4,MicroSD_SPI,Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical,Use a 3.3 V SD module WITHOUT level shifter (shared SPI MISO)
+1,J5,PN532_I2C,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,Pin order = Elechouse PN532 V3 I2C header (GND VCC SDA SCL)
+1,J6,RDM6300,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,
+1,J7,IR_RX_TX,Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical,"1=VS 2=GND 3=OUT of TSOP4838/VS1838B, 4/5 = IR LED anode/cathode"
+1,J8,nRF24L01+,Connector_PinSocket_2.54mm:PinSocket_2x04_P2.54mm_Vertical,"Standard nRF24L01+ 2x4 pinout, module plugs in directly"
+1,J9,EXT1_LOGIC,Connector_PinSocket_2.54mm:PinSocket_1x10_P2.54mm_Horizontal,Right-angle female socket at the north edge (Flipper style)
+1,J10,EXT2_BUS,Connector_PinSocket_2.54mm:PinSocket_1x12_P2.54mm_Horizontal,Right-angle female socket at the north edge (Flipper style)
+1,J11,PANEL_BTN,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,Off-board panel push buttons (parallel to SW1/SW2)
+1,J12,ESP_SPARE,Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical,Free ESP32-C6 GPIOs (IO5 = strapping pin MTDI)
+1,Q1,BC547,Package_TO_SOT_THT:TO-92_Inline,TO-92 C-B-E. A 2N2222A (E-B-C!) must be rotated 180 deg
+5,R1 R2 R3 R4 R5,10k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,
+2,R6 R8,1k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+1,R7,2k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+1,R9,100,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,
+5,R10 R11 R12 R13 R14,4.7k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,R13 R14: Optional if the PN532 board already has I2C pull-ups
+8,R15 R16 R17 R18 R19 R20 R21 R22,1k,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,EXT1 series protection
+1,SW1,ESP_BTN,Button_Switch_THT:SW_PUSH_6mm,Parallel to the DevKit BOOT button (GPIO9 strapping pin)
+1,SW2,PICO_BTN,Button_Switch_THT:SW_PUSH_6mm,
+1,U1,ESP32-C6-DevKitC-1,cyberbox:ESP32-C6-DevKitC-1_Socket,Plug-in module on 2x 1x16 female sockets (22.86 mm row pitch)
+1,U2,Raspberry Pi Pico,cyberbox:RPi_Pico_Socket_USB-Down,"Plug-in module on 2x 1x20 female sockets (17.78 mm row pitch), USB facing board edge"
+1,U3,LM1117T-3.3,Package_TO_SOT_THT:TO-220-3_Vertical,800 mA LDO; alt: 3.3 V buck module on J1-3

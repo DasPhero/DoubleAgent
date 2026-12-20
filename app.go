@@ -19,6 +19,9 @@ import (
 
 	"doubleagent/backend/apiclient"
 	"doubleagent/backend/core"
+	"doubleagent/backend/cyberdeck"
+	"doubleagent/backend/flasher"
+	"doubleagent/backend/sdr"
 	"doubleagent/backend/data"
 	"doubleagent/backend/health"
 	"doubleagent/backend/hexrunner"
@@ -79,6 +82,7 @@ type App struct {
 	findingTemplatesFilePath    string
 	evidenceTemplatesFilePath   string
 	reportTemplatesFilePath     string
+	quickhacksFilePath          string
 	stagingDirPath              string
 	managedListeners            map[string]*managedListenerInstance
 	fileServers                 map[string]*transfer.ManagedServer
@@ -87,6 +91,9 @@ type App struct {
 	winrmSessions               map[string]*winrm.ManagedSession
 	apiClient                   *apiclient.Client
 	hexRunner                   *hexrunner.Runner
+	cyberdeckMgr                *cyberdeck.Manager
+	flasherMgr                  *flasher.Manager
+	sdrEngine                   *sdr.Engine
 
 	remoteDaemonMu       sync.Mutex
 	remoteDaemonClient   *remotedaemon.Client
@@ -519,6 +526,12 @@ func (a *App) shutdown(ctx context.Context) {
 	for _, r := range rawSessions {
 		_ = r.Close()
 	}
+	if a.cyberdeckMgr != nil {
+		_ = a.cyberdeckMgr.Disconnect()
+	}
+	if a.sdrEngine != nil {
+		a.sdrEngine.Close()
+	}
 	if a.pivotMgr != nil {
 		a.pivotMgr.StopAll()
 	}
@@ -583,6 +596,7 @@ func (a *App) UnlockVault(masterPassword string) error {
 	if err := a.vaultStore.Unlock(a.ctx, masterPassword); err != nil {
 		return err
 	}
+	_ = a.migrateQuickhacksIntoVault(a.ctx) // best effort: the buffer stays if migration fails
 	a.emit(a.ctx, "vault:locked", false)
 	return nil
 }
@@ -602,6 +616,7 @@ func (a *App) UnlockVaultWithHello() error {
 	if err := a.vaultStore.UnlockWithQuickUnlock(a.ctx); err != nil {
 		return err
 	}
+	_ = a.migrateQuickhacksIntoVault(a.ctx)
 	a.emit(a.ctx, "vault:locked", false)
 	return nil
 }

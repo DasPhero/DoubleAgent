@@ -465,7 +465,7 @@ globe arrow-right arrow-left arrow-left-right return pivot-hop`.
   `App.tsx`) over a **single shared** art layer
   ([`TerminalBackground.tsx`](../frontend/src/components/TerminalBackground.tsx),
   [`styles.css:1394`](../frontend/src/styles.css#L1394)). Treatments: `none`, `minimal`,
-  `grid`, `pulse`, `watermark`, `matrix`. Art draws in `currentColor` / theme tokens so it
+  `grid`, `pulse`, `watermark`, `matrix`, `radar`, `mesh`, `horizon`, `circuit`, `topo`, `hex`. Art draws in `currentColor` / theme tokens so it
   re-tints.
 - **Never** render terminal output or notes as HTML (AGENTS.md rule 2): write to xterm or
   to text nodes only.
@@ -528,6 +528,11 @@ borders, shadows, fonts or radii. If you need any of those twice, it's a class i
 | `viper` | Viper | `#aaff00` | `#bef264` | Acid green on near-black |
 | `voltage` | Voltage | `#2f9bff` | `#ffe014` | Electric blue, gold fills, lemon text |
 | `plasma` | Plasma | `#ff2b4e` | `#22d3ee` | Red chrome / teal content duotone |
+| `spectre` | Spectre (Mono) | `#e2e8f0` | `#cbd5e1` | Zero-glare stealth obsidian + brushed titanium |
+| `phantom` | Phantom | `#a855f7` | `#ddd6fe` | Ultraviolet / electric lavender on deep indigo |
+| `ember` | Ember | `#ff6b2b` | `#fed7aa` | Warm industrial copper / molten orange |
+| `glacier` | Glacier | `#7dd3fc` | `#e0f2fe` | Aerospace MFD ice-blue over arctic slate |
+| `nordic` | Nordic | `#88c0d0` | `#a3be8c` | Low-fatigue Nord frost & sage over dark slate |
 
 ---
 

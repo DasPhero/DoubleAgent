@@ -117,6 +117,7 @@ func TestSerial_HardwareIdentification_F23(t *testing.T) {
 		expectedType string
 	}{
 		{"USB\\VID_303A&PID_1001&REV_0102", "ESP32-S3/C3 (USB JTAG / Serial CDC)", "Microcontroller"},
+		{"USB\\VID_303A&PID_4001", "ESP32-C6 (USB JTAG / Serial CDC)", "Microcontroller"},
 		{"USB\\VID_1A86&PID_7523", "WCH CH340 USB-to-Serial", "USB-UART Adapter"},
 		{"USB\\VID_1A86&PID_55D3", "WCH CH343 High-Speed USB-Serial", "USB-UART Adapter"},
 		{"USB\\VID_1A86&PID_55D4", "WCH CH347 High-Speed USB UART/SPI/I2C/JTAG", "Multi-Protocol Bridge"},
@@ -125,6 +126,9 @@ func TestSerial_HardwareIdentification_F23(t *testing.T) {
 		{"USB\\VID_0403&PID_6014", "FTDI FT232H Single High-Speed USB UART/SPI/I2C (MPSSE)", "Multi-Protocol Bridge"},
 		{"USB\\VID_2341&PID_0043", "Arduino Uno (CDC-ACM)", "Microcontroller"},
 		{"USB\\VID_2E8A&PID_0003", "Raspberry Pi Pico (RP2040 CDC)", "Microcontroller"},
+		{"USB\\VID_2E8A&PID_000F", "Raspberry Pi Pico 2 (RP2350 CDC)", "Microcontroller"},
+		{"USB\\VID_0BDA&PID_2838", "RTL-SDR (RTL2832U)", "SDR Receiver"},
+		{"USB\\VID_0E8D&PID_7610", "ALFA AWUS036ACHM (MediaTek MT7610U)", "Wi-Fi Adapter"},
 		{"USB\\VID_0483&PID_5740", "STM32 Virtual COM Port", "Microcontroller"},
 		{"UNKNOWN_DEVICE_ID", "", "Serial Device"},
 	}
