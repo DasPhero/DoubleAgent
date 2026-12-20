@@ -14415,6 +14415,51 @@ body.perf-low-latency .terminal-bg-layer {
   display: flex;
 }
 
+/* Live Probe Preview Strip */
+.webrecon-preview-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0.34rem 0.6rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-left: 2px solid var(--accent-bright);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+.webrecon-preview-strip.is-warn {
+  border-left-color: var(--hud-amber);
+  border-color: rgba(245, 158, 11, 0.38);
+  color: #fbbf24;
+}
+
+.webrecon-preview-label {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--accent-bright);
+}
+
+.webrecon-preview-strip.is-warn .webrecon-preview-label {
+  color: #fbbf24;
+}
+
+.webrecon-preview-code {
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.webrecon-preview-note {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.66rem;
+}
+
 .webrecon-custom-textarea,
 .webrecon-body-textarea {
   width: 100%;

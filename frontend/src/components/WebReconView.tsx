@@ -92,6 +92,15 @@ function parseExtList(raw: string): string[] {
     .filter(Boolean);
 }
 
+function stripFuzzPlaceholder(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return trimmed;
+  return trimmed
+    .replace(/\/\?FUZZ=1$/i, '')
+    .replace(/\?FUZZ=1$/i, '')
+    .replace(/\/FUZZ$/i, '');
+}
+
 function shellQuoteClient(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
@@ -350,30 +359,61 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
       if (meta && wordlistSource === 'builtin') {
         setWordlistId(meta.defaultWordlistId);
       }
+
+      const cleaned = stripFuzzPlaceholder(target);
+
       if (nextMode === 'subdomain') {
-        if (activeTargetDomain) {
-          setTarget(activeTargetDomain);
-          setDomain(activeTargetDomain);
-        } else if (target.includes('://')) {
+        if (cleaned.includes('://')) {
           try {
-            const host = new URL(target).hostname;
+            const host = new URL(cleaned).hostname;
             if (host && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
               setTarget(host);
               setDomain(host);
+            } else if (domain.trim()) {
+              setTarget(domain.trim());
+            } else if (activeTargetDomain) {
+              setTarget(activeTargetDomain);
+              setDomain(activeTargetDomain);
+            } else {
+              setTarget('');
             }
           } catch {
-            // keep current target
+            if (domain.trim()) setTarget(domain.trim());
           }
+        } else if (!cleaned && (domain.trim() || activeTargetDomain)) {
+          const d = domain.trim() || activeTargetDomain || '';
+          setTarget(d);
+          setDomain(d);
         }
-      } else if (nextMode === 'fuzz' && !target.includes('FUZZ')) {
-        const base = target.replace(/\/+$/, '');
-        if (base.startsWith('http://') || base.startsWith('https://')) {
-          setTarget(`${base}/?FUZZ=1`);
+      } else if (nextMode === 'subdir' || nextMode === 'vhost') {
+        // Strip any FUZZ placeholder left over from URL / FUZZ mode and ensure http(s):// scheme
+        if (cleaned && !cleaned.includes('://')) {
+          setTarget(`https://${cleaned}`);
+          if (nextMode === 'vhost' && !domain.trim() && !/^\d+\.\d+\.\d+\.\d+$/.test(cleaned)) {
+            setDomain(cleaned);
+          }
+        } else {
+          setTarget(cleaned);
+        }
+      } else if (nextMode === 'fuzz') {
+        const hasFuzzAnywhere =
+          target.includes('FUZZ') ||
+          body.includes('FUZZ') ||
+          headers.some((h) => h.enabled && (h.key.includes('FUZZ') || h.value.includes('FUZZ')));
+        if (!hasFuzzAnywhere) {
+          let base = cleaned;
+          if (base && !base.includes('://')) {
+            base = `https://${base}`;
+          }
+          base = base.replace(/\/+$/, '');
+          if (base.startsWith('http://') || base.startsWith('https://')) {
+            setTarget(`${base}/?FUZZ=1`);
+          }
         }
       }
       setFeedback(null);
     },
-    [activeTargetDomain, target, wordlistSource]
+    [activeTargetDomain, body, domain, headers, target, wordlistSource]
   );
 
   const handleFillEngagementTarget = useCallback(() => {
@@ -795,6 +835,55 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
   const currentModeMeta = MODE_META.find((m) => m.id === mode) || MODE_META[0];
   const isSubdomainMode = (activeScan?.mode || mode) === 'subdomain';
 
+  const probePreview = useMemo(() => {
+    const cleanTarget = target.trim();
+    const cleanDomain = domain.trim();
+    if (mode === 'subdir') {
+      const base = (cleanTarget || 'https://target.local').replace(/\/+$/, '');
+      const exts = parseExtList(extensionsText).map((e) => (e.startsWith('.') ? e : `.${e}`));
+      const extras: string[] = [];
+      if (exts.length > 0) extras.push(`extensions: ${exts.join(', ')}`);
+      if (recursion) extras.push(`recursive depth ${recursionDepth}`);
+      return {
+        text: `${method} ${base}/<word>`,
+        note: extras.length > 0 ? extras.join(' · ') : 'appends each wordlist entry to the path',
+        warn: false,
+      };
+    }
+    if (mode === 'subdomain') {
+      const dom = cleanTarget || cleanDomain || 'corp.local';
+      const resolverLabel = dnsServer.trim() ? `DNS ${dnsServer.trim()}` : 'System DNS';
+      return {
+        text: `DNS A / AAAA / CNAME  <word>.${dom}`,
+        note: `via ${resolverLabel}`,
+        warn: false,
+      };
+    }
+    if (mode === 'vhost') {
+      const ep = cleanTarget || 'https://10.10.10.15';
+      const dom = cleanDomain || 'corp.local';
+      return {
+        text: `${method} ${ep}   [Host: <word>.${dom}]`,
+        note: 'rotates the HTTP Host header against the endpoint',
+        warn: !cleanDomain && /^\s*https?:\/\/\d+\.\d+\.\d+\.\d+/.test(ep),
+      };
+    }
+    const fuzzLocations: string[] = [];
+    if (cleanTarget.includes('FUZZ')) fuzzLocations.push('URL');
+    if (headers.some((h) => h.enabled && (h.key.includes('FUZZ') || h.value.includes('FUZZ')))) {
+      fuzzLocations.push('Header');
+    }
+    if (body.includes('FUZZ')) fuzzLocations.push('Body');
+    return {
+      text: `${method} ${cleanTarget || 'https://target.local/?FUZZ=1'}`,
+      note:
+        fuzzLocations.length > 0
+          ? `replaces FUZZ in: ${fuzzLocations.join(' + ')}`
+          : 'Add FUZZ in the URL, a custom header, or the request body',
+      warn: fuzzLocations.length === 0,
+    };
+  }, [body, dnsServer, domain, extensionsText, headers, method, mode, recursion, recursionDepth, target]);
+
   return (
     <section className="webrecon-view" aria-label="Web Recon and Fuzzer">
       {/* 1. Tactical HUD Header */}
@@ -904,8 +993,22 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
           )}
 
           <div className="webrecon-field-grow">
-            <label className="cyber-label" htmlFor="webrecon-target-input">
-              {mode === 'subdomain' ? 'ROOT DOMAIN' : mode === 'vhost' ? 'ENDPOINT URL' : mode === 'fuzz' ? 'TARGET URL (CONTAINS FUZZ)' : 'TARGET BASE URL'}
+            <label
+              className="cyber-label"
+              htmlFor="webrecon-target-input"
+              title={
+                mode === 'fuzz'
+                  ? 'Place FUZZ anywhere in the URL path, query string, custom headers, or request body.'
+                  : undefined
+              }
+            >
+              {mode === 'subdomain'
+                ? 'ROOT DOMAIN'
+                : mode === 'vhost'
+                  ? 'ENDPOINT URL'
+                  : mode === 'fuzz'
+                    ? 'TARGET URL (FUZZ MARKER)'
+                    : 'TARGET BASE URL'}
             </label>
             <input
               id="webrecon-target-input"
@@ -919,8 +1022,12 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
 
           {mode === 'vhost' && (
             <div className="webrecon-field-mid">
-              <label className="cyber-label" htmlFor="webrecon-domain-input">
-                VHOST DOMAIN (FUZZ.DOMAIN)
+              <label
+                className="cyber-label"
+                htmlFor="webrecon-domain-input"
+                title="Base domain appended to each wordlist entry in the HTTP Host header (<word>.<domain>)."
+              >
+                BASE DOMAIN
               </label>
               <input
                 id="webrecon-domain-input"
@@ -1110,34 +1217,43 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
 
           {/* Quick Switches */}
           <div className="webrecon-quick-switches">
-            <label className="webrecon-toggle-chip">
+            <label
+              className="webrecon-toggle-chip"
+              title="Auto-Calibrate (ffuf -ac): sends 2 random canary probes before scanning to automatically filter soft-404 pages, default VHosts, or wildcard DNS responses."
+            >
               <input
                 type="checkbox"
                 checked={autoCalibrate}
                 onChange={(e) => setAutoCalibrate(e.target.checked)}
               />
-              <span>AUTO-CAL (-ac)</span>
+              <span>AUTO-CALIBRATE</span>
             </label>
 
             {mode === 'subdir' && (
-              <label className="webrecon-toggle-chip">
+              <label
+                className="webrecon-toggle-chip"
+                title="Recursive Directory Scan: automatically scans inside discovered subdirectories up to the configured depth (1-4)."
+              >
                 <input
                   type="checkbox"
                   checked={recursion}
                   onChange={(e) => setRecursion(e.target.checked)}
                 />
-                <span>RECURSE (D{recursionDepth})</span>
+                <span>RECURSE · DEPTH {recursionDepth}</span>
               </label>
             )}
 
             {mode !== 'subdomain' && (
-              <label className="webrecon-toggle-chip">
+              <label
+                className="webrecon-toggle-chip"
+                title="Ignore self-signed or expired HTTPS certificates (equivalent to curl -k)."
+              >
                 <input
                   type="checkbox"
                   checked={tlsSkipVerify}
                   onChange={(e) => setTlsSkipVerify(e.target.checked)}
                 />
-                <span>SKIP TLS</span>
+                <span>SKIP TLS VERIFY</span>
               </label>
             )}
 
@@ -1152,6 +1268,14 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
               <CyberIcon name={showAdvanced ? 'chevron-up' : 'chevron-down'} size={12} />
             </button>
           </div>
+        </div>
+
+        {/* Live Probe Preview Strip */}
+        <div className={`webrecon-preview-strip ${probePreview.warn ? 'is-warn' : ''}`}>
+          <CyberIcon name={probePreview.warn ? 'warning' : 'eye'} size={12} />
+          <span className="webrecon-preview-label">PROBE:</span>
+          <code className="webrecon-preview-code">{probePreview.text}</code>
+          <span className="webrecon-preview-note">{probePreview.note}</span>
         </div>
 
         {/* Custom Wordlist Textarea (inline when CUSTOM selected) */}
@@ -1236,8 +1360,12 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
               {mode === 'subdir' && (
                 <div className="webrecon-adv-grid-2">
                   <div>
-                    <label className="cyber-label" htmlFor="wr-extensions">
-                      EXTENSIONS (.php,.bak)
+                    <label
+                      className="cyber-label"
+                      htmlFor="wr-extensions"
+                      title="Optional comma-separated file extensions appended to each wordlist word (empty by default). Example: .php,.bak,.json"
+                    >
+                      EXTENSIONS (OPTIONAL)
                     </label>
                     <input
                       id="wr-extensions"
@@ -1245,11 +1373,15 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
                       className="cyber-hud-input"
                       value={extensionsText}
                       onChange={(e) => setExtensionsText(e.target.value)}
-                      placeholder=".php,.bak,.json,.txt"
+                      placeholder="e.g. .php, .bak, .json (empty = none)"
                     />
                   </div>
                   <div>
-                    <label className="cyber-label" htmlFor="wr-depth">
+                    <label
+                      className="cyber-label"
+                      htmlFor="wr-depth"
+                      title="Maximum folder nesting depth when Recursive Directory Scan is enabled (1-4)."
+                    >
                       RECURSION DEPTH (1-4)
                     </label>
                     <input

@@ -184,7 +184,7 @@ describe('WebReconView (F-51)', () => {
     expect(screen.getByText('/noise')).toBeTruthy();
   });
 
-  it('switches cleanly between SUBDOMAIN, VHOST, and FUZZ modes and exports ffuf command', async () => {
+  it('switches cleanly between SUBDOMAIN, VHOST, and FUZZ modes without leaking FUZZ into SUBDIR and exports ffuf command', async () => {
     render(
       <WebReconView
         activeEngagementId="eng-1"
@@ -199,16 +199,25 @@ describe('WebReconView (F-51)', () => {
     fireEvent.click(screen.getByRole('button', { name: /SUBDOMAIN/i }));
     expect(screen.getByLabelText('ROOT DOMAIN')).toBeTruthy();
     expect(screen.getByLabelText('DNS RESOLVER (OPTIONAL)')).toBeTruthy();
+    expect(screen.getByText(/DNS A \/ AAAA \/ CNAME/i)).toBeTruthy();
 
     // Switch to VHOST mode
     fireEvent.click(screen.getByRole('button', { name: /VHOST/i }));
-    expect(screen.getByLabelText('VHOST DOMAIN (FUZZ.DOMAIN)')).toBeTruthy();
+    expect(screen.getByLabelText('BASE DOMAIN')).toBeTruthy();
+    expect(screen.getByText(/\[Host: <word>\.corp\.local\]/i)).toBeTruthy();
 
-    // Switch to URL / FUZZ mode and export FFUF
+    // Switch to URL / FUZZ mode (appends /?FUZZ=1) and export FFUF
     fireEvent.click(screen.getByRole('button', { name: /URL \/ FUZZ/i }));
-    expect(screen.getByLabelText('TARGET URL (CONTAINS FUZZ)')).toBeTruthy();
+    const fuzzInput = screen.getByLabelText('TARGET URL (FUZZ MARKER)') as HTMLInputElement;
+    expect(fuzzInput.value).toContain('FUZZ=1');
 
     fireEvent.click(screen.getByRole('button', { name: /FFUF/i }));
     await waitFor(() => expect(exportCmdMock).toHaveBeenCalledTimes(1));
+
+    // Switch back to SUBDIR: /?FUZZ=1 must be stripped cleanly
+    fireEvent.click(screen.getByRole('button', { name: /SUBDIR/i }));
+    const subdirInput = screen.getByLabelText('TARGET BASE URL') as HTMLInputElement;
+    expect(subdirInput.value).not.toContain('FUZZ');
+    expect(screen.getByText(/GET https:\/\/corp\.local\/<word>/i)).toBeTruthy();
   });
 });

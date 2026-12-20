@@ -19,9 +19,9 @@ If an **Engagement (`F-36`)** is active with a target IP or default domain, clic
 
 ### 1. `SUBDIR` — Directories & Files
 Discovers hidden paths, admin panels, backups, and API routes under a target base URL (`https://target.local`).
-- **Auto-Calibration (`AUTO-CAL (-ac)`, default ON):** Sends two variable-length canary probes before scanning to automatically fingerprint and suppress both static soft-404 pages and reflected-path soft-404s (`"Not found: /<path>"`).
-- **Extensions:** Open **OPTIONS & FILTERS** and supply comma-separated extensions (e.g., `.php,.bak,.json,.txt`). Words that already contain a file extension or end in `/` are not double-extended.
-- **Recursion (`RECURSE`):** Breadth-first discovery into matched directory-like endpoints (`301`/`302`/`307`/`308` redirecting to `path/`, or extension-less `200`/`403`) up to configurable depth (`1–4`).
+- **Auto-Calibration (`AUTO-CALIBRATE`, default ON):** Sends two variable-length canary probes before scanning to automatically fingerprint and suppress both static soft-404 pages and reflected-path soft-404s (`"Not found: /<path>"`).
+- **Extensions (`EXTENSIONS (OPTIONAL)`):** Open **OPTIONS & FILTERS** and supply comma-separated extensions (empty by default; e.g., `.php,.bak,.json,.txt`). Words that already contain a file extension or end in `/` are not double-extended.
+- **Recursion (`RECURSE · DEPTH N`):** Breadth-first discovery into matched directory-like endpoints (`301`/`302`/`307`/`308` redirecting to `path/`, or extension-less `200`/`403`) up to configurable depth (`1–4`).
 
 ### 2. `SUBDOMAIN` — DNS Enumeration
 Resolves candidate labels (`<word>.<domain>`) using pure-Go `A`, `AAAA`, and `CNAME` lookups.
