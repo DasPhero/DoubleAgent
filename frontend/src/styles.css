@@ -14415,52 +14415,53 @@ body.perf-low-latency .terminal-bg-layer {
   display: flex;
 }
 
-.webrecon-vault-cred-bar {
-  flex: 1 1 360px;
-  min-width: 220px;
+.webrecon-saved-wl-bar {
+  flex: 1 1 420px;
+  min-width: 240px;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   flex-wrap: wrap;
 }
 
-.webrecon-vault-cred-bar .cyber-hud-select {
-  min-width: 220px;
-  flex: 0 1 280px;
+.webrecon-saved-wl-select {
+  flex: 0 1 220px;
+  min-width: 165px;
 }
 
-.webrecon-vault-pill {
+.webrecon-saved-wl-name {
+  flex: 1 1 170px;
+  min-width: 140px;
+}
+
+.webrecon-scope-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.22rem 0.5rem;
-  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-base));
-  border: 1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent);
+  gap: 0.28rem;
+  padding: 0.28rem 0.5rem;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
   border-radius: 2px;
   font-family: var(--font-mono);
-  font-size: 0.64rem;
+  font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.webrecon-scope-btn:hover {
+  border-color: color-mix(in srgb, var(--accent-bright) 50%, transparent);
+  color: var(--text-main);
+}
+
+.webrecon-scope-btn.is-eng {
+  border-color: color-mix(in srgb, var(--accent-bright) 48%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 12%, var(--bg-base));
   color: var(--accent-text);
-  white-space: nowrap;
-}
-
-.webrecon-vault-warn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.22rem 0.5rem;
-  background: color-mix(in srgb, var(--hud-amber) 14%, var(--bg-base));
-  border: 1px solid color-mix(in srgb, var(--hud-amber) 50%, transparent);
-  border-radius: 2px;
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--hud-amber);
-  white-space: nowrap;
 }
 
 /* Live Probe Preview Strip */

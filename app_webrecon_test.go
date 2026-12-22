@@ -252,20 +252,23 @@ func TestApp_WebReconRemoteDaemonParity_F51_F49(t *testing.T) {
 	}
 }
 
-func TestApp_WebReconVaultCredsAndDaemonParity_F51_F36_F49(t *testing.T) {
+func TestApp_WebReconSavedWordlistsAndDaemonParity_F51_F49(t *testing.T) {
 	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Auth") == "admin:TopSecret99" {
+		if r.URL.Path == "/crawled-secret" {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("vault creds auth ok"))
+			_, _ = w.Write([]byte("found via saved custom wordlist"))
 			return
 		}
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte("nope"))
 	}))
 	defer targetSrv.Close()
 
-	// 1. Headless remote daemon App with seeded Engagement + Credentials
+	// 1. Headless remote daemon App with unlocked Vault
 	remoteVault := vault.NewStore(vault.StoreOptions{FilePath: t.TempDir() + "/remote.vault"})
+	if err := remoteVault.Initialize(context.Background(), "remote-vault-pass"); err != nil {
+		t.Fatalf("remoteVault.Initialize failed: %v", err)
+	}
 	var daemonSrv *remotedaemon.DaemonServer
 	remoteApp := NewAppWithDependencies(nil, nil, remoteVault, func(ctx context.Context, name string, data ...interface{}) {
 		if daemonSrv != nil {
@@ -276,33 +279,8 @@ func TestApp_WebReconVaultCredsAndDaemonParity_F51_F36_F49(t *testing.T) {
 	remoteApp.startup(context.Background())
 	defer remoteApp.shutdown(context.Background())
 
-	if err := remoteApp.SaveEngagement(core.Engagement{
-		ID:   "eng-recon-1",
-		Name: "Recon Engagement",
-		LockoutPolicy: core.LockoutPolicy{
-			MaxAttemptsPerUser:   2,
-			LockoutWindowMinutes: 15,
-		},
-	}); err != nil {
+	if err := remoteApp.SaveEngagement(core.Engagement{ID: "eng-wl-1", Name: "Wordlist Engagement"}); err != nil {
 		t.Fatalf("remote SaveEngagement failed: %v", err)
-	}
-	if err := remoteApp.SaveCredential(core.CredentialEntry{
-		ID:           "cred-1",
-		EngagementID: "eng-recon-1",
-		Label:        "Admin Portal",
-		Username:     "admin",
-		Secret:       "TopSecret99",
-	}); err != nil {
-		t.Fatalf("remote SaveCredential 1 failed: %v", err)
-	}
-	if err := remoteApp.SaveCredential(core.CredentialEntry{
-		ID:           "cred-2",
-		EngagementID: "eng-recon-1",
-		Label:        "Operator",
-		Username:     "ops",
-		Secret:       "OtherPass!",
-	}); err != nil {
-		t.Fatalf("remote SaveCredential 2 failed: %v", err)
 	}
 
 	tlsCfg, fp, err := remotedaemon.LoadOrGenerateTLSConfig("")
@@ -342,71 +320,80 @@ func TestApp_WebReconVaultCredsAndDaemonParity_F51_F36_F49(t *testing.T) {
 		Address:     ln.Addr().String(),
 		Token:       token,
 		Fingerprint: fp,
-		Label:       "Remote Cred Recon Box",
+		Label:       "Remote WL Box",
 	}); err != nil {
 		t.Fatalf("AttachRemoteDaemonTLS failed: %v", err)
 	}
 
-	// 3. Call GetWebReconVaultCredSummary via RPC — must contain counts only, zero secrets!
-	sumArgs, _ := json.Marshal([]interface{}{"eng-recon-1"})
-	sumRaw, err := localApp.InvokeRemoteDaemonRPC("GetWebReconVaultCredSummary", string(sumArgs))
+	// 3. Save custom engagement wordlist over RPC
+	rec := core.WebReconWordlistRecord{
+		EngagementID: "eng-wl-1",
+		Name:         "Spidered Admin Paths",
+		Category:     "subdir",
+		Source:       "spider",
+		Words:        []string{"crawled-secret", "missing-path", "crawled-secret"},
+	}
+	saveArgs, _ := json.Marshal([]interface{}{rec})
+	saveRaw, err := localApp.InvokeRemoteDaemonRPC("SaveWebReconWordlist", string(saveArgs))
 	if err != nil {
-		t.Fatalf("RPC GetWebReconVaultCredSummary failed: %v", err)
+		t.Fatalf("RPC SaveWebReconWordlist failed: %v", err)
 	}
-	if strings.Contains(sumRaw, "TopSecret99") || strings.Contains(sumRaw, "OtherPass!") {
-		t.Fatalf("GetWebReconVaultCredSummary leaked secret over RPC: %s", sumRaw)
-	}
-	var summary core.WebReconVaultCredSummary
-	if err := json.Unmarshal([]byte(sumRaw), &summary); err != nil {
-		t.Fatalf("unmarshal summary failed: %v", err)
-	}
-	if summary.VaultLocked || summary.TotalEntries != 2 || summary.UniqueUsers != 2 || summary.UniqueSecrets != 2 || summary.UserPassPairs != 2 || summary.LockoutMax != 2 {
-		t.Fatalf("unexpected remote vault cred summary: %#v", summary)
+	var saved core.WebReconWordlistRecord
+	if err := json.Unmarshal([]byte(saveRaw), &saved); err != nil || saved.ID == "" || len(saved.Words) != 2 {
+		t.Fatalf("unexpected saved wordlist: %s (err=%v)", saveRaw, err)
 	}
 
-	// 4. Start vault-creds fuzz scan via RPC
+	// 4. List saved wordlists over RPC
+	listArgs, _ := json.Marshal([]interface{}{"eng-wl-1"})
+	listRaw, err := localApp.InvokeRemoteDaemonRPC("ListSavedWebReconWordlists", string(listArgs))
+	if err != nil {
+		t.Fatalf("RPC ListSavedWebReconWordlists failed: %v", err)
+	}
+	var listed []core.WebReconWordlistRecord
+	if err := json.Unmarshal([]byte(listRaw), &listed); err != nil || len(listed) != 1 || listed[0].Name != "Spidered Admin Paths" {
+		t.Fatalf("unexpected listed wordlists: %s (err=%v)", listRaw, err)
+	}
+
+	// 5. Run scan using the saved words over RPC
 	cfg := core.WebReconScanConfig{
-		Mode:           core.WebReconModeFuzz,
-		EngagementID:   "eng-recon-1",
-		Target:         targetSrv.URL + "/check",
-		Headers:        []core.ApiKeyValue{{Key: "X-Auth", Value: "FUZZ", Enabled: true}},
-		WordlistSource: core.WebReconWordlistVaultCreds,
-		CredListMode:   core.WebReconCredModeUserPass,
+		Mode:           core.WebReconModeSubdir,
+		EngagementID:   "eng-wl-1",
+		Target:         targetSrv.URL,
+		WordlistSource: core.WebReconWordlistCustom,
+		CustomWords:    listed[0].Words,
 		AutoCalibrate:  true,
 		Concurrency:    2,
 	}
 	startArgs, _ := json.Marshal([]interface{}{cfg})
 	startRaw, err := localApp.InvokeRemoteDaemonRPC("StartWebReconScan", string(startArgs))
 	if err != nil {
-		t.Fatalf("RPC StartWebReconScan (vault-creds) failed: %v", err)
+		t.Fatalf("RPC StartWebReconScan failed: %v", err)
 	}
 	var started core.WebReconScanStatus
 	if err := json.Unmarshal([]byte(startRaw), &started); err != nil || started.ScanID == "" {
 		t.Fatalf("unexpected start result: %s (err=%v)", startRaw, err)
 	}
-
 	waitCtx, waitCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer waitCancel()
-	if _, err := remoteApp.ensureWebReconEngine().WaitScan(waitCtx, started.ScanID); err != nil {
+	snap, err := remoteApp.ensureWebReconEngine().WaitScan(waitCtx, started.ScanID)
+	if err != nil {
 		t.Fatalf("remote WaitScan failed: %v", err)
 	}
+	if len(snap.Findings) != 1 || snap.Findings[0].Input != "crawled-secret" {
+		t.Fatalf("expected 1 finding for crawled-secret, got %#v", snap.Findings)
+	}
 
-	getArgs, _ := json.Marshal([]interface{}{started.ScanID})
-	snapRaw, err := localApp.InvokeRemoteDaemonRPC("GetWebReconScan", string(getArgs))
+	// 6. Delete saved wordlist over RPC
+	delArgs, _ := json.Marshal([]interface{}{saved.ID})
+	if _, err := localApp.InvokeRemoteDaemonRPC("DeleteWebReconWordlist", string(delArgs)); err != nil {
+		t.Fatalf("RPC DeleteWebReconWordlist failed: %v", err)
+	}
+	listRaw2, err := localApp.InvokeRemoteDaemonRPC("ListSavedWebReconWordlists", string(listArgs))
 	if err != nil {
-		t.Fatalf("RPC GetWebReconScan failed: %v", err)
+		t.Fatalf("RPC ListSavedWebReconWordlists (after delete) failed: %v", err)
 	}
-	if strings.Contains(snapRaw, "TopSecret99") || strings.Contains(snapRaw, "OtherPass!") {
-		t.Fatalf("GetWebReconScan leaked secret over RPC: %s", snapRaw)
-	}
-	var snap core.WebReconScanSnapshot
-	if err := json.Unmarshal([]byte(snapRaw), &snap); err != nil {
-		t.Fatalf("unmarshal snapshot failed: %v", err)
-	}
-	if snap.Status.LockoutWarning == "" {
-		t.Fatal("expected LockoutWarning for remote vault-creds scan")
-	}
-	if len(snap.Findings) != 1 || snap.Findings[0].Input != "admin:*** [Vault: Admin Portal]" {
-		t.Fatalf("expected 1 masked finding, got %#v", snap.Findings)
+	var listed2 []core.WebReconWordlistRecord
+	if err := json.Unmarshal([]byte(listRaw2), &listed2); err != nil || len(listed2) != 0 {
+		t.Fatalf("expected 0 wordlists after delete, got: %s (err=%v)", listRaw2, err)
 	}
 }

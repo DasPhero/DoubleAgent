@@ -278,6 +278,10 @@ export function DeleteWebReconScan(arg1) {
   return window['go']['main']['App']['DeleteWebReconScan'](arg1);
 }
 
+export function DeleteWebReconWordlist(arg1) {
+  return window['go']['main']['App']['DeleteWebReconWordlist'](arg1);
+}
+
 export function DeleteWinrmProfile(arg1) {
   return window['go']['main']['App']['DeleteWinrmProfile'](arg1);
 }
@@ -654,10 +658,6 @@ export function GetWebReconScan(arg1) {
   return window['go']['main']['App']['GetWebReconScan'](arg1);
 }
 
-export function GetWebReconVaultCredSummary(arg1) {
-  return window['go']['main']['App']['GetWebReconVaultCredSummary'](arg1);
-}
-
 export function HasSessionSudoPassword(arg1) {
   return window['go']['main']['App']['HasSessionSudoPassword'](arg1);
 }
@@ -892,6 +892,10 @@ export function ListRemoteDir(arg1, arg2) {
 
 export function ListReportTemplates() {
   return window['go']['main']['App']['ListReportTemplates']();
+}
+
+export function ListSavedWebReconWordlists(arg1) {
+  return window['go']['main']['App']['ListSavedWebReconWordlists'](arg1);
 }
 
 export function ListSdrDecodedPackets() {
@@ -1276,6 +1280,10 @@ export function SaveSnippetToFile(arg1) {
 
 export function SaveTotpRecord(arg1) {
   return window['go']['main']['App']['SaveTotpRecord'](arg1);
+}
+
+export function SaveWebReconWordlist(arg1) {
+  return window['go']['main']['App']['SaveWebReconWordlist'](arg1);
 }
 
 export function SaveWinrmProfile(arg1) {

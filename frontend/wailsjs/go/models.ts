@@ -1983,6 +1983,34 @@ export namespace core {
 		}
 	}
 	
+	export class WebReconWordlistRecord {
+	    id: string;
+	    engagementId?: string;
+	    name: string;
+	    category?: string;
+	    source?: string;
+	    description?: string;
+	    words: string[];
+	    tags?: string[];
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconWordlistRecord(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.engagementId = source["engagementId"];
+	        this.name = source["name"];
+	        this.category = source["category"];
+	        this.source = source["source"];
+	        this.description = source["description"];
+	        this.words = source["words"];
+	        this.tags = source["tags"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
 	export class SnippetChainStep {
 	    id: string;
 	    title: string;
@@ -2527,6 +2555,7 @@ export namespace core {
 	    snippets?: Snippet[];
 	    snippetChains?: SnippetChain[];
 	    wordlists?: string[];
+	    customWordlists?: WebReconWordlistRecord[];
 	
 	    static createFrom(source: any = {}) {
 	        return new EngagementPackage(source);
@@ -2554,6 +2583,7 @@ export namespace core {
 	        this.snippets = this.convertValues(source["snippets"], Snippet);
 	        this.snippetChains = this.convertValues(source["snippetChains"], SnippetChain);
 	        this.wordlists = source["wordlists"];
+	        this.customWordlists = this.convertValues(source["customWordlists"], WebReconWordlistRecord);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -7523,7 +7553,6 @@ export namespace core {
 	    wordlistId?: string;
 	    wordlistPath?: string;
 	    customWords?: string[];
-	    credListMode?: string;
 	    extensions?: string[];
 	    recursion?: boolean;
 	    recursionDepth?: number;
@@ -7560,7 +7589,6 @@ export namespace core {
 	        this.wordlistId = source["wordlistId"];
 	        this.wordlistPath = source["wordlistPath"];
 	        this.customWords = source["customWords"];
-	        this.credListMode = source["credListMode"];
 	        this.extensions = source["extensions"];
 	        this.recursion = source["recursion"];
 	        this.recursionDepth = source["recursionDepth"];
@@ -7695,32 +7723,6 @@ export namespace core {
 		}
 	}
 	
-	export class WebReconVaultCredSummary {
-	    engagementId?: string;
-	    vaultLocked: boolean;
-	    totalEntries: number;
-	    uniqueUsers: number;
-	    uniqueSecrets: number;
-	    userPassPairs: number;
-	    lockoutMax?: number;
-	    lockoutWindowMin?: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new WebReconVaultCredSummary(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.engagementId = source["engagementId"];
-	        this.vaultLocked = source["vaultLocked"];
-	        this.totalEntries = source["totalEntries"];
-	        this.uniqueUsers = source["uniqueUsers"];
-	        this.uniqueSecrets = source["uniqueSecrets"];
-	        this.userPassPairs = source["userPassPairs"];
-	        this.lockoutMax = source["lockoutMax"];
-	        this.lockoutWindowMin = source["lockoutWindowMin"];
-	    }
-	}
 	export class WebReconWordlistInfo {
 	    id: string;
 	    name: string;
@@ -7747,6 +7749,7 @@ export namespace core {
 	        this.sizeBytes = source["sizeBytes"];
 	    }
 	}
+	
 	export class WiegandFrame {
 	    bitLength: number;
 	    format: string;

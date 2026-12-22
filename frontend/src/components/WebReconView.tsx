@@ -4,13 +4,12 @@ import { WebReconInspector, formatBytesCompact, getStatusToneClass } from './Web
 import type { ApiAuthConfig, ApiKeyValue, ApiRequestItem, ApiRouteOption } from '../types/apitester';
 import type {
   WailsWebReconBindings,
-  WebReconCredListMode,
   WebReconFinding,
   WebReconMode,
   WebReconScanConfig,
   WebReconScanStatus,
-  WebReconVaultCredSummary,
   WebReconWordlistInfo,
+  WebReconWordlistRecord,
   WebReconWordlistSource,
 } from '../types/webrecon';
 
@@ -214,8 +213,13 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
   const [wordlistId, setWordlistId] = useState<string>('builtin-dirs');
   const [wordlistPath, setWordlistPath] = useState<string>('');
   const [customWordsText, setCustomWordsText] = useState<string>('admin\napi\nlogin\nrobots.txt\nconfig\nbackup');
-  const [credListMode, setCredListMode] = useState<WebReconCredListMode>('users');
-  const [vaultCredSummary, setVaultCredSummary] = useState<WebReconVaultCredSummary | null>(null);
+  const [savedWordlists, setSavedWordlists] = useState<WebReconWordlistRecord[]>([]);
+  const [selectedSavedWordlistId, setSelectedSavedWordlistId] = useState<string>('');
+  const [customWordlistName, setCustomWordlistName] = useState<string>('');
+  const [customWordlistScope, setCustomWordlistScope] = useState<'engagement' | 'global'>(
+    activeEngagementId ? 'engagement' : 'global'
+  );
+  const [confirmDeleteWordlistId, setConfirmDeleteWordlistId] = useState<string | null>(null);
 
   // Engine & OPSEC Config
   const [extensionsText, setExtensionsText] = useState<string>('');
@@ -293,17 +297,16 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
     }
   }, []);
 
-  const refreshVaultCredSummary = useCallback(async () => {
+  const refreshSavedWordlists = useCallback(async () => {
     const api = getWebReconBindings();
-    if (!api?.GetWebReconVaultCredSummary || !activeEngagementId) {
-      setVaultCredSummary(null);
-      return;
-    }
+    if (!api?.ListSavedWebReconWordlists) return;
     try {
-      const summary = await api.GetWebReconVaultCredSummary(activeEngagementId);
-      setVaultCredSummary(summary);
+      const list = await api.ListSavedWebReconWordlists(activeEngagementId || '');
+      if (list) {
+        setSavedWordlists(list);
+      }
     } catch {
-      // Keep previous summary silently
+      // Keep current list silently (e.g. if Vault is locked)
     }
   }, [activeEngagementId]);
 
@@ -312,15 +315,21 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
   }, [refreshMetadata]);
 
   useEffect(() => {
-    void refreshVaultCredSummary();
-  }, [refreshVaultCredSummary]);
+    void refreshSavedWordlists();
+  }, [refreshSavedWordlists]);
+
+  useEffect(() => {
+    if (!activeEngagementId && customWordlistScope === 'engagement') {
+      setCustomWordlistScope('global');
+    }
+  }, [activeEngagementId, customWordlistScope]);
 
   // Subscribe to live Go Web Recon events (local & F-49 Remote Daemon EventHub)
   useEffect(() => {
     if (!eventsOn) return;
 
     const unsubVault = eventsOn('vault:updated', () => {
-      void refreshVaultCredSummary();
+      void refreshSavedWordlists();
     });
 
     const unsubFinding = eventsOn('webrecon:finding', (...args: unknown[]) => {
@@ -359,7 +368,7 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
       unsubProgress();
       unsubStatus();
     };
-  }, [eventsOn, refreshVaultCredSummary]);
+  }, [eventsOn, refreshSavedWordlists]);
 
   const builtinWordlists = useMemo(
     () => wordlists.filter((w) => w.source === 'builtin'),
@@ -505,7 +514,6 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
       wordlistId: wordlistSource === 'builtin' ? wordlistId : undefined,
       wordlistPath: wordlistSource === 'file' ? wordlistPath.trim() : undefined,
       customWords: wordlistSource === 'custom' ? customWords : undefined,
-      credListMode: wordlistSource === 'vault-creds' ? credListMode : undefined,
       extensions: mode === 'subdir' ? parseExtList(extensionsText) : undefined,
       recursion: mode === 'subdir' ? recursion : false,
       recursionDepth: mode === 'subdir' && recursion ? recursionDepth : undefined,
@@ -530,7 +538,6 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
     autoCalibrate,
     body,
     concurrency,
-    credListMode,
     customWordsText,
     delayMs,
     dnsServer,
@@ -634,6 +641,113 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
     },
     [showNotice]
   );
+
+  const handleLoadSavedWordlist = useCallback(
+    (wlId: string) => {
+      setConfirmDeleteWordlistId(null);
+      setSelectedSavedWordlistId(wlId);
+      if (!wlId) {
+        setCustomWordlistName('');
+        setCustomWordlistScope(activeEngagementId ? 'engagement' : 'global');
+        return;
+      }
+      const found = savedWordlists.find((w) => w.id === wlId);
+      if (!found) return;
+      setCustomWordlistName(found.name);
+      setCustomWordsText((found.words || []).join('\n'));
+      setCustomWordlistScope(found.engagementId ? 'engagement' : 'global');
+    },
+    [activeEngagementId, savedWordlists]
+  );
+
+  const handleNewCustomWordlist = useCallback(() => {
+    setConfirmDeleteWordlistId(null);
+    setSelectedSavedWordlistId('');
+    setCustomWordlistName('');
+    setCustomWordlistScope(activeEngagementId ? 'engagement' : 'global');
+  }, [activeEngagementId]);
+
+  const handleSaveCustomWordlist = useCallback(async () => {
+    const api = getWebReconBindings();
+    if (!api?.SaveWebReconWordlist) {
+      showNotice('error', 'Vault wordlist storage binding is unavailable.');
+      return;
+    }
+    const name = customWordlistName.trim();
+    if (!name) {
+      showNotice('error', 'Enter a wordlist name before saving to Vault.');
+      return;
+    }
+    const words = customWordsText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l !== '' && !l.startsWith('#'));
+    if (words.length === 0) {
+      showNotice('error', 'Add at least one non-empty entry before saving.');
+      return;
+    }
+    const existing = savedWordlists.find((w) => w.id === selectedSavedWordlistId);
+    const scopeEngId =
+      customWordlistScope === 'engagement' && activeEngagementId ? activeEngagementId : '';
+    try {
+      const saved = await api.SaveWebReconWordlist({
+        id: selectedSavedWordlistId || '',
+        engagementId: scopeEngId || undefined,
+        name,
+        category: existing?.category || mode,
+        source: existing?.source || 'manual',
+        description: existing?.description,
+        tags: existing?.tags,
+        words,
+      });
+      setSelectedSavedWordlistId(saved.id);
+      setCustomWordlistName(saved.name);
+      setCustomWordlistScope(saved.engagementId ? 'engagement' : 'global');
+      setConfirmDeleteWordlistId(null);
+      setSavedWordlists((prev) => {
+        const rest = prev.filter((w) => w.id !== saved.id);
+        return [saved, ...rest];
+      });
+      showNotice(
+        'success',
+        `Saved wordlist "${saved.name}" (${saved.words.length} entries) to ${saved.engagementId ? 'Engagement' : 'Global'} Vault.`
+      );
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : String(err));
+    }
+  }, [
+    activeEngagementId,
+    customWordlistName,
+    customWordlistScope,
+    customWordsText,
+    mode,
+    savedWordlists,
+    selectedSavedWordlistId,
+    showNotice,
+  ]);
+
+  const handleDeleteCustomWordlist = useCallback(async () => {
+    if (!selectedSavedWordlistId) return;
+    if (confirmDeleteWordlistId !== selectedSavedWordlistId) {
+      setConfirmDeleteWordlistId(selectedSavedWordlistId);
+      return;
+    }
+    const api = getWebReconBindings();
+    if (!api?.DeleteWebReconWordlist) {
+      showNotice('error', 'Delete wordlist binding is unavailable.');
+      return;
+    }
+    try {
+      await api.DeleteWebReconWordlist(selectedSavedWordlistId);
+      setSavedWordlists((prev) => prev.filter((w) => w.id !== selectedSavedWordlistId));
+      setSelectedSavedWordlistId('');
+      setCustomWordlistName('');
+      setConfirmDeleteWordlistId(null);
+      showNotice('info', 'Deleted saved custom wordlist from Vault.');
+    } catch (err) {
+      showNotice('error', err instanceof Error ? err.message : String(err));
+    }
+  }, [confirmDeleteWordlistId, selectedSavedWordlistId, showNotice]);
 
   const handleBrowseWordlist = useCallback(async () => {
     const api = getWebReconBindings();
@@ -863,12 +977,6 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
 
   const currentModeMeta = MODE_META.find((m) => m.id === mode) || MODE_META[0];
   const isSubdomainMode = (activeScan?.mode || mode) === 'subdomain';
-  const selectedCredCount = useMemo(() => {
-    if (!vaultCredSummary || vaultCredSummary.vaultLocked) return 0;
-    if (credListMode === 'passwords') return vaultCredSummary.uniqueSecrets;
-    if (credListMode === 'userpass') return vaultCredSummary.userPassPairs;
-    return vaultCredSummary.uniqueUsers;
-  }, [credListMode, vaultCredSummary]);
 
   const probePreview = useMemo(() => {
     const cleanTarget = target.trim();
@@ -1162,32 +1270,14 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
         {/* Row 2: Wordlist Picker & Quick Tactical Switches */}
         <div className="webrecon-deck-row webrecon-wordlist-row">
           <div className="webrecon-source-toggle" role="group" aria-label="Wordlist source">
-            {(['builtin', 'file', 'custom', 'vault-creds'] as WebReconWordlistSource[]).map((src) => (
+            {(['builtin', 'file', 'custom'] as WebReconWordlistSource[]).map((src) => (
               <button
                 key={src}
                 type="button"
                 className={`webrecon-seg-btn ${wordlistSource === src ? 'is-active' : ''}`}
-                title={
-                  src === 'vault-creds'
-                    ? 'Use credentials from the active Engagement Credential Pool. Passwords are resolved strictly inside Go and masked in the UI.'
-                    : undefined
-                }
-                onClick={() => {
-                  setWordlistSource(src);
-                  if (src === 'vault-creds') {
-                    void refreshVaultCredSummary();
-                  }
-                }}
+                onClick={() => setWordlistSource(src)}
               >
-                {src === 'builtin'
-                  ? 'STARTER'
-                  : src === 'file'
-                    ? 'FILE / SECLISTS'
-                    : src === 'custom'
-                      ? `CUSTOM (${customWordsCount})`
-                      : activeEngagementId && vaultCredSummary && !vaultCredSummary.vaultLocked
-                        ? `ENG CREDS (${vaultCredSummary.totalEntries})`
-                        : 'ENG CREDS'}
+                {src === 'builtin' ? 'STARTER' : src === 'file' ? 'FILE / SECLISTS' : `CUSTOM (${customWordsCount})`}
               </button>
             ))}
           </div>
@@ -1265,64 +1355,76 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
           )}
 
           {wordlistSource === 'custom' && (
-            <div className="webrecon-wordlist-picker">
-              <span className="webrecon-muted-note">
-                Enter one payload per line below ({customWordsCount} active entries)
-              </span>
-            </div>
-          )}
-
-          {wordlistSource === 'vault-creds' && (
-            <div className="webrecon-vault-cred-bar">
-              {!activeEngagementId ? (
-                <span className="webrecon-muted-note">
-                  Activate an Engagement to load its Credential Pool.
-                </span>
-              ) : vaultCredSummary?.vaultLocked ? (
-                <span className="webrecon-muted-note">
-                  Vault is locked — unlock Vault to use Engagement Credentials.
-                </span>
-              ) : (
-                <>
-                  <select
-                    className="cyber-hud-select"
-                    aria-label="Engagement Credential List Mode"
-                    value={credListMode}
-                    onChange={(e) => setCredListMode(e.target.value as WebReconCredListMode)}
-                  >
-                    <option value="users">
-                      Usernames ({vaultCredSummary?.uniqueUsers ?? 0})
-                    </option>
-                    <option value="passwords">
-                      Passwords ({vaultCredSummary?.uniqueSecrets ?? 0} · Go-only, masked)
-                    </option>
-                    <option value="userpass">
-                      User:Pass ({vaultCredSummary?.userPassPairs ?? 0} · Go-only, masked)
-                    </option>
-                  </select>
-                  <button
-                    type="button"
-                    className="cyber-btn cyber-btn-secondary cyber-btn-sm"
-                    onClick={() => void refreshVaultCredSummary()}
-                    title="Refresh active engagement credential counts"
-                  >
-                    <CyberIcon name="refresh" size={12} />
-                  </button>
-                  <span className="webrecon-vault-pill">
-                    <CyberIcon name="lock" size={11} />
-                    <span>{credListMode === 'users' ? 'ENGAGEMENT POOL' : 'GO-ONLY VAULT'}</span>
-                  </span>
-                  {Boolean(vaultCredSummary?.lockoutMax) &&
-                    selectedCredCount >= (vaultCredSummary?.lockoutMax || 0) && (
-                      <span
-                        className="webrecon-vault-warn"
-                        title={`Selected credential count (${selectedCredCount}) meets or exceeds the engagement lockout limit (${vaultCredSummary?.lockoutMax}).`}
-                      >
-                        <CyberIcon name="warning" size={11} />
-                        <span>LOCKOUT LIMIT: {vaultCredSummary?.lockoutMax}</span>
-                      </span>
-                    )}
-                </>
+            <div className="webrecon-saved-wl-bar">
+              <select
+                className="cyber-hud-select webrecon-saved-wl-select"
+                aria-label="Saved Vault Wordlists"
+                value={selectedSavedWordlistId}
+                onChange={(e) => handleLoadSavedWordlist(e.target.value)}
+              >
+                <option value="">-- Unsaved Draft ({customWordsCount}) --</option>
+                {savedWordlists.map((wl) => (
+                  <option key={wl.id} value={wl.id}>
+                    [{wl.engagementId ? 'ENG' : 'GLOBAL'}] {wl.name} ({wl.words?.length ?? 0})
+                    {wl.source === 'spider' ? ' · SPIDER' : ''}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                className="cyber-hud-input webrecon-saved-wl-name"
+                aria-label="Custom Wordlist Name"
+                value={customWordlistName}
+                onChange={(e) => setCustomWordlistName(e.target.value)}
+                placeholder="Wordlist name (save to Vault)..."
+              />
+              {activeEngagementId && (
+                <button
+                  type="button"
+                  className={`webrecon-scope-btn ${customWordlistScope === 'engagement' ? 'is-eng' : ''}`}
+                  onClick={() =>
+                    setCustomWordlistScope((prev) => (prev === 'engagement' ? 'global' : 'engagement'))
+                  }
+                  title={
+                    customWordlistScope === 'engagement'
+                      ? 'Saved under the active Engagement (included in .daeng exports). Click to save globally.'
+                      : 'Saved globally across all Engagements. Click to scope to active Engagement.'
+                  }
+                >
+                  <CyberIcon name={customWordlistScope === 'engagement' ? 'target' : 'globe'} size={11} />
+                  <span>{customWordlistScope === 'engagement' ? 'ENG' : 'GLOBAL'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                onClick={() => void handleSaveCustomWordlist()}
+                title="Save custom wordlist to encrypted Vault"
+              >
+                <CyberIcon name="save" size={12} />
+                <span>SAVE</span>
+              </button>
+              <button
+                type="button"
+                className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                onClick={handleNewCustomWordlist}
+                title="Start a new unsaved wordlist draft"
+              >
+                <CyberIcon name="plus" size={12} />
+                <span>NEW</span>
+              </button>
+              {selectedSavedWordlistId && (
+                <button
+                  type="button"
+                  className={`cyber-btn cyber-btn-sm ${
+                    confirmDeleteWordlistId === selectedSavedWordlistId ? 'cyber-btn-danger' : 'cyber-btn-secondary'
+                  }`}
+                  onClick={() => void handleDeleteCustomWordlist()}
+                  title="Delete selected wordlist from Vault (click twice to confirm)"
+                >
+                  <CyberIcon name="trash" size={12} />
+                  <span>{confirmDeleteWordlistId === selectedSavedWordlistId ? 'CONFIRM?' : 'DELETE'}</span>
+                </button>
               )}
             </div>
           )}

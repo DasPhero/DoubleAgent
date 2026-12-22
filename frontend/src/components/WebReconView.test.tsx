@@ -25,7 +25,9 @@ describe('WebReconView (F-51)', () => {
 
   let startScanMock: ReturnType<typeof vi.fn>;
   let exportCmdMock: ReturnType<typeof vi.fn>;
-  let credSummaryMock: ReturnType<typeof vi.fn>;
+  let listSavedWordlistsMock: ReturnType<typeof vi.fn>;
+  let saveWordlistMock: ReturnType<typeof vi.fn>;
+  let deleteWordlistMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     listeners.clear();
@@ -53,16 +55,21 @@ describe('WebReconView (F-51)', () => {
     }));
 
     exportCmdMock = vi.fn(async () => "ffuf -u 'http://10.10.10.5/FUZZ' -w '/path/to/wordlist.txt' -ac -t 20");
-    credSummaryMock = vi.fn(async () => ({
-      engagementId: 'eng-1',
-      vaultLocked: false,
-      totalEntries: 4,
-      uniqueUsers: 3,
-      uniqueSecrets: 4,
-      userPassPairs: 3,
-      lockoutMax: 3,
-      lockoutWindowMin: 15,
+    listSavedWordlistsMock = vi.fn(async () => [
+      {
+        id: 'wl-eng-1',
+        engagementId: 'eng-1',
+        name: 'ACME Portal Paths',
+        category: 'subdir',
+        source: 'spider',
+        words: ['internal-portal', 'admin-api'],
+      },
+    ]);
+    saveWordlistMock = vi.fn(async (rec) => ({
+      ...rec,
+      id: rec.id || 'wl-new-1',
     }));
+    deleteWordlistMock = vi.fn(async () => {});
 
     (window as unknown as { go?: unknown }).go = {
       main: {
@@ -77,13 +84,15 @@ describe('WebReconView (F-51)', () => {
             { id: 'builtin-params', name: 'Common URL / JSON / Header Params (Starter)', category: 'params', source: 'builtin', entryCount: 110 },
             { id: 'sys:/usr/share/seclists/common.txt', name: 'common.txt', category: 'subdir', source: 'system', path: '/usr/share/seclists/common.txt', entryCount: 4700 },
           ]),
-          GetWebReconVaultCredSummary: credSummaryMock,
           ListWebReconScans: vi.fn(async () => []),
           StartWebReconScan: startScanMock,
           PauseWebReconScan: vi.fn(async () => ({ scanId: 'wr-test-1', state: 'paused' })),
           ResumeWebReconScan: vi.fn(async () => ({ scanId: 'wr-test-1', state: 'running' })),
           StopWebReconScan: vi.fn(async () => ({ scanId: 'wr-test-1', state: 'stopped' })),
           ExportWebReconCommand: exportCmdMock,
+          ListSavedWebReconWordlists: listSavedWordlistsMock,
+          SaveWebReconWordlist: saveWordlistMock,
+          DeleteWebReconWordlist: deleteWordlistMock,
         },
       },
     };
@@ -255,7 +264,7 @@ describe('WebReconView (F-51)', () => {
     expect(previewStrip?.textContent).toContain('GET https://target.local/api');
   });
 
-  it('supports Engagement Credential Pool (vault-creds) wordlist source with lockout limit badge', async () => {
+  it('loads, saves, and two-click deletes Engagement Custom Wordlists in the Vault', async () => {
     render(
       <WebReconView
         activeEngagementId="eng-1"
@@ -264,26 +273,34 @@ describe('WebReconView (F-51)', () => {
       />
     );
 
-    // Wait for initial summary fetch
-    await waitFor(() => expect(credSummaryMock).toHaveBeenCalledWith('eng-1'));
+    await waitFor(() => expect(listSavedWordlistsMock).toHaveBeenCalledWith('eng-1'));
 
-    // Switch to ENG CREDS source and verify counts + passwords mode
-    const engCredsBtn = await screen.findByRole('button', { name: /ENG CREDS \(4\)/i });
-    fireEvent.click(engCredsBtn);
+    fireEvent.click(screen.getByRole('button', { name: /CUSTOM \(/i }));
 
-    const credModeSelect = screen.getByLabelText('Engagement Credential List Mode') as HTMLSelectElement;
-    fireEvent.change(credModeSelect, { target: { value: 'passwords' } });
+    // Select saved engagement wordlist
+    const savedSelect = screen.getByLabelText('Saved Vault Wordlists') as HTMLSelectElement;
+    fireEvent.change(savedSelect, { target: { value: 'wl-eng-1' } });
 
-    expect(screen.getByText(/GO-ONLY VAULT/i)).toBeTruthy();
-    expect(screen.getByText(/LOCKOUT LIMIT: 3/i)).toBeTruthy();
+    const textarea = screen.getByLabelText('Custom Wordlist Entries') as HTMLTextAreaElement;
+    expect(textarea.value).toBe('internal-portal\nadmin-api');
 
-    fireEvent.click(screen.getByRole('button', { name: /URL \/ FUZZ/i }));
-    fireEvent.click(screen.getByRole('button', { name: /START SCAN/i }));
+    // Edit & save
+    fireEvent.change(textarea, { target: { value: 'internal-portal\nadmin-api\nsecret-v2' } });
+    fireEvent.click(screen.getByRole('button', { name: /^SAVE$/i }));
 
-    await waitFor(() => expect(startScanMock).toHaveBeenCalledTimes(1));
-    const sentCfg = startScanMock.mock.calls[0][0] as WebReconScanConfig;
-    expect(sentCfg.wordlistSource).toBe('vault-creds');
-    expect(sentCfg.credListMode).toBe('passwords');
-    expect(sentCfg.engagementId).toBe('eng-1');
+    await waitFor(() => expect(saveWordlistMock).toHaveBeenCalledTimes(1));
+    expect(saveWordlistMock.mock.calls[0][0]).toMatchObject({
+      id: 'wl-eng-1',
+      engagementId: 'eng-1',
+      name: 'ACME Portal Paths',
+      source: 'spider',
+      words: ['internal-portal', 'admin-api', 'secret-v2'],
+    });
+
+    // Two-click delete
+    fireEvent.click(screen.getByRole('button', { name: /^DELETE$/i }));
+    expect(deleteWordlistMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /CONFIRM\?/i }));
+    await waitFor(() => expect(deleteWordlistMock).toHaveBeenCalledWith('wl-eng-1'));
   });
 });

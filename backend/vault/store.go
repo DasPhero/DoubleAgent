@@ -775,6 +775,9 @@ func ensureNonNilSlices(p core.VaultPayload) core.VaultPayload {
 	if p.Listeners == nil {
 		p.Listeners = []core.ListenerProfile{}
 	}
+	if p.CustomWordlists == nil {
+		p.CustomWordlists = []core.WebReconWordlistRecord{}
+	}
 	return p
 }
 

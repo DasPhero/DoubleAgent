@@ -38,15 +38,11 @@ type Callbacks struct {
 	OnStatus   func(status core.WebReconScanStatus)
 }
 
-// VaultCredsResolver resolves Engagement Credential Pool entries (F-36) strictly inside Go memory (Golden Rule 2, F-51).
-type VaultCredsResolver func(engagementID string, mode core.WebReconCredListMode) ([]core.WebReconCredCandidate, string, error)
-
 // RunOptions supplies runtime resolvers and OPSEC guard rails to Engine.StartScan (F-51).
 type RunOptions struct {
 	ResolveSecret      apiclient.SecretResolver
 	LookupAuth         apiclient.AuthLookup
 	ResolveRoute       apiclient.RouteResolver
-	ResolveVaultCreds  VaultCredsResolver
 	LockoutMaxAttempts int
 	Callbacks          Callbacks
 }
@@ -97,46 +93,9 @@ func (e *Engine) StartScan(parentCtx context.Context, rawCfg core.WebReconScanCo
 		return nil, err
 	}
 
-	var candidates []core.WebReconCredCandidate
-	var wordlistLabel string
-	hasSecretPayloads := false
-	if cfg.WordlistSource == core.WebReconWordlistVaultCreds {
-		if opts.ResolveVaultCreds == nil {
-			return nil, errors.New("engagement credential resolver unavailable")
-		}
-		candidates, wordlistLabel, err = opts.ResolveVaultCreds(cfg.EngagementID, cfg.CredListMode)
-		if err != nil {
-			return nil, err
-		}
-		if len(candidates) == 0 {
-			return nil, errors.New("active engagement has no matching credentials for selected list mode")
-		}
-		for _, c := range candidates {
-			if c.IsSecret {
-				hasSecretPayloads = true
-				break
-			}
-		}
-	} else {
-		words, label, wErr := LoadWordlistEntries(cfg)
-		if wErr != nil {
-			return nil, wErr
-		}
-		wordlistLabel = label
-		candidates = make([]core.WebReconCredCandidate, len(words))
-		for i, w := range words {
-			candidates[i] = core.WebReconCredCandidate{
-				Payload:      w,
-				DisplayLabel: w,
-				IsSecret:     false,
-			}
-		}
-	}
-	if hasSecretPayloads {
-		// Never append file extensions or recurse directories using secret credentials.
-		cfg.Extensions = nil
-		cfg.Recursion = false
-		cfg.RecursionDepth = 0
+	words, wordlistLabel, err := LoadWordlistEntries(cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	varsMap := buildVarsMap(cfg.Variables)
@@ -195,27 +154,19 @@ func (e *Engine) StartScan(parentCtx context.Context, rawCfg core.WebReconScanCo
 	cfg.ScanID = scanID
 
 	var initialTotal int
-	if cfg.Mode == core.WebReconModeSubdir && !hasSecretPayloads {
-		plainWords := candidatePayloads(candidates)
-		initialTotal = len(core.ExpandSubdirCandidates("", plainWords, cfg.Extensions))
+	if cfg.Mode == core.WebReconModeSubdir {
+		initialTotal = len(core.ExpandSubdirCandidates("", words, cfg.Extensions))
 	} else {
-		initialTotal = len(candidates)
+		initialTotal = len(words)
 	}
 
 	lockoutWarning := ""
 	if opts.LockoutMaxAttempts > 0 && initialTotal >= opts.LockoutMaxAttempts &&
-		(cfg.WordlistSource == core.WebReconWordlistVaultCreds || cfg.Mode == core.WebReconModeFuzz || (cfg.Auth.Type != "" && cfg.Auth.Type != "none")) {
-		if cfg.WordlistSource == core.WebReconWordlistVaultCreds {
-			lockoutWarning = fmt.Sprintf(
-				"OPSEC Lockout Notice (F-40): Engagement Credential Pool scan plans %d requests, meeting/exceeding engagement lockout threshold (%d). Consider rate/delay throttling.",
-				initialTotal, opts.LockoutMaxAttempts,
-			)
-		} else {
-			lockoutWarning = fmt.Sprintf(
-				"OPSEC Lockout Notice (F-40): %d planned requests exceed engagement lockout threshold (%d). Ensure target endpoint is non-authenticating or apply rate/delay throttling.",
-				initialTotal, opts.LockoutMaxAttempts,
-			)
-		}
+		(cfg.Mode == core.WebReconModeFuzz || cfg.Auth.Type != "" && cfg.Auth.Type != "none") {
+		lockoutWarning = fmt.Sprintf(
+			"OPSEC Lockout Notice (F-40): %d planned requests exceed engagement lockout threshold (%d). Ensure target endpoint is non-authenticating or apply rate/delay throttling.",
+			initialTotal, opts.LockoutMaxAttempts,
+		)
 	}
 
 	if parentCtx == nil {
@@ -258,7 +209,7 @@ func (e *Engine) StartScan(parentCtx context.Context, rawCfg core.WebReconScanCo
 
 	initialStatus := scan.snapshotStatus()
 
-	go e.runScan(runCtx, scan, cfg, candidates, hasSecretPayloads, varsMap, routeTarget, resolvedHeaders, authHeaderKey, authHeaderVal, compiledFilter, opts)
+	go e.runScan(runCtx, scan, cfg, words, varsMap, routeTarget, resolvedHeaders, authHeaderKey, authHeaderVal, compiledFilter, opts)
 
 	return &initialStatus, nil
 }
@@ -488,37 +439,15 @@ type resolvedHeader struct {
 }
 
 type reconTask struct {
-	input        string
-	displayInput string
-	maskSecret   bool
-	depth        int
-}
-
-func candidatePayloads(candidates []core.WebReconCredCandidate) []string {
-	out := make([]string, len(candidates))
-	for i, c := range candidates {
-		out[i] = c.Payload
-	}
-	return out
-}
-
-func redactSecretOccurrences(s string, secret string) string {
-	if s == "" || secret == "" {
-		return s
-	}
-	out := strings.ReplaceAll(s, secret, "***REDACTED***")
-	if esc := url.QueryEscape(secret); esc != "" && esc != secret {
-		out = strings.ReplaceAll(out, esc, "***REDACTED***")
-	}
-	return out
+	input string
+	depth int
 }
 
 func (e *Engine) runScan(
 	ctx context.Context,
 	scan *activeScan,
 	cfg core.WebReconScanConfig,
-	candidates []core.WebReconCredCandidate,
-	hasSecretPayloads bool,
+	words []string,
 	varsMap map[string]string,
 	routeTarget apiclient.ProxyTarget,
 	resolvedHeaders []resolvedHeader,
@@ -631,29 +560,20 @@ func (e *Engine) runScan(
 
 	// Execute scan layers (single pass for subdomain/vhost/fuzz or non-recursive subdir; BFS layers for recursive subdir)
 	var runErr error
-	if cfg.Mode == core.WebReconModeSubdir && cfg.Recursion && !hasSecretPayloads {
-		runErr = e.runRecursiveSubdir(ctx, scan, cfg, candidatePayloads(candidates), httpClient, resolvedHeaders, authKey, authVal, resolvedBody, compiledFilter, calibrationRules, rateTicker, opts.Callbacks)
+	if cfg.Mode == core.WebReconModeSubdir && cfg.Recursion {
+		runErr = e.runRecursiveSubdir(ctx, scan, cfg, words, httpClient, resolvedHeaders, authKey, authVal, resolvedBody, compiledFilter, calibrationRules, rateTicker, opts.Callbacks)
 	} else {
 		var tasks []reconTask
-		if cfg.Mode == core.WebReconModeSubdir && !hasSecretPayloads {
-			cands := core.ExpandSubdirCandidates("", candidatePayloads(candidates), cfg.Extensions)
+		if cfg.Mode == core.WebReconModeSubdir {
+			cands := core.ExpandSubdirCandidates("", words, cfg.Extensions)
 			tasks = make([]reconTask, len(cands))
 			for i, c := range cands {
-				tasks[i] = reconTask{input: c, displayInput: c, depth: 0}
+				tasks[i] = reconTask{input: c, depth: 0}
 			}
 		} else {
-			tasks = make([]reconTask, len(candidates))
-			for i, c := range candidates {
-				disp := c.DisplayLabel
-				if disp == "" {
-					disp = c.Payload
-				}
-				tasks[i] = reconTask{
-					input:        c.Payload,
-					displayInput: disp,
-					maskSecret:   c.IsSecret,
-					depth:        0,
-				}
+			tasks = make([]reconTask, len(words))
+			for i, w := range words {
+				tasks[i] = reconTask{input: w, depth: 0}
 			}
 		}
 		scan.mu.Lock()
@@ -878,20 +798,12 @@ func (e *Engine) processSubdomainTask(
 		return
 	}
 
-	shownInput := task.displayInput
-	if shownInput == "" {
-		shownInput = label
-	}
-	shownTarget := fqdn
-	if task.maskSecret && task.input != "" {
-		shownTarget = redactSecretOccurrences(shownTarget, task.input)
-	}
 	finding := core.WebReconFinding{
 		ID:         scan.nextFindingID(),
 		ScanID:     scan.id,
 		Mode:       core.WebReconModeSubdomain,
-		Input:      shownInput,
-		Target:     shownTarget,
+		Input:      label,
+		Target:     fqdn,
 		DurationMs: durMs,
 		DnsRecords: records,
 		MatchedAt:  time.Now().UTC().Format(time.RFC3339),
@@ -972,35 +884,14 @@ func (e *Engine) processHTTPTask(
 
 	preview, previewTrunc := buildSafeBodyPreview(bodyBytes, truncated)
 	rawHeaders := formatHeaders(resp.Header)
-	shownInput := task.displayInput
-	if shownInput == "" {
-		shownInput = task.input
-	}
-	shownTarget := targetURL
-	shownHost := hostHeader
-	shownLocation := resp.Header.Get("Location")
-	shownHeaders := cloneHeadersCapped(resp.Header)
-	if task.maskSecret && task.input != "" {
-		shownTarget = redactSecretOccurrences(shownTarget, task.input)
-		shownHost = redactSecretOccurrences(shownHost, task.input)
-		shownLocation = redactSecretOccurrences(shownLocation, task.input)
-		preview = redactSecretOccurrences(preview, task.input)
-		rawHeaders = redactSecretOccurrences(rawHeaders, task.input)
-		for hk, vals := range shownHeaders {
-			for vi, v := range vals {
-				vals[vi] = redactSecretOccurrences(v, task.input)
-			}
-			shownHeaders[hk] = vals
-		}
-	}
 
 	finding := core.WebReconFinding{
 		ID:               scan.nextFindingID(),
 		ScanID:           scan.id,
 		Mode:             cfg.Mode,
-		Input:            shownInput,
-		Target:           shownTarget,
-		HostHeader:       shownHost,
+		Input:            task.input,
+		Target:           targetURL,
+		HostHeader:       hostHeader,
 		Method:           cfg.Method,
 		StatusCode:       resp.StatusCode,
 		Status:           resp.Status,
@@ -1008,10 +899,10 @@ func (e *Engine) processHTTPTask(
 		Words:            words,
 		Lines:            lines,
 		ContentType:      resp.Header.Get("Content-Type"),
-		RedirectLocation: shownLocation,
+		RedirectLocation: resp.Header.Get("Location"),
 		DurationMs:       durMs,
 		Depth:            task.depth,
-		Headers:          shownHeaders,
+		Headers:          cloneHeadersCapped(resp.Header),
 		RawHeaders:       rawHeaders,
 		BodyPreview:      preview,
 		BodyTruncated:    previewTrunc,
@@ -1022,7 +913,7 @@ func (e *Engine) processHTTPTask(
 		if cb.OnFinding != nil {
 			cb.OnFinding(finding)
 		}
-		if onMatchHook != nil && !task.maskSecret {
+		if onMatchHook != nil {
 			onMatchHook(finding)
 		}
 	}

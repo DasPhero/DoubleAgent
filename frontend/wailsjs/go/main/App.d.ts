@@ -141,6 +141,8 @@ export function DeleteTotpRecord(arg1:string):Promise<void>;
 
 export function DeleteWebReconScan(arg1:string):Promise<boolean>;
 
+export function DeleteWebReconWordlist(arg1:string):Promise<void>;
+
 export function DeleteWinrmProfile(arg1:string):Promise<void>;
 
 export function DetachRemoteDaemon():Promise<core.RemoteDaemonStatus>;
@@ -329,8 +331,6 @@ export function GetVaultSyncInfo():Promise<core.VaultSyncInfo>;
 
 export function GetWebReconScan(arg1:string):Promise<core.WebReconScanSnapshot>;
 
-export function GetWebReconVaultCredSummary(arg1:string):Promise<core.WebReconVaultCredSummary>;
-
 export function HasSessionSudoPassword(arg1:string):Promise<boolean>;
 
 export function HashHostedTransferFile(arg1:string,arg2:string):Promise<core.HostedFileEntry>;
@@ -448,6 +448,8 @@ export function ListRemoteDaemonTunnels():Promise<Array<core.DaemonTunnelInfo>>;
 export function ListRemoteDir(arg1:string,arg2:string):Promise<Array<core.FileItem>>;
 
 export function ListReportTemplates():Promise<Array<core.ReportTemplate>>;
+
+export function ListSavedWebReconWordlists(arg1:string):Promise<Array<core.WebReconWordlistRecord>>;
 
 export function ListSdrDecodedPackets():Promise<Array<core.SdrDecodedPacket>>;
 
@@ -640,6 +642,8 @@ export function SaveSnippetChainToFile(arg1:core.SnippetChain):Promise<void>;
 export function SaveSnippetToFile(arg1:core.Snippet):Promise<void>;
 
 export function SaveTotpRecord(arg1:core.TotpRecord):Promise<void>;
+
+export function SaveWebReconWordlist(arg1:core.WebReconWordlistRecord):Promise<core.WebReconWordlistRecord>;
 
 export function SaveWinrmProfile(arg1:core.WinrmProfile):Promise<void>;
 

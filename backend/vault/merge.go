@@ -685,6 +685,17 @@ func MergeVaultPayloads(local, remote core.VaultPayload) (core.VaultPayload, cor
 		&report,
 	)
 
+	// 19. CustomWordlists (F-51 Web Recon, spider-ready for F-52)
+	merged.CustomWordlists = mergeSliceByID(
+		local.CustomWordlists,
+		remote.CustomWordlists,
+		func(v core.WebReconWordlistRecord) string { return v.ID },
+		func(v core.WebReconWordlistRecord) string { return v.Name },
+		func(v core.WebReconWordlistRecord) string { return fmt.Sprintf("%d word(s)", len(v.Words)) },
+		"custom_wordlist",
+		&report,
+	)
+
 	return ensureNonNilSlices(merged), report
 }
 
@@ -1202,6 +1213,17 @@ func ResolveVaultConflicts(local, remote core.VaultPayload, resolutions map[stri
 		resolutions,
 		func(v core.BoardPinoutProfile) string { return v.ID },
 		func(v core.BoardPinoutProfile) core.BoardPinoutProfile {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			v.Name = fmt.Sprintf("%s (Synced)", v.Name)
+			return v
+		},
+	)
+	resolved.CustomWordlists = resolveSliceConflictsByID(
+		resolved.CustomWordlists,
+		remote.CustomWordlists,
+		resolutions,
+		func(v core.WebReconWordlistRecord) string { return v.ID },
+		func(v core.WebReconWordlistRecord) core.WebReconWordlistRecord {
 			v.ID = fmt.Sprintf("%s-synced", v.ID)
 			v.Name = fmt.Sprintf("%s (Synced)", v.Name)
 			return v

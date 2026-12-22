@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"doubleagent/backend/core"
@@ -43,67 +42,6 @@ func (a *App) BrowseWebReconWordlistFile() (string, error) {
 	return strings.TrimSpace(path), nil
 }
 
-// GetWebReconVaultCredSummary returns non-secret counts and lockout policy for the active engagement credential pool (F-51, F-36, F-49).
-func (a *App) GetWebReconVaultCredSummary(engagementID string) core.WebReconVaultCredSummary {
-	engID := strings.TrimSpace(engagementID)
-	if a.vaultStore == nil || a.vaultStore.IsLocked() {
-		return core.SummarizeWebReconCreds(engID, true, nil, core.LockoutPolicy{})
-	}
-	payload, err := a.vaultStore.GetPayload()
-	if err != nil {
-		return core.SummarizeWebReconCreds(engID, true, nil, core.LockoutPolicy{})
-	}
-	var policy core.LockoutPolicy
-	if engID != "" {
-		for _, eng := range payload.Engagements {
-			if eng.ID == engID {
-				policy = eng.LockoutPolicy
-				break
-			}
-		}
-	}
-	filtered := make([]core.CredentialEntry, 0, len(payload.Credentials))
-	for _, c := range payload.Credentials {
-		if engID == "" || c.EngagementID == engID {
-			filtered = append(filtered, c)
-		}
-	}
-	return core.SummarizeWebReconCreds(engID, false, filtered, policy)
-}
-
-func (a *App) buildWebReconVaultCredsResolver() webrecon.VaultCredsResolver {
-	return func(engagementID string, mode core.WebReconCredListMode) ([]core.WebReconCredCandidate, string, error) {
-		if a.vaultStore == nil || a.vaultStore.IsLocked() {
-			return nil, "", errors.New("vault is locked — unlock Vault to use Engagement Credentials")
-		}
-		engID := strings.TrimSpace(engagementID)
-		if engID == "" {
-			return nil, "", errors.New("engagement credentials wordlist requires an active engagement")
-		}
-		payload, err := a.vaultStore.GetPayload()
-		if err != nil {
-			return nil, "", err
-		}
-		filtered := make([]core.CredentialEntry, 0, len(payload.Credentials))
-		for _, c := range payload.Credentials {
-			if c.EngagementID == engID {
-				filtered = append(filtered, c)
-			}
-		}
-		cands := core.BuildWebReconCredCandidates(filtered, mode)
-		var label string
-		switch mode {
-		case core.WebReconCredModePasswords:
-			label = fmt.Sprintf("Engagement Creds: Passwords (%d, masked)", len(cands))
-		case core.WebReconCredModeUserPass:
-			label = fmt.Sprintf("Engagement Creds: User:Pass (%d, masked)", len(cands))
-		default:
-			label = fmt.Sprintf("Engagement Creds: Usernames (%d)", len(cands))
-		}
-		return cands, label, nil
-	}
-}
-
 // StartWebReconScan launches an active pure-Go Web Recon scan (subdir, subdomain, vhost, or fuzz) with live event streaming (F-51, F-49).
 func (a *App) StartWebReconScan(cfg core.WebReconScanConfig) (*core.WebReconScanStatus, error) {
 	if a.vaultStore != nil {
@@ -132,7 +70,6 @@ func (a *App) StartWebReconScan(cfg core.WebReconScanConfig) (*core.WebReconScan
 		ResolveSecret:      a.buildApiSecretResolver(),
 		LookupAuth:         a.buildApiAuthLookup(),
 		ResolveRoute:       a.buildApiRouteResolver(),
-		ResolveVaultCreds:  a.buildWebReconVaultCredsResolver(),
 		LockoutMaxAttempts: lockoutThreshold,
 		Callbacks: webrecon.Callbacks{
 			OnFinding: func(finding core.WebReconFinding) {
@@ -196,4 +133,71 @@ func (a *App) DeleteWebReconScan(scanID string) bool {
 // ExportWebReconCommand generates a copy-ready ffuf or curl/dig command with secrets redacted (F-51, F-49).
 func (a *App) ExportWebReconCommand(cfg core.WebReconScanConfig, format string) (string, error) {
 	return core.BuildWebReconCommandExport(cfg, format)
+}
+
+// ListSavedWebReconWordlists returns Vault-persisted custom wordlists (global + matching engagementID) (F-51, F-49).
+func (a *App) ListSavedWebReconWordlists(engagementID string) ([]core.WebReconWordlistRecord, error) {
+	if a.vaultStore == nil {
+		return nil, errors.New("vault store unavailable")
+	}
+	if a.vaultStore.IsLocked() {
+		return nil, core.ErrVaultLocked
+	}
+	a.vaultStore.Touch()
+	st, ok := a.vaultStore.(interface {
+		ListCustomWordlists(string) ([]core.WebReconWordlistRecord, error)
+	})
+	if !ok {
+		return nil, errors.New("vault store does not support custom wordlists")
+	}
+	return st.ListCustomWordlists(engagementID)
+}
+
+// SaveWebReconWordlist validates, normalizes, and saves a named custom wordlist into the encrypted Vault (F-51, F-49).
+func (a *App) SaveWebReconWordlist(rec core.WebReconWordlistRecord) (core.WebReconWordlistRecord, error) {
+	if a.vaultStore == nil {
+		return core.WebReconWordlistRecord{}, errors.New("vault store unavailable")
+	}
+	if a.vaultStore.IsLocked() {
+		return core.WebReconWordlistRecord{}, core.ErrVaultLocked
+	}
+	a.vaultStore.Touch()
+	st, ok := a.vaultStore.(interface {
+		SaveCustomWordlist(core.WebReconWordlistRecord) (core.WebReconWordlistRecord, error)
+	})
+	if !ok {
+		return core.WebReconWordlistRecord{}, errors.New("vault store does not support custom wordlists")
+	}
+	saved, err := st.SaveCustomWordlist(rec)
+	if err != nil {
+		return core.WebReconWordlistRecord{}, err
+	}
+	if payload, pErr := a.vaultStore.GetPayload(); pErr == nil {
+		a.emit(a.ctx, "vault:updated", core.BuildVaultSummary(payload))
+	}
+	return saved, nil
+}
+
+// DeleteWebReconWordlist removes a saved custom wordlist by ID from the encrypted Vault (F-51, F-49).
+func (a *App) DeleteWebReconWordlist(id string) error {
+	if a.vaultStore == nil {
+		return errors.New("vault store unavailable")
+	}
+	if a.vaultStore.IsLocked() {
+		return core.ErrVaultLocked
+	}
+	a.vaultStore.Touch()
+	st, ok := a.vaultStore.(interface {
+		DeleteCustomWordlist(string) error
+	})
+	if !ok {
+		return errors.New("vault store does not support custom wordlists")
+	}
+	if err := st.DeleteCustomWordlist(id); err != nil {
+		return err
+	}
+	if payload, pErr := a.vaultStore.GetPayload(); pErr == nil {
+		a.emit(a.ctx, "vault:updated", core.BuildVaultSummary(payload))
+	}
+	return nil
 }
