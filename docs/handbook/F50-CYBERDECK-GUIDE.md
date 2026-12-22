@@ -6,7 +6,7 @@ This guide walks through every workflow in **Cyberdeck — Signal & Hardware Ops
 
 ## 1. Opening Cyberdeck & Connecting Hardware
 
-1. Open **Terminals ▾ → Cyberdeck // Signal & Hardware Ops** (or `Ctrl+K` → `cyberdeck`).
+1. Open **Recon & Exploit ▾ → Cyberdeck // Signal & Hardware Ops** (or `Ctrl+K` → `cyberdeck`).
 2. **First-time Firmware Flash (1-Click):**
    - Click **`FLASH`** in the top-right Cyberdeck header.
    - Select your detected target (**RP2040 UF2 Drive `RPI-RP2`** after holding `BOOTSEL` while plugging in the Pico, or a **Serial Port** for ESP32 / ESP32-C6 / ESP8266).

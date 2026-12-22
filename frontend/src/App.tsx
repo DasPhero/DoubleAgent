@@ -11791,7 +11791,6 @@ export function App({
 
                 <div className="nav-dropdown-divider" />
                 <div className="tools-sub-header">Hardware &amp; Direct Links</div>
-                {renderDropdownRow('cyberdeck', 'Cyberdeck // Signal & Hardware Ops', undefined, () => openCyberdeckTab(), false, false, 'DECK')}
                 {renderDropdownRow('serial', 'Hardware Bus & UART Logic', undefined, () => void handleOpenSerialModal())}
                 {renderDropdownRow('raw-tcp', 'Raw TCP / Netcat', undefined, () => setShowRawTcpModal(true))}
                 {renderDropdownRow('hex-runner', 'Binary / Hex Runner (No-PTY)', undefined, () => openHexRunnerTab())}
