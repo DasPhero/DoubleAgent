@@ -1403,6 +1403,7 @@ export namespace core {
 	    secondaryIps?: string[];
 	    os?: string;
 	    role?: string;
+	    roles?: string[];
 	    compromiseStatus?: string;
 	    zoneId?: string;
 	    summaryNote?: string;
@@ -1436,6 +1437,7 @@ export namespace core {
 	        this.secondaryIps = source["secondaryIps"];
 	        this.os = source["os"];
 	        this.role = source["role"];
+	        this.roles = source["roles"];
 	        this.compromiseStatus = source["compromiseStatus"];
 	        this.zoneId = source["zoneId"];
 	        this.summaryNote = source["summaryNote"];
@@ -2721,6 +2723,7 @@ export namespace core {
 	    secondaryIps?: string[];
 	    os?: string;
 	    role?: string;
+	    roles?: string[];
 	    compromiseStatus?: string;
 	    zoneId?: string;
 	    summaryNote?: string;
@@ -2753,6 +2756,7 @@ export namespace core {
 	        this.secondaryIps = source["secondaryIps"];
 	        this.os = source["os"];
 	        this.role = source["role"];
+	        this.roles = source["roles"];
 	        this.compromiseStatus = source["compromiseStatus"];
 	        this.zoneId = source["zoneId"];
 	        this.summaryNote = source["summaryNote"];
@@ -4618,6 +4622,7 @@ export namespace core {
 	    filteredCount: number;
 	    isAliveOnly: boolean;
 	    suggestedRole?: string;
+	    suggestedRoles?: string[];
 	    suggestedOs?: string;
 	    suggestedDomain?: string;
 	    suggestedSubnet?: string;
@@ -4644,6 +4649,7 @@ export namespace core {
 	        this.filteredCount = source["filteredCount"];
 	        this.isAliveOnly = source["isAliveOnly"];
 	        this.suggestedRole = source["suggestedRole"];
+	        this.suggestedRoles = source["suggestedRoles"];
 	        this.suggestedOs = source["suggestedOs"];
 	        this.suggestedDomain = source["suggestedDomain"];
 	        this.suggestedSubnet = source["suggestedSubnet"];

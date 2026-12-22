@@ -50,6 +50,7 @@ type HostSummary struct {
 	SecondaryIPs     []string `json:"secondaryIps,omitempty"`
 	OS               string   `json:"os,omitempty"`
 	Role             string   `json:"role,omitempty"`
+	Roles            []string `json:"roles,omitempty"`
 	CompromiseStatus string   `json:"compromiseStatus,omitempty"`
 	ZoneID           string   `json:"zoneId,omitempty"`
 	SummaryNote      string   `json:"summaryNote,omitempty"`
@@ -312,6 +313,17 @@ func BuildVaultSummary(payload VaultPayload) VaultSummary {
 			secondaryIPs = make([]string, len(h.SecondaryIPs))
 			copy(secondaryIPs, h.SecondaryIPs)
 		}
+		var roles []string
+		if len(h.Roles) > 0 {
+			roles = make([]string, len(h.Roles))
+			copy(roles, h.Roles)
+		} else if h.Role != "" {
+			roles = []string{h.Role}
+		}
+		primaryRole := h.Role
+		if primaryRole == "" && len(roles) > 0 {
+			primaryRole = roles[0]
+		}
 		hosts = append(hosts, HostSummary{
 			ID:               h.ID,
 			Label:            h.Label,
@@ -334,7 +346,8 @@ func BuildVaultSummary(payload VaultPayload) VaultSummary {
 			Domain:           h.Domain,
 			SecondaryIPs:     secondaryIPs,
 			OS:               h.OS,
-			Role:             h.Role,
+			Role:             primaryRole,
+			Roles:            roles,
 			CompromiseStatus: h.CompromiseStatus,
 			ZoneID:           h.ZoneID,
 			SummaryNote:      h.SummaryNote,

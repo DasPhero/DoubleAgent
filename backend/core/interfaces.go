@@ -332,6 +332,7 @@ type HostRecord struct {
 	SecondaryIPs     []string `json:"secondaryIps,omitempty"`
 	OS               string   `json:"os,omitempty"`
 	Role             string   `json:"role,omitempty"`
+	Roles            []string `json:"roles,omitempty"`
 	CompromiseStatus string   `json:"compromiseStatus,omitempty"`
 	ZoneID           string   `json:"zoneId,omitempty"`
 	SummaryNote      string   `json:"summaryNote,omitempty"`

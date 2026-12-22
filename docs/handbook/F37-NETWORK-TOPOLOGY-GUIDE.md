@@ -17,11 +17,13 @@ Open **Network Topology Map** from the toolbar or Command Palette (`Ctrl+K`).
   - Click **`FROM SCOPE`** to auto-generate zones directly from your active Engagement's `ScopeRanges` and auto-assign matching unzoned hosts by longest-prefix CIDR match.
   - Select a zone to resize it with corner handles; dragging a zone automatically shifts its member hosts and persists the updated coordinates.
 - **Hosts & Non-SSH Assets (`+ HOST`):**
-  - Model SSH hosts **and** non-SSH assets (**`ASSET-ONLY`**, e.g., Windows Domain Controllers, ADCS, firewalls, alive-check hosts) so cards show FQDN, IP, role, OS, and open port chips instead of `root@ip:22`.
+  - Model SSH hosts **and** non-SSH assets (**`ASSET-ONLY`**, e.g., Windows Domain Controllers, ADCS, firewalls, alive-check hosts) so cards show FQDN, IP, roles, OS, and open port chips instead of `root@ip:22`.
+  - Assign **multiple roles** per host (e.g., `Domain Controller` + `ADCS / CA`, or `Web Server` + `Database`) via toggle chips in the Host Inspector.
   - Track **Dual-Homed / Multi-NIC** pivot hosts via comma-separated **Secondary IPs** (`+1 IP` badge on card).
   - Track **Compromise Status**: `Discovered`, `Foothold`, `Privileged`, `Owned / Admin`, `Out of Scope`.
 - **Modeled Links (Drag Handle → Handle or Inspector):**
-  - Drag from any host/zone handle to another host or zone to create typed relationships: **`Reachable Via`**, **`Pivot / Route`**, **`Firewall Allow`**, **`AD Trust`** (bidirectional by default), **`Lateral Path`**, **`Dependency`**, or **`Note / Link`**.
+  - Drag from any host/zone handle to another host or zone to create one of **4 clear relationship types**: **`Can Reach / Pivot`** (`A` can reach or pivot into `B`), **`Firewall Allows`** (permitted traffic from `A` to `B` on port X), **`AD Trust`** (bidirectional by default), or **`Custom Note`** (free annotation). Legacy `reachable_via`, `lateral_path`, and `dependency` records remain supported and display with clear labels.
+  - Every link bar and Link Inspector shows **human-readable node names**, a **`Swap`** direction button, and a **live plain-English reading preview** (e.g., *`web01-dmz can reach DC01`*).
   - Active `NetworkRoute` entries (`ligolo-ng`, `chisel`, `sshuttle`), SSH `JumpChain`s, `-L`/`-R`/`-D` tunnels, and `F-46` Remote Agents appear automatically alongside modeled links.
 - **`AUTO-LAYOUT`:** Arranges zones cleanly left-to-right (`External → DMZ → Internal/Cloud → AD/MGMT → Isolated`) and persists coordinates in the Vault.
 
@@ -31,9 +33,9 @@ Open **Network Topology Map** from the toolbar or Command Palette (`Ctrl+K`).
 
 Click any host card to open the 4-tab Inspector:
 
-- **`OVERVIEW`:** Edit Label, Primary IP, FQDN, Domain, Role (`DC`, `ADCS`, `WEB`, `DB`, `FILE`, `MAIL`, `WS`, `SRV`, `PIVOT`, `FW`, `APP`), OS (`WIN`, `LNX`, `NET`, `MAC`), Compromise Status, Zone, Secondary IPs, Tags, `Asset Only`, and Quick Summary Note.
+- **`OVERVIEW`:** Edit Label, Primary IP, FQDN, Domain, **Roles (Multi-Select)** (`Domain Controller`, `ADCS / CA`, `Web Server`, `Database`, `File Server`, `Mail Server`, `Workstation`, `Server`, `Pivot / Bastion`, `Firewall / Router`, `App Server`, `Other`), spelled-out **OS** (`Windows`, `Linux`, `macOS`, `Network Appliance`, `Other`), Compromise Status, Zone, Secondary IPs, Tags, `Asset Only`, and Quick Summary Note.
 - **`PORTS`:** View all open/filtered `PortFinding`s (expandable plain-text NSE script outputs) and add or delete manual ports.
-- **`PATHS`:** Click **`Trace Path`** to run shortest-path reachability tracing from **Client Workstation** across pivots and zones, inspect covering `NetworkRoute` pivots / SSH Jump chains, manage modeled links, and control live `-L`/`-R`/`-D` tunnels.
+- **`PATHS`:** Shows a **Reachability Status** banner (**`DIRECT FROM WORKSTATION`**, **`REACHABLE VIA PIVOT`**, or **`UNLINKED ASSET`**), **`Trace Path`** shortest-path highlighting, **`Reachable via ←` / `Can reach →`** directional link creation with plain-English preview, covering `NetworkRoute` pivots / SSH Jump chains, and live `-L`/`-R`/`-D` tunnels.
 - **`CREDS`:** View linked credentials (secrets stay inside Go/Vault) and jump directly to Host Notes, **Web Recon (`F-51`)**, or **API Tester (`F-42`)**.
 
 ---
@@ -44,7 +46,7 @@ Click **`NMAP`** in the topology toolbar (or open Nmap XML Import from **Recon &
 
 1. **Stage 1 — Host Discovery (`nmap -sn -oX discovery.xml <cidr>`):** Creates `discovered` **Asset-Only** hosts with FQDN/Domain and the `alive-check` tag (no port clutter).
 2. **Stage 2 — Port & Service Scan (`nmap -sV -sC -oX ports.xml <targets>`):** Matches existing hosts by primary IP, secondary IP, FQDN, or label, removes `alive-check`, promotes SSH-capable hosts, **upserts/updates** existing `PortFinding`s (including NSE outputs), and infers **Role / OS / Domain** without overwriting manual edits.
-3. **Topology Map Integration:** Choose a **Target Zone** (existing, **`Auto-create / match Zone by Subnet`**, or none) and optionally select **`Scanned / Reachable Via (Pivot Host)`** (e.g., your DMZ pivot) to automatically create a deduplicated `reachable_via` edge to the zone.
+3. **Topology Map Integration:** Choose a **Target Zone** (existing, **`Auto-create / match Zone by Subnet`**, or none) and optionally select **`Scanned / Reachable Via (Pivot Host)`** (e.g., your DMZ pivot) to automatically create a deduplicated **`Can Reach / Pivot`** edge (`pivot`) to the zone.
 
 ---
 

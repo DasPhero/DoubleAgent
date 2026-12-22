@@ -8081,12 +8081,12 @@ button:hover .cyber-svg-icon {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  background-color: var(--bg-base);
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--accent-bright) 4.5%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--accent-bright) 4.5%, transparent) 1px, transparent 1px),
-    radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.52) 100%);
-  background-size: 36px 36px, 36px 36px, 100% 100%;
+  background: radial-gradient(
+    circle at 50% 28%,
+    color-mix(in srgb, var(--bg-card) 82%, var(--accent-bright) 5%) 0%,
+    var(--bg-base) 74%,
+    color-mix(in srgb, var(--bg-base) 82%, #000) 100%
+  );
   color: var(--text-main);
   position: relative;
   overflow: hidden;
@@ -8094,7 +8094,7 @@ button:hover .cyber-svg-icon {
 
 .network-map-view.is-docked {
   border: 1px solid var(--border-accent);
-  border-radius: 3px;
+  border-radius: 6px;
 }
 
 .network-map-toolbar {
@@ -8115,7 +8115,7 @@ button:hover .cyber-svg-icon {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: var(--accent-glow);
+  color: var(--accent-bright);
 }
 
 .network-map-title {
@@ -8133,7 +8133,7 @@ button:hover .cyber-svg-icon {
   border-radius: 3px;
   background: color-mix(in srgb, var(--accent-bright) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent);
-  color: var(--accent-glow);
+  color: var(--accent-text);
 }
 
 .network-map-controls {
@@ -8196,8 +8196,8 @@ button:hover .cyber-svg-icon {
 
 .topo-mode-btn.active {
   background: color-mix(in srgb, var(--accent-bright) 20%, transparent);
-  color: var(--accent-glow);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--accent-bright) 30%, transparent);
+  color: var(--accent-bright);
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 .topo-layout-select {
@@ -8226,8 +8226,9 @@ button:hover .cyber-svg-icon {
 }
 
 .topo-stat-pill strong {
-  color: var(--accent-glow);
+  color: var(--accent-text);
   font-weight: 700;
+  text-shadow: 0 0 8px var(--accent-glow);
 }
 
 .topo-close-btn {
@@ -8256,15 +8257,15 @@ button:hover .cyber-svg-icon {
 /* Background dots: react-flow writes `fill` as an SVG attribute (no var() support),
    so the theme tint is applied here — CSS beats presentation attributes. */
 .network-map-flow-bg circle {
-  fill: color-mix(in srgb, var(--accent-bright) 15%, transparent);
+  fill: color-mix(in srgb, var(--accent-bright) 22%, transparent);
 }
 
 .network-map-flow-controls {
   background: var(--bg-glass) !important;
   border: 1px solid var(--border-accent) !important;
-  border-radius: 3px !important;
+  border-radius: 6px !important;
   overflow: hidden;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.68), inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 18%, transparent) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.68), inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 22%, transparent) !important;
 }
 
 .network-map-flow-controls button {
@@ -8281,21 +8282,25 @@ button:hover .cyber-svg-icon {
 .network-map-minimap {
   background: var(--bg-glass) !important;
   border: 1px solid var(--border-accent) !important;
-  border-radius: 3px !important;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78), inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 18%, transparent) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78), inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 22%, transparent) !important;
 }
 
-/* Custom Host Node Card — angular tactical HUD depth */
+/* Custom Host Node Card — luminous dark glass with tactical reticles */
 .topology-host-card {
   position: relative;
   width: 256px;
-  background: var(--bg-card);
-  border: 1px solid color-mix(in srgb, var(--accent-bright) 34%, var(--border-subtle));
-  border-radius: 3px;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--bg-card) 94%, var(--accent-bright) 6%) 0%,
+    color-mix(in srgb, var(--bg-base) 96%, #000 4%) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 38%, transparent);
+  border-radius: 6px;
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 24%, transparent),
-    0 12px 28px rgba(0, 0, 0, 0.72),
-    0 2px 6px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 26%, transparent),
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 14px color-mix(in srgb, var(--accent-bright) 12%, transparent);
   font-family: var(--font-sans);
   padding: 0.65rem 0.7rem;
   display: flex;
@@ -8309,23 +8314,33 @@ button:hover .cyber-svg-icon {
 .topology-host-card::after {
   content: '';
   position: absolute;
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   pointer-events: none;
-  border-color: color-mix(in srgb, var(--accent-bright) 58%, transparent);
+  border-color: color-mix(in srgb, var(--accent-bright) 48%, transparent);
   border-style: solid;
+  transition: border-color 0.16s ease;
 }
 
 .topology-host-card::before {
   top: -1px;
   left: -1px;
   border-width: 1.5px 0 0 1.5px;
+  border-top-left-radius: 6px;
 }
 
 .topology-host-card::after {
   bottom: -1px;
   right: -1px;
   border-width: 0 1.5px 1.5px 0;
+  border-bottom-right-radius: 6px;
+}
+
+.topology-host-card:hover::before,
+.topology-host-card:hover::after,
+.topology-host-card.selected::before,
+.topology-host-card.selected::after {
+  border-color: var(--accent-bright);
 }
 
 .topology-host-card:hover {
@@ -8398,6 +8413,7 @@ button:hover .cyber-svg-icon {
   height: 14px;
   border-radius: 2px;
   flex-shrink: 0;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-bright) 35%, transparent);
 }
 
 .topo-node-label {
@@ -8456,7 +8472,8 @@ button:hover .cyber-svg-icon {
 .topo-address-line code {
   font-family: 'JetBrains Mono', Consolas, monospace;
   font-size: 0.72rem;
-  color: var(--accent-glow);
+  color: var(--accent-text);
+  text-shadow: 0 0 8px var(--accent-glow);
   word-break: break-all;
 }
 
@@ -8531,15 +8548,15 @@ button:hover .cyber-svg-icon {
 
 .topo-btn-primary {
   background: color-mix(in srgb, var(--accent-bright) 18%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent-bright) 45%, transparent);
-  color: var(--accent-glow);
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 48%, transparent);
+  color: var(--accent-bright);
   flex: 1;
 }
 
 .topo-btn-primary:hover {
-  background: var(--accent-glow);
-  color: #04080f;
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-bright) 50%, transparent);
+  background: var(--accent-bright);
+  color: var(--bg-base);
+  box-shadow: 0 0 10px var(--accent-glow);
 }
 
 .topo-btn-secondary {
@@ -8556,23 +8573,28 @@ button:hover .cyber-svg-icon {
 .topo-handle {
   width: 8px !important;
   height: 8px !important;
-  background: var(--accent-glow) !important;
-  border: 2px solid #04080f !important;
+  background: var(--accent-bright) !important;
+  border: 2px solid var(--bg-base) !important;
   border-radius: 50% !important;
+  box-shadow: 0 0 8px var(--accent-glow) !important;
 }
 
-/* Custom Client Node Card — deep command anchor */
+/* Custom Client Node Card — luminous command anchor */
 .topology-client-card {
   position: relative;
   width: 228px;
-  background: var(--bg-panel);
-  border: 1.5px solid var(--accent-bright);
-  border-radius: 3px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-bright) 22%, var(--bg-card)) 0%,
+    color-mix(in srgb, var(--bg-base) 96%, #000 4%) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 65%, transparent);
+  border-radius: 6px;
   padding: 0.78rem 0.85rem;
   box-shadow:
-    inset 0 2px 0 var(--accent-bright),
-    0 12px 28px rgba(0, 0, 0, 0.75),
-    0 0 18px var(--accent-glow);
+    inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 42%, transparent),
+    0 10px 28px rgba(0, 0, 0, 0.75),
+    0 0 20px color-mix(in srgb, var(--accent-bright) 24%, transparent);
 }
 
 .topology-client-card::before,
@@ -8590,12 +8612,14 @@ button:hover .cyber-svg-icon {
   top: -1px;
   left: -1px;
   border-width: 2px 0 0 2px;
+  border-top-left-radius: 6px;
 }
 
 .topology-client-card::after {
   bottom: -1px;
   right: -1px;
   border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 6px;
 }
 
 .client-node-header {
@@ -8605,7 +8629,7 @@ button:hover .cyber-svg-icon {
 }
 
 .client-node-icon {
-  color: var(--accent-glow);
+  color: var(--accent-bright);
 }
 
 .client-node-title {
@@ -8626,7 +8650,7 @@ button:hover .cyber-svg-icon {
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--accent-glow);
+  color: var(--accent-text);
   margin-top: 0.4rem;
   text-transform: uppercase;
 }
@@ -8641,7 +8665,7 @@ button:hover .cyber-svg-icon {
   max-height: calc(100% - 20px);
   background: var(--bg-glass);
   border: 1px solid var(--border-accent);
-  border-radius: 3px;
+  border-radius: 8px;
   backdrop-filter: blur(12px);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 26%, transparent),
@@ -8670,7 +8694,7 @@ button:hover .cyber-svg-icon {
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  color: var(--accent-glow);
+  color: var(--accent-bright);
 }
 
 .inspector-title {
@@ -8721,7 +8745,8 @@ button:hover .cyber-svg-icon {
 
 .inspector-val code {
   font-family: 'JetBrains Mono', Consolas, monospace;
-  color: var(--accent-glow);
+  color: var(--accent-text);
+  text-shadow: 0 0 8px var(--accent-glow);
 }
 
 .inspector-jump-chain {
@@ -15770,7 +15795,7 @@ body.perf-low-latency .webspider-header {
 .topo-toolbar-btn.is-active {
   border-color: var(--accent-bright);
   color: var(--accent-bright);
-  background: color-mix(in srgb, var(--accent-bright) 14%, var(--bg-panel));
+  background: color-mix(in srgb, var(--accent-bright) 16%, var(--bg-card));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 8px var(--accent-glow);
 }
 
@@ -15849,56 +15874,103 @@ body.perf-low-latency .webspider-header {
   z-index: 14;
 }
 
-/* Zone Container Node (zIndex 0) — recessed tactical sector */
+/* Zone Container Node (zIndex 0) — frosted tactical glass sector */
 .topo-zone-node {
   position: relative;
   width: 100%;
   height: 100%;
   min-width: 260px;
   min-height: 180px;
-  padding: 0.58rem 0.78rem;
-  border-radius: 3px;
+  padding: 0.62rem 0.82rem;
+  border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--accent-text) 42%, var(--border-subtle));
-  background: color-mix(in srgb, var(--bg-panel) 58%, transparent);
-  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--bg-card) 72%, transparent) 0%,
+    color-mix(in srgb, var(--bg-base) 58%, transparent) 100%
+  );
+  backdrop-filter: blur(4px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 18%, transparent),
+    0 12px 28px rgba(0, 0, 0, 0.42);
   display: flex;
   flex-direction: column;
-  gap: 0.34rem;
+  gap: 0.36rem;
   box-sizing: border-box;
   transition: border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
 }
 
 .topo-zone-node.kind-dmz {
-  border-color: color-mix(in srgb, var(--hud-amber) 62%, transparent);
-  background: color-mix(in srgb, var(--hud-amber) 4.5%, color-mix(in srgb, var(--bg-panel) 58%, transparent));
+  border-color: color-mix(in srgb, var(--hud-amber) 58%, transparent);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--hud-amber) 8%, color-mix(in srgb, var(--bg-card) 72%, transparent)) 0%,
+    color-mix(in srgb, var(--bg-base) 60%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hud-amber) 30%, transparent),
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    0 0 18px color-mix(in srgb, var(--hud-amber) 10%, transparent);
 }
 
 .topo-zone-node.kind-ad_domain {
-  border-color: color-mix(in srgb, var(--accent-bright) 68%, transparent);
-  background: color-mix(in srgb, var(--accent-bright) 4.5%, color-mix(in srgb, var(--bg-panel) 58%, transparent));
+  border-color: color-mix(in srgb, var(--accent-bright) 62%, transparent);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--accent-bright) 8%, color-mix(in srgb, var(--bg-card) 72%, transparent)) 0%,
+    color-mix(in srgb, var(--bg-base) 60%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 30%, transparent),
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    0 0 18px color-mix(in srgb, var(--accent-bright) 12%, transparent);
 }
 
 .topo-zone-node.kind-isolated {
-  border-color: color-mix(in srgb, var(--hud-crimson) 62%, transparent);
-  background: color-mix(in srgb, var(--hud-crimson) 4%, color-mix(in srgb, var(--bg-panel) 64%, transparent));
+  border-color: color-mix(in srgb, var(--hud-crimson) 60%, transparent);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--hud-crimson) 7%, color-mix(in srgb, var(--bg-card) 74%, transparent)) 0%,
+    color-mix(in srgb, var(--bg-base) 62%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hud-crimson) 28%, transparent),
+    0 12px 28px rgba(0, 0, 0, 0.45),
+    0 0 18px color-mix(in srgb, var(--hud-crimson) 12%, transparent);
 }
 
 .topo-zone-node.kind-cloud {
-  border-color: color-mix(in srgb, var(--hud-cyan) 58%, transparent);
-  background: color-mix(in srgb, var(--hud-cyan) 3.5%, color-mix(in srgb, var(--bg-panel) 58%, transparent));
+  border-color: color-mix(in srgb, var(--hud-cyan) 56%, transparent);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--hud-cyan) 7%, color-mix(in srgb, var(--bg-card) 72%, transparent)) 0%,
+    color-mix(in srgb, var(--bg-base) 60%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hud-cyan) 28%, transparent),
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    0 0 18px color-mix(in srgb, var(--hud-cyan) 10%, transparent);
 }
 
 .topo-zone-node.kind-mgmt {
-  border-color: color-mix(in srgb, var(--hud-magenta) 58%, transparent);
-  background: color-mix(in srgb, var(--hud-magenta) 4%, color-mix(in srgb, var(--bg-panel) 58%, transparent));
+  border-color: color-mix(in srgb, var(--hud-magenta) 56%, transparent);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--hud-magenta) 7%, color-mix(in srgb, var(--bg-card) 72%, transparent)) 0%,
+    color-mix(in srgb, var(--bg-base) 60%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--hud-magenta) 28%, transparent),
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    0 0 18px color-mix(in srgb, var(--hud-magenta) 10%, transparent);
 }
 
 .topo-zone-node.is-selected {
   border-color: var(--accent-bright);
   box-shadow:
-    inset 0 0 28px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 color-mix(in srgb, var(--accent-bright) 34%, transparent),
     0 0 0 1px var(--accent-bright),
-    0 0 18px var(--accent-glow);
+    0 0 22px var(--accent-glow);
 }
 
 .topo-zone-corner {
@@ -16061,16 +16133,16 @@ body.perf-low-latency .webspider-header {
   font-size: 0.6rem;
   font-weight: 700;
   padding: 0.08rem 0.34rem;
-  border-radius: 2px;
+  border-radius: 3px;
   border: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--bg-panel) 86%, var(--bg-base));
+  background: color-mix(in srgb, var(--bg-card) 88%, var(--bg-base));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   color: var(--text-main);
 }
 
 .topo-role-badge {
   border-color: color-mix(in srgb, var(--accent-bright) 52%, transparent);
-  background: color-mix(in srgb, var(--accent-bright) 11%, var(--bg-panel));
+  background: color-mix(in srgb, var(--accent-bright) 12%, var(--bg-card));
   color: var(--accent-bright);
 }
 
@@ -16081,7 +16153,7 @@ body.perf-low-latency .webspider-header {
 
 .topo-multihomed-badge {
   border-color: color-mix(in srgb, var(--hud-amber) 58%, transparent);
-  background: color-mix(in srgb, var(--hud-amber) 11%, var(--bg-panel));
+  background: color-mix(in srgb, var(--hud-amber) 12%, var(--bg-card));
   color: var(--hud-amber);
 }
 
@@ -16402,4 +16474,169 @@ body.perf-low-latency .webspider-header {
   font-family: var(--font-mono);
   font-size: 0.73rem;
   color: var(--accent-text);
+  flex-wrap: wrap;
+}
+
+.topo-link-endpoint {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topo-swap-btn {
+  margin-left: auto;
+  border-color: color-mix(in srgb, var(--accent-bright) 42%, var(--border-subtle));
+  color: var(--accent-text);
+}
+
+.topo-link-reading {
+  padding: 0.34rem 0.55rem;
+  background: color-mix(in srgb, var(--accent-bright) 9%, var(--bg-base));
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 32%, transparent);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--accent-text);
+  line-height: 1.35;
+}
+
+.topo-link-reading.is-inline {
+  flex-basis: 100%;
+  margin-top: 0.1rem;
+}
+
+.topo-role-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.12rem;
+}
+
+.topo-role-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.22rem 0.46rem;
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  font-weight: 600;
+  border-radius: 4px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.topo-role-toggle-chip:hover {
+  border-color: color-mix(in srgb, var(--accent-bright) 52%, transparent);
+  color: var(--text-main);
+}
+
+.topo-role-toggle-chip.is-selected {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 18%, var(--bg-card));
+  color: var(--accent-bright);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-bright) 22%, transparent);
+}
+
+.topo-reachability-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  padding: 0.42rem 0.58rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+.topo-reachability-banner strong {
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  letter-spacing: 0.05em;
+}
+
+.topo-reachability-banner span {
+  color: var(--text-muted);
+}
+
+.topo-reachability-banner.is-pivot {
+  border-color: color-mix(in srgb, var(--hud-amber) 55%, transparent);
+  background: color-mix(in srgb, var(--hud-amber) 8%, var(--bg-base));
+}
+
+.topo-reachability-banner.is-pivot strong {
+  color: var(--hud-amber);
+}
+
+.topo-reachability-banner.is-direct {
+  border-color: color-mix(in srgb, var(--accent-bright) 48%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 8%, var(--bg-base));
+}
+
+.topo-reachability-banner.is-direct strong {
+  color: var(--accent-text);
+}
+
+.topo-reachability-banner.is-unlinked {
+  border-color: color-mix(in srgb, var(--hud-crimson) 48%, transparent);
+  background: color-mix(in srgb, var(--hud-crimson) 8%, var(--bg-base));
+}
+
+.topo-reachability-banner.is-unlinked strong {
+  color: var(--hud-crimson);
+}
+
+.topo-dir-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.topo-dir-btn {
+  padding: 0.28rem 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.topo-dir-btn:hover {
+  color: var(--text-main);
+  border-color: color-mix(in srgb, var(--accent-bright) 45%, transparent);
+}
+
+.topo-dir-btn.is-active {
+  border-color: var(--accent-bright);
+  background: color-mix(in srgb, var(--accent-bright) 16%, var(--bg-card));
+  color: var(--accent-bright);
+}
+
+.topo-edge-row-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.topo-edge-kind-chip {
+  font-family: var(--font-mono);
+  font-size: 0.57rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.06rem 0.3rem;
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--hud-amber) 48%, transparent);
+  color: var(--hud-amber);
+  background: color-mix(in srgb, var(--hud-amber) 10%, var(--bg-base));
 }

@@ -7,8 +7,8 @@ import {
   NmapScanResult,
   ParsedNmapHost,
 } from '../types/nmap';
-import type { TopologyZone, TopologyZoneKind } from '../types/networkMap';
-import { ZONE_KIND_META } from './TopologyExport';
+import type { HostOS, HostRole, TopologyZone, TopologyZoneKind } from '../types/networkMap';
+import { OS_META, ROLE_META, ZONE_KIND_META } from './TopologyExport';
 
 export interface NmapImportModalProps {
   isOpen: boolean;
@@ -510,11 +510,20 @@ export const NmapImportModal: React.FC<NmapImportModalProps> = ({
                               </div>
 
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.72rem' }}>
-                                {host.suggestedRole && (
-                                  <span className="topo-role-badge">{host.suggestedRole.toUpperCase()}</span>
-                                )}
+                                {(host.suggestedRoles && host.suggestedRoles.length > 0
+                                  ? host.suggestedRoles
+                                  : host.suggestedRole
+                                    ? [host.suggestedRole]
+                                    : []
+                                ).map((r) => (
+                                  <span key={r} className="topo-role-badge">
+                                    {ROLE_META[r as Exclude<HostRole, ''>]?.shortLabel || r.toUpperCase()}
+                                  </span>
+                                ))}
                                 {host.suggestedOs && (
-                                  <span className="topo-os-badge">{host.suggestedOs.toUpperCase()}</span>
+                                  <span className="topo-os-badge">
+                                    {OS_META[host.suggestedOs as Exclude<HostOS, ''>]?.label || host.suggestedOs}
+                                  </span>
                                 )}
                                 {host.suggestedDomain && (
                                   <span className="topo-domain-badge">{host.suggestedDomain}</span>
@@ -687,13 +696,18 @@ export const NmapImportModal: React.FC<NmapImportModalProps> = ({
                         </div>
                       )}
                       {pivotHostId && (
-                        <input
-                          className="cyber-hud-input"
-                          aria-label="Pivot Route Label"
-                          placeholder="Pivot link label (e.g. ligolo0, chisel socks5)"
-                          value={pivotEdgeLabel}
-                          onChange={(e) => setPivotEdgeLabel(e.target.value)}
-                        />
+                        <>
+                          <input
+                            className="cyber-hud-input"
+                            aria-label="Pivot Route Label"
+                            placeholder="Pivot link label (e.g. ligolo0, chisel socks5)"
+                            value={pivotEdgeLabel}
+                            onChange={(e) => setPivotEdgeLabel(e.target.value)}
+                          />
+                          <div className="topo-link-reading">
+                            Creates link: {hosts.find((h) => h.id === pivotHostId)?.label || pivotHostId} &rarr; Target Zone/Hosts (Can Reach / Pivot)
+                          </div>
+                        </>
                       )}
                       <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.75rem', color: 'var(--text-main)', cursor: 'pointer' }}>
                         <input

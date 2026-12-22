@@ -248,6 +248,7 @@ interface HostSummary {
   secondaryIps?: string[];
   os?: HostOS;
   role?: HostRole;
+  roles?: HostRole[];
   compromiseStatus?: HostCompromiseStatus;
   zoneId?: string;
   summaryNote?: string;

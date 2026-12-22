@@ -25,12 +25,15 @@ import {
   COMPROMISE_META,
   EDGE_KIND_META,
   OS_META,
+  PRIMARY_EDGE_KINDS,
   ROLE_META,
   ZONE_KIND_META,
   buildTopologySVG,
   computeShortestReachabilityPath,
   downloadPngFromSvg,
   downloadSvgFile,
+  formatEdgeReading,
+  getEffectiveHostRoles,
   getRoleIconName,
 } from './TopologyExport';
 import type { ForwardRule, ForwardTunnelStatus } from '../types/forward';
@@ -128,10 +131,16 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data,
   const isSessionActive = data.status === 'active';
   const isTunnelActive = data.status === 'tunnel';
   const hostId = data.hostId;
-  const roleMeta = data.role ? ROLE_META[data.role] : undefined;
-  const osLabel = data.os ? OS_META[data.os] : undefined;
+  const roles = getEffectiveHostRoles(data);
+  const roleTitle = roles.length > 0 ? `Role: ${roles.map((r) => ROLE_META[r].label).join(', ')}` : 'Host';
+  const osLabel = data.os ? OS_META[data.os]?.shortLabel : undefined;
   const compMeta = data.compromiseStatus ? COMPROMISE_META[data.compromiseStatus] : undefined;
   const openPorts = data.openPorts || EMPTY_PORTS;
+  const webPort = openPorts.find((p) => [443, 8443, 80, 8080].includes(p.port) || p.service.includes('http'));
+  const webScheme = webPort && (webPort.port === 443 || webPort.port === 8443 || webPort.service.includes('https')) ? 'https' : 'http';
+  const webUrl = webPort
+    ? `${webScheme}://${data.fqdn || data.address}${webPort.port !== 80 && webPort.port !== 443 ? `:${webPort.port}` : ''}`
+    : '';
 
   return (
     <div
@@ -152,8 +161,8 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data,
             style={{ backgroundColor: data.color || data.groupColor || 'var(--accent-bright)' }}
             aria-hidden="true"
           />
-          <span className="topo-role-icon-wrap" title={roleMeta ? `Role: ${roleMeta.label}` : 'Host'}>
-            <CyberIcon name={getRoleIconName(data.role)} size={13} />
+          <span className="topo-role-icon-wrap" title={roleTitle}>
+            <CyberIcon name={getRoleIconName(roles)} size={13} />
           </span>
           <strong className="topo-node-label" title={data.fqdn || data.label}>
             {data.label}
@@ -193,7 +202,11 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data,
         </div>
 
         <div className="topo-meta-row">
-          {roleMeta && <span className="topo-role-badge">{roleMeta.label}</span>}
+          {roles.map((r) => (
+            <span key={r} className="topo-role-badge" title={ROLE_META[r].label}>
+              {ROLE_META[r].shortLabel}
+            </span>
+          ))}
           {osLabel && <span className="topo-os-badge">{osLabel}</span>}
           {data.domain && !data.label.toLowerCase().includes(data.domain.toLowerCase()) && (
             <span className="topo-domain-badge" title={`Domain: ${data.domain}`}>
@@ -342,6 +355,34 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data,
                 </button>
               </>
             )}
+            {data.assetOnly && (
+              <>
+                <button
+                  type="button"
+                  className="topo-btn topo-btn-secondary"
+                  title="Trace reachability path from Client Workstation"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    data.onTracePath?.(hostId);
+                  }}
+                >
+                  <CyberIcon name="route" size={11} /> Trace
+                </button>
+                {webUrl && data.onOpenWebRecon && (
+                  <button
+                    type="button"
+                    className="topo-btn topo-btn-secondary"
+                    title={`Open Web Recon on ${webUrl}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      data.onOpenWebRecon?.(webUrl);
+                    }}
+                  >
+                    <CyberIcon name="radar" size={11} /> Web
+                  </button>
+                )}
+              </>
+            )}
             <button
               type="button"
               className="topo-btn topo-btn-secondary"
@@ -351,7 +392,7 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data,
                 data.onOpenNotes?.(hostId);
               }}
             >
-              <CyberIcon name="note" size={11} /> {data.assetOnly ? 'Notes & Details' : ''}
+              <CyberIcon name="note" size={11} /> {data.assetOnly ? 'Notes' : ''}
             </button>
           </>
         )}
@@ -518,7 +559,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   const [newHostAssetOnly, setNewHostAssetOnly] = useState(true);
 
   const [pendingConn, setPendingConn] = useState<{ source: string; target: string } | null>(null);
-  const [connKind, setConnKind] = useState<TopologyEdgeKind>('reachable_via');
+  const [connKind, setConnKind] = useState<TopologyEdgeKind>('pivot');
   const [connLabel, setConnLabel] = useState('');
   const [connPort, setConnPort] = useState('');
 
@@ -670,14 +711,16 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   const filteredHosts = useMemo(() => {
     return scopedHosts.filter((h) => {
       const q = searchQuery.trim().toLowerCase();
+      const hRoles = getEffectiveHostRoles(h);
+      const osSearch = h.os ? `${h.os} ${OS_META[h.os]?.label || ''}`.toLowerCase() : '';
       const matchesSearch =
         !q ||
         h.label.toLowerCase().includes(q) ||
         h.address.toLowerCase().includes(q) ||
         (h.fqdn || '').toLowerCase().includes(q) ||
         (h.domain || '').toLowerCase().includes(q) ||
-        (h.role || '').toLowerCase().includes(q) ||
-        (h.os || '').toLowerCase().includes(q) ||
+        hRoles.some((r) => r.includes(q) || ROLE_META[r].label.toLowerCase().includes(q)) ||
+        osSearch.includes(q) ||
         (h.effectiveUser || '').toLowerCase().includes(q) ||
         (h.tags || []).some((t) => t.toLowerCase().includes(q));
       if (!matchesSearch) return false;
@@ -694,7 +737,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         });
       }
       if (filterMode === 'pivots') {
-        if (h.role === 'pivot' || (h.secondaryIps && h.secondaryIps.length > 0)) return true;
+        if (hRoles.includes('pivot') || (h.secondaryIps && h.secondaryIps.length > 0)) return true;
         return snapshot.edges.some((e) => (e.kind === 'pivot' || e.kind === 'reachable_via') && e.sourceId === h.id);
       }
       if (filterMode === 'compromised') {
@@ -860,7 +903,8 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           domain: h.domain,
           secondaryIps: h.secondaryIps,
           os: h.os,
-          role: h.role,
+          role: getEffectiveHostRoles(h)[0],
+          roles: getEffectiveHostRoles(h),
           compromiseStatus: h.compromiseStatus,
           zoneId: h.zoneId,
           summaryNote: h.summaryNote,
@@ -881,6 +925,8 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           onSplitConnect: onSplitConnectHost,
           onOpenSftp,
           onOpenNotes,
+          onTracePath: (id: string) => setTracedTargetId((prev) => (prev === id ? null : id)),
+          onOpenWebRecon,
           onStartTunnel,
           onStopTunnel,
         } satisfies TopologyNodeData,
@@ -959,7 +1005,17 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           });
         }
       } else {
-        const hasIncomingModeled = snapshot.edges.some((e) => e.targetId === h.id || (h.zoneId && e.targetId === h.zoneId));
+        const hostZone = h.zoneId ? snapshot.zones.find((z) => z.id === h.zoneId) : undefined;
+        const hasIncomingModeled =
+          snapshot.edges.some(
+            (e) =>
+              (e.targetId === h.id || (h.zoneId && e.targetId === h.zoneId)) &&
+              (e.kind === 'pivot' || e.kind === 'reachable_via' || e.kind === 'firewall_allow' || e.kind === 'lateral_path')
+          ) ||
+          Boolean(
+            hostZone?.cidr &&
+              snapshot.routes.some((r) => r.subnets?.some((s) => s.trim() === hostZone.cidr?.trim()))
+          );
         const isSessionActive = activeSessionHostIds.includes(h.id);
         if (!hasIncomingModeled && (isSessionActive || !h.assetOnly) && nodeIds.has('client-node')) {
           edges.push({
@@ -1035,7 +1091,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     for (const me of snapshot.edges) {
       if (!nodeIds.has(me.sourceId) || !nodeIds.has(me.targetId)) continue;
       const meta = EDGE_KIND_META[me.kind] || EDGE_KIND_META.info;
-      const lbl = [me.label || meta.label, me.port ? `:${me.port}` : ''].filter(Boolean).join(' ');
+      const lbl = [me.label || meta.shortLabel, me.port ? `:${me.port}` : ''].filter(Boolean).join(' ');
       edges.push({
         id: `modeled-${me.id}`,
         source: me.sourceId,
@@ -1050,7 +1106,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         style: { stroke: meta.stroke, strokeWidth: 2, strokeDasharray: meta.dash },
         markerEnd: { type: MarkerType.ArrowClosed, color: meta.markerColor },
         markerStart: me.bidirectional ? { type: MarkerType.ArrowClosed, color: meta.markerColor } : undefined,
-        data: { edgeType: 'modeled', edgeId: me.id, kind: me.kind },
+        data: { edgeType: 'modeled', edgeId: me.id, kind: me.kind, bidirectional: Boolean(me.bidirectional) },
       });
     }
 
@@ -1078,6 +1134,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     onSplitConnectHost,
     onOpenSftp,
     onOpenNotes,
+    onOpenWebRecon,
     onStartTunnel,
     onStopTunnel,
     loadSnapshot,
@@ -1198,7 +1255,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   const onConnect = useCallback((conn: Connection) => {
     if (!conn.source || !conn.target || conn.source === conn.target) return;
     setPendingConn({ source: conn.source, target: conn.target });
-    setConnKind('reachable_via');
+    setConnKind('pivot');
     setConnLabel('');
     setConnPort('');
   }, []);
@@ -1285,6 +1342,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       port: newHostAssetOnly ? 0 : 22,
       engagementId: effectiveEngId || undefined,
       role: newHostRole || undefined,
+      roles: newHostRole ? [newHostRole] : undefined,
       zoneId: newHostZoneId || undefined,
       compromiseStatus: 'discovered',
       assetOnly: newHostAssetOnly,
@@ -1350,6 +1408,18 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   const selectedHost = useMemo(() => scopedHosts.find((h) => h.id === selectedHostId) || null, [scopedHosts, selectedHostId]);
   const selectedZone = useMemo(() => snapshot.zones.find((z) => z.id === selectedZoneId) || null, [snapshot.zones, selectedZoneId]);
   const selectedEdge = useMemo(() => snapshot.edges.find((e) => e.id === selectedEdgeId) || null, [snapshot.edges, selectedEdgeId]);
+
+  const resolveNodeLabel = useCallback(
+    (id: string) => {
+      if (id === 'client-node') return 'DoubleAgent Client';
+      const host = scopedHosts.find((h) => h.id === id);
+      if (host) return host.label;
+      const zone = snapshot.zones.find((z) => z.id === id);
+      if (zone) return `Zone: ${zone.name}`;
+      return id;
+    },
+    [scopedHosts, snapshot.zones]
+  );
 
   const onNodeClick = useCallback((_ev: React.MouseEvent, node: Node) => {
     if (node.type === 'hostNode') {
@@ -1545,45 +1615,65 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         </div>
       )}
 
-      {pendingConn && (
-        <div className="topo-quickbar topo-edge-popover">
-          <span className="cyber-label">LINK: {pendingConn.source} &rarr; {pendingConn.target}</span>
-          <select className="cyber-hud-select" value={connKind} onChange={(e) => setConnKind(e.target.value as TopologyEdgeKind)}>
-            {Object.entries(EDGE_KIND_META).map(([k, v]) => (
-              <option key={k} value={k}>{v.label}</option>
-            ))}
-          </select>
-          <input className="cyber-hud-input" placeholder="Label (ligolo / WinRM)" value={connLabel} onChange={(e) => setConnLabel(e.target.value)} />
-          <input className="cyber-hud-input" placeholder="Port" value={connPort} onChange={(e) => setConnPort(e.target.value)} />
-          <button
-            type="button"
-            className="cyber-btn cyber-btn-primary cyber-btn-sm"
-            onClick={() => {
-              const api = getTopologyBindings();
-              if (api?.SaveTopologyEdge) {
-                void api.SaveTopologyEdge({
-                  id: '',
-                  engagementId: effectiveEngId || undefined,
-                  sourceId: pendingConn.source,
-                  targetId: pendingConn.target,
-                  kind: connKind,
-                  label: connLabel.trim() || undefined,
-                  port: connPort.trim() || undefined,
-                  bidirectional: connKind === 'ad_trust',
-                  source: 'manual',
-                }).then(() => {
-                  setPendingConn(null);
-                  void loadSnapshot();
-                  showToast('Link created.');
-                });
-              }
-            }}
-          >
-            Create Link
-          </button>
-          <button type="button" className="cyber-btn cyber-btn-secondary cyber-btn-sm" onClick={() => setPendingConn(null)}>Cancel</button>
-        </div>
-      )}
+      {pendingConn && (() => {
+        const srcName = resolveNodeLabel(pendingConn.source);
+        const dstName = resolveNodeLabel(pendingConn.target);
+        return (
+          <div className="topo-quickbar topo-edge-popover">
+            <span className="cyber-label">
+              LINK: {srcName} &rarr; {dstName}
+            </span>
+            <button
+              type="button"
+              className="topo-mini-btn topo-swap-btn"
+              aria-label="Swap Link Direction"
+              title="Swap source and target direction"
+              onClick={() => setPendingConn({ source: pendingConn.target, target: pendingConn.source })}
+            >
+              <CyberIcon name="swap" size={11} /> Swap
+            </button>
+            <select className="cyber-hud-select" value={connKind} onChange={(e) => setConnKind(e.target.value as TopologyEdgeKind)}>
+              {PRIMARY_EDGE_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {EDGE_KIND_META[k].label}
+                </option>
+              ))}
+            </select>
+            <input className="cyber-hud-input" placeholder="Label (ligolo / WinRM)" value={connLabel} onChange={(e) => setConnLabel(e.target.value)} />
+            <input className="cyber-hud-input" placeholder="Port" value={connPort} onChange={(e) => setConnPort(e.target.value)} />
+            <button
+              type="button"
+              className="cyber-btn cyber-btn-primary cyber-btn-sm"
+              onClick={() => {
+                const api = getTopologyBindings();
+                if (api?.SaveTopologyEdge) {
+                  void api.SaveTopologyEdge({
+                    id: '',
+                    engagementId: effectiveEngId || undefined,
+                    sourceId: pendingConn.source,
+                    targetId: pendingConn.target,
+                    kind: connKind,
+                    label: connLabel.trim() || undefined,
+                    port: connPort.trim() || undefined,
+                    bidirectional: connKind === 'ad_trust',
+                    source: 'manual',
+                  }).then(() => {
+                    setPendingConn(null);
+                    void loadSnapshot();
+                    showToast('Link created.');
+                  });
+                }
+              }}
+            >
+              Create Link
+            </button>
+            <button type="button" className="cyber-btn cyber-btn-secondary cyber-btn-sm" onClick={() => setPendingConn(null)}>Cancel</button>
+            <div className="topo-link-reading is-inline">
+              {formatEdgeReading(connKind, srcName, dstName, connPort, connKind === 'ad_trust')}
+            </div>
+          </div>
+        );
+      })()}
 
       {toast && (
         <div className="topo-toast">

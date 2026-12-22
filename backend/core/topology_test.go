@@ -21,11 +21,26 @@ func TestTopologyZoneEdgeAndHostNormalization_F37(t *testing.T) {
 	if h.Domain != "corp.local" {
 		t.Errorf("expected derived domain corp.local, got %q", h.Domain)
 	}
-	if h.OS != "windows" || h.Role != "dc" || h.CompromiseStatus != "foothold" {
-		t.Errorf("unexpected normalized fields: os=%q role=%q status=%q", h.OS, h.Role, h.CompromiseStatus)
+	if h.OS != "windows" || h.Role != "dc" || len(h.Roles) != 1 || h.Roles[0] != "dc" || h.CompromiseStatus != "foothold" {
+		t.Errorf("unexpected normalized fields: os=%q role=%q roles=%v status=%q", h.OS, h.Role, h.Roles, h.CompromiseStatus)
 	}
 	if len(h.SecondaryIPs) != 1 || h.SecondaryIPs[0] != "10.10.10.2" {
 		t.Errorf("expected deduplicated secondary IP 10.10.10.2, got %v", h.SecondaryIPs)
+	}
+
+	multi := core.NormalizeHostTopologyFields(core.HostRecord{
+		ID:      "h-2",
+		Label:   "DC02",
+		Address: "172.16.20.11",
+		Roles:   []string{"DC", "adcs", "dc", "invalid"},
+	})
+	if multi.Role != "dc" || len(multi.Roles) != 2 || multi.Roles[0] != "dc" || multi.Roles[1] != "adcs" {
+		t.Errorf("expected deduplicated roles [dc adcs] and primary role dc, got role=%q roles=%v", multi.Role, multi.Roles)
+	}
+
+	summary := core.BuildVaultSummary(core.VaultPayload{Hosts: []core.HostRecord{h, multi}})
+	if len(summary.Hosts) != 2 || len(summary.Hosts[0].Roles) != 1 || summary.Hosts[0].Roles[0] != "dc" || len(summary.Hosts[1].Roles) != 2 {
+		t.Errorf("expected BuildVaultSummary to populate Roles, got %+v", summary.Hosts)
 	}
 
 	z, err := core.NormalizeTopologyZone(core.TopologyZone{
@@ -144,6 +159,33 @@ func TestTopologyInferHostRoleOSAndDomain_ADLinuxMixed_F37_F39(t *testing.T) {
 	)
 	if fwRole != "firewall" || fwOS != "network" {
 		t.Errorf("unexpected firewall inference: role=%q os=%q", fwRole, fwOS)
+	}
+
+	dcAdcsRoles, _, _, _ := core.InferHostRolesAndOS(
+		[]core.PortFinding{
+			{Port: 88, Service: "kerberos-sec"},
+			{Port: 389, Service: "ldap"},
+			{Port: 443, Service: "https", Product: "Microsoft IIS", Version: "certsrv"},
+		},
+		"Microsoft Windows Server 2022",
+		[]string{"DC01-CA.corp.local"},
+		nil,
+	)
+	if len(dcAdcsRoles) < 2 || dcAdcsRoles[0] != "dc" || dcAdcsRoles[1] != "adcs" {
+		t.Errorf("expected multi-role dc+adcs inference, got %v", dcAdcsRoles)
+	}
+
+	webDbRoles, _, _, _ := core.InferHostRolesAndOS(
+		[]core.PortFinding{
+			{Port: 443, Service: "https", Product: "nginx"},
+			{Port: 5432, Service: "postgresql"},
+		},
+		"Linux 5.15",
+		[]string{"app01.internal"},
+		nil,
+	)
+	if len(webDbRoles) != 2 || webDbRoles[0] != "db" || webDbRoles[1] != "web" {
+		t.Errorf("expected multi-role db+web inference, got %v", webDbRoles)
 	}
 }
 

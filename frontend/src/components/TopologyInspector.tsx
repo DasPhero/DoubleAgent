@@ -5,8 +5,11 @@ import {
   COMPROMISE_META,
   EDGE_KIND_META,
   OS_META,
+  PRIMARY_EDGE_KINDS,
   ROLE_META,
   ZONE_KIND_META,
+  formatEdgeReading,
+  getEffectiveHostRoles,
   getRoleIconName,
   type ReachabilityPathResult,
 } from './TopologyExport';
@@ -130,7 +133,7 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
   const [hFQDN, setHFQDN] = useState('');
   const [hDomain, setHDomain] = useState('');
   const [hSecondary, setHSecondary] = useState('');
-  const [hRole, setHRole] = useState<HostRole>('');
+  const [hRoles, setHRoles] = useState<Array<Exclude<HostRole, ''>>>([]);
   const [hOS, setHOS] = useState<HostOS>('');
   const [hStatus, setHStatus] = useState<HostCompromiseStatus>('');
   const [hZoneId, setHZoneId] = useState('');
@@ -147,8 +150,9 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
   const [expandedPortId, setExpandedPortId] = useState<string | null>(null);
 
   // Manual edge composer inside Paths tab
-  const [newEdgeTarget, setNewEdgeTarget] = useState('');
-  const [newEdgeKind, setNewEdgeKind] = useState<TopologyEdgeKind>('reachable_via');
+  const [newEdgePeer, setNewEdgePeer] = useState('');
+  const [newEdgeDir, setNewEdgeDir] = useState<'in' | 'out'>('in');
+  const [newEdgeKind, setNewEdgeKind] = useState<TopologyEdgeKind>('pivot');
   const [newEdgeLabel, setNewEdgeLabel] = useState('');
   const [newEdgePort, setNewEdgePort] = useState('');
 
@@ -161,7 +165,9 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
   const [zNotes, setZNotes] = useState('');
 
   // Edge editor draft
-  const [eKind, setEKind] = useState<TopologyEdgeKind>('reachable_via');
+  const [eSourceId, setESourceId] = useState('');
+  const [eTargetId, setETargetId] = useState('');
+  const [eKind, setEKind] = useState<TopologyEdgeKind>('pivot');
   const [eLabel, setELabel] = useState('');
   const [ePort, setEPort] = useState('');
   const [eProtocol, setEProtocol] = useState('');
@@ -172,13 +178,14 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
     setConfirmDeleteId(null);
     setFeedback(null);
     if (selectedHost) {
+      const roles = getEffectiveHostRoles(selectedHost);
       setHLabel(selectedHost.label || '');
       setHAddress(selectedHost.address || '');
       setHPort(String(selectedHost.effectivePort || 0));
       setHFQDN(selectedHost.fqdn || '');
       setHDomain(selectedHost.domain || '');
       setHSecondary((selectedHost.secondaryIps || []).join(', '));
-      setHRole(selectedHost.role || '');
+      setHRoles(roles);
       setHOS(selectedHost.os || '');
       setHStatus(selectedHost.compromiseStatus || '');
       setHZoneId(selectedHost.zoneId || '');
@@ -186,6 +193,9 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
       setHTags((selectedHost.tags || []).join(', '));
       setHAssetOnly(Boolean(selectedHost.assetOnly));
       setHSummary(selectedHost.summaryNote || '');
+      setNewEdgeDir(roles.includes('pivot') ? 'out' : 'in');
+      setNewEdgePeer('');
+      setNewEdgeKind('pivot');
     }
   }, [selectedHost]);
 
@@ -206,7 +216,9 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
     setConfirmDeleteId(null);
     setFeedback(null);
     if (selectedEdge) {
-      setEKind(selectedEdge.kind || 'reachable_via');
+      setESourceId(selectedEdge.sourceId || '');
+      setETargetId(selectedEdge.targetId || '');
+      setEKind(selectedEdge.kind === 'reachable_via' ? 'pivot' : selectedEdge.kind || 'pivot');
       setELabel(selectedEdge.label || '');
       setEPort(selectedEdge.port || '');
       setEProtocol(selectedEdge.protocol || '');
@@ -302,7 +314,7 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
               <ul className="inspector-notes-list">
                 {members.map((m) => (
                   <li key={m.id} className="topo-member-row">
-                    <CyberIcon name={getRoleIconName(m.role)} size={12} />
+                    <CyberIcon name={getRoleIconName(getEffectiveHostRoles(m))} size={12} />
                     <span>{m.label}</span>
                     <code>{m.address}</code>
                   </li>
@@ -350,6 +362,12 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
 
   // --- EDGE INSPECTOR ---
   if (selectedEdge && !selectedHost) {
+    const editableKinds: TopologyEdgeKind[] = PRIMARY_EDGE_KINDS.includes(eKind)
+      ? PRIMARY_EDGE_KINDS
+      : [...PRIMARY_EDGE_KINDS, eKind];
+    const srcLabel = nodeLabel(eSourceId);
+    const dstLabel = nodeLabel(eTargetId);
+
     return (
       <aside className="network-map-inspector nowheel" role="complementary" aria-label="Topology Link Details">
         <div className="inspector-header">
@@ -364,17 +382,41 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
         <div className="inspector-body">
           {feedback && <div className="topo-inspector-feedback">{feedback}</div>}
           <div className="topo-link-summary">
-            <span>{nodeLabel(selectedEdge.sourceId)}</span>
+            <span className="topo-link-endpoint">{srcLabel}</span>
             <CyberIcon name={eBidir ? 'arrow-left-right' : 'arrow-right'} size={13} />
-            <span>{nodeLabel(selectedEdge.targetId)}</span>
+            <span className="topo-link-endpoint">{dstLabel}</span>
+            <button
+              type="button"
+              className="topo-mini-btn topo-swap-btn"
+              aria-label="Swap Link Direction"
+              title="Swap source and target direction"
+              onClick={() => {
+                const prevSrc = eSourceId;
+                setESourceId(eTargetId);
+                setETargetId(prevSrc);
+              }}
+            >
+              <CyberIcon name="swap" size={11} /> Swap
+            </button>
+          </div>
+          <div className="topo-link-reading">
+            {formatEdgeReading(eKind, srcLabel, dstLabel, ePort, eBidir)}
           </div>
           <div className="topo-form-grid">
             <label className="cyber-label">
               Relationship Type
-              <select className="cyber-hud-select" value={eKind} onChange={(e) => setEKind(e.target.value as TopologyEdgeKind)}>
-                {Object.entries(EDGE_KIND_META).map(([k, v]) => (
+              <select
+                className="cyber-hud-select"
+                value={eKind}
+                onChange={(e) => {
+                  const next = e.target.value as TopologyEdgeKind;
+                  setEKind(next);
+                  if (next === 'ad_trust') setEBidir(true);
+                }}
+              >
+                {editableKinds.map((k) => (
                   <option key={k} value={k}>
-                    {v.label}
+                    {EDGE_KIND_META[k].label}
                   </option>
                 ))}
               </select>
@@ -408,6 +450,8 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
             onClick={() => {
               void onSaveEdge({
                 ...selectedEdge,
+                sourceId: eSourceId,
+                targetId: eTargetId,
                 kind: eKind,
                 label: eLabel.trim() || undefined,
                 port: ePort.trim() || undefined,
@@ -440,10 +484,18 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
 
   // --- HOST INSPECTOR ---
   if (!selectedHost) return null;
+  const hostRoles = getEffectiveHostRoles(selectedHost);
   const hostPorts = ports
     .filter((p) => p.hostId === selectedHost.id)
     .sort((a, b) => a.port - b.port);
   const hostEdges = edges.filter((e) => e.sourceId === selectedHost.id || e.targetId === selectedHost.id);
+  const incomingAccessEdges = edges.filter(
+    (e) =>
+      (e.targetId === selectedHost.id || (selectedHost.zoneId && e.targetId === selectedHost.zoneId)) &&
+      (e.kind === 'pivot' || e.kind === 'reachable_via' || e.kind === 'firewall_allow' || e.kind === 'lateral_path')
+  );
+  const pivotIncomingSources = incomingAccessEdges.filter((e) => e.sourceId !== 'client-node');
+  const hasDirectIncoming = incomingAccessEdges.some((e) => e.sourceId === 'client-node');
   const hostNotes = notes.filter((n) => n.hostId === selectedHost.id);
   const hostCreds = credentials.filter(
     (c) => c.hostId === selectedHost.id || (!c.hostId && activeEngagementId && c.engagementId === activeEngagementId)
@@ -463,11 +515,39 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
     ? proxyProfiles.find((p) => p.id === selectedHost.proxyProfileId)
     : undefined;
 
+  const reachabilityStatus: { mode: 'pivot' | 'direct' | 'unlinked'; title: string; detail: string } =
+    pivotIncomingSources.length > 0 || effectiveHops.length > 0 || coveringRoutes.length > 0
+      ? {
+          mode: 'pivot',
+          title: 'REACHABLE VIA PIVOT',
+          detail: [
+            ...pivotIncomingSources.map((e) => nodeLabel(e.sourceId)),
+            ...coveringRoutes.map((r) => `${r.name} (${r.tool || r.kind})`),
+            ...effectiveHops.map((hop) => nodeLabel(hop)),
+          ]
+            .filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i)
+            .join(', '),
+        }
+      : hasDirectIncoming || !selectedHost.assetOnly
+        ? {
+            mode: 'direct',
+            title: 'DIRECT FROM WORKSTATION',
+            detail: 'Reachable directly from DoubleAgent Client without an intermediate pivot.',
+          }
+        : {
+            mode: 'unlinked',
+            title: 'UNLINKED ASSET',
+            detail: 'Add a connection below (Direct from Workstation or via a Pivot host).',
+          };
+
+  const pendingEdgeSrc = newEdgeDir === 'in' ? newEdgePeer : selectedHost.id;
+  const pendingEdgeDst = newEdgeDir === 'in' ? selectedHost.id : newEdgePeer;
+
   return (
     <aside className="network-map-inspector nowheel" role="complementary" aria-label={`Host Details for ${selectedHost.label}`}>
       <div className="inspector-header">
         <div className="inspector-title-row">
-          <CyberIcon name={getRoleIconName(selectedHost.role)} size={15} />
+          <CyberIcon name={getRoleIconName(hostRoles)} size={15} />
           <h3 className="inspector-title">{selectedHost.label}</h3>
         </div>
         <button type="button" className="inspector-close-btn" aria-label="Close Inspector" title="Close Inspector" onClick={onClose}>
@@ -514,23 +594,12 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
                 <input className="cyber-hud-input" placeholder="corp.local" value={hDomain} onChange={(e) => setHDomain(e.target.value)} />
               </label>
               <label className="cyber-label">
-                Role
-                <select className="cyber-hud-select" value={hRole} onChange={(e) => setHRole(e.target.value as HostRole)}>
-                  <option value="">Unspecified</option>
-                  {Object.entries(ROLE_META).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="cyber-label">
                 OS
                 <select className="cyber-hud-select" value={hOS} onChange={(e) => setHOS(e.target.value as HostOS)}>
                   <option value="">Unknown</option>
                   {Object.entries(OS_META).map(([k, v]) => (
                     <option key={k} value={k}>
-                      {v}
+                      {v.label}
                     </option>
                   ))}
                 </select>
@@ -573,6 +642,30 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
                 </select>
               </label>
             </div>
+            <div className="cyber-label">
+              <span>Roles (Multi-Select)</span>
+              <div className="topo-role-picker" role="group" aria-label="Host Roles">
+                {(Object.entries(ROLE_META) as Array<[Exclude<HostRole, ''>, { label: string; shortLabel: string; icon: import('./CyberIcon').CyberIconName }]>).map(([k, v]) => {
+                  const isSelected = hRoles.includes(k);
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={isSelected}
+                      className={`topo-role-toggle-chip ${isSelected ? 'is-selected' : ''}`}
+                      onClick={() => {
+                        setHRoles((prev) =>
+                          prev.includes(k) ? prev.filter((item) => item !== k) : [...prev, k]
+                        );
+                      }}
+                    >
+                      <CyberIcon name={v.icon} size={11} />
+                      <span>{v.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <label className="cyber-label">
               Secondary IPs (Dual-Homed, comma-separated)
               <input className="cyber-hud-input" placeholder="172.16.20.2, 10.20.0.5" value={hSecondary} onChange={(e) => setHSecondary(e.target.value)} />
@@ -609,7 +702,8 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
                     domain: hDomain.trim() || undefined,
                     secondaryIps: hSecondary.split(',').map((s) => s.trim()).filter(Boolean),
                     os: hOS || undefined,
-                    role: hRole || undefined,
+                    role: hRoles[0] || undefined,
+                    roles: hRoles,
                     compromiseStatus: hStatus || undefined,
                     zoneId: hZoneId || undefined,
                     summaryNote: hSummary.trim() || undefined,
@@ -738,6 +832,11 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
               </button>
             </div>
 
+            <div className={`topo-reachability-banner is-${reachabilityStatus.mode}`}>
+              <strong>{reachabilityStatus.title}</strong>
+              <span>{reachabilityStatus.detail}</span>
+            </div>
+
             {highlightedPath && highlightedPath.steps.length > 0 ? (
               <div className="topo-path-chain">
                 {highlightedPath.steps.map((s, idx) => (
@@ -787,29 +886,64 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
             {/* Modeled Edges + Quick Add */}
             <div className="inspector-field">
               <span className="inspector-label">Modeled Links ({hostEdges.length})</span>
-              {hostEdges.map((e) => (
-                <div key={e.id} className="topo-edge-list-row">
-                  <span>
-                    {nodeLabel(e.sourceId)} {e.bidirectional ? '<->' : '->'} {nodeLabel(e.targetId)}
-                    {e.label ? ` · ${e.label}` : ''}
-                    {e.port ? ` :${e.port}` : ''}
-                  </span>
-                  <button type="button" className="topo-mini-btn is-danger" onClick={() => void onDeleteEdge(e.id)}>
-                    <CyberIcon name="trash" size={11} />
+              {hostEdges.map((e) => {
+                const eMeta = EDGE_KIND_META[e.kind] || EDGE_KIND_META.info;
+                return (
+                  <div key={e.id} className="topo-edge-list-row">
+                    <span className="topo-edge-row-main">
+                      <span className="topo-edge-kind-chip">{eMeta.shortLabel}</span>
+                      <span>
+                        {nodeLabel(e.sourceId)} {e.bidirectional ? '<->' : '->'} {nodeLabel(e.targetId)}
+                        {e.label ? ` · ${e.label}` : ''}
+                        {e.port ? ` :${e.port}` : ''}
+                      </span>
+                    </span>
+                    <button type="button" className="topo-mini-btn is-danger" aria-label={`Delete link ${e.id}`} onClick={() => void onDeleteEdge(e.id)}>
+                      <CyberIcon name="trash" size={11} />
+                    </button>
+                  </div>
+                );
+              })}
+              <div className="topo-port-add-box">
+                <div className="topo-dir-toggle" role="group" aria-label="Connection Direction">
+                  <button
+                    type="button"
+                    aria-pressed={newEdgeDir === 'in'}
+                    className={`topo-dir-btn ${newEdgeDir === 'in' ? 'is-active' : ''}`}
+                    onClick={() => setNewEdgeDir('in')}
+                  >
+                    Reachable via ←
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={newEdgeDir === 'out'}
+                    className={`topo-dir-btn ${newEdgeDir === 'out' ? 'is-active' : ''}`}
+                    onClick={() => setNewEdgeDir('out')}
+                  >
+                    Can reach →
                   </button>
                 </div>
-              ))}
-              <div className="topo-port-add-box">
                 <div className="topo-form-grid">
-                  <select className="cyber-hud-select" value={newEdgeKind} onChange={(e) => setNewEdgeKind(e.target.value as TopologyEdgeKind)}>
-                    {Object.entries(EDGE_KIND_META).map(([k, v]) => (
+                  <select
+                    aria-label="Connection Type"
+                    className="cyber-hud-select"
+                    value={newEdgeKind}
+                    onChange={(e) => setNewEdgeKind(e.target.value as TopologyEdgeKind)}
+                  >
+                    {PRIMARY_EDGE_KINDS.map((k) => (
                       <option key={k} value={k}>
-                        {v.label}
+                        {EDGE_KIND_META[k].label}
                       </option>
                     ))}
                   </select>
-                  <select className="cyber-hud-select" value={newEdgeTarget} onChange={(e) => setNewEdgeTarget(e.target.value)}>
-                    <option value="">Target Host / Zone...</option>
+                  <select
+                    aria-label="Connection Peer Node"
+                    className="cyber-hud-select"
+                    value={newEdgePeer}
+                    onChange={(e) => setNewEdgePeer(e.target.value)}
+                  >
+                    <option value="">Select Node / Zone...</option>
+                    <option value="client-node">DoubleAgent Client (Direct from Workstation)</option>
                     {zones.map((z) => (
                       <option key={z.id} value={z.id}>
                         [Zone] {z.name}
@@ -824,25 +958,37 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
                       ))}
                   </select>
                 </div>
+                {newEdgePeer && (
+                  <div className="topo-link-reading">
+                    {formatEdgeReading(
+                      newEdgeKind,
+                      nodeLabel(pendingEdgeSrc),
+                      nodeLabel(pendingEdgeDst),
+                      newEdgePort,
+                      newEdgeKind === 'ad_trust'
+                    )}
+                  </div>
+                )}
                 <div className="topo-port-add-row">
                   <input className="cyber-hud-input" placeholder="Label (e.g. Ligolo / WinRM)" value={newEdgeLabel} onChange={(e) => setNewEdgeLabel(e.target.value)} />
                   <input className="cyber-hud-input" placeholder="Port" value={newEdgePort} onChange={(e) => setNewEdgePort(e.target.value)} />
                   <button
                     type="button"
                     className="cyber-btn cyber-btn-secondary cyber-btn-sm"
-                    disabled={!newEdgeTarget}
+                    disabled={!newEdgePeer}
                     onClick={() => {
                       void onSaveEdge({
                         id: '',
                         engagementId: selectedHost.engagementId || activeEngagementId || undefined,
-                        sourceId: selectedHost.id,
-                        targetId: newEdgeTarget,
+                        sourceId: pendingEdgeSrc,
+                        targetId: pendingEdgeDst,
                         kind: newEdgeKind,
                         label: newEdgeLabel.trim() || undefined,
                         port: newEdgePort.trim() || undefined,
+                        bidirectional: newEdgeKind === 'ad_trust',
                         source: 'manual',
                       }).then(() => {
-                        setNewEdgeTarget('');
+                        setNewEdgePeer('');
                         setNewEdgeLabel('');
                         setNewEdgePort('');
                         setFeedback('Link added.');

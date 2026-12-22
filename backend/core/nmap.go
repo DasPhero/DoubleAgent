@@ -159,6 +159,7 @@ type ParsedNmapHost struct {
 	FilteredCount   int              `json:"filteredCount"`
 	IsAliveOnly     bool             `json:"isAliveOnly"`
 	SuggestedRole   string           `json:"suggestedRole,omitempty"`
+	SuggestedRoles  []string         `json:"suggestedRoles,omitempty"`
 	SuggestedOS     string           `json:"suggestedOs,omitempty"`
 	SuggestedDomain string           `json:"suggestedDomain,omitempty"`
 	SuggestedSubnet string           `json:"suggestedSubnet,omitempty"`
@@ -360,8 +361,11 @@ func ParseNmapXML(data []byte) (*NmapScanResult, error) {
 				}
 			}
 		}
-		sRole, sOS, _, sDomain := InferHostRoleAndOS(portFindingsPreview, h.OSName, h.Hostnames, scriptOutputs)
-		h.SuggestedRole = sRole
+		sRoles, sOS, _, sDomain := InferHostRolesAndOS(portFindingsPreview, h.OSName, h.Hostnames, scriptOutputs)
+		h.SuggestedRoles = sRoles
+		if len(sRoles) > 0 {
+			h.SuggestedRole = sRoles[0]
+		}
 		h.SuggestedOS = sOS
 		h.SuggestedDomain = sDomain
 		if h.IPv4 != "" {
@@ -450,7 +454,7 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 	hasPivotEdge := func(src, dst string) bool {
 		for _, existing := range payload.TopologyEdges {
 			if existing.SourceID == src && existing.TargetID == dst &&
-				existing.Kind == TopologyEdgeReachableVia &&
+				(existing.Kind == TopologyEdgeReachableVia || existing.Kind == TopologyEdgePivot) &&
 				(opts.EngagementID == "" || existing.EngagementID == "" || existing.EngagementID == opts.EngagementID) {
 				return true
 			}
@@ -560,7 +564,7 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 				}
 			}
 		}
-		inferredRole, inferredOS, inferredFQDN, inferredDomain := InferHostRoleAndOS(portFindingsPreview, host.OSName, host.Hostnames, scriptOutputs)
+		inferredRoles, inferredOS, inferredFQDN, inferredDomain := InferHostRolesAndOS(portFindingsPreview, host.OSName, host.Hostnames, scriptOutputs)
 		assignedZoneID := ensureZoneForIP(targetAddr)
 
 		// Find existing host in vault by primary Address, SecondaryIPs, FQDN, or Label
@@ -615,8 +619,9 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 			if targetHost.OS == "" && inferredOS != "" {
 				targetHost.OS = inferredOS
 			}
-			if opts.AutoDetectRoles && targetHost.Role == "" && inferredRole != "" {
-				targetHost.Role = inferredRole
+			if opts.AutoDetectRoles && len(targetHost.Roles) == 0 && targetHost.Role == "" && len(inferredRoles) > 0 {
+				targetHost.Roles = append([]string(nil), inferredRoles...)
+				targetHost.Role = inferredRoles[0]
 			}
 
 			if !host.IsAliveOnly {
@@ -670,8 +675,9 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 				ZoneID:           assignedZoneID,
 				AssetOnly:        assetOnly,
 			}
-			if opts.AutoDetectRoles && inferredRole != "" {
-				newHost.Role = inferredRole
+			if opts.AutoDetectRoles && len(inferredRoles) > 0 {
+				newHost.Roles = append([]string(nil), inferredRoles...)
+				newHost.Role = inferredRoles[0]
 			}
 			payload.Hosts = append(payload.Hosts, newHost)
 			summary.CreatedHosts++
@@ -691,14 +697,14 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 			if pivotID != edgeTarget && !hasPivotEdge(pivotID, edgeTarget) {
 				lbl := strings.TrimSpace(opts.PivotEdgeLabel)
 				if lbl == "" {
-					lbl = "Discovered via Pivot"
+					lbl = "Pivot Access"
 				}
 				payload.TopologyEdges = append(payload.TopologyEdges, TopologyEdge{
 					ID:           fmt.Sprintf("edge-nmap-%d-%d", time.Now().UnixNano()%1000000, len(payload.TopologyEdges)+1),
 					EngagementID: opts.EngagementID,
 					SourceID:     pivotID,
 					TargetID:     edgeTarget,
-					Kind:         TopologyEdgeReachableVia,
+					Kind:         TopologyEdgePivot,
 					Label:        lbl,
 					Source:       "nmap",
 				})

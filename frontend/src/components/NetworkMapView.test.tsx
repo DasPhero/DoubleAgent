@@ -13,6 +13,8 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
   const originalRO = globalThis.ResizeObserver;
   let saveZoneMock: ReturnType<typeof vi.fn>;
   let savePortMock: ReturnType<typeof vi.fn>;
+  let saveHostMock: ReturnType<typeof vi.fn>;
+  let saveEdgeMock: ReturnType<typeof vi.fn>;
   let exportMermaidMock: ReturnType<typeof vi.fn>;
 
   const sampleHosts: TopologyHostItem[] = [
@@ -67,6 +69,8 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
     globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
     saveZoneMock = vi.fn(async (z) => ({ ...z, id: 'z-new' }));
     savePortMock = vi.fn(async (pf) => ({ ...pf, id: 'pf-new' }));
+    saveHostMock = vi.fn(async (h) => h);
+    saveEdgeMock = vi.fn(async (e) => ({ ...e, id: 'e-new' }));
     exportMermaidMock = vi.fn(async () => 'flowchart LR\n  CLIENT --> H_h_pivot');
 
     (window as unknown as { go?: unknown }).go = {
@@ -74,6 +78,8 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
         App: {
           GetTopologySnapshot: vi.fn(async () => sampleSnapshot),
           SaveTopologyZone: saveZoneMock,
+          SaveTopologyHost: saveHostMock,
+          SaveTopologyEdge: saveEdgeMock,
           SavePortFinding: savePortMock,
           SaveTopologyLayout: vi.fn(async () => {}),
           ExportTopologyMermaid: exportMermaidMock,
@@ -138,7 +144,12 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
     // Trace shortest reachability path from Client -> Pivot -> Zone -> DC01
     fireEvent.click(screen.getByRole('tab', { name: /PATHS/i }));
     fireEvent.click(screen.getByRole('button', { name: /Trace Path/i }));
-    expect(await within(screen.getByRole('complementary')).findByText(/DoubleAgent Client/i)).toBeTruthy();
+    await waitFor(() => {
+      const chain = screen.getByRole('complementary').querySelector('.topo-path-chain');
+      expect(chain?.textContent).toContain('DoubleAgent Client');
+      expect(chain?.textContent).toContain('web01-dmz');
+      expect(chain?.textContent).toContain('DC01');
+    });
 
     // Create a new Zone from toolbar
     fireEvent.click(screen.getByRole('button', { name: /^ZONE$/i }));
@@ -151,5 +162,66 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Save to Evidence Vault/i }));
     await waitFor(() => expect(exportMermaidMock).toHaveBeenCalledWith('eng-1'));
     await waitFor(() => expect(onSaveToEvidence).toHaveBeenCalledTimes(1));
+  });
+
+  it('supports multi-role hosts, spelled-out OS labels, and simplified Reachable-via / Can-reach connection UX (F-37)', async () => {
+    render(
+      <NetworkMapView
+        hosts={sampleHosts}
+        groups={[]}
+        activeEngagementId="eng-1"
+        activeEngagementName="ACME AD"
+      />
+    );
+
+    expect(await screen.findByText('Windows')).toBeTruthy();
+    expect(screen.getByText('Linux')).toBeTruthy();
+    expect(screen.queryByText('WIN')).toBeNull();
+    expect(screen.queryByText('LNX')).toBeNull();
+
+    // Open Host Inspector for DC01
+    fireEvent.click(screen.getByTestId('host-node-h-dc'));
+    const inspector = await screen.findByRole('complementary');
+
+    // Spelled-out OS dropdown options
+    const osSelect = within(inspector).getByLabelText('OS');
+    expect(within(osSelect).getByRole('option', { name: 'Windows' })).toBeTruthy();
+    expect(within(osSelect).getByRole('option', { name: 'Linux' })).toBeTruthy();
+    expect(within(osSelect).getByRole('option', { name: 'macOS' })).toBeTruthy();
+    expect(within(osSelect).getByRole('option', { name: 'Network Appliance' })).toBeTruthy();
+    expect(within(osSelect).getByRole('option', { name: 'Other' })).toBeTruthy();
+
+    // Toggle ADCS / CA in addition to Domain Controller and save
+    const rolesGroup = within(inspector).getByRole('group', { name: 'Host Roles' });
+    fireEvent.click(within(rolesGroup).getByRole('button', { name: /ADCS \/ CA/i }));
+    fireEvent.click(within(inspector).getByRole('button', { name: /Save Host/i }));
+    await waitFor(() =>
+      expect(saveHostMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'h-dc',
+          role: 'dc',
+          roles: ['dc', 'adcs'],
+        })
+      )
+    );
+
+    // Switch to PATHS tab and verify simplified connection wording & Reachable via ← direction
+    fireEvent.click(within(inspector).getByRole('tab', { name: /PATHS/i }));
+    expect(within(inspector).queryByText('Reachable Via')).toBeNull();
+    expect(within(inspector).getByText('REACHABLE VIA PIVOT')).toBeTruthy();
+
+    fireEvent.change(within(inspector).getByLabelText('Connection Peer Node'), { target: { value: 'h-pivot' } });
+    expect(within(inspector).getByText('web01-dmz can reach DC01')).toBeTruthy();
+
+    fireEvent.click(within(inspector).getByRole('button', { name: /Add Link/i }));
+    await waitFor(() =>
+      expect(saveEdgeMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceId: 'h-pivot',
+          targetId: 'h-dc',
+          kind: 'pivot',
+        })
+      )
+    );
   });
 });

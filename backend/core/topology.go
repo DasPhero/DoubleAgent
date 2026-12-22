@@ -140,9 +140,28 @@ func NormalizeHostTopologyFields(h HostRecord) HostRecord {
 		h.OS = ""
 	}
 
-	roleVal := strings.ToLower(strings.TrimSpace(h.Role))
-	if _, ok := validHostRoles[roleVal]; ok {
-		h.Role = roleVal
+	var outRoles []string
+	seenRoles := make(map[string]struct{}, len(h.Roles))
+	for _, rawRole := range h.Roles {
+		rv := strings.ToLower(strings.TrimSpace(rawRole))
+		if _, ok := validHostRoles[rv]; !ok {
+			continue
+		}
+		if _, dup := seenRoles[rv]; dup {
+			continue
+		}
+		seenRoles[rv] = struct{}{}
+		outRoles = append(outRoles, rv)
+	}
+	if len(outRoles) == 0 {
+		roleVal := strings.ToLower(strings.TrimSpace(h.Role))
+		if _, ok := validHostRoles[roleVal]; ok {
+			outRoles = []string{roleVal}
+		}
+	}
+	h.Roles = outRoles
+	if len(outRoles) > 0 {
+		h.Role = outRoles[0]
 	} else {
 		h.Role = ""
 	}
@@ -424,8 +443,8 @@ func GenerateZonesFromScopeRanges(eng Engagement, existing []TopologyZone) []Top
 	return created
 }
 
-// InferHostRoleAndOS infers host role, OS family, FQDN, and domain from discovered ports, OS matches, hostnames, and NSE script outputs (F-37, F-39).
-func InferHostRoleAndOS(openPorts []PortFinding, osName string, hostnames []string, scriptOutputs []string) (role, osType, fqdn, domain string) {
+// InferHostRolesAndOS infers all applicable host roles, OS family, FQDN, and domain from discovered ports, OS matches, hostnames, and NSE script outputs (F-37, F-39).
+func InferHostRolesAndOS(openPorts []PortFinding, osName string, hostnames []string, scriptOutputs []string) (roles []string, osType, fqdn, domain string) {
 	// 1. FQDN / Domain from hostnames
 	for _, rawHN := range hostnames {
 		hn := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(rawHN)), ".")
@@ -526,32 +545,59 @@ func InferHostRoleAndOS(openPorts []PortFinding, osName string, hostnames []stri
 		osType = "linux"
 	}
 
-	// 5. Role classification (works across AD, Linux, and mixed environments)
+	// 5. Multi-role classification (works across AD, Linux, and mixed environments)
 	hnLow := strings.ToLower(strings.Join(hostnames, " "))
-	switch {
-	case isNetworkVendor || strings.Contains(hnLow, "fw") || strings.Contains(hnLow, "firewall") || strings.Contains(hnLow, "gateway") || strings.Contains(hnLow, "router"):
-		role = "firewall"
-	case hasPort(88) && hasPort(389, 636, 3268, 3269):
-		role = "dc"
+	seenRole := make(map[string]struct{})
+	addRole := func(r string) {
+		if _, dup := seenRole[r]; dup {
+			return
+		}
+		seenRole[r] = struct{}{}
+		roles = append(roles, r)
+	}
+
+	if isNetworkVendor || strings.Contains(hnLow, "fw") || strings.Contains(hnLow, "firewall") || strings.Contains(hnLow, "gateway") || strings.Contains(hnLow, "router") {
+		addRole("firewall")
+	}
+	isDC := hasPort(88) && hasPort(389, 636, 3268, 3269)
+	if isDC {
+		addRole("dc")
 		if osType == "" && !isSamba {
 			osType = "windows"
 		}
-	case strings.Contains(sig, "certsrv") || strings.Contains(sig, "adcs") || strings.Contains(sig, "active directory certificate") || strings.Contains(hnLow, "pki") || strings.Contains(hnLow, "subca") || strings.Contains(hnLow, "-ca"):
-		role = "adcs"
-	case hasPort(25, 465, 587, 993, 995, 143, 110) && (strings.Contains(sig, "smtp") || strings.Contains(sig, "imap") || strings.Contains(sig, "pop3") || strings.Contains(sig, "exchange") || strings.Contains(sig, "postfix") || strings.Contains(sig, "dovecot")):
-		role = "mail"
-	case hasPort(1433, 3306, 5432, 1521, 27017, 6379):
-		role = "db"
-	case hasPort(80, 443, 8080, 8443, 8000, 3000):
-		role = "web"
-	case (hasPort(445) || hasPort(2049)) && (strings.Contains(hnLow, "fs") || strings.Contains(hnLow, "file") || strings.Contains(hnLow, "nas") || strings.Contains(hnLow, "share") || strings.Contains(sig, "nfs")):
-		role = "fileserver"
-	case osType == "windows" && hasPort(3389, 5985, 445) && (strings.Contains(hnLow, "ws") || strings.Contains(hnLow, "pc") || strings.Contains(hnLow, "laptop") || strings.Contains(hnLow, "desktop") || strings.Contains(hnLow, "client")):
-		role = "workstation"
-	case len(openPorts) > 0:
-		role = "server"
+	}
+	if strings.Contains(sig, "certsrv") || strings.Contains(sig, "adcs") || strings.Contains(sig, "active directory certificate") || strings.Contains(hnLow, "pki") || strings.Contains(hnLow, "subca") || strings.Contains(hnLow, "-ca") {
+		addRole("adcs")
+	}
+	if hasPort(25, 465, 587, 993, 995, 143, 110) && (strings.Contains(sig, "smtp") || strings.Contains(sig, "imap") || strings.Contains(sig, "pop3") || strings.Contains(sig, "exchange") || strings.Contains(sig, "postfix") || strings.Contains(sig, "dovecot")) {
+		addRole("mail")
+	}
+	if hasPort(1433, 3306, 5432, 1521, 27017, 6379) {
+		addRole("db")
+	}
+	if hasPort(80, 443, 8080, 8443, 8000, 3000) && !isNetworkVendor {
+		addRole("web")
+	}
+	if (hasPort(445) || hasPort(2049)) && (strings.Contains(hnLow, "fs") || strings.Contains(hnLow, "file") || strings.Contains(hnLow, "nas") || strings.Contains(hnLow, "share") || strings.Contains(sig, "nfs")) {
+		addRole("fileserver")
+	}
+	if !isDC && osType == "windows" && hasPort(3389, 5985, 445) && (strings.Contains(hnLow, "ws") || strings.Contains(hnLow, "pc") || strings.Contains(hnLow, "laptop") || strings.Contains(hnLow, "desktop") || strings.Contains(hnLow, "client")) {
+		addRole("workstation")
+	}
+	if len(roles) == 0 && len(openPorts) > 0 {
+		addRole("server")
 	}
 
+	return roles, osType, fqdn, domain
+}
+
+// InferHostRoleAndOS infers the primary host role, OS family, FQDN, and domain (F-37, F-39).
+// Kept for backwards compatibility; prefer InferHostRolesAndOS for multi-role detection.
+func InferHostRoleAndOS(openPorts []PortFinding, osName string, hostnames []string, scriptOutputs []string) (role, osType, fqdn, domain string) {
+	roles, osType, fqdn, domain := InferHostRolesAndOS(openPorts, osName, hostnames, scriptOutputs)
+	if len(roles) > 0 {
+		role = roles[0]
+	}
 	return role, osType, fqdn, domain
 }
 
@@ -714,10 +760,39 @@ func ExportTopologyMermaid(hosts []HostSummary, zones []TopologyZone, edges []To
 	return b.String()
 }
 
+func formatMermaidOSLabel(osCode string) string {
+	switch strings.ToLower(strings.TrimSpace(osCode)) {
+	case "windows":
+		return "Windows"
+	case "linux":
+		return "Linux"
+	case "macos":
+		return "macOS"
+	case "network":
+		return "Network"
+	case "other":
+		return "Other"
+	default:
+		return strings.TrimSpace(osCode)
+	}
+}
+
 func formatMermaidHostLabel(h HostSummary, openPorts []PortFinding) string {
 	parts := []string{sanitizeMermaidText(h.Label)}
-	if h.Role != "" || h.OS != "" {
-		meta := strings.TrimSpace(strings.ToUpper(h.Role) + " " + h.OS)
+	roleList := h.Roles
+	if len(roleList) == 0 && h.Role != "" {
+		roleList = []string{h.Role}
+	}
+	var roleUpper []string
+	for _, r := range roleList {
+		if r != "" {
+			roleUpper = append(roleUpper, strings.ToUpper(r))
+		}
+	}
+	roleMeta := strings.Join(roleUpper, "/")
+	osMeta := formatMermaidOSLabel(h.OS)
+	if roleMeta != "" || osMeta != "" {
+		meta := strings.TrimSpace(roleMeta + " " + osMeta)
 		if meta != "" {
 			parts = append(parts, sanitizeMermaidText(meta))
 		}

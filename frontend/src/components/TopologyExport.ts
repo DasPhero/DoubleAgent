@@ -26,27 +26,30 @@ export const ZONE_KIND_META: Record<
   isolated: { label: 'Isolated / OT / Tier 0', shortLabel: 'ISO', icon: 'lock' },
 };
 
-export const ROLE_META: Record<Exclude<HostRole, ''>, { label: string; icon: CyberIconName }> = {
-  dc: { label: 'DC', icon: 'crown' },
-  adcs: { label: 'ADCS', icon: 'certificate' },
-  web: { label: 'WEB', icon: 'globe' },
-  db: { label: 'DB', icon: 'database' },
-  fileserver: { label: 'FILE', icon: 'folder' },
-  mail: { label: 'MAIL', icon: 'mail' },
-  workstation: { label: 'WS', icon: 'desktop' },
-  server: { label: 'SRV', icon: 'server' },
-  pivot: { label: 'PIVOT', icon: 'pivot-hop' },
-  firewall: { label: 'FW', icon: 'firewall' },
-  app: { label: 'APP', icon: 'layers' },
-  other: { label: 'HOST', icon: 'terminal' },
+export const ROLE_META: Record<
+  Exclude<HostRole, ''>,
+  { label: string; shortLabel: string; icon: CyberIconName }
+> = {
+  dc: { label: 'Domain Controller', shortLabel: 'DC', icon: 'crown' },
+  adcs: { label: 'ADCS / CA', shortLabel: 'ADCS', icon: 'certificate' },
+  web: { label: 'Web Server', shortLabel: 'Web', icon: 'globe' },
+  db: { label: 'Database', shortLabel: 'DB', icon: 'database' },
+  fileserver: { label: 'File Server', shortLabel: 'File Server', icon: 'folder' },
+  mail: { label: 'Mail Server', shortLabel: 'Mail', icon: 'mail' },
+  workstation: { label: 'Workstation', shortLabel: 'Workstation', icon: 'desktop' },
+  server: { label: 'Server', shortLabel: 'Server', icon: 'server' },
+  pivot: { label: 'Pivot / Bastion', shortLabel: 'Pivot', icon: 'pivot-hop' },
+  firewall: { label: 'Firewall / Router', shortLabel: 'Firewall', icon: 'firewall' },
+  app: { label: 'App Server', shortLabel: 'App', icon: 'layers' },
+  other: { label: 'Other', shortLabel: 'Other', icon: 'terminal' },
 };
 
-export const OS_META: Record<Exclude<HostOS, ''>, string> = {
-  windows: 'WIN',
-  linux: 'LNX',
-  network: 'NET',
-  macos: 'MAC',
-  other: 'OS',
+export const OS_META: Record<Exclude<HostOS, ''>, { label: string; shortLabel: string }> = {
+  windows: { label: 'Windows', shortLabel: 'Windows' },
+  linux: { label: 'Linux', shortLabel: 'Linux' },
+  macos: { label: 'macOS', shortLabel: 'macOS' },
+  network: { label: 'Network Appliance', shortLabel: 'Network' },
+  other: { label: 'Other', shortLabel: 'Other' },
 };
 
 export const COMPROMISE_META: Record<
@@ -60,22 +63,146 @@ export const COMPROMISE_META: Record<
   out_of_scope: { label: 'Out of Scope', shortLabel: 'OOS', className: 'is-oos' },
 };
 
+export const PRIMARY_EDGE_KINDS: TopologyEdgeKind[] = [
+  'pivot',
+  'firewall_allow',
+  'ad_trust',
+  'info',
+];
+
 export const EDGE_KIND_META: Record<
   TopologyEdgeKind,
-  { label: string; stroke: string; markerColor: string; dash?: string; animated?: boolean }
+  {
+    label: string;
+    shortLabel: string;
+    stroke: string;
+    markerColor: string;
+    dash?: string;
+    animated?: boolean;
+    description: string;
+  }
 > = {
-  reachable_via: { label: 'Reachable Via', stroke: 'var(--accent-bright)', markerColor: '#2dd4bf', dash: '6,4', animated: true },
-  pivot: { label: 'Pivot / Route', stroke: 'var(--hud-amber)', markerColor: '#ffaa00', dash: '5,4', animated: true },
-  firewall_allow: { label: 'Firewall Allow', stroke: 'var(--hud-cyan)', markerColor: '#00f0ff', dash: '3,4', animated: false },
-  ad_trust: { label: 'AD Trust', stroke: 'var(--hud-amber)', markerColor: '#ffaa00', animated: false },
-  lateral_path: { label: 'Lateral Path', stroke: 'var(--hud-crimson)', markerColor: '#ff003c', dash: '8,4', animated: true },
-  dependency: { label: 'Dependency', stroke: 'var(--text-muted)', markerColor: '#94a3b8', dash: '2,3', animated: false },
-  info: { label: 'Note / Link', stroke: 'var(--border-accent)', markerColor: '#5eead4', animated: false },
+  pivot: {
+    label: 'Can Reach / Pivot',
+    shortLabel: 'Access',
+    stroke: 'var(--hud-amber)',
+    markerColor: '#ffaa00',
+    dash: '6,4',
+    animated: true,
+    description: 'Source can reach or pivot into target',
+  },
+  reachable_via: {
+    label: 'Can Reach / Pivot',
+    shortLabel: 'Access',
+    stroke: 'var(--hud-amber)',
+    markerColor: '#ffaa00',
+    dash: '6,4',
+    animated: true,
+    description: 'Source can reach or pivot into target',
+  },
+  firewall_allow: {
+    label: 'Firewall Allows',
+    shortLabel: 'Allows',
+    stroke: 'var(--hud-cyan)',
+    markerColor: '#00f0ff',
+    dash: '3,4',
+    animated: false,
+    description: 'Firewall or ACL permits traffic from source to target',
+  },
+  ad_trust: {
+    label: 'AD Trust',
+    shortLabel: 'AD Trust',
+    stroke: 'var(--accent-text)',
+    markerColor: '#5eead4',
+    animated: false,
+    description: 'Active Directory domain or forest trust',
+  },
+  info: {
+    label: 'Custom Note',
+    shortLabel: 'Note',
+    stroke: 'var(--border-accent)',
+    markerColor: '#94a3b8',
+    animated: false,
+    description: 'Informational relationship or operator note',
+  },
+  lateral_path: {
+    label: 'Lateral Movement',
+    shortLabel: 'Lateral',
+    stroke: 'var(--hud-crimson)',
+    markerColor: '#ff003c',
+    dash: '8,4',
+    animated: true,
+    description: 'Post-exploitation movement path from source to target',
+  },
+  dependency: {
+    label: 'Service Dependency',
+    shortLabel: 'Uses',
+    stroke: 'var(--text-muted)',
+    markerColor: '#94a3b8',
+    dash: '2,3',
+    animated: false,
+    description: 'Source depends on a service hosted on target',
+  },
 };
 
-export function getRoleIconName(role?: HostRole): CyberIconName {
-  if (!role) return 'server';
-  return ROLE_META[role]?.icon || 'server';
+export function getEffectiveHostRoles(host: {
+  roles?: HostRole[];
+  role?: HostRole;
+}): Array<Exclude<HostRole, ''>> {
+  const out: Array<Exclude<HostRole, ''>> = [];
+  const seen = new Set<string>();
+  const add = (raw?: HostRole | string) => {
+    if (!raw) return;
+    const key = String(raw).trim().toLowerCase() as Exclude<HostRole, ''>;
+    if (!key || !(key in ROLE_META) || seen.has(key)) return;
+    seen.add(key);
+    out.push(key);
+  };
+  if (Array.isArray(host.roles)) {
+    for (const r of host.roles) add(r);
+  }
+  if (out.length === 0 && host.role) {
+    add(host.role);
+  }
+  return out;
+}
+
+export function getRoleIconName(roleOrRoles?: HostRole | HostRole[]): CyberIconName {
+  if (!roleOrRoles) return 'server';
+  const primary = Array.isArray(roleOrRoles) ? roleOrRoles.find((r) => Boolean(r)) : roleOrRoles;
+  if (!primary) return 'server';
+  return ROLE_META[primary]?.icon || 'server';
+}
+
+export function formatEdgeReading(
+  kind: TopologyEdgeKind,
+  sourceName: string,
+  targetName: string,
+  port?: string,
+  bidirectional?: boolean
+): string {
+  const p = port?.trim();
+  const portSuffix = p ? ` (port ${p})` : '';
+  const colonPort = p ? ` (:${p})` : '';
+  switch (kind) {
+    case 'pivot':
+    case 'reachable_via':
+      return bidirectional
+        ? `${sourceName} and ${targetName} can reach each other${portSuffix}`
+        : `${sourceName} can reach ${targetName}${portSuffix}`;
+    case 'firewall_allow':
+      return `Firewall allows ${sourceName} -> ${targetName}${p ? ` on port ${p}` : ''}`;
+    case 'ad_trust':
+      return bidirectional
+        ? `Two-way AD Trust: ${sourceName} <-> ${targetName}`
+        : `${sourceName} trusts ${targetName} (One-way AD Trust)`;
+    case 'lateral_path':
+      return `Lateral path: ${sourceName} -> ${targetName}${colonPort}`;
+    case 'dependency':
+      return `${sourceName} depends on ${targetName}${colonPort}`;
+    default:
+      return `${sourceName} ${bidirectional ? '<->' : '->'} ${targetName}${colonPort}`;
+  }
 }
 
 export interface ReachabilityPathResult {
@@ -133,8 +260,8 @@ export function computeShortestReachabilityPath(
   for (const e of edges) {
     const lbl = typeof e.label === 'string' ? e.label : undefined;
     addAdj(e.source, e.target, e.id, lbl);
-    const kind = (e.data as { kind?: TopologyEdgeKind } | undefined)?.kind;
-    if (kind === 'ad_trust') {
+    const edgeData = e.data as { kind?: TopologyEdgeKind; bidirectional?: boolean } | undefined;
+    if (edgeData?.kind === 'ad_trust' || edgeData?.bidirectional) {
       addAdj(e.target, e.source, e.id, lbl);
     }
   }
@@ -278,7 +405,7 @@ export function buildTopologySVG(params: TopologySVGParams): string {
     const stroke = e.kind === 'pivot' || e.kind === 'ad_trust' ? '#f59e0b' : e.kind === 'firewall_allow' ? '#38bdf8' : '#2dd4bf';
     const dash = e.kind === 'ad_trust' ? '' : ' stroke-dasharray="6,4"';
     parts.push(`<line x1="${src.x}" y1="${src.y}" x2="${dst.x}" y2="${dst.y}" stroke="${stroke}" stroke-width="2"${dash} marker-end="url(#da-arrow)"/>`);
-    const lbl = (e.label || e.kind) + (e.port ? ` :${e.port}` : '');
+    const lbl = (e.label || EDGE_KIND_META[e.kind]?.shortLabel || e.kind) + (e.port ? ` :${e.port}` : '');
     const mx = (src.x + dst.x) / 2;
     const my = (src.y + dst.y) / 2 - 6;
     parts.push(`<text x="${mx}" y="${my}" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="10">${escXml(lbl)}</text>`);
@@ -302,7 +429,8 @@ export function buildTopologySVG(params: TopologySVGParams): string {
             ? '#f59e0b'
             : '#334155';
     parts.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="6" fill="#0f172a" stroke="${border}" stroke-width="1.8"/>`);
-    const roleTxt = h.role ? `${h.role.toUpperCase()} · ` : '';
+    const roles = getEffectiveHostRoles(h);
+    const roleTxt = roles.length > 0 ? `${roles.map((roleKey) => ROLE_META[roleKey].shortLabel).join('/')} · ` : '';
     parts.push(`<text x="${r.x + 12}" y="${r.y + 24}" fill="#f8fafc" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">${escXml(roleTxt + h.label)}</text>`);
     parts.push(`<text x="${r.x + 12}" y="${r.y + 44}" fill="#2dd4bf" font-family="JetBrains Mono, monospace" font-size="10">${escXml(h.fqdn || h.address)}</text>`);
     if (h.fqdn && h.fqdn !== h.address) {

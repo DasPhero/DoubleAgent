@@ -143,6 +143,7 @@ export interface TopologyHostRecord {
   secondaryIps?: string[];
   os?: HostOS;
   role?: HostRole;
+  roles?: HostRole[];
   compromiseStatus?: HostCompromiseStatus;
   zoneId?: string;
   summaryNote?: string;
@@ -194,6 +195,7 @@ export interface TopologyNodeData {
   secondaryIps?: string[];
   os?: HostOS;
   role?: HostRole;
+  roles?: HostRole[];
   compromiseStatus?: HostCompromiseStatus;
   zoneId?: string;
   summaryNote?: string;
@@ -216,6 +218,8 @@ export interface TopologyNodeData {
   onSplitConnect?: (hostId: string) => void;
   onOpenSftp?: (hostId: string, label: string) => void;
   onOpenNotes?: (hostId: string) => void;
+  onTracePath?: (hostId: string) => void;
+  onOpenWebRecon?: (targetUrl: string) => void;
   onStartTunnel?: (hostId: string, ruleId: string) => void;
   onStopTunnel?: (tunnelId: string) => void;
 }
@@ -227,6 +231,7 @@ export interface TopologyEdgeData {
   tunnelInfo?: string;
   edgeId?: string;
   kind?: TopologyEdgeKind;
+  bidirectional?: boolean;
 }
 
 export interface TopologyFilterOptions {
@@ -265,6 +270,7 @@ export interface TopologyHostItem {
   secondaryIps?: string[];
   os?: HostOS;
   role?: HostRole;
+  roles?: HostRole[];
   compromiseStatus?: HostCompromiseStatus;
   zoneId?: string;
   summaryNote?: string;

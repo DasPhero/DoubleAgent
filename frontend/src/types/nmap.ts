@@ -31,6 +31,7 @@ export interface ParsedNmapHost {
   filteredCount: number;
   isAliveOnly: boolean;
   suggestedRole?: string;
+  suggestedRoles?: string[];
   suggestedOs?: string;
   suggestedDomain?: string;
   suggestedSubnet?: string;
