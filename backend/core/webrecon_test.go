@@ -212,3 +212,102 @@ func TestWebReconCommandExportRedactsSecrets_F51(t *testing.T) {
 		t.Fatalf("unexpected curl command: %s", curlCmd)
 	}
 }
+
+func TestWebReconVaultCredCandidatesAndSummary_F51_F36(t *testing.T) {
+	// Reject vault-creds without engagement ID
+	if _, err := NormalizeWebReconConfig(WebReconScanConfig{
+		Mode:           WebReconModeFuzz,
+		Target:         "https://example.com/login?p=FUZZ",
+		WordlistSource: WebReconWordlistVaultCreds,
+	}); err == nil {
+		t.Fatal("expected vault-creds without engagementId to fail validation")
+	}
+
+	// Default credListMode to users when omitted
+	norm, err := NormalizeWebReconConfig(WebReconScanConfig{
+		Mode:           WebReconModeFuzz,
+		EngagementID:   "eng-42",
+		Target:         "https://example.com/login?u=FUZZ",
+		WordlistSource: WebReconWordlistVaultCreds,
+	})
+	if err != nil {
+		t.Fatalf("expected valid vault-creds config, got: %v", err)
+	}
+	if norm.CredListMode != WebReconCredModeUsers {
+		t.Fatalf("expected default credListMode 'users', got %q", norm.CredListMode)
+	}
+
+	// Reject unsupported credListMode
+	if _, err := NormalizeWebReconConfig(WebReconScanConfig{
+		Mode:           WebReconModeFuzz,
+		EngagementID:   "eng-42",
+		Target:         "https://example.com/login?u=FUZZ",
+		WordlistSource: WebReconWordlistVaultCreds,
+		CredListMode:   "invalid",
+	}); err == nil {
+		t.Fatal("expected invalid credListMode to fail validation")
+	}
+
+	creds := []CredentialEntry{
+		{ID: "c1", Label: "Web Admin", Username: " admin ", Secret: " PassWithSpace "},
+		{ID: "c2", Label: "Dup Admin", Username: "admin", Secret: "PassWithSpace "},
+		{ID: "c3", Label: "", Username: "svc_app", Secret: " PassWithSpace "}, // duplicate password
+		{ID: "c4", Label: "", Username: "", Secret: "OrphanSecret!"},
+		{ID: "c5", Label: "UserOnly", Username: "alice", Secret: ""},
+	}
+
+	users := BuildWebReconCredCandidates(creds, WebReconCredModeUsers)
+	if len(users) != 3 || users[0].Payload != "admin" || users[0].IsSecret || users[1].Payload != "svc_app" || users[2].Payload != "alice" {
+		t.Fatalf("unexpected users projection: %#v", users)
+	}
+
+	passwords := BuildWebReconCredCandidates(creds, WebReconCredModePasswords)
+	if len(passwords) != 3 {
+		t.Fatalf("expected 3 unique passwords (preserving spaces), got %d: %#v", len(passwords), passwords)
+	}
+	if passwords[0].Payload != " PassWithSpace " || !passwords[0].IsSecret || passwords[0].DisplayLabel != "[Vault: Web Admin]" {
+		t.Fatalf("unexpected first password candidate: %#v", passwords[0])
+	}
+	if passwords[1].Payload != "PassWithSpace " || passwords[1].DisplayLabel != "[Vault: Dup Admin]" {
+		t.Fatalf("unexpected second password candidate: %#v", passwords[1])
+	}
+	if passwords[2].Payload != "OrphanSecret!" || passwords[2].DisplayLabel != "[Vault: Secret #4]" {
+		t.Fatalf("unexpected orphan password candidate: %#v", passwords[2])
+	}
+
+	pairs := BuildWebReconCredCandidates(creds, WebReconCredModeUserPass)
+	if len(pairs) != 3 {
+		t.Fatalf("expected 3 unique user:pass pairs, got %d: %#v", len(pairs), pairs)
+	}
+	if pairs[0].Payload != "admin: PassWithSpace " || pairs[0].DisplayLabel != "admin:*** [Vault: Web Admin]" || !pairs[0].IsSecret {
+		t.Fatalf("unexpected first pair: %#v", pairs[0])
+	}
+	if pairs[2].DisplayLabel != "svc_app:*** [Vault]" {
+		t.Fatalf("expected unlabeled pair display fallback, got %q", pairs[2].DisplayLabel)
+	}
+
+	summary := SummarizeWebReconCreds("eng-42", false, creds, LockoutPolicy{MaxAttemptsPerUser: 5, LockoutWindowMinutes: 30})
+	if summary.TotalEntries != 5 || summary.UniqueUsers != 3 || summary.UniqueSecrets != 3 || summary.UserPassPairs != 3 || summary.LockoutMax != 5 || summary.LockoutWindowMin != 30 {
+		t.Fatalf("unexpected summary: %#v", summary)
+	}
+
+	lockedSummary := SummarizeWebReconCreds("eng-42", true, creds, LockoutPolicy{MaxAttemptsPerUser: 5})
+	if !lockedSummary.VaultLocked || lockedSummary.TotalEntries != 0 || lockedSummary.UniqueSecrets != 0 {
+		t.Fatalf("expected locked summary with zero counts, got %#v", lockedSummary)
+	}
+
+	// CLI export uses redacted placeholder for vault-creds
+	ffufCmd, err := BuildWebReconCommandExport(WebReconScanConfig{
+		Mode:           WebReconModeFuzz,
+		EngagementID:   "eng-42",
+		Target:         "https://example.com/login?p=FUZZ",
+		WordlistSource: WebReconWordlistVaultCreds,
+		CredListMode:   WebReconCredModePasswords,
+	}, "ffuf")
+	if err != nil {
+		t.Fatalf("ffuf export for vault-creds failed: %v", err)
+	}
+	if !strings.Contains(ffufCmd, "<engagement-vault-creds:passwords>") {
+		t.Fatalf("expected redacted vault-creds placeholder in ffuf export, got: %s", ffufCmd)
+	}
+}

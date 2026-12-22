@@ -14415,6 +14415,54 @@ body.perf-low-latency .terminal-bg-layer {
   display: flex;
 }
 
+.webrecon-vault-cred-bar {
+  flex: 1 1 360px;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.webrecon-vault-cred-bar .cyber-hud-select {
+  min-width: 220px;
+  flex: 0 1 280px;
+}
+
+.webrecon-vault-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.5rem;
+  background: color-mix(in srgb, var(--accent-bright) 10%, var(--bg-base));
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.webrecon-vault-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.5rem;
+  background: color-mix(in srgb, var(--hud-amber) 14%, var(--bg-base));
+  border: 1px solid color-mix(in srgb, var(--hud-amber) 50%, transparent);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--hud-amber);
+  white-space: nowrap;
+}
+
 /* Live Probe Preview Strip */
 .webrecon-preview-strip {
   display: flex;

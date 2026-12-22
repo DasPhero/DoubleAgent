@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"doubleagent/backend/core"
@@ -42,6 +43,67 @@ func (a *App) BrowseWebReconWordlistFile() (string, error) {
 	return strings.TrimSpace(path), nil
 }
 
+// GetWebReconVaultCredSummary returns non-secret counts and lockout policy for the active engagement credential pool (F-51, F-36, F-49).
+func (a *App) GetWebReconVaultCredSummary(engagementID string) core.WebReconVaultCredSummary {
+	engID := strings.TrimSpace(engagementID)
+	if a.vaultStore == nil || a.vaultStore.IsLocked() {
+		return core.SummarizeWebReconCreds(engID, true, nil, core.LockoutPolicy{})
+	}
+	payload, err := a.vaultStore.GetPayload()
+	if err != nil {
+		return core.SummarizeWebReconCreds(engID, true, nil, core.LockoutPolicy{})
+	}
+	var policy core.LockoutPolicy
+	if engID != "" {
+		for _, eng := range payload.Engagements {
+			if eng.ID == engID {
+				policy = eng.LockoutPolicy
+				break
+			}
+		}
+	}
+	filtered := make([]core.CredentialEntry, 0, len(payload.Credentials))
+	for _, c := range payload.Credentials {
+		if engID == "" || c.EngagementID == engID {
+			filtered = append(filtered, c)
+		}
+	}
+	return core.SummarizeWebReconCreds(engID, false, filtered, policy)
+}
+
+func (a *App) buildWebReconVaultCredsResolver() webrecon.VaultCredsResolver {
+	return func(engagementID string, mode core.WebReconCredListMode) ([]core.WebReconCredCandidate, string, error) {
+		if a.vaultStore == nil || a.vaultStore.IsLocked() {
+			return nil, "", errors.New("vault is locked — unlock Vault to use Engagement Credentials")
+		}
+		engID := strings.TrimSpace(engagementID)
+		if engID == "" {
+			return nil, "", errors.New("engagement credentials wordlist requires an active engagement")
+		}
+		payload, err := a.vaultStore.GetPayload()
+		if err != nil {
+			return nil, "", err
+		}
+		filtered := make([]core.CredentialEntry, 0, len(payload.Credentials))
+		for _, c := range payload.Credentials {
+			if c.EngagementID == engID {
+				filtered = append(filtered, c)
+			}
+		}
+		cands := core.BuildWebReconCredCandidates(filtered, mode)
+		var label string
+		switch mode {
+		case core.WebReconCredModePasswords:
+			label = fmt.Sprintf("Engagement Creds: Passwords (%d, masked)", len(cands))
+		case core.WebReconCredModeUserPass:
+			label = fmt.Sprintf("Engagement Creds: User:Pass (%d, masked)", len(cands))
+		default:
+			label = fmt.Sprintf("Engagement Creds: Usernames (%d)", len(cands))
+		}
+		return cands, label, nil
+	}
+}
+
 // StartWebReconScan launches an active pure-Go Web Recon scan (subdir, subdomain, vhost, or fuzz) with live event streaming (F-51, F-49).
 func (a *App) StartWebReconScan(cfg core.WebReconScanConfig) (*core.WebReconScanStatus, error) {
 	if a.vaultStore != nil {
@@ -70,6 +132,7 @@ func (a *App) StartWebReconScan(cfg core.WebReconScanConfig) (*core.WebReconScan
 		ResolveSecret:      a.buildApiSecretResolver(),
 		LookupAuth:         a.buildApiAuthLookup(),
 		ResolveRoute:       a.buildApiRouteResolver(),
+		ResolveVaultCreds:  a.buildWebReconVaultCredsResolver(),
 		LockoutMaxAttempts: lockoutThreshold,
 		Callbacks: webrecon.Callbacks{
 			OnFinding: func(finding core.WebReconFinding) {

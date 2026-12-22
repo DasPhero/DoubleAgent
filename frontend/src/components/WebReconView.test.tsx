@@ -25,6 +25,7 @@ describe('WebReconView (F-51)', () => {
 
   let startScanMock: ReturnType<typeof vi.fn>;
   let exportCmdMock: ReturnType<typeof vi.fn>;
+  let credSummaryMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     listeners.clear();
@@ -52,6 +53,16 @@ describe('WebReconView (F-51)', () => {
     }));
 
     exportCmdMock = vi.fn(async () => "ffuf -u 'http://10.10.10.5/FUZZ' -w '/path/to/wordlist.txt' -ac -t 20");
+    credSummaryMock = vi.fn(async () => ({
+      engagementId: 'eng-1',
+      vaultLocked: false,
+      totalEntries: 4,
+      uniqueUsers: 3,
+      uniqueSecrets: 4,
+      userPassPairs: 3,
+      lockoutMax: 3,
+      lockoutWindowMin: 15,
+    }));
 
     (window as unknown as { go?: unknown }).go = {
       main: {
@@ -66,6 +77,7 @@ describe('WebReconView (F-51)', () => {
             { id: 'builtin-params', name: 'Common URL / JSON / Header Params (Starter)', category: 'params', source: 'builtin', entryCount: 110 },
             { id: 'sys:/usr/share/seclists/common.txt', name: 'common.txt', category: 'subdir', source: 'system', path: '/usr/share/seclists/common.txt', entryCount: 4700 },
           ]),
+          GetWebReconVaultCredSummary: credSummaryMock,
           ListWebReconScans: vi.fn(async () => []),
           StartWebReconScan: startScanMock,
           PauseWebReconScan: vi.fn(async () => ({ scanId: 'wr-test-1', state: 'paused' })),
@@ -241,5 +253,37 @@ describe('WebReconView (F-51)', () => {
     fireEvent.change(fuzzInput, { target: { value: 'https://target.local/api' } });
     expect(previewStrip?.classList.contains('is-warn')).toBe(true);
     expect(previewStrip?.textContent).toContain('GET https://target.local/api');
+  });
+
+  it('supports Engagement Credential Pool (vault-creds) wordlist source with lockout limit badge', async () => {
+    render(
+      <WebReconView
+        activeEngagementId="eng-1"
+        activeEngagementName="ACME Corp"
+        eventsOn={mockEventsOn}
+      />
+    );
+
+    // Wait for initial summary fetch
+    await waitFor(() => expect(credSummaryMock).toHaveBeenCalledWith('eng-1'));
+
+    // Switch to ENG CREDS source and verify counts + passwords mode
+    const engCredsBtn = await screen.findByRole('button', { name: /ENG CREDS \(4\)/i });
+    fireEvent.click(engCredsBtn);
+
+    const credModeSelect = screen.getByLabelText('Engagement Credential List Mode') as HTMLSelectElement;
+    fireEvent.change(credModeSelect, { target: { value: 'passwords' } });
+
+    expect(screen.getByText(/GO-ONLY VAULT/i)).toBeTruthy();
+    expect(screen.getByText(/LOCKOUT LIMIT: 3/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /URL \/ FUZZ/i }));
+    fireEvent.click(screen.getByRole('button', { name: /START SCAN/i }));
+
+    await waitFor(() => expect(startScanMock).toHaveBeenCalledTimes(1));
+    const sentCfg = startScanMock.mock.calls[0][0] as WebReconScanConfig;
+    expect(sentCfg.wordlistSource).toBe('vault-creds');
+    expect(sentCfg.credListMode).toBe('passwords');
+    expect(sentCfg.engagementId).toBe('eng-1');
   });
 });

@@ -251,3 +251,162 @@ func TestApp_WebReconRemoteDaemonParity_F51_F49(t *testing.T) {
 		t.Fatalf("expected helpful Remote Daemon error from BrowseWebReconWordlistFile, got: %v", err)
 	}
 }
+
+func TestApp_WebReconVaultCredsAndDaemonParity_F51_F36_F49(t *testing.T) {
+	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Auth") == "admin:TopSecret99" {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("vault creds auth ok"))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte("nope"))
+	}))
+	defer targetSrv.Close()
+
+	// 1. Headless remote daemon App with seeded Engagement + Credentials
+	remoteVault := vault.NewStore(vault.StoreOptions{FilePath: t.TempDir() + "/remote.vault"})
+	var daemonSrv *remotedaemon.DaemonServer
+	remoteApp := NewAppWithDependencies(nil, nil, remoteVault, func(ctx context.Context, name string, data ...interface{}) {
+		if daemonSrv != nil {
+			daemonSrv.EmitEvent(ctx, name, data...)
+		}
+	})
+	remoteApp.uiHost = &headlessUIHost{emit: remoteApp.emit}
+	remoteApp.startup(context.Background())
+	defer remoteApp.shutdown(context.Background())
+
+	if err := remoteApp.SaveEngagement(core.Engagement{
+		ID:   "eng-recon-1",
+		Name: "Recon Engagement",
+		LockoutPolicy: core.LockoutPolicy{
+			MaxAttemptsPerUser:   2,
+			LockoutWindowMinutes: 15,
+		},
+	}); err != nil {
+		t.Fatalf("remote SaveEngagement failed: %v", err)
+	}
+	if err := remoteApp.SaveCredential(core.CredentialEntry{
+		ID:           "cred-1",
+		EngagementID: "eng-recon-1",
+		Label:        "Admin Portal",
+		Username:     "admin",
+		Secret:       "TopSecret99",
+	}); err != nil {
+		t.Fatalf("remote SaveCredential 1 failed: %v", err)
+	}
+	if err := remoteApp.SaveCredential(core.CredentialEntry{
+		ID:           "cred-2",
+		EngagementID: "eng-recon-1",
+		Label:        "Operator",
+		Username:     "ops",
+		Secret:       "OtherPass!",
+	}); err != nil {
+		t.Fatalf("remote SaveCredential 2 failed: %v", err)
+	}
+
+	tlsCfg, fp, err := remotedaemon.LoadOrGenerateTLSConfig("")
+	if err != nil {
+		t.Fatalf("LoadOrGenerateTLSConfig: %v", err)
+	}
+	token, err := remotedaemon.GenerateAuthToken()
+	if err != nil {
+		t.Fatalf("GenerateAuthToken: %v", err)
+	}
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", tlsCfg)
+	if err != nil {
+		t.Fatalf("tls.Listen: %v", err)
+	}
+	defer ln.Close()
+
+	daemonSrv = remotedaemon.NewDaemonServer(remotedaemon.ServerOptions{
+		Target:      remoteApp,
+		Blocklist:   remoteDaemonRPCBlocklist,
+		AuthToken:   token,
+		ListenAddr:  ln.Addr().String(),
+		Fingerprint: fp,
+		Version:     "0.1.0-test",
+	})
+	srvCtx, srvCancel := context.WithCancel(context.Background())
+	defer srvCancel()
+	go func() { _ = daemonSrv.ServeListener(srvCtx, ln, true) }()
+
+	// 2. Local thin-client App attached to the remote daemon
+	localApp := NewAppWithDependencies(nil, nil, vault.NewStore(vault.StoreOptions{
+		FilePath: t.TempDir() + "/local.vault",
+	}), func(_ context.Context, _ string, _ ...interface{}) {})
+	localApp.startup(context.Background())
+	defer localApp.shutdown(context.Background())
+
+	if _, err := localApp.AttachRemoteDaemonTLS(core.RemoteDaemonTLSRequest{
+		Address:     ln.Addr().String(),
+		Token:       token,
+		Fingerprint: fp,
+		Label:       "Remote Cred Recon Box",
+	}); err != nil {
+		t.Fatalf("AttachRemoteDaemonTLS failed: %v", err)
+	}
+
+	// 3. Call GetWebReconVaultCredSummary via RPC — must contain counts only, zero secrets!
+	sumArgs, _ := json.Marshal([]interface{}{"eng-recon-1"})
+	sumRaw, err := localApp.InvokeRemoteDaemonRPC("GetWebReconVaultCredSummary", string(sumArgs))
+	if err != nil {
+		t.Fatalf("RPC GetWebReconVaultCredSummary failed: %v", err)
+	}
+	if strings.Contains(sumRaw, "TopSecret99") || strings.Contains(sumRaw, "OtherPass!") {
+		t.Fatalf("GetWebReconVaultCredSummary leaked secret over RPC: %s", sumRaw)
+	}
+	var summary core.WebReconVaultCredSummary
+	if err := json.Unmarshal([]byte(sumRaw), &summary); err != nil {
+		t.Fatalf("unmarshal summary failed: %v", err)
+	}
+	if summary.VaultLocked || summary.TotalEntries != 2 || summary.UniqueUsers != 2 || summary.UniqueSecrets != 2 || summary.UserPassPairs != 2 || summary.LockoutMax != 2 {
+		t.Fatalf("unexpected remote vault cred summary: %#v", summary)
+	}
+
+	// 4. Start vault-creds fuzz scan via RPC
+	cfg := core.WebReconScanConfig{
+		Mode:           core.WebReconModeFuzz,
+		EngagementID:   "eng-recon-1",
+		Target:         targetSrv.URL + "/check",
+		Headers:        []core.ApiKeyValue{{Key: "X-Auth", Value: "FUZZ", Enabled: true}},
+		WordlistSource: core.WebReconWordlistVaultCreds,
+		CredListMode:   core.WebReconCredModeUserPass,
+		AutoCalibrate:  true,
+		Concurrency:    2,
+	}
+	startArgs, _ := json.Marshal([]interface{}{cfg})
+	startRaw, err := localApp.InvokeRemoteDaemonRPC("StartWebReconScan", string(startArgs))
+	if err != nil {
+		t.Fatalf("RPC StartWebReconScan (vault-creds) failed: %v", err)
+	}
+	var started core.WebReconScanStatus
+	if err := json.Unmarshal([]byte(startRaw), &started); err != nil || started.ScanID == "" {
+		t.Fatalf("unexpected start result: %s (err=%v)", startRaw, err)
+	}
+
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer waitCancel()
+	if _, err := remoteApp.ensureWebReconEngine().WaitScan(waitCtx, started.ScanID); err != nil {
+		t.Fatalf("remote WaitScan failed: %v", err)
+	}
+
+	getArgs, _ := json.Marshal([]interface{}{started.ScanID})
+	snapRaw, err := localApp.InvokeRemoteDaemonRPC("GetWebReconScan", string(getArgs))
+	if err != nil {
+		t.Fatalf("RPC GetWebReconScan failed: %v", err)
+	}
+	if strings.Contains(snapRaw, "TopSecret99") || strings.Contains(snapRaw, "OtherPass!") {
+		t.Fatalf("GetWebReconScan leaked secret over RPC: %s", snapRaw)
+	}
+	var snap core.WebReconScanSnapshot
+	if err := json.Unmarshal([]byte(snapRaw), &snap); err != nil {
+		t.Fatalf("unmarshal snapshot failed: %v", err)
+	}
+	if snap.Status.LockoutWarning == "" {
+		t.Fatal("expected LockoutWarning for remote vault-creds scan")
+	}
+	if len(snap.Findings) != 1 || snap.Findings[0].Input != "admin:*** [Vault: Admin Portal]" {
+		t.Fatalf("expected 1 masked finding, got %#v", snap.Findings)
+	}
+}

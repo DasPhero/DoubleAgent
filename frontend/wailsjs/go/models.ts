@@ -7523,6 +7523,7 @@ export namespace core {
 	    wordlistId?: string;
 	    wordlistPath?: string;
 	    customWords?: string[];
+	    credListMode?: string;
 	    extensions?: string[];
 	    recursion?: boolean;
 	    recursionDepth?: number;
@@ -7559,6 +7560,7 @@ export namespace core {
 	        this.wordlistId = source["wordlistId"];
 	        this.wordlistPath = source["wordlistPath"];
 	        this.customWords = source["customWords"];
+	        this.credListMode = source["credListMode"];
 	        this.extensions = source["extensions"];
 	        this.recursion = source["recursion"];
 	        this.recursionDepth = source["recursionDepth"];
@@ -7693,6 +7695,32 @@ export namespace core {
 		}
 	}
 	
+	export class WebReconVaultCredSummary {
+	    engagementId?: string;
+	    vaultLocked: boolean;
+	    totalEntries: number;
+	    uniqueUsers: number;
+	    uniqueSecrets: number;
+	    userPassPairs: number;
+	    lockoutMax?: number;
+	    lockoutWindowMin?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebReconVaultCredSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.engagementId = source["engagementId"];
+	        this.vaultLocked = source["vaultLocked"];
+	        this.totalEntries = source["totalEntries"];
+	        this.uniqueUsers = source["uniqueUsers"];
+	        this.uniqueSecrets = source["uniqueSecrets"];
+	        this.userPassPairs = source["userPassPairs"];
+	        this.lockoutMax = source["lockoutMax"];
+	        this.lockoutWindowMin = source["lockoutWindowMin"];
+	    }
+	}
 	export class WebReconWordlistInfo {
 	    id: string;
 	    name: string;

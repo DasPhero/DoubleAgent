@@ -367,3 +367,80 @@ func TestWebReconEngine_PauseResumeStopAndWordlistDiscovery_F51(t *testing.T) {
 		t.Fatalf("expected stopped state, got %q", snap.Status.State)
 	}
 }
+
+func TestWebReconEngine_VaultCredsSourceMasksSecretsAndWarnsLockout_F51_F36(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var bodyBuf [256]byte
+		n, _ := r.Body.Read(bodyBuf[:])
+		body := string(bodyBuf[:n])
+		if strings.Contains(body, `"pass":"SuperSecret!"`) {
+			w.Header().Set("X-Echo", "SuperSecret!")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"ok":true,"echo":"SuperSecret!"}`))
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"ok":false}`))
+	}))
+	defer srv.Close()
+
+	eng := NewEngine()
+	st, err := eng.StartScan(context.Background(), core.WebReconScanConfig{
+		Mode:           core.WebReconModeFuzz,
+		EngagementID:   "eng-1",
+		Target:         srv.URL + "/auth?pw=FUZZ",
+		Method:         "POST",
+		Body:           `{"pass":"FUZZ"}`,
+		WordlistSource: core.WebReconWordlistVaultCreds,
+		CredListMode:   core.WebReconCredModePasswords,
+		AutoCalibrate:  true,
+		Concurrency:    2,
+	}, RunOptions{
+		LockoutMaxAttempts: 2,
+		ResolveVaultCreds: func(engagementID string, mode core.WebReconCredListMode) ([]core.WebReconCredCandidate, string, error) {
+			if engagementID != "eng-1" || mode != core.WebReconCredModePasswords {
+				return nil, "", fmt.Errorf("unexpected resolver args: %q %q", engagementID, mode)
+			}
+			return []core.WebReconCredCandidate{
+				{Payload: "WrongPass1", DisplayLabel: "[Vault: Decoy]", IsSecret: true},
+				{Payload: "SuperSecret!", DisplayLabel: "[Vault: Web Admin]", IsSecret: true},
+			}, "Engagement Creds: Passwords (2, masked)", nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("StartScan failed: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	snap, err := eng.WaitScan(ctx, st.ScanID)
+	if err != nil {
+		t.Fatalf("WaitScan failed: %v", err)
+	}
+
+	if snap.Status.LockoutWarning == "" || !strings.Contains(snap.Status.LockoutWarning, "Engagement Credential Pool") {
+		t.Fatalf("expected Engagement Credential Pool lockout warning, got %q", snap.Status.LockoutWarning)
+	}
+	if len(snap.Findings) != 1 {
+		t.Fatalf("expected 1 finding, got %d: %#v", len(snap.Findings), snap.Findings)
+	}
+	hit := snap.Findings[0]
+	if hit.Input != "[Vault: Web Admin]" {
+		t.Fatalf("expected masked input label, got %q", hit.Input)
+	}
+	if strings.Contains(hit.Input, "SuperSecret!") ||
+		strings.Contains(hit.Target, "SuperSecret!") ||
+		strings.Contains(hit.RawHeaders, "SuperSecret!") ||
+		strings.Contains(hit.BodyPreview, "SuperSecret!") {
+		t.Fatalf("secret leaked in finding snapshot: %#v", hit)
+	}
+	if hit.Headers != nil {
+		for _, vals := range hit.Headers {
+			for _, v := range vals {
+				if strings.Contains(v, "SuperSecret!") {
+					t.Fatalf("secret leaked in Headers map: %#v", hit.Headers)
+				}
+			}
+		}
+	}
+}

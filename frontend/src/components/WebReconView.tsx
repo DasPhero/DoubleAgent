@@ -4,10 +4,12 @@ import { WebReconInspector, formatBytesCompact, getStatusToneClass } from './Web
 import type { ApiAuthConfig, ApiKeyValue, ApiRequestItem, ApiRouteOption } from '../types/apitester';
 import type {
   WailsWebReconBindings,
+  WebReconCredListMode,
   WebReconFinding,
   WebReconMode,
   WebReconScanConfig,
   WebReconScanStatus,
+  WebReconVaultCredSummary,
   WebReconWordlistInfo,
   WebReconWordlistSource,
 } from '../types/webrecon';
@@ -212,6 +214,8 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
   const [wordlistId, setWordlistId] = useState<string>('builtin-dirs');
   const [wordlistPath, setWordlistPath] = useState<string>('');
   const [customWordsText, setCustomWordsText] = useState<string>('admin\napi\nlogin\nrobots.txt\nconfig\nbackup');
+  const [credListMode, setCredListMode] = useState<WebReconCredListMode>('users');
+  const [vaultCredSummary, setVaultCredSummary] = useState<WebReconVaultCredSummary | null>(null);
 
   // Engine & OPSEC Config
   const [extensionsText, setExtensionsText] = useState<string>('');
@@ -289,13 +293,35 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
     }
   }, []);
 
+  const refreshVaultCredSummary = useCallback(async () => {
+    const api = getWebReconBindings();
+    if (!api?.GetWebReconVaultCredSummary || !activeEngagementId) {
+      setVaultCredSummary(null);
+      return;
+    }
+    try {
+      const summary = await api.GetWebReconVaultCredSummary(activeEngagementId);
+      setVaultCredSummary(summary);
+    } catch {
+      // Keep previous summary silently
+    }
+  }, [activeEngagementId]);
+
   useEffect(() => {
     void refreshMetadata();
   }, [refreshMetadata]);
 
+  useEffect(() => {
+    void refreshVaultCredSummary();
+  }, [refreshVaultCredSummary]);
+
   // Subscribe to live Go Web Recon events (local & F-49 Remote Daemon EventHub)
   useEffect(() => {
     if (!eventsOn) return;
+
+    const unsubVault = eventsOn('vault:updated', () => {
+      void refreshVaultCredSummary();
+    });
 
     const unsubFinding = eventsOn('webrecon:finding', (...args: unknown[]) => {
       const f = args[0] as WebReconFinding | undefined;
@@ -328,11 +354,12 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
     });
 
     return () => {
+      unsubVault();
       unsubFinding();
       unsubProgress();
       unsubStatus();
     };
-  }, [eventsOn]);
+  }, [eventsOn, refreshVaultCredSummary]);
 
   const builtinWordlists = useMemo(
     () => wordlists.filter((w) => w.source === 'builtin'),
@@ -478,6 +505,7 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
       wordlistId: wordlistSource === 'builtin' ? wordlistId : undefined,
       wordlistPath: wordlistSource === 'file' ? wordlistPath.trim() : undefined,
       customWords: wordlistSource === 'custom' ? customWords : undefined,
+      credListMode: wordlistSource === 'vault-creds' ? credListMode : undefined,
       extensions: mode === 'subdir' ? parseExtList(extensionsText) : undefined,
       recursion: mode === 'subdir' ? recursion : false,
       recursionDepth: mode === 'subdir' && recursion ? recursionDepth : undefined,
@@ -502,6 +530,7 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
     autoCalibrate,
     body,
     concurrency,
+    credListMode,
     customWordsText,
     delayMs,
     dnsServer,
@@ -834,6 +863,12 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
 
   const currentModeMeta = MODE_META.find((m) => m.id === mode) || MODE_META[0];
   const isSubdomainMode = (activeScan?.mode || mode) === 'subdomain';
+  const selectedCredCount = useMemo(() => {
+    if (!vaultCredSummary || vaultCredSummary.vaultLocked) return 0;
+    if (credListMode === 'passwords') return vaultCredSummary.uniqueSecrets;
+    if (credListMode === 'userpass') return vaultCredSummary.userPassPairs;
+    return vaultCredSummary.uniqueUsers;
+  }, [credListMode, vaultCredSummary]);
 
   const probePreview = useMemo(() => {
     const cleanTarget = target.trim();
@@ -1127,14 +1162,32 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
         {/* Row 2: Wordlist Picker & Quick Tactical Switches */}
         <div className="webrecon-deck-row webrecon-wordlist-row">
           <div className="webrecon-source-toggle" role="group" aria-label="Wordlist source">
-            {(['builtin', 'file', 'custom'] as WebReconWordlistSource[]).map((src) => (
+            {(['builtin', 'file', 'custom', 'vault-creds'] as WebReconWordlistSource[]).map((src) => (
               <button
                 key={src}
                 type="button"
                 className={`webrecon-seg-btn ${wordlistSource === src ? 'is-active' : ''}`}
-                onClick={() => setWordlistSource(src)}
+                title={
+                  src === 'vault-creds'
+                    ? 'Use credentials from the active Engagement Credential Pool. Passwords are resolved strictly inside Go and masked in the UI.'
+                    : undefined
+                }
+                onClick={() => {
+                  setWordlistSource(src);
+                  if (src === 'vault-creds') {
+                    void refreshVaultCredSummary();
+                  }
+                }}
               >
-                {src === 'builtin' ? 'STARTER' : src === 'file' ? 'FILE / SECLISTS' : `CUSTOM (${customWordsCount})`}
+                {src === 'builtin'
+                  ? 'STARTER'
+                  : src === 'file'
+                    ? 'FILE / SECLISTS'
+                    : src === 'custom'
+                      ? `CUSTOM (${customWordsCount})`
+                      : activeEngagementId && vaultCredSummary && !vaultCredSummary.vaultLocked
+                        ? `ENG CREDS (${vaultCredSummary.totalEntries})`
+                        : 'ENG CREDS'}
               </button>
             ))}
           </div>
@@ -1216,6 +1269,61 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
               <span className="webrecon-muted-note">
                 Enter one payload per line below ({customWordsCount} active entries)
               </span>
+            </div>
+          )}
+
+          {wordlistSource === 'vault-creds' && (
+            <div className="webrecon-vault-cred-bar">
+              {!activeEngagementId ? (
+                <span className="webrecon-muted-note">
+                  Activate an Engagement to load its Credential Pool.
+                </span>
+              ) : vaultCredSummary?.vaultLocked ? (
+                <span className="webrecon-muted-note">
+                  Vault is locked — unlock Vault to use Engagement Credentials.
+                </span>
+              ) : (
+                <>
+                  <select
+                    className="cyber-hud-select"
+                    aria-label="Engagement Credential List Mode"
+                    value={credListMode}
+                    onChange={(e) => setCredListMode(e.target.value as WebReconCredListMode)}
+                  >
+                    <option value="users">
+                      Usernames ({vaultCredSummary?.uniqueUsers ?? 0})
+                    </option>
+                    <option value="passwords">
+                      Passwords ({vaultCredSummary?.uniqueSecrets ?? 0} · Go-only, masked)
+                    </option>
+                    <option value="userpass">
+                      User:Pass ({vaultCredSummary?.userPassPairs ?? 0} · Go-only, masked)
+                    </option>
+                  </select>
+                  <button
+                    type="button"
+                    className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                    onClick={() => void refreshVaultCredSummary()}
+                    title="Refresh active engagement credential counts"
+                  >
+                    <CyberIcon name="refresh" size={12} />
+                  </button>
+                  <span className="webrecon-vault-pill">
+                    <CyberIcon name="lock" size={11} />
+                    <span>{credListMode === 'users' ? 'ENGAGEMENT POOL' : 'GO-ONLY VAULT'}</span>
+                  </span>
+                  {Boolean(vaultCredSummary?.lockoutMax) &&
+                    selectedCredCount >= (vaultCredSummary?.lockoutMax || 0) && (
+                      <span
+                        className="webrecon-vault-warn"
+                        title={`Selected credential count (${selectedCredCount}) meets or exceeds the engagement lockout limit (${vaultCredSummary?.lockoutMax}).`}
+                      >
+                        <CyberIcon name="warning" size={11} />
+                        <span>LOCKOUT LIMIT: {vaultCredSummary?.lockoutMax}</span>
+                      </span>
+                    )}
+                </>
+              )}
             </div>
           )}
 

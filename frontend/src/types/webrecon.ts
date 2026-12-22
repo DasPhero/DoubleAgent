@@ -11,7 +11,20 @@ export type WebReconState =
   | 'stopped'
   | 'error';
 
-export type WebReconWordlistSource = 'builtin' | 'file' | 'custom';
+export type WebReconWordlistSource = 'builtin' | 'file' | 'custom' | 'vault-creds';
+
+export type WebReconCredListMode = 'users' | 'passwords' | 'userpass';
+
+export interface WebReconVaultCredSummary {
+  engagementId?: string;
+  vaultLocked: boolean;
+  totalEntries: number;
+  uniqueUsers: number;
+  uniqueSecrets: number;
+  userPassPairs: number;
+  lockoutMax?: number;
+  lockoutWindowMin?: number;
+}
 
 export interface WebReconWordlistInfo {
   id: string;
@@ -70,6 +83,7 @@ export interface WebReconScanConfig {
   wordlistId?: string;
   wordlistPath?: string;
   customWords?: string[];
+  credListMode?: WebReconCredListMode;
   extensions?: string[];
   recursion?: boolean;
   recursionDepth?: number;
@@ -139,6 +153,7 @@ export interface WebReconScanSnapshot {
 export interface WailsWebReconBindings {
   ListApiRoutes?: () => Promise<ApiRouteOption[]>;
   ListWebReconWordlists?: () => Promise<WebReconWordlistInfo[]>;
+  GetWebReconVaultCredSummary?: (engagementId: string) => Promise<WebReconVaultCredSummary>;
   BrowseWebReconWordlistFile?: () => Promise<string>;
   StartWebReconScan?: (cfg: WebReconScanConfig) => Promise<WebReconScanStatus>;
   PauseWebReconScan?: (scanId: string) => Promise<WebReconScanStatus>;

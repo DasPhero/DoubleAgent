@@ -654,6 +654,10 @@ export function GetWebReconScan(arg1) {
   return window['go']['main']['App']['GetWebReconScan'](arg1);
 }
 
+export function GetWebReconVaultCredSummary(arg1) {
+  return window['go']['main']['App']['GetWebReconVaultCredSummary'](arg1);
+}
+
 export function HasSessionSudoPassword(arg1) {
   return window['go']['main']['App']['HasSessionSudoPassword'](arg1);
 }

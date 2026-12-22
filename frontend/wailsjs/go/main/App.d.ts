@@ -329,6 +329,8 @@ export function GetVaultSyncInfo():Promise<core.VaultSyncInfo>;
 
 export function GetWebReconScan(arg1:string):Promise<core.WebReconScanSnapshot>;
 
+export function GetWebReconVaultCredSummary(arg1:string):Promise<core.WebReconVaultCredSummary>;
+
 export function HasSessionSudoPassword(arg1:string):Promise<boolean>;
 
 export function HashHostedTransferFile(arg1:string,arg2:string):Promise<core.HostedFileEntry>;

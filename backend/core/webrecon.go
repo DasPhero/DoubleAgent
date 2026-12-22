@@ -39,10 +39,39 @@ const (
 type WebReconWordlistSource string
 
 const (
-	WebReconWordlistBuiltin WebReconWordlistSource = "builtin"
-	WebReconWordlistFile    WebReconWordlistSource = "file"
-	WebReconWordlistCustom  WebReconWordlistSource = "custom"
+	WebReconWordlistBuiltin    WebReconWordlistSource = "builtin"
+	WebReconWordlistFile       WebReconWordlistSource = "file"
+	WebReconWordlistCustom     WebReconWordlistSource = "custom"
+	WebReconWordlistVaultCreds WebReconWordlistSource = "vault-creds"
 )
+
+// WebReconCredListMode selects which projection of the Engagement Credential Pool (F-36) is used as payloads (F-51).
+type WebReconCredListMode string
+
+const (
+	WebReconCredModeUsers     WebReconCredListMode = "users"
+	WebReconCredModePasswords WebReconCredListMode = "passwords"
+	WebReconCredModeUserPass  WebReconCredListMode = "userpass"
+)
+
+// WebReconVaultCredSummary exposes non-secret counts and lockout policy for the active engagement credential pool (F-51, F-36, F-40).
+type WebReconVaultCredSummary struct {
+	EngagementID     string `json:"engagementId,omitempty"`
+	VaultLocked      bool   `json:"vaultLocked"`
+	TotalEntries     int    `json:"totalEntries"`
+	UniqueUsers      int    `json:"uniqueUsers"`
+	UniqueSecrets    int    `json:"uniqueSecrets"`
+	UserPassPairs    int    `json:"userPassPairs"`
+	LockoutMax       int    `json:"lockoutMax,omitempty"`
+	LockoutWindowMin int    `json:"lockoutWindowMin,omitempty"`
+}
+
+// WebReconCredCandidate holds one Go-internal credential payload paired with a redacted display label (Golden Rule 2, F-51).
+type WebReconCredCandidate struct {
+	Payload      string
+	DisplayLabel string
+	IsSecret     bool
+}
 
 const (
 	WebReconDefaultConcurrency    = 20
@@ -121,6 +150,7 @@ type WebReconScanConfig struct {
 	WordlistID      string                 `json:"wordlistId,omitempty"`
 	WordlistPath    string                 `json:"wordlistPath,omitempty"`
 	CustomWords     []string               `json:"customWords,omitempty"`
+	CredListMode    WebReconCredListMode   `json:"credListMode,omitempty"`
 	Extensions      []string               `json:"extensions,omitempty"`
 	Recursion       bool                   `json:"recursion,omitempty"`
 	RecursionDepth  int                    `json:"recursionDepth,omitempty"`
@@ -388,6 +418,19 @@ func NormalizeWebReconConfig(cfg WebReconScanConfig) (WebReconScanConfig, error)
 			return out, errors.New("custom wordlist must contain at least one non-empty entry")
 		}
 		out.CustomWords = cleaned
+	case WebReconWordlistVaultCreds:
+		if strings.TrimSpace(out.EngagementID) == "" {
+			return out, errors.New("engagement credentials wordlist requires an active engagement")
+		}
+		out.CredListMode = WebReconCredListMode(strings.ToLower(strings.TrimSpace(string(out.CredListMode))))
+		if out.CredListMode == "" {
+			out.CredListMode = WebReconCredModeUsers
+		}
+		switch out.CredListMode {
+		case WebReconCredModeUsers, WebReconCredModePasswords, WebReconCredModeUserPass:
+		default:
+			return out, fmt.Errorf("unsupported credential list mode %q", cfg.CredListMode)
+		}
 	default:
 		return out, fmt.Errorf("unsupported wordlist source %q", cfg.WordlistSource)
 	}
@@ -844,6 +887,97 @@ func MatchesDnsWildcard(rules []WebReconCalibrationRule, records []string) bool 
 	return true
 }
 
+// BuildWebReconCredCandidates projects Engagement Credential Pool entries into deduplicated payloads with safe display labels (F-51, F-36).
+// Passwords are never trimmed so exact whitespace secrets are preserved, and IsSecret marks payloads that must be masked in UI snapshots.
+func BuildWebReconCredCandidates(creds []CredentialEntry, mode WebReconCredListMode) []WebReconCredCandidate {
+	normMode := WebReconCredListMode(strings.ToLower(strings.TrimSpace(string(mode))))
+	if normMode == "" {
+		normMode = WebReconCredModeUsers
+	}
+	seen := make(map[string]struct{}, len(creds))
+	out := make([]WebReconCredCandidate, 0, len(creds))
+
+	for i, c := range creds {
+		if len(out) >= WebReconMaxWordlistEntries {
+			break
+		}
+		user := strings.TrimSpace(c.Username)
+		label := strings.TrimSpace(c.Label)
+		switch normMode {
+		case WebReconCredModeUsers:
+			if user == "" {
+				continue
+			}
+			if _, ok := seen[user]; ok {
+				continue
+			}
+			seen[user] = struct{}{}
+			out = append(out, WebReconCredCandidate{
+				Payload:      user,
+				DisplayLabel: user,
+				IsSecret:     false,
+			})
+		case WebReconCredModePasswords:
+			if c.Secret == "" {
+				continue
+			}
+			if _, ok := seen[c.Secret]; ok {
+				continue
+			}
+			seen[c.Secret] = struct{}{}
+			dispName := label
+			if dispName == "" {
+				dispName = user
+			}
+			if dispName == "" {
+				dispName = fmt.Sprintf("Secret #%d", i+1)
+			}
+			out = append(out, WebReconCredCandidate{
+				Payload:      c.Secret,
+				DisplayLabel: fmt.Sprintf("[Vault: %s]", dispName),
+				IsSecret:     true,
+			})
+		case WebReconCredModeUserPass:
+			if user == "" || c.Secret == "" {
+				continue
+			}
+			payload := user + ":" + c.Secret
+			if _, ok := seen[payload]; ok {
+				continue
+			}
+			seen[payload] = struct{}{}
+			disp := fmt.Sprintf("%s:*** [Vault]", user)
+			if label != "" {
+				disp = fmt.Sprintf("%s:*** [Vault: %s]", user, label)
+			}
+			out = append(out, WebReconCredCandidate{
+				Payload:      payload,
+				DisplayLabel: disp,
+				IsSecret:     true,
+			})
+		}
+	}
+	return out
+}
+
+// SummarizeWebReconCreds builds non-secret counts and lockout policy telemetry for the frontend (Golden Rule 2, F-51, F-36).
+func SummarizeWebReconCreds(engagementID string, vaultLocked bool, creds []CredentialEntry, policy LockoutPolicy) WebReconVaultCredSummary {
+	summary := WebReconVaultCredSummary{
+		EngagementID:     strings.TrimSpace(engagementID),
+		VaultLocked:      vaultLocked,
+		LockoutMax:       policy.MaxAttemptsPerUser,
+		LockoutWindowMin: policy.LockoutWindowMinutes,
+	}
+	if vaultLocked {
+		return summary
+	}
+	summary.TotalEntries = len(creds)
+	summary.UniqueUsers = len(BuildWebReconCredCandidates(creds, WebReconCredModeUsers))
+	summary.UniqueSecrets = len(BuildWebReconCredCandidates(creds, WebReconCredModePasswords))
+	summary.UserPassPairs = len(BuildWebReconCredCandidates(creds, WebReconCredModeUserPass))
+	return summary
+}
+
 // RedactWebReconConfig removes inline credentials/tokens before exposing config snapshots (Golden Rule 2, F-51).
 func RedactWebReconConfig(cfg WebReconScanConfig) WebReconScanConfig {
 	out := cfg
@@ -895,8 +1029,13 @@ func BuildWebReconCommandExport(cfg WebReconScanConfig, format string) (string, 
 	}
 
 	wordlistArg := "/path/to/wordlist.txt"
-	if safe.WordlistSource == WebReconWordlistFile && safe.WordlistPath != "" {
-		wordlistArg = safe.WordlistPath
+	switch safe.WordlistSource {
+	case WebReconWordlistFile:
+		if safe.WordlistPath != "" {
+			wordlistArg = safe.WordlistPath
+		}
+	case WebReconWordlistVaultCreds:
+		wordlistArg = fmt.Sprintf("<engagement-vault-creds:%s>", safe.CredListMode)
 	}
 
 	switch fmtName {

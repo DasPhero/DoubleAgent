@@ -46,10 +46,15 @@ Supports Vault secret injection (`{{SECRET:id}}`) and Bearer/Basic/Header authen
 
 ## Wordlists
 
-Switch between three wordlist sources directly in the control bar:
+Switch between four wordlist sources directly in the control bar:
 1. **`STARTER` (Built-in):** Four curated, offline-ready starter lists (`Common Web Paths & Files`, `REST / GraphQL / Cloud API`, `Common Subdomains & VHosts`, `Common URL / JSON / Header Params`).
 2. **`FILE / SECLISTS`:** Auto-discovers system wordlists on the execution host (`/usr/share/seclists`, `/usr/share/wordlists`, `/opt/SecLists`, `~/wordlists`, `C:\wordlists`, etc.), or browse/enter any file path manually. Click the refresh icon to rescan.
 3. **`CUSTOM`:** Paste one payload per line (blank lines and `#` comments are ignored).
+4. **`ENG CREDS` (`F-36`):** Uses the active **Engagement Credential Pool** directly inside the Go process without exposing secrets to the WebView UI:
+   - **`Usernames`:** Deduplicated usernames from the active engagement.
+   - **`Passwords` (Go-only, masked):** Deduplicated secrets resolved strictly in Go memory; findings display `[Vault: <label>]` and redact echoed secrets in URLs, headers, redirects, and body previews.
+   - **`User:Pass` (Go-only, masked):** Deduplicated `username:secret` pairs displayed as `<user>:*** [Vault: <label>]`.
+   - Automatically triggers the **Lockout Guard (`F-40`)** badge and scan notice whenever the selected credential count meets or exceeds the engagement's `MaxAttemptsPerUser` limit. File extensions and directory recursion are automatically disabled for secret payloads.
 
 ---
 
