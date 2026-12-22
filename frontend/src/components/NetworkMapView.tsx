@@ -109,19 +109,28 @@ function getTopologyBindings(): WailsTopologyBindings | undefined {
   return w.go?.main?.App;
 }
 
-function isTunnelMatchingHost(
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '0.0.0.0']);
+const DEFAULT_EDGE_OPTIONS = { zIndex: 5 };
+
+export function isTunnelMatchingHost(
   tun: ForwardTunnelStatus,
   hostId: string,
   hostAddress: string,
   forwardRules?: ForwardRule[]
 ): boolean {
-  if (tun.hostId && tun.hostId === hostId) return true;
-  if (tun.ruleId && forwardRules) {
-    const matchedRule = forwardRules.find((r) => r.id === tun.ruleId);
-    if (matchedRule && matchedRule.hostId === hostId) return true;
+  const matchedRule = tun.ruleId && forwardRules
+    ? forwardRules.find((r) => r.id === tun.ruleId)
+    : undefined;
+  const ownerHostId = tun.hostId || matchedRule?.hostId || '';
+  if (ownerHostId) {
+    return ownerHostId === hostId;
   }
-  if (tun.targetHost && tun.targetHost === hostAddress) return true;
-  return false;
+  const target = (tun.targetHost || '').trim().toLowerCase();
+  const addr = (hostAddress || '').trim().toLowerCase();
+  if (!target || !addr || LOOPBACK_HOSTS.has(target)) {
+    return false;
+  }
+  return target === addr;
 }
 
 export function formatBytes(bytes?: number): string {
@@ -132,7 +141,9 @@ export function formatBytes(bytes?: number): string {
 }
 
 export function formatTunnelRoute(tun: ForwardTunnelStatus, hostLabel: string, originLabel = 'Client'): string {
-  if (tun.type === 'L') return `${originLabel}:${tun.bindPort} -> ${hostLabel}:${tun.targetPort || 'dyn'} (-L)`;
+  const rawTarget = (tun.targetHost || '').trim();
+  const displayTarget = rawTarget && !LOOPBACK_HOSTS.has(rawTarget.toLowerCase()) ? rawTarget : hostLabel;
+  if (tun.type === 'L') return `${originLabel}:${tun.bindPort} -> ${displayTarget}:${tun.targetPort || 'dyn'} (-L)`;
   if (tun.type === 'R') return `${hostLabel}:${tun.bindPort} -> ${originLabel}:${tun.targetPort || 'dyn'} (-R)`;
   return `${originLabel}:${tun.bindPort} -> ${hostLabel} (-D SOCKS5)`;
 }
@@ -899,7 +910,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           position: { x: pos?.x ?? z.x ?? 360 + (idx % 2) * 560, y: pos?.y ?? z.y ?? 60 + Math.floor(idx / 2) * 430 },
           style: { width: pos?.width ?? z.width ?? 480, height: pos?.height ?? z.height ?? 350 },
           selected: selectedZoneId === z.id,
-          zIndex: 0,
+          zIndex: 1,
           data: {
             id: z.id,
             zone: z,
@@ -980,7 +991,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         type: 'hostNode',
         position: pos,
         selected: selectedHostId === h.id,
-        zIndex: 10,
+        zIndex: selectedHostId === h.id ? 20 : 10,
         data: {
           id: h.id,
           hostId: h.id,
@@ -1069,6 +1080,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
               id: `jump-${prevId}-${hopNodeId}-${h.id}`,
               source: prevId,
               target: hopNodeId,
+              zIndex: 5,
               animated: true,
               label: `Hop #${idx + 1}`,
               labelStyle: { fill: '#fde68a', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
@@ -1087,6 +1099,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             id: `jump-target-${prevId}-${h.id}`,
             source: prevId,
             target: h.id,
+            zIndex: 5,
             animated: true,
             label: 'SSH Jump',
             labelStyle: { fill: '#fde68a', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
@@ -1116,6 +1129,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             id: `edge-client-${h.id}`,
             source: 'client-node',
             target: h.id,
+            zIndex: 5,
             animated: isSessionActive,
             style: {
               stroke: isSessionActive ? 'var(--accent-bright)' : 'color-mix(in srgb, var(--accent-bright) 42%, transparent)',
@@ -1137,6 +1151,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           id: `tunnel-${h.id}-${tun.id}`,
           source: 'client-node',
           target: h.id,
+          zIndex: 5,
           animated: true,
           label: formatTunnelRoute(tun, h.label),
           labelStyle: { fill: '#f9a8d4', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
@@ -1167,6 +1182,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             id: `route-${r.id}-${zMatch.id}`,
             source: srcId,
             target: zMatch.id,
+            zIndex: 5,
             animated: r.status === 'running',
             label: `${r.tool || r.kind}: ${sub}`,
             labelStyle: { fill: '#fde68a', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
@@ -1190,6 +1206,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         id: `modeled-${me.id}`,
         source: me.sourceId,
         target: me.targetId,
+        zIndex: 5,
         animated: Boolean(meta.animated),
         label: lbl,
         selected: selectedEdgeId === me.id,
@@ -1586,26 +1603,29 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     const api = getTopologyBindings();
 
     const tierY: Record<number, number> = {};
+    let maxZoneBottom = 0;
     for (const z of sortedZones) {
       const t = tierOrder[z.kind] ?? 2;
       const members = scopedHosts.filter((h) => h.zoneId === z.id);
-      const zH = Math.max(240, 96 + members.length * 165);
-      const zW = 340;
+      const zH = Math.max(250, 96 + members.length * 195);
+      const zW = 360;
       const zx = 340 + t * 420;
       const zy = tierY[t] ?? 50;
       tierY[t] = zy + zH + 40;
+      if (zy + zH > maxZoneBottom) maxZoneBottom = zy + zH;
       updates[z.id] = { x: zx, y: zy, width: zW, height: zH };
       if (api?.SaveTopologyZone) {
         await api.SaveTopologyZone({ ...z, x: zx, y: zy, width: zW, height: zH });
       }
       members.forEach((m, idx) => {
-        updates[m.id] = { x: zx + 42, y: zy + 78 + idx * 160 };
+        updates[m.id] = { x: zx + 46, y: zy + 78 + idx * 195 };
       });
     }
 
     const unzoned = scopedHosts.filter((h) => !h.zoneId || !snapshot.zones.some((z) => z.id === h.zoneId));
+    const unzonedStartY = Math.max(460, maxZoneBottom + 60);
     unzoned.forEach((h, idx) => {
-      updates[h.id] = { x: 340 + (idx % 2) * 320, y: 500 + Math.floor(idx / 2) * 180 };
+      updates[h.id] = { x: 340 + (idx % 2) * 320, y: unzonedStartY + Math.floor(idx / 2) * 195 };
     });
 
     await persistPositions(updates);
@@ -2036,6 +2056,8 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           onNodeDragStop={onNodeDragStop}
           onConnect={onConnect}
           nodeTypes={nodeTypes}
+          elevateNodesOnSelect={false}
+          defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
           panOnScroll={navMode === 'touchpad'}
           panOnScrollMode={PanOnScrollMode.Free}
           panOnScrollSpeed={0.9}

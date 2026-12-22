@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NetworkMapView } from './NetworkMapView';
+import { NetworkMapView, isTunnelMatchingHost } from './NetworkMapView';
 import { computeExpandedZoneBounds, findDropTargetZoneId } from './TopologyExport';
+import type { ForwardRule, ForwardTunnelStatus } from '../types/forward';
 import type { TopologyHostItem, TopologySnapshot } from '../types/networkMap';
 
 class MockResizeObserver {
@@ -277,5 +278,94 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
     expect(handles.length).toBe(4);
     expect(lines.length).toBe(4);
     expect(saveLayoutMock).not.toHaveBeenCalled();
+
+    // Selecting the zone must NOT elevate it above edges (zIndex 5) or hosts (zIndex 10/20)
+    fireEvent.click(zoneEl);
+    const zoneWrapper = zoneEl.closest('.react-flow__node-zoneNode') as HTMLElement | null;
+    expect(zoneWrapper?.style.zIndex).toBe('1');
+  });
+
+  it('matches tunnels strictly by owner hostId/ruleId and never cross-matches loopback 127.0.0.1 (F-37)', async () => {
+    const loopbackTunnel: ForwardTunnelStatus = {
+      id: 'tun-apollo-8080',
+      ruleId: 'rule-apollo',
+      sessionId: 'sess-1',
+      hostId: 'h-pivot',
+      type: 'L',
+      bindAddress: '127.0.0.1',
+      bindPort: 8080,
+      targetHost: '127.0.0.1',
+      targetPort: 80,
+      status: 'active',
+      bytesIn: 0,
+      bytesOut: 0,
+      activeConns: 0,
+    };
+    const ruleBackedTunnel: ForwardTunnelStatus = {
+      ...loopbackTunnel,
+      id: 'tun-rule-only',
+      hostId: undefined,
+      ruleId: 'rule-apollo',
+    };
+    const legacyLoopbackTunnel: ForwardTunnelStatus = {
+      ...loopbackTunnel,
+      id: 'tun-legacy-loopback',
+      hostId: undefined,
+      ruleId: '',
+      targetHost: 'localhost',
+    };
+    const legacyRealIpTunnel: ForwardTunnelStatus = {
+      ...loopbackTunnel,
+      id: 'tun-legacy-ip',
+      hostId: undefined,
+      ruleId: '',
+      targetHost: '10.10.10.99',
+    };
+    const rules: ForwardRule[] = [
+      {
+        id: 'rule-apollo',
+        hostId: 'h-pivot',
+        type: 'L',
+        bindAddress: '127.0.0.1',
+        bindPort: 8080,
+        targetHost: '127.0.0.1',
+        targetPort: 80,
+        autoStart: false,
+      },
+    ];
+
+    expect(isTunnelMatchingHost(loopbackTunnel, 'h-pivot', '10.10.10.15', rules)).toBe(true);
+    expect(isTunnelMatchingHost(loopbackTunnel, 'h-test', '127.0.0.1', rules)).toBe(false);
+    expect(isTunnelMatchingHost(ruleBackedTunnel, 'h-pivot', '10.10.10.15', rules)).toBe(true);
+    expect(isTunnelMatchingHost(ruleBackedTunnel, 'h-test', '127.0.0.1', rules)).toBe(false);
+    expect(isTunnelMatchingHost(legacyLoopbackTunnel, 'h-test', 'localhost', rules)).toBe(false);
+    expect(isTunnelMatchingHost(legacyRealIpTunnel, 'h-real', '10.10.10.99', rules)).toBe(true);
+
+    // Component check: loopback tunnel owned by h-pivot must NOT render on a 127.0.0.1 host card
+    render(
+      <NetworkMapView
+        hosts={[
+          ...sampleHosts,
+          {
+            id: 'h-loopback',
+            label: 'Test',
+            address: '127.0.0.1',
+            effectivePort: 22,
+            effectiveUser: 'root',
+            engagementId: 'eng-1',
+          },
+        ]}
+        groups={[]}
+        activeTunnels={[loopbackTunnel]}
+        forwardRules={rules}
+        activeEngagementId="eng-1"
+        activeEngagementName="ACME AD"
+      />
+    );
+
+    const pivotCard = await screen.findByTestId('host-node-h-pivot');
+    const loopbackCard = screen.getByTestId('host-node-h-loopback');
+    expect(pivotCard.textContent).toContain('TUNNEL');
+    expect(loopbackCard.textContent).not.toContain('TUNNEL');
   });
 });

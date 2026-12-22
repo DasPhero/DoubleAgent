@@ -15874,7 +15874,12 @@ body.perf-low-latency .webspider-header {
   z-index: 14;
 }
 
-/* Zone Container Node (zIndex 0) — frosted tactical glass sector */
+/* Zone Container Node (zIndex 1 < edges 5 < hosts 10/20) — frosted tactical glass sector */
+.react-flow__node-zoneNode,
+.react-flow__node-zoneNode.selected {
+  z-index: 1 !important;
+}
+
 .topo-zone-node {
   position: relative;
   width: 100%;
