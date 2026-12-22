@@ -7,27 +7,35 @@ import {
   NmapScanResult,
   ParsedNmapHost,
 } from '../types/nmap';
+import type { TopologyZone, TopologyZoneKind } from '../types/networkMap';
+import { ZONE_KIND_META } from './TopologyExport';
 
 export interface NmapImportModalProps {
   isOpen: boolean;
   engagements: Array<{ id: string; name: string }>;
   groups: Array<{ id: string; name: string }>;
+  zones?: TopologyZone[];
+  hosts?: Array<{ id: string; label: string; address: string }>;
   activeEngagementId?: string;
   onScanXML: (xmlContent: string) => Promise<NmapScanResult>;
   onImportXML: (req: NmapImportRequest) => Promise<NmapImportSummary>;
   onClose: () => void;
   onImportSuccess?: (summary: NmapImportSummary) => void;
+  onOpenNetworkMap?: () => void;
 }
 
 export const NmapImportModal: React.FC<NmapImportModalProps> = ({
   isOpen,
   engagements,
   groups,
+  zones = [],
+  hosts = [],
   activeEngagementId,
   onScanXML,
   onImportXML,
   onClose,
   onImportSuccess,
+  onOpenNetworkMap,
 }) => {
   const [xmlContent, setXmlContent] = useState<string>('');
   const [scanResult, setScanResult] = useState<NmapScanResult | null>(null);
@@ -45,6 +53,14 @@ export const NmapImportModal: React.FC<NmapImportModalProps> = ({
   const [createSummaryNotes, setCreateSummaryNotes] = useState<boolean>(true);
   const [createPortFindings, setCreatePortFindings] = useState<boolean>(true);
   const [onlyUpHosts, setOnlyUpHosts] = useState<boolean>(true);
+
+  // Topology placement options (F-37 + two-stage F-39)
+  const [zoneMode, setZoneMode] = useState<string>('auto');
+  const [newZoneName, setNewZoneName] = useState<string>('');
+  const [newZoneKind, setNewZoneKind] = useState<TopologyZoneKind>('internal');
+  const [pivotHostId, setPivotHostId] = useState<string>('');
+  const [pivotEdgeLabel, setPivotEdgeLabel] = useState<string>('');
+  const [autoDetectRoles, setAutoDetectRoles] = useState<boolean>(true);
 
   if (!isOpen) return null;
 
@@ -120,6 +136,13 @@ export const NmapImportModal: React.FC<NmapImportModalProps> = ({
         createSummaryNotes,
         createPortFindings,
         onlyUpHosts,
+        targetZoneId: zoneMode !== 'auto' && zoneMode !== 'none' ? zoneMode : undefined,
+        autoCreateZone: zoneMode === 'auto',
+        newZoneName: zoneMode === 'auto' && newZoneName.trim() ? newZoneName.trim() : undefined,
+        newZoneKind: zoneMode === 'auto' ? newZoneKind : undefined,
+        pivotHostId: pivotHostId || undefined,
+        pivotEdgeLabel: pivotHostId && pivotEdgeLabel.trim() ? pivotEdgeLabel.trim() : undefined,
+        autoDetectRoles,
       };
 
       const summary = await onImportXML({
@@ -277,7 +300,32 @@ export const NmapImportModal: React.FC<NmapImportModalProps> = ({
                   <div style={{ fontSize: '1.4rem', color: '#f59e0b', fontWeight: 700 }}>{importSummary.createdPortFindings}</div>
                   <div style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase' }}>Port Findings</div>
                 </div>
+                {(importSummary.updatedPortFindings ?? 0) > 0 && (
+                  <div style={{ background: 'rgba(2, 6, 12, 0.8)', border: '1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent)', padding: '0.75rem', textAlign: 'center' }}>
+                    <div style={{ fontSize: '1.4rem', color: 'var(--accent-bright)', fontWeight: 700 }}>{importSummary.updatedPortFindings}</div>
+                    <div style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase' }}>Updated Ports</div>
+                  </div>
+                )}
+                {(importSummary.createdZones ?? 0) > 0 && (
+                  <div style={{ background: 'rgba(2, 6, 12, 0.8)', border: '1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent)', padding: '0.75rem', textAlign: 'center' }}>
+                    <div style={{ fontSize: '1.4rem', color: 'var(--accent-text)', fontWeight: 700 }}>{importSummary.createdZones}</div>
+                    <div style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase' }}>Created Zones</div>
+                  </div>
+                )}
+                {(importSummary.createdEdges ?? 0) > 0 && (
+                  <div style={{ background: 'rgba(2, 6, 12, 0.8)', border: '1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent)', padding: '0.75rem', textAlign: 'center' }}>
+                    <div style={{ fontSize: '1.4rem', color: 'var(--hud-amber)', fontWeight: 700 }}>{importSummary.createdEdges}</div>
+                    <div style={{ fontSize: '0.7rem', color: '#94a3b8', textTransform: 'uppercase' }}>Created Links</div>
+                  </div>
+                )}
               </div>
+              {onOpenNetworkMap && (
+                <div>
+                  <button type="button" className="cyber-btn cyber-btn-primary cyber-btn-sm" onClick={() => { onClose(); onOpenNetworkMap(); }}>
+                    <CyberIcon name="network" size={13} /> Open Topology Map
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -462,6 +510,15 @@ export const NmapImportModal: React.FC<NmapImportModalProps> = ({
                               </div>
 
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.72rem' }}>
+                                {host.suggestedRole && (
+                                  <span className="topo-role-badge">{host.suggestedRole.toUpperCase()}</span>
+                                )}
+                                {host.suggestedOs && (
+                                  <span className="topo-os-badge">{host.suggestedOs.toUpperCase()}</span>
+                                )}
+                                {host.suggestedDomain && (
+                                  <span className="topo-domain-badge">{host.suggestedDomain}</span>
+                                )}
                                 {host.osName && (
                                   <span style={{ color: 'var(--accent-bright)' }}>{host.osName}</span>
                                 )}
@@ -551,6 +608,103 @@ export const NmapImportModal: React.FC<NmapImportModalProps> = ({
                       </select>
                     </div>
                   </div>
+
+                    <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', lineHeight: 1.4, padding: '0.45rem 0.6rem', background: 'var(--bg-base)', border: '1px solid var(--border-subtle)' }}>
+                      {scanResult.scanKind === 'alive_check' ? (
+                        <span>
+                          <strong style={{ color: 'var(--accent-text)' }}>Stage 1 — Host Discovery (-sn):</strong> creates <code>discovered</code> Asset-Only hosts without port clutter. Follow up later with a port scan (<code>-sV -sC -oX</code>) to enrich these exact hosts in place.
+                        </span>
+                      ) : scanResult.scanKind === 'port_scan' ? (
+                        <span>
+                          <strong style={{ color: 'var(--accent-text)' }}>Stage 2 — Port &amp; Service Scan:</strong> enriches matching discovery hosts (removes <code>alive-check</code>), updates existing port findings, and infers Role / OS / Domain without overwriting manual edits.
+                        </span>
+                      ) : (
+                        <span>
+                          <strong style={{ color: 'var(--accent-text)' }}>Two-Stage Hybrid Scan:</strong> hosts without open ports are saved as <code>discovered</code> assets; hosts with open ports receive structured findings and inferred roles.
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Topology Placement Controls (F-37) */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', borderTop: '1px solid color-mix(in srgb, var(--accent-bright) 20%, transparent)', paddingTop: '0.65rem' }}>
+                      <label className="cyber-label" style={{ marginBottom: 0 }}>Topology Map Integration (F-37)</label>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.55rem' }}>
+                        <div>
+                          <label className="cyber-label" htmlFor="nmap-target-zone">Target Zone</label>
+                          <select
+                            id="nmap-target-zone"
+                            className="cyber-hud-select font-mono"
+                            value={zoneMode}
+                            onChange={(e) => setZoneMode(e.target.value)}
+                          >
+                            <option value="auto">Auto-create / match Zone by Subnet</option>
+                            <option value="none">No Zone</option>
+                            {zones.map((z) => (
+                              <option key={z.id} value={z.id}>
+                                {z.name} {z.cidr ? `(${z.cidr})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="cyber-label" htmlFor="nmap-pivot-host">Scanned / Reachable Via (Pivot Host)</label>
+                          <select
+                            id="nmap-pivot-host"
+                            className="cyber-hud-select font-mono"
+                            value={pivotHostId}
+                            onChange={(e) => setPivotHostId(e.target.value)}
+                          >
+                            <option value="">Direct from Workstation</option>
+                            {hosts.map((h) => (
+                              <option key={h.id} value={h.id}>
+                                {h.label} ({h.address})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      {zoneMode === 'auto' && (
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+                          <input
+                            className="cyber-hud-input"
+                            aria-label="New Zone Name"
+                            placeholder="New Zone Name (single-subnet scan, e.g. Internal AD)"
+                            value={newZoneName}
+                            onChange={(e) => setNewZoneName(e.target.value)}
+                          />
+                          <select
+                            aria-label="New Zone Kind"
+                            className="cyber-hud-select font-mono"
+                            value={newZoneKind}
+                            onChange={(e) => setNewZoneKind(e.target.value as TopologyZoneKind)}
+                          >
+                            {Object.entries(ZONE_KIND_META).map(([k, v]) => (
+                              <option key={k} value={k}>
+                                {v.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      {pivotHostId && (
+                        <input
+                          className="cyber-hud-input"
+                          aria-label="Pivot Route Label"
+                          placeholder="Pivot link label (e.g. ligolo0, chisel socks5)"
+                          value={pivotEdgeLabel}
+                          onChange={(e) => setPivotEdgeLabel(e.target.value)}
+                        />
+                      )}
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.75rem', color: 'var(--text-main)', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={autoDetectRoles}
+                          onChange={(e) => setAutoDetectRoles(e.target.checked)}
+                          style={{ accentColor: 'var(--accent-bright)' }}
+                        />
+                        <span>Auto-detect Host Roles, OS &amp; Domain (DC, Web, DB, Firewall, Linux/Windows)</span>
+                      </label>
+                    </div>
 
                   {/* Import Configuration Toggles */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', borderTop: '1px solid color-mix(in srgb, var(--accent-bright) 20%, transparent)', paddingTop: '0.65rem' }}>

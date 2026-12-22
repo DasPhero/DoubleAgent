@@ -1,33 +1,64 @@
-import React, { useMemo, useState, useCallback, useEffect } from 'react';
+import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactFlow, {
   Background,
   BackgroundVariant,
+  type Connection,
   Controls,
-  MiniMap,
-  Node,
-  Edge,
-  Position,
+  type Edge,
   Handle,
   MarkerType,
-  useNodesState,
+  MiniMap,
+  type Node,
+  type NodeProps,
+  Position,
   useEdgesState,
-  NodeProps,
+  useNodesState,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { CyberIcon } from './CyberIcon';
-import { ForwardTunnelStatus, ForwardRule } from '../types/forward';
-import { NotePage } from '../types/note';
+import { TopologyZoneNode } from './TopologyZoneNode';
+import { TopologyInspector } from './TopologyInspector';
 import {
-  TopologyNodeData,
-  TopologyFilterMode,
-  TopologyLayoutMode,
-  TopologyStats,
-  TopologyHostItem,
-  TopologyGroupItem,
-  TopologyServiceChip,
-  TopologyAttachedAgent,
-} from '../types/networkMap';
+  COMPROMISE_META,
+  EDGE_KIND_META,
+  OS_META,
+  ROLE_META,
+  ZONE_KIND_META,
+  buildTopologySVG,
+  computeShortestReachabilityPath,
+  downloadPngFromSvg,
+  downloadSvgFile,
+  getRoleIconName,
+} from './TopologyExport';
+import type { ForwardRule, ForwardTunnelStatus } from '../types/forward';
+import type { NotePage } from '../types/note';
+import type { CredentialEntry } from '../types/pentest';
 import type { ProxyProfileSummary } from '../types/proxy';
+import type {
+  HostRole,
+  PortFinding,
+  TopologyAttachedAgent,
+  TopologyEdgeKind,
+  TopologyFilterMode,
+  TopologyGroupItem,
+  TopologyHostItem,
+  TopologyHostRecord,
+  TopologyLayoutMode,
+  TopologyNodeData,
+  TopologyNodePosition,
+  TopologyServiceChip,
+  TopologySnapshot,
+  TopologyStats,
+  TopologyZoneKind,
+  TopologyZoneNodeData,
+  WailsTopologyBindings,
+} from '../types/networkMap';
+
+function getTopologyBindings(): WailsTopologyBindings | undefined {
+  const w = window as unknown as { go?: { main?: { App?: WailsTopologyBindings } } };
+  return w.go?.main?.App;
+}
 
 function isTunnelMatchingHost(
   tun: ForwardTunnelStatus,
@@ -44,9 +75,6 @@ function isTunnelMatchingHost(
   return false;
 }
 
-// ---------------------------------------------------------
-// Helper: Format Bytes and Route Descriptions
-// ---------------------------------------------------------
 export function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -55,332 +83,17 @@ export function formatBytes(bytes?: number): string {
 }
 
 export function formatTunnelRoute(tun: ForwardTunnelStatus, hostLabel: string, originLabel = 'Client'): string {
-  if (tun.type === 'L') {
-    return `${originLabel}:${tun.bindPort} -> ${hostLabel}:${tun.targetPort || 'dyn'} (-L Local)`;
-  }
-  if (tun.type === 'R') {
-    return `${hostLabel}:${tun.bindPort} -> ${originLabel}:${tun.targetPort || 'dyn'} (-R Remote)`;
-  }
+  if (tun.type === 'L') return `${originLabel}:${tun.bindPort} -> ${hostLabel}:${tun.targetPort || 'dyn'} (-L)`;
+  if (tun.type === 'R') return `${hostLabel}:${tun.bindPort} -> ${originLabel}:${tun.targetPort || 'dyn'} (-R)`;
   return `${originLabel}:${tun.bindPort} -> ${hostLabel} (-D SOCKS5)`;
 }
 
 export function formatRuleRoute(rule: ForwardRule, hostLabel: string): string {
-  if (rule.type === 'L') {
-    return `Client:${rule.bindPort} -> ${hostLabel}:${rule.targetPort || 'dyn'} (-L)`;
-  }
-  if (rule.type === 'R') {
-    return `${hostLabel}:${rule.bindPort} -> Client:${rule.targetPort || 'dyn'} (-R)`;
-  }
+  if (rule.type === 'L') return `Client:${rule.bindPort} -> ${hostLabel}:${rule.targetPort || 'dyn'} (-L)`;
+  if (rule.type === 'R') return `${hostLabel}:${rule.bindPort} -> Client:${rule.targetPort || 'dyn'} (-R)`;
   return `Client:${rule.bindPort} -> ${hostLabel} (-D SOCKS5)`;
 }
 
-// ---------------------------------------------------------
-// Custom React Flow Node: Host Node Card
-// ---------------------------------------------------------
-export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({
-  data,
-  selected,
-}) => {
-  const isSessionActive = data.status === 'active';
-  const isTunnelActive = data.status === 'tunnel';
-  const hostId = data.hostId;
-
-  return (
-    <div
-      className={`topology-host-card ${selected ? 'selected' : ''} ${isSessionActive ? 'is-session-active' : ''} ${isTunnelActive ? 'is-tunnel-active' : ''}`}
-      style={{
-        borderColor: data.color || data.groupColor || undefined,
-      }}
-    >
-      <Handle
-        type="target"
-        position={Position.Left}
-        className="topo-handle topo-handle-target"
-      />
-
-      <div className="topo-node-header">
-        <div className="topo-node-title-group">
-          <span
-            className="topo-color-strip"
-            style={{ backgroundColor: data.color || data.groupColor || 'var(--accent-bright)' }}
-          />
-          <strong className="topo-node-label" title={data.label}>
-            {data.label}
-          </strong>
-        </div>
-        <div className="topo-node-status-badge">
-          {isSessionActive ? (
-            <span className="topo-status-pill active-pill" title="Live Terminal Session Connected">
-              <span className="topo-pulse-dot" /> ACTIVE
-            </span>
-          ) : isTunnelActive ? (
-            <span className="topo-status-pill tunnel-pill" title="Active Port Forwarding Tunnel">
-              TUNNEL
-            </span>
-          ) : (
-            <span className="topo-status-pill standby-pill">STANDBY</span>
-          )}
-        </div>
-      </div>
-
-      <div className="topo-node-body">
-        <div className="topo-address-line" title={`${data.username || 'root'}@${data.address}:${data.port || 22}`}>
-          <code>
-            {data.username ? `${data.username}@` : ''}
-            {data.address || '0.0.0.0'}:{data.port || 22}
-          </code>
-        </div>
-
-        <div className="topo-meta-row">
-          {data.isRemoteAgent && (
-            <span
-              className="tab-via-agent-badge"
-              title={`Active Remote Companion Agent${data.remoteAgentIp ? ` (${data.remoteAgentIp})` : ''}`}
-            >
-              <span className="status-led led-active led-sm" aria-hidden="true" />
-              <span>AGENT CONTEXT</span>
-            </span>
-          )}
-          {data.viaAgentLabel && !data.isRemoteAgent && (
-            <span
-              className="tab-via-agent-badge"
-              title={`Routed via remote companion agent: ${data.viaAgentLabel}`}
-            >
-              <CyberIcon name="pivot-hop" size={11} />
-              <span>via {data.viaAgentLabel}</span>
-            </span>
-          )}
-          {data.groupName && (
-            <span
-              className="topo-group-pill"
-              style={{
-                borderColor: data.groupColor || 'color-mix(in srgb, var(--accent-bright) 40%, transparent)',
-                color: data.groupColor || 'var(--accent-bright)',
-              }}
-            >
-              {data.groupName}
-            </span>
-          )}
-          {data.jumpHops && data.jumpHops.length > 0 && (
-            <span className="topo-jump-pill" title={`Via ${data.jumpHops.length} Jump Hop(s)`}>
-              <CyberIcon name="chain" size={14} /> {data.jumpHops.length} Hops
-            </span>
-          )}
-          {data.activeTunnelsCount && data.activeTunnelsCount > 0 ? (
-            <span className="topo-tunnel-pill" title={`${data.activeTunnelsCount} Active Tunnel(s)`}>
-              <CyberIcon name="arrow-left-right" size={14} /> {data.activeTunnelsCount} Tunnels
-            </span>
-          ) : null}
-        </div>
-
-        {data.tags && data.tags.length > 0 && (
-          <div className="topo-tags-row">
-            {data.tags.map((tag) => (
-              <span key={tag} className="topo-tag-chip">
-                #{tag}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* Active Services Box directly on Host/Agent Card */}
-        {data.services && data.services.length > 0 && (
-          <div className="topo-node-services-box is-agent-services">
-            <div className="topo-tunnels-box-header">
-              <span className="topo-corner-bracket">///</span>
-              <span className="topo-tunnels-box-title">
-                RUNNING ON AGENT ({data.services.length})
-              </span>
-            </div>
-            <div className="topo-services-list">
-              {data.services.map((svc) => (
-                <div
-                  key={svc.id}
-                  className={`topo-service-chip accent-${svc.accent || 'emerald'}`}
-                  title={svc.detail ? `${svc.label} — ${svc.detail}` : svc.label}
-                >
-                  <span className="topo-service-kind">{svc.kind.toUpperCase()}</span>
-                  <span className="topo-service-label">{svc.label}</span>
-                  {svc.detail && <span className="topo-service-detail">{svc.detail}</span>}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Cyberpunk HUD Tunnel Strip directly on Host Card */}
-        {data.hostTunnels && data.hostTunnels.length > 0 && (
-          <div className="topo-node-tunnels-box active">
-            <div className="topo-tunnels-box-header">
-              <span className="topo-corner-bracket">///</span>
-              <span className="topo-tunnels-box-title">ACTIVE TUNNELS ({data.hostTunnels.length})</span>
-            </div>
-            {data.hostTunnels.slice(0, 3).map((tun) => {
-              const origin = tun.id.includes('-via-') && data.viaAgentLabel ? data.viaAgentLabel : 'Client';
-              return (
-                <div key={tun.id} className="topo-tunnel-route-chip active">
-                  <span className="chip-mode">-{tun.type}</span>
-                  <div className="chip-endpoints">
-                    <span className="ep-local">{origin}:{tun.bindPort}</span>
-                    <span className="ep-arrow"><CyberIcon name="arrow-right" size={14} /></span>
-                    <span className="ep-remote">{data.label}:{tun.targetPort || 'dyn'}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {data.hostRules && data.hostRules.length > 0 && (!data.hostTunnels || data.hostTunnels.length === 0) && (
-          <div className="topo-node-tunnels-box standby">
-            <div className="topo-tunnels-box-header">
-              <span className="topo-corner-bracket">///</span>
-              <span className="topo-tunnels-box-title">CONFIGURED ({data.hostRules.length})</span>
-            </div>
-            {data.hostRules.slice(0, 2).map((rule) => (
-              <div key={rule.id} className="topo-tunnel-route-chip standby">
-                <span className="chip-mode standby">-{rule.type}</span>
-                <div className="chip-endpoints">
-                  <span className="ep-local">{rule.type === 'R' ? data.label : 'Client'}:{rule.bindPort}</span>
-                  <span className="ep-arrow"><CyberIcon name="arrow-right" size={14} /></span>
-                  <span className="ep-remote">{rule.type === 'R' ? 'Client' : data.label}:{rule.targetPort || 'dyn'}</span>
-                </div>
-                {hostId && data.onStartTunnel && (
-                  <button
-                    type="button"
-                    className="topo-tunnel-start-btn"
-                    title="Start tunnel (connects automatically if offline)"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      data.onStartTunnel?.(hostId, rule.id);
-                    }}
-                  >
-                    <CyberIcon name="play" size={14} /> START
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="topo-node-actions">
-        {hostId && !data.isSyntheticAgent && (
-          <>
-            <button
-              type="button"
-              className="topo-btn topo-btn-primary"
-              title="Connect SSH terminal"
-              onClick={(e) => {
-                e.stopPropagation();
-                data.onConnect?.(hostId);
-              }}
-            >
-              <CyberIcon name="bolt" size={11} /> Connect
-            </button>
-            <button
-              type="button"
-              className="topo-btn topo-btn-secondary"
-              title="Split Connect alongside current pane"
-              onClick={(e) => {
-                e.stopPropagation();
-                data.onSplitConnect?.(hostId);
-              }}
-            >
-              <CyberIcon name="split-h" size={11} />
-            </button>
-            <button
-              type="button"
-              className="topo-btn topo-btn-secondary"
-              title="Open SFTP File Browser"
-              onClick={(e) => {
-                e.stopPropagation();
-                data.onOpenSftp?.(hostId, data.label);
-              }}
-            >
-              <CyberIcon name="folder" size={11} />
-            </button>
-            <button
-              type="button"
-              className="topo-btn topo-btn-secondary"
-              title="Open Host Documentation Notes"
-              onClick={(e) => {
-                e.stopPropagation();
-                data.onOpenNotes?.(hostId);
-              }}
-            >
-              <CyberIcon name="note" size={11} />
-            </button>
-          </>
-        )}
-      </div>
-
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="topo-handle topo-handle-source"
-      />
-    </div>
-  );
-};
-
-// ---------------------------------------------------------
-// Custom React Flow Node: Client Node (Local Machine)
-// ---------------------------------------------------------
-export const ClientNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({
-  data,
-  selected,
-}) => {
-  return (
-    <div className={`topology-client-card ${selected ? 'selected' : ''}`}>
-      <div className="client-node-header">
-        <span className="client-node-icon">
-          <CyberIcon name="desktop" size={16} />
-        </span>
-        <div className="client-node-info">
-          <strong className="client-node-title">{data.label}</strong>
-          <span className="client-node-address">{data.address || '127.0.0.1 (Local)'}</span>
-        </div>
-      </div>
-      <div className="client-node-tag-row">
-        <span className="client-node-tag">LOCAL WORKSTATION</span>
-        <span className="client-node-vault-tag">UI · VAULT · NOTES</span>
-      </div>
-      {data.services && data.services.length > 0 && (
-        <div className="topo-node-services-box is-local-services">
-          <div className="topo-tunnels-box-header">
-            <span className="topo-corner-bracket">///</span>
-            <span className="topo-tunnels-box-title">
-              RUNNING LOCALLY ({data.services.length})
-            </span>
-          </div>
-          <div className="topo-services-list">
-            {data.services.map((svc) => (
-              <div
-                key={svc.id}
-                className={`topo-service-chip accent-${svc.accent || 'cyan'}`}
-                title={svc.detail ? `${svc.label} — ${svc.detail}` : svc.label}
-              >
-                <span className="topo-service-kind">{svc.kind.toUpperCase()}</span>
-                <span className="topo-service-label">{svc.label}</span>
-                {svc.detail && <span className="topo-service-detail">{svc.detail}</span>}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="topo-handle topo-handle-source"
-      />
-    </div>
-  );
-};
-
-// ---------------------------------------------------------
-// Helper: Extract Subnet CIDR from IP
-// ---------------------------------------------------------
 function extractSubnetCidr(address?: string): string {
   if (!address) return 'Default Network';
   const ipv4Match = address.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -390,15 +103,300 @@ function extractSubnetCidr(address?: string): string {
   return 'Cloud & Hostname Subnet';
 }
 
-// Node types registry for ReactFlow
+export function getEffectiveJumpHopsForHost(
+  h: TopologyHostItem,
+  proxyProfiles?: ProxyProfileSummary[]
+): string[] {
+  if (h.jumpChain && h.jumpChain.length > 0) return h.jumpChain;
+  if (h.proxyProfileId && proxyProfiles) {
+    const profile = proxyProfiles.find((p) => p.id === h.proxyProfileId);
+    if (profile) {
+      if (profile.type === 'jump' && profile.jumpHostIds && profile.jumpHostIds.length > 0) return profile.jumpHostIds;
+      if (profile.type === 'socks5' && profile.socksAddress) return [`SOCKS5: ${profile.socksAddress}`];
+      if (profile.type === 'command' && profile.command) return [`ProxyCmd: ${profile.command}`];
+    }
+  }
+  return EMPTY_STRINGS;
+}
+
+// ---------------------------------------------------------
+// Custom React Flow Node: Extended Host / Asset Card
+// ---------------------------------------------------------
+export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data, selected }) => {
+  const isSessionActive = data.status === 'active';
+  const isTunnelActive = data.status === 'tunnel';
+  const hostId = data.hostId;
+  const roleMeta = data.role ? ROLE_META[data.role] : undefined;
+  const osLabel = data.os ? OS_META[data.os] : undefined;
+  const compMeta = data.compromiseStatus ? COMPROMISE_META[data.compromiseStatus] : undefined;
+  const openPorts = data.openPorts || EMPTY_PORTS;
+
+  return (
+    <div
+      className={`topology-host-card ${selected ? 'selected' : ''} ${isSessionActive ? 'is-session-active' : ''} ${
+        isTunnelActive ? 'is-tunnel-active' : ''
+      } ${compMeta ? compMeta.className : ''} ${data.isOnHighlightedPath ? 'is-path-highlight' : ''} ${
+        data.isDimmed ? 'is-path-dimmed' : ''
+      }`}
+      style={data.color || data.groupColor ? { borderColor: data.color || data.groupColor } : undefined}
+      data-testid={`host-node-${data.id}`}
+    >
+      <Handle type="target" position={Position.Left} className="topo-handle topo-handle-target" />
+
+      <div className="topo-node-header">
+        <div className="topo-node-title-group">
+          <span className="topo-role-icon-wrap" title={roleMeta ? `Role: ${roleMeta.label}` : 'Host'}>
+            <CyberIcon name={getRoleIconName(data.role)} size={13} />
+          </span>
+          <strong className="topo-node-label" title={data.fqdn || data.label}>
+            {data.label}
+          </strong>
+        </div>
+        <div className="topo-node-status-badge">
+          {compMeta ? (
+            <span className={`topo-compromise-pill ${compMeta.className}`} title={`Status: ${compMeta.label}`}>
+              {compMeta.shortLabel}
+            </span>
+          ) : isSessionActive ? (
+            <span className="topo-status-pill active-pill" title="Live Terminal Session Connected">
+              <span className="topo-pulse-dot" /> ACTIVE
+            </span>
+          ) : isTunnelActive ? (
+            <span className="topo-status-pill tunnel-pill" title="Active Port Forwarding Tunnel">
+              TUNNEL
+            </span>
+          ) : (
+            <span className="topo-status-pill standby-pill">
+              {data.assetOnly ? 'ASSET' : 'STANDBY'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="topo-node-body">
+        <div className="topo-address-line" title={data.assetOnly ? data.fqdn || data.address : `${data.username || 'root'}@${data.address}:${data.port || 22}`}>
+          <code>
+            {data.assetOnly
+              ? data.fqdn || data.address || '0.0.0.0'
+              : `${data.username ? `${data.username}@` : ''}${data.address || '0.0.0.0'}:${data.port || 22}`}
+          </code>
+          {data.assetOnly && data.fqdn && data.address && data.fqdn !== data.address && (
+            <span className="topo-sub-ip">{data.address}</span>
+          )}
+        </div>
+
+        <div className="topo-meta-row">
+          {roleMeta && <span className="topo-role-badge">{roleMeta.label}</span>}
+          {osLabel && <span className="topo-os-badge">{osLabel}</span>}
+          {data.domain && !data.label.toLowerCase().includes(data.domain.toLowerCase()) && (
+            <span className="topo-domain-badge" title={`Domain: ${data.domain}`}>
+              {data.domain}
+            </span>
+          )}
+          {data.secondaryIps && data.secondaryIps.length > 0 && (
+            <span
+              className="topo-multihomed-badge"
+              title={`Dual-Homed Secondary IPs: ${data.secondaryIps.join(', ')}`}
+            >
+              +{data.secondaryIps.length} IP
+            </span>
+          )}
+          {data.isRemoteAgent && (
+            <span className="tab-via-agent-badge" title={`Active Remote Agent${data.remoteAgentIp ? ` (${data.remoteAgentIp})` : ''}`}>
+              <span className="status-led led-active led-sm" aria-hidden="true" />
+              <span>AGENT</span>
+            </span>
+          )}
+          {data.viaAgentLabel && !data.isRemoteAgent && (
+            <span className="tab-via-agent-badge" title={`Routed via agent: ${data.viaAgentLabel}`}>
+              <CyberIcon name="pivot-hop" size={11} />
+              <span>via {data.viaAgentLabel}</span>
+            </span>
+          )}
+          {data.groupName && (
+            <span
+              className="topo-group-pill"
+              style={{
+                borderColor: data.groupColor || undefined,
+                color: data.groupColor || undefined,
+              }}
+            >
+              {data.groupName}
+            </span>
+          )}
+          {data.jumpHops && data.jumpHops.length > 0 && (
+            <span className="topo-jump-pill" title={`Via ${data.jumpHops.length} Jump Hop(s)`}>
+              <CyberIcon name="chain" size={11} /> {data.jumpHops.length}
+            </span>
+          )}
+          {data.activeTunnelsCount && data.activeTunnelsCount > 0 ? (
+            <span className="topo-tunnel-pill" title={`${data.activeTunnelsCount} Active Tunnel(s)`}>
+              <CyberIcon name="arrow-left-right" size={11} /> {data.activeTunnelsCount}
+            </span>
+          ) : null}
+        </div>
+
+        {openPorts.length > 0 && (
+          <div className="topo-ports-chip-row" aria-label="Open Ports">
+            {openPorts.slice(0, 4).map((pf) => (
+              <span key={pf.id} className="topo-port-chip" title={`${pf.port}/${pf.protocol} ${pf.service} ${pf.product || ''} ${pf.version || ''}`.trim()}>
+                {pf.port}/{pf.service || pf.protocol}
+              </span>
+            ))}
+            {openPorts.length > 4 && <span className="topo-port-chip is-more">+{openPorts.length - 4}</span>}
+          </div>
+        )}
+
+        {data.tags && data.tags.length > 0 && (
+          <div className="topo-tags-row">
+            {data.tags.slice(0, 5).map((tag) => (
+              <span key={tag} className="topo-tag-chip">
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {data.services && data.services.length > 0 && (
+          <div className="topo-node-services-box is-agent-services">
+            <div className="topo-tunnels-box-header">
+              <span className="topo-corner-bracket">{'///'}</span>
+              <span className="topo-tunnels-box-title">RUNNING ON AGENT ({data.services.length})</span>
+            </div>
+            <div className="topo-services-list">
+              {data.services.map((svc) => (
+                <div key={svc.id} className={`topo-service-chip accent-${svc.accent || 'emerald'}`}>
+                  <span className="topo-service-kind">{svc.kind.toUpperCase()}</span>
+                  <span className="topo-service-label">{svc.label}</span>
+                  {svc.detail && <span className="topo-service-detail">{svc.detail}</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {data.hostTunnels && data.hostTunnels.length > 0 && (
+          <div className="topo-node-tunnels-box active">
+            <div className="topo-tunnels-box-header">
+              <span className="topo-corner-bracket">{'///'}</span>
+              <span className="topo-tunnels-box-title">ACTIVE TUNNELS ({data.hostTunnels.length})</span>
+            </div>
+            {data.hostTunnels.slice(0, 2).map((tun) => (
+              <div key={tun.id} className="topo-tunnel-route-chip active">
+                <span className="chip-mode">-{tun.type}</span>
+                <div className="chip-endpoints">
+                  <span className="ep-local">:{tun.bindPort}</span>
+                  <span className="ep-arrow"><CyberIcon name="arrow-right" size={12} /></span>
+                  <span className="ep-remote">{data.label}:{tun.targetPort || 'dyn'}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="topo-node-actions">
+        {hostId && !data.isSyntheticAgent && (
+          <>
+            {!data.assetOnly && (
+              <>
+                <button
+                  type="button"
+                  className="topo-btn topo-btn-primary"
+                  title="Connect SSH terminal"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    data.onConnect?.(hostId);
+                  }}
+                >
+                  <CyberIcon name="bolt" size={11} /> SSH
+                </button>
+                <button
+                  type="button"
+                  className="topo-btn topo-btn-secondary"
+                  title="Split Connect"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    data.onSplitConnect?.(hostId);
+                  }}
+                >
+                  <CyberIcon name="split-h" size={11} />
+                </button>
+                <button
+                  type="button"
+                  className="topo-btn topo-btn-secondary"
+                  title="SFTP Browser"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    data.onOpenSftp?.(hostId, data.label);
+                  }}
+                >
+                  <CyberIcon name="folder" size={11} />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="topo-btn topo-btn-secondary"
+              title="Open Host Notes"
+              onClick={(e) => {
+                e.stopPropagation();
+                data.onOpenNotes?.(hostId);
+              }}
+            >
+              <CyberIcon name="note" size={11} /> {data.assetOnly ? 'Notes & Details' : ''}
+            </button>
+          </>
+        )}
+      </div>
+
+      <Handle type="source" position={Position.Right} className="topo-handle topo-handle-source" />
+    </div>
+  );
+};
+
+export const ClientNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data, selected }) => (
+  <div className={`topology-client-card ${selected ? 'selected' : ''} ${data.isOnHighlightedPath ? 'is-path-highlight' : ''} ${data.isDimmed ? 'is-path-dimmed' : ''}`}>
+    <div className="client-node-header">
+      <span className="client-node-icon">
+        <CyberIcon name="desktop" size={16} />
+      </span>
+      <div className="client-node-info">
+        <strong className="client-node-title">{data.label}</strong>
+        <span className="client-node-address">{data.address || '127.0.0.1 (Local)'}</span>
+      </div>
+    </div>
+    <div className="client-node-tag-row">
+      <span className="client-node-tag">LOCAL WORKSTATION</span>
+      <span className="client-node-vault-tag">UI · VAULT · NOTES</span>
+    </div>
+    {data.services && data.services.length > 0 && (
+      <div className="topo-node-services-box is-local-services">
+        <div className="topo-tunnels-box-header">
+          <span className="topo-corner-bracket">{'///'}</span>
+          <span className="topo-tunnels-box-title">RUNNING LOCALLY ({data.services.length})</span>
+        </div>
+        <div className="topo-services-list">
+          {data.services.map((svc) => (
+            <div key={svc.id} className={`topo-service-chip accent-${svc.accent || 'cyan'}`}>
+              <span className="topo-service-kind">{svc.kind.toUpperCase()}</span>
+              <span className="topo-service-label">{svc.label}</span>
+              {svc.detail && <span className="topo-service-detail">{svc.detail}</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+    )}
+    <Handle type="source" position={Position.Right} className="topo-handle topo-handle-source" />
+  </div>
+);
+
 const nodeTypes = {
   hostNode: HostNodeComponent,
   clientNode: ClientNodeComponent,
+  zoneNode: TopologyZoneNode,
 };
 
-// ---------------------------------------------------------
-// Main NetworkMapView Component
-// ---------------------------------------------------------
 export interface NetworkMapViewProps {
   hosts: TopologyHostItem[];
   groups: TopologyGroupItem[];
@@ -415,10 +413,19 @@ export interface NetworkMapViewProps {
   localServices?: TopologyServiceChip[];
   agentServices?: TopologyServiceChip[];
   attachedAgents?: TopologyAttachedAgent[];
+  activeEngagementId?: string;
+  activeEngagementName?: string;
+  credentials?: CredentialEntry[];
+  eventsOn?: (eventName: string, callback: (...data: unknown[]) => void) => () => void;
   onConnectHost?: (hostId: string) => void;
   onSplitConnectHost?: (hostId: string) => void;
   onOpenSftp?: (hostId: string, hostLabel: string) => void;
   onOpenNotes?: (hostId: string) => void;
+  onOpenNmapImport?: () => void;
+  onOpenWebRecon?: (targetUrl: string) => void;
+  onOpenApiTester?: (targetUrl: string) => void;
+  onSaveToEvidence?: (title: string, category: string, content: string) => Promise<void>;
+  onRefreshVault?: () => Promise<void>;
   onStartTunnel?: (hostId: string, ruleId: string) => void;
   onStopTunnel?: (tunnelId: string) => void;
   onOpenForwardingManager?: (preselectedHostId?: string) => void;
@@ -426,7 +433,6 @@ export interface NetworkMapViewProps {
   isDocked?: boolean;
 }
 
-// Module-level stable fallback arrays to prevent React dependency invalidation loops
 const EMPTY_NOTES: NotePage[] = [];
 const EMPTY_PROXY_PROFILES: ProxyProfileSummary[] = [];
 const EMPTY_STRINGS: string[] = [];
@@ -435,30 +441,16 @@ const EMPTY_RULES: ForwardRule[] = [];
 const EMPTY_AGENT_ROUTES: Record<string, string> = {};
 const EMPTY_SERVICES: TopologyServiceChip[] = [];
 const EMPTY_ATTACHED_AGENTS: TopologyAttachedAgent[] = [];
+const EMPTY_CREDS: CredentialEntry[] = [];
+const EMPTY_PORTS: PortFinding[] = [];
 
-export function getEffectiveJumpHopsForHost(
-  h: TopologyHostItem,
-  proxyProfiles?: ProxyProfileSummary[]
-): string[] {
-  if (h.jumpChain && h.jumpChain.length > 0) {
-    return h.jumpChain;
-  }
-  if (h.proxyProfileId && proxyProfiles) {
-    const profile = proxyProfiles.find((p) => p.id === h.proxyProfileId);
-    if (profile) {
-      if (profile.type === 'jump' && profile.jumpHostIds && profile.jumpHostIds.length > 0) {
-        return profile.jumpHostIds;
-      }
-      if (profile.type === 'socks5' && profile.socksAddress) {
-        return [`SOCKS5: ${profile.socksAddress}`];
-      }
-      if (profile.type === 'command' && profile.command) {
-        return [`ProxyCmd: ${profile.command}`];
-      }
-    }
-  }
-  return EMPTY_STRINGS;
-}
+const EMPTY_SNAPSHOT: TopologySnapshot = {
+  zones: [],
+  edges: [],
+  layout: { id: 'layout-global', positions: {} },
+  portFindings: [],
+  routes: [],
+};
 
 export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   hosts,
@@ -469,17 +461,24 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   activeTunnels = EMPTY_TUNNELS,
   forwardRules = EMPTY_RULES,
   activeAgentHostId,
-  activeAgentSessionId,
-  activeAgentLabel,
   activeAgentIp,
   agentRoutedHostIds = EMPTY_AGENT_ROUTES,
   localServices = EMPTY_SERVICES,
   agentServices = EMPTY_SERVICES,
   attachedAgents = EMPTY_ATTACHED_AGENTS,
+  activeEngagementId,
+  activeEngagementName,
+  credentials = EMPTY_CREDS,
+  eventsOn,
   onConnectHost,
   onSplitConnectHost,
   onOpenSftp,
   onOpenNotes,
+  onOpenNmapImport,
+  onOpenWebRecon,
+  onOpenApiTester,
+  onSaveToEvidence,
+  onRefreshVault,
   onStartTunnel,
   onStopTunnel,
   onOpenForwardingManager,
@@ -488,73 +487,162 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterMode, setFilterMode] = useState<TopologyFilterMode>('all');
-  const [layoutMode, setLayoutMode] = useState<TopologyLayoutMode>('hierarchical');
-  const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
+  const [layoutMode, setLayoutMode] = useState<TopologyLayoutMode>('zones');
+  const [scopeMode, setScopeMode] = useState<'eng' | 'all'>(activeEngagementId ? 'eng' : 'all');
 
-  // Filter hosts based on search and mode
+  const [snapshot, setSnapshot] = useState<TopologySnapshot>(EMPTY_SNAPSHOT);
+  const [selectedHostId, setSelectedHostId] = useState<string | null>(null);
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [tracedTargetId, setTracedTargetId] = useState<string | null>(null);
+
+  // Quick-create & popovers
+  const [showZoneForm, setShowZoneForm] = useState(false);
+  const [newZoneName, setNewZoneName] = useState('');
+  const [newZoneKind, setNewZoneKind] = useState<TopologyZoneKind>('dmz');
+  const [newZoneCIDR, setNewZoneCIDR] = useState('');
+  const [newZoneDomain, setNewZoneDomain] = useState('');
+
+  const [showHostForm, setShowHostForm] = useState(false);
+  const [newHostLabel, setNewHostLabel] = useState('');
+  const [newHostAddr, setNewHostAddr] = useState('');
+  const [newHostRole, setNewHostRole] = useState<HostRole>('dc');
+  const [newHostZoneId, setNewHostZoneId] = useState('');
+  const [newHostAssetOnly, setNewHostAssetOnly] = useState(true);
+
+  const [pendingConn, setPendingConn] = useState<{ source: string; target: string } | null>(null);
+  const [connKind, setConnKind] = useState<TopologyEdgeKind>('reachable_via');
+  const [connLabel, setConnLabel] = useState('');
+  const [connPort, setConnPort] = useState('');
+
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const dragStartPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const effectiveEngId = scopeMode === 'eng' ? activeEngagementId || '' : '';
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  const loadSnapshot = useCallback(async () => {
+    const api = getTopologyBindings();
+    if (!api?.GetTopologySnapshot) return;
+    try {
+      const snap = await api.GetTopologySnapshot(effectiveEngId);
+      setSnapshot({
+        engagementId: snap.engagementId,
+        zones: snap.zones || [],
+        edges: snap.edges || [],
+        layout: snap.layout || { id: effectiveEngId ? `layout-${effectiveEngId}` : 'layout-global', engagementId: effectiveEngId, positions: {} },
+        portFindings: snap.portFindings || [],
+        routes: snap.routes || [],
+      });
+    } catch {
+      // Keep current snapshot on transient error (e.g. locked vault)
+    }
+  }, [effectiveEngId]);
+
+  useEffect(() => {
+    void loadSnapshot();
+  }, [loadSnapshot, hosts.length]);
+
+  useEffect(() => {
+    if (!eventsOn) return;
+    return eventsOn('topology:updated', () => {
+      void loadSnapshot();
+    });
+  }, [eventsOn, loadSnapshot]);
+
+  // Scoped hosts
+  const scopedHosts = useMemo(() => {
+    if (scopeMode === 'all' || !activeEngagementId) return hosts;
+    return hosts.filter((h) => !h.engagementId || h.engagementId === activeEngagementId);
+  }, [hosts, scopeMode, activeEngagementId]);
+
+  const portsByHost = useMemo(() => {
+    const map = new Map<string, PortFinding[]>();
+    for (const pf of snapshot.portFindings) {
+      if (pf.state && pf.state !== 'open') continue;
+      const list = map.get(pf.hostId) || [];
+      list.push(pf);
+      map.set(pf.hostId, list);
+    }
+    for (const [, list] of map) {
+      list.sort((a, b) => a.port - b.port);
+    }
+    return map;
+  }, [snapshot.portFindings]);
+
   const filteredHosts = useMemo(() => {
-    return hosts.filter((h) => {
+    return scopedHosts.filter((h) => {
       const q = searchQuery.trim().toLowerCase();
       const matchesSearch =
         !q ||
         h.label.toLowerCase().includes(q) ||
         h.address.toLowerCase().includes(q) ||
+        (h.fqdn || '').toLowerCase().includes(q) ||
+        (h.domain || '').toLowerCase().includes(q) ||
+        (h.role || '').toLowerCase().includes(q) ||
+        (h.os || '').toLowerCase().includes(q) ||
         (h.effectiveUser || '').toLowerCase().includes(q) ||
-        (h.tags || []).some((t: string) => t.toLowerCase().includes(q));
-
+        (h.tags || []).some((t) => t.toLowerCase().includes(q));
       if (!matchesSearch) return false;
 
-      const isSessionActive = activeSessionHostIds.includes(h.id);
-      const isTunnelActive = activeTunnels.some((t) =>
-        isTunnelMatchingHost(t, h.id, h.address, forwardRules)
-      );
-      const effectiveHops = getEffectiveJumpHopsForHost(h, proxyProfiles);
-      const hasJumpChain = effectiveHops.length > 0;
-
-      if (filterMode === 'active') return isSessionActive;
-      if (filterMode === 'tunnels') return isTunnelActive;
+      if (filterMode === 'active') return activeSessionHostIds.includes(h.id);
+      if (filterMode === 'tunnels') {
+        return activeTunnels.some((t) => isTunnelMatchingHost(t, h.id, h.address, forwardRules));
+      }
       if (filterMode === 'jumps') {
-        if (hasJumpChain) return true;
-        // Also include any bastion host that is used as a jump hop by another host
-        return hosts.some((other) => {
-          const otherHops = getEffectiveJumpHopsForHost(other, proxyProfiles);
-          return otherHops.includes(h.id) || otherHops.includes(h.address) || otherHops.includes(h.label);
+        if (getEffectiveJumpHopsForHost(h, proxyProfiles).length > 0) return true;
+        return scopedHosts.some((o) => {
+          const hops = getEffectiveJumpHopsForHost(o, proxyProfiles);
+          return hops.includes(h.id) || hops.includes(h.address) || hops.includes(h.label);
         });
+      }
+      if (filterMode === 'pivots') {
+        if (h.role === 'pivot' || (h.secondaryIps && h.secondaryIps.length > 0)) return true;
+        return snapshot.edges.some((e) => (e.kind === 'pivot' || e.kind === 'reachable_via') && e.sourceId === h.id);
+      }
+      if (filterMode === 'compromised') {
+        return Boolean(h.compromiseStatus && h.compromiseStatus !== 'discovered' && h.compromiseStatus !== 'out_of_scope');
       }
       return true;
     });
-  }, [hosts, searchQuery, filterMode, activeSessionHostIds, activeTunnels, forwardRules, proxyProfiles]);
+  }, [scopedHosts, searchQuery, filterMode, activeSessionHostIds, activeTunnels, forwardRules, proxyProfiles, snapshot.edges]);
 
-  // Compute telemetry statistics
   const stats: TopologyStats = useMemo(() => {
     const subnets = new Set<string>();
     let jumpCount = 0;
-    for (const h of hosts) {
+    let compromised = 0;
+    for (const h of scopedHosts) {
       subnets.add(extractSubnetCidr(h.address));
-      if (getEffectiveJumpHopsForHost(h, proxyProfiles).length > 0) {
-        jumpCount += 1;
-      }
+      if (getEffectiveJumpHopsForHost(h, proxyProfiles).length > 0) jumpCount += 1;
+      if (h.compromiseStatus && h.compromiseStatus !== 'discovered' && h.compromiseStatus !== 'out_of_scope') compromised += 1;
     }
     return {
-      totalHosts: hosts.length,
+      totalHosts: scopedHosts.length,
+      totalZones: snapshot.zones.length,
       totalSubnets: subnets.size,
       activeSessions: activeSessionHostIds.length,
       activeTunnels: activeTunnels.length,
       jumpChains: jumpCount,
+      compromisedHosts: compromised,
     };
-  }, [hosts, activeSessionHostIds, activeTunnels, proxyProfiles]);
+  }, [scopedHosts, snapshot.zones.length, activeSessionHostIds.length, activeTunnels.length, proxyProfiles]);
 
-  // Generate React Flow Nodes and Edges based on selected layout
-  const { generatedNodes, generatedEdges } = useMemo(() => {
-    const nodes: Node<TopologyNodeData>[] = [];
+  // Build base nodes & edges before applying path highlighting
+  const { rawNodes, rawEdges } = useMemo(() => {
+    const nodes: Node[] = [];
     const edges: Edge[] = [];
+    const positions = snapshot.layout?.positions || {};
 
-    // 1. Root Client Node (DoubleAgent Workstation)
-    const clientNodeY = Math.max(220, (filteredHosts.length * 150) / 2);
+    const clientPos = positions['client-node'] || { x: 40, y: Math.max(180, filteredHosts.length * 70) };
     nodes.push({
       id: 'client-node',
       type: 'clientNode',
-      position: { x: 50, y: clientNodeY },
+      position: { x: clientPos.x, y: clientPos.y },
+      zIndex: 10,
       data: {
         id: 'client-node',
         label: 'DoubleAgent Client',
@@ -565,627 +653,640 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       },
     });
 
-    // 2. Identify Jump / Bastion hosts vs End-hosts
+    // Zone background nodes (zIndex: 0, absolute coordinates — NO parentNode nesting)
+    const showZones = layoutMode === 'zones' && snapshot.zones.length > 0;
+    if (showZones) {
+      snapshot.zones.forEach((z, idx) => {
+        const pos = positions[z.id];
+        const memberCount = filteredHosts.filter((h) => h.zoneId === z.id).length;
+        nodes.push({
+          id: z.id,
+          type: 'zoneNode',
+          position: { x: pos?.x ?? z.x ?? 360 + (idx % 2) * 560, y: pos?.y ?? z.y ?? 60 + Math.floor(idx / 2) * 430 },
+          style: { width: pos?.width ?? z.width ?? 480, height: pos?.height ?? z.height ?? 350 },
+          zIndex: 0,
+          data: {
+            id: z.id,
+            zone: z,
+            hostCount: memberCount,
+            onResizeEnd: (zoneId: string, x: number, y: number, width: number, height: number) => {
+              const api = getTopologyBindings();
+              const target = snapshot.zones.find((item) => item.id === zoneId);
+              if (target && api?.SaveTopologyZone) {
+                void api.SaveTopologyZone({ ...target, x, y, width, height }).then(() => void loadSnapshot());
+              }
+            },
+          } satisfies TopologyZoneNodeData,
+        });
+      });
+    }
+
+    // Remote agent map
+    const agentByHostId = new Map<string, TopologyAttachedAgent>();
     const bastionIds = new Set<string>();
     for (const h of filteredHosts) {
-      const hops = getEffectiveJumpHopsForHost(h, proxyProfiles);
-      for (const hop of hops) {
-        bastionIds.add(hop);
-      }
+      for (const hop of getEffectiveJumpHopsForHost(h, proxyProfiles)) bastionIds.add(hop);
     }
-
-    // 3. Subnet / Group Clusters mapping
-    const subnetClusters = new Map<string, TopologyHostItem[]>();
-    for (const h of filteredHosts) {
-      const group = groups.find((g) => g.id === h.groupId);
-      const clusterKey =
-        layoutMode === 'subnets'
-          ? extractSubnetCidr(h.address)
-          : group?.name || 'Default Group';
-      const list = subnetClusters.get(clusterKey) || [];
-      list.push(h);
-      subnetClusters.set(clusterKey, list);
-    }
-
-    // Map every attached remote agent by matched Vault hostId so ALL attached agents
-    // always show their live services on the topology map (even when Exec is Local!).
-    const agentByHostId = new Map<string, TopologyAttachedAgent>();
     for (const ag of attachedAgents) {
       if (ag.hostId) {
         agentByHostId.set(ag.hostId, ag);
         bastionIds.add(ag.hostId);
       }
     }
-    if (activeAgentHostId) {
-      bastionIds.add(activeAgentHostId);
-    }
-    if (layoutMode === 'hierarchical') {
-      // Tier 1: Bastion / Jump hosts
-      const bastions = filteredHosts.filter((h) => bastionIds.has(h.id) || bastionIds.has(h.address) || bastionIds.has(h.label));
-      const targets = filteredHosts.filter((h) => !bastionIds.has(h.id) && !bastionIds.has(h.address) && !bastionIds.has(h.label));
+    if (activeAgentHostId) bastionIds.add(activeAgentHostId);
 
-      let bastionY = 80;
-      for (const h of bastions) {
-        const group = groups.find((g) => g.id === h.groupId);
-        const isSessionActive = activeSessionHostIds.includes(h.id);
-        const matchingHostTunnels = activeTunnels.filter((t) =>
-          isTunnelMatchingHost(t, h.id, h.address, forwardRules)
-        );
-        const matchingHostRules = (forwardRules || []).filter((r) => r.hostId === h.id);
-        const isTunnelActive = matchingHostTunnels.length > 0;
-
-        nodes.push({
-          id: h.id,
-          type: 'hostNode',
-          position: { x: 420, y: bastionY },
-          data: {
-            id: h.id,
-            hostId: h.id,
-            label: h.label,
-            nodeType: 'host',
-            address: h.address,
-            port: h.effectivePort || 22,
-            username: h.effectiveUser || 'root',
-            groupName: group?.name,
-            groupColor: group?.color,
-            color: h.color,
-            tags: h.tags,
-            status: isSessionActive ? 'active' : isTunnelActive ? 'tunnel' : 'configured',
-            activeSessionsCount: isSessionActive ? 1 : 0,
-            activeTunnelsCount: matchingHostTunnels.length,
-            hostTunnels: matchingHostTunnels,
-            hostRules: matchingHostRules,
-            jumpHops: getEffectiveJumpHopsForHost(h, proxyProfiles),
-            notesCount: notes.filter((n) => n.hostId === h.id).length,
-            isRemoteAgent: Boolean(agentByHostId.has(h.id) || (activeAgentHostId && h.id === activeAgentHostId)),
-            remoteAgentIp: agentByHostId.get(h.id)?.ip || (activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined),
-            viaAgentLabel: agentRoutedHostIds[h.id],
-            services: agentByHostId.get(h.id)?.services || (activeAgentHostId && h.id === activeAgentHostId ? agentServices : undefined),
-            onConnect: onConnectHost,
-            onSplitConnect: onSplitConnectHost,
-            onOpenSftp,
-            onOpenNotes,
-            onStartTunnel,
-            onStopTunnel,
-          },
-        });
-        bastionY += 190;
+    // Position helper per layout mode (persisted positions always win in 'zones' mode)
+    const zoneOffsets = new Map<string, { x: number; y: number; count: number }>();
+    const subnetClusters = new Map<string, TopologyHostItem[]>();
+    if (layoutMode === 'subnets') {
+      for (const h of filteredHosts) {
+        const key = extractSubnetCidr(h.address);
+        const list = subnetClusters.get(key) || [];
+        list.push(h);
+        subnetClusters.set(key, list);
       }
-
-      // Check for any external hops in bastionIds not matched by any saved host
-      for (const hop of Array.from(bastionIds)) {
-        const isSavedHost = hosts.some((c) => c.id === hop || c.address === hop || c.label === hop);
-        if (!isSavedHost) {
-          nodes.push({
-            id: `proxy-node-${hop}`,
-            type: 'hostNode',
-            position: { x: 420, y: bastionY },
-            data: {
-              id: `proxy-node-${hop}`,
-              hostId: `proxy-node-${hop}`,
-              label: hop.startsWith('SOCKS5:') ? hop : `Bastion: ${hop}`,
-              nodeType: 'host',
-              address: hop,
-              port: 22,
-              username: 'proxy',
-              status: 'configured',
-              tags: ['proxy-jump'],
-              color: '#f59e0b',
-            },
-          });
-          bastionY += 190;
-        }
-      }
-
-      // Tier 2: Target / End Hosts
-      let targetY = 60;
-      for (const h of targets) {
-        const group = groups.find((g) => g.id === h.groupId);
-        const isSessionActive = activeSessionHostIds.includes(h.id);
-        const matchingHostTunnels = activeTunnels.filter((t) =>
-          isTunnelMatchingHost(t, h.id, h.address, forwardRules)
-        );
-        const matchingHostRules = (forwardRules || []).filter((r) => r.hostId === h.id);
-        const isTunnelActive = matchingHostTunnels.length > 0;
-
-        nodes.push({
-          id: h.id,
-          type: 'hostNode',
-          position: { x: 820, y: targetY },
-          data: {
-            id: h.id,
-            hostId: h.id,
-            label: h.label,
-            nodeType: 'host',
-            address: h.address,
-            port: h.effectivePort || 22,
-            username: h.effectiveUser || 'root',
-            groupName: group?.name,
-            groupColor: group?.color,
-            color: h.color,
-            tags: h.tags,
-            status: isSessionActive ? 'active' : isTunnelActive ? 'tunnel' : 'configured',
-            activeSessionsCount: isSessionActive ? 1 : 0,
-            activeTunnelsCount: matchingHostTunnels.length,
-            hostTunnels: matchingHostTunnels,
-            hostRules: matchingHostRules,
-            jumpHops: getEffectiveJumpHopsForHost(h, proxyProfiles),
-            notesCount: notes.filter((n) => n.hostId === h.id).length,
-            isRemoteAgent: Boolean(agentByHostId.has(h.id) || (activeAgentHostId && h.id === activeAgentHostId)),
-            remoteAgentIp: agentByHostId.get(h.id)?.ip || (activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined),
-            viaAgentLabel: agentRoutedHostIds[h.id],
-            services: agentByHostId.get(h.id)?.services || (activeAgentHostId && h.id === activeAgentHostId ? agentServices : undefined),
-            onConnect: onConnectHost,
-            onSplitConnect: onSplitConnectHost,
-            onOpenSftp,
-            onOpenNotes,
-            onStartTunnel,
-            onStopTunnel,
-          },
-        });
-        targetY += 190;
-      }
-    } else if (layoutMode === 'subnets') {
-      // Subnet Cluster layout: columns per subnet
-      let clusterX = 400;
-      for (const [, clusterHosts] of subnetClusters.entries()) {
-        let nodeY = 80;
-        for (const h of clusterHosts) {
-          const group = groups.find((g) => g.id === h.groupId);
-          const isSessionActive = activeSessionHostIds.includes(h.id);
-          const matchingHostTunnels = activeTunnels.filter((t) =>
-            isTunnelMatchingHost(t, h.id, h.address, forwardRules)
-          );
-          const matchingHostRules = (forwardRules || []).filter((r) => r.hostId === h.id);
-          const isTunnelActive = matchingHostTunnels.length > 0;
-
-          nodes.push({
-            id: h.id,
-            type: 'hostNode',
-            position: { x: clusterX, y: nodeY },
-            data: {
-              id: h.id,
-              hostId: h.id,
-              label: h.label,
-              nodeType: 'host',
-              address: h.address,
-              port: h.effectivePort || 22,
-              username: h.effectiveUser || 'root',
-              groupName: group?.name,
-              groupColor: group?.color,
-              color: h.color,
-              tags: h.tags,
-              status: isSessionActive ? 'active' : isTunnelActive ? 'tunnel' : 'configured',
-              activeSessionsCount: isSessionActive ? 1 : 0,
-              activeTunnelsCount: matchingHostTunnels.length,
-              hostTunnels: matchingHostTunnels,
-              hostRules: matchingHostRules,
-              jumpHops: getEffectiveJumpHopsForHost(h, proxyProfiles),
-              notesCount: notes.filter((n) => n.hostId === h.id).length,
-              isRemoteAgent: Boolean(activeAgentHostId && h.id === activeAgentHostId),
-              remoteAgentIp: activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined,
-              viaAgentLabel: agentRoutedHostIds[h.id],
-              onConnect: onConnectHost,
-              onSplitConnect: onSplitConnectHost,
-              onOpenSftp,
-              onOpenNotes,
-              onStartTunnel,
-              onStopTunnel,
-            },
-          });
-          nodeY += 190;
-        }
-        clusterX += 380;
-      }
-    } else {
-      // Compact Grid layout
-      const cols = Math.max(2, Math.min(4, Math.ceil(Math.sqrt(filteredHosts.length))));
-      filteredHosts.forEach((h, idx) => {
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
-        const group = groups.find((g) => g.id === h.groupId);
-        const isSessionActive = activeSessionHostIds.includes(h.id);
-        const matchingHostTunnels = activeTunnels.filter((t) =>
-          isTunnelMatchingHost(t, h.id, h.address, forwardRules)
-        );
-        const matchingHostRules = (forwardRules || []).filter((r) => r.hostId === h.id);
-        const isTunnelActive = matchingHostTunnels.length > 0;
-
-        nodes.push({
-          id: h.id,
-          type: 'hostNode',
-          position: { x: 380 + col * 360, y: 80 + row * 190 },
-          data: {
-            id: h.id,
-            hostId: h.id,
-            label: h.label,
-            nodeType: 'host',
-            address: h.address,
-            port: h.effectivePort || 22,
-            username: h.effectiveUser || 'root',
-            groupName: group?.name,
-            groupColor: group?.color,
-            color: h.color,
-            tags: h.tags,
-            status: isSessionActive ? 'active' : isTunnelActive ? 'tunnel' : 'configured',
-            activeSessionsCount: isSessionActive ? 1 : 0,
-            activeTunnelsCount: matchingHostTunnels.length,
-            hostTunnels: matchingHostTunnels,
-            hostRules: matchingHostRules,
-            jumpHops: getEffectiveJumpHopsForHost(h, proxyProfiles),
-            notesCount: notes.filter((n) => n.hostId === h.id).length,
-            isRemoteAgent: Boolean(agentByHostId.has(h.id) || (activeAgentHostId && h.id === activeAgentHostId)),
-            remoteAgentIp: agentByHostId.get(h.id)?.ip || (activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined),
-            viaAgentLabel: agentRoutedHostIds[h.id],
-            services: agentByHostId.get(h.id)?.services || (activeAgentHostId && h.id === activeAgentHostId ? agentServices : undefined),
-            onConnect: onConnectHost,
-            onSplitConnect: onSplitConnectHost,
-            onOpenSftp,
-            onOpenNotes,
-            onStartTunnel,
-            onStopTunnel,
-          },
-        });
-      });
     }
 
-    // 4b. Synthesize dedicated Remote Agent nodes for ANY attached agent not matched to a saved Vault host
-    const syntheticAgentIds: string[] = [];
-    const agentsToSynthesize: TopologyAttachedAgent[] =
-      attachedAgents.length > 0
-        ? attachedAgents.filter((ag) => !ag.hostId || !nodes.some((n) => n.id === ag.hostId))
-        : activeAgentLabel && (!activeAgentHostId || !nodes.some((n) => n.id === activeAgentHostId))
-          ? [
-              {
-                sessionId: activeAgentSessionId || 'active',
-                label: activeAgentLabel,
-                hostname: activeAgentLabel,
-                ip: activeAgentIp,
-                active: true,
-                services: agentServices,
-              },
-            ]
-          : [];
+    const computeFallbackPos = (h: TopologyHostItem, idx: number): { x: number; y: number } => {
+      if (layoutMode === 'zones' && showZones && h.zoneId) {
+        const z = snapshot.zones.find((item) => item.id === h.zoneId);
+        if (z) {
+          const zPos = positions[z.id] || { x: z.x, y: z.y };
+          const cur = zoneOffsets.get(z.id) || { x: zPos.x, y: zPos.y, count: 0 };
+          const col = cur.count % 1;
+          const localY = 76 + cur.count * 155;
+          cur.count += 1;
+          zoneOffsets.set(z.id, cur);
+          return { x: zPos.x + 28 + col * 270, y: zPos.y + localY };
+        }
+      }
+      if (layoutMode === 'subnets') {
+        let colIdx = 0;
+        for (const [, list] of subnetClusters) {
+          const rowIdx = list.findIndex((x) => x.id === h.id);
+          if (rowIdx >= 0) return { x: 380 + colIdx * 360, y: 80 + rowIdx * 185 };
+          colIdx += 1;
+        }
+      }
+      if (layoutMode === 'hierarchical') {
+        const isBastion = bastionIds.has(h.id) || bastionIds.has(h.address) || bastionIds.has(h.label) || h.role === 'pivot';
+        const colX = isBastion ? 400 : 820;
+        return { x: colX, y: 80 + idx * 185 };
+      }
+      const cols = Math.max(2, Math.min(4, Math.ceil(Math.sqrt(Math.max(1, filteredHosts.length)))));
+      return { x: 380 + (idx % cols) * 320, y: 80 + Math.floor(idx / cols) * 195 };
+    };
 
-    agentsToSynthesize.forEach((ag, idx) => {
-      const synthId = `agent-node-${ag.sessionId}`;
-      syntheticAgentIds.push(synthId);
+    filteredHosts.forEach((h, idx) => {
+      const savedPos = layoutMode === 'zones' ? positions[h.id] : undefined;
+      const pos = savedPos ? { x: savedPos.x, y: savedPos.y } : computeFallbackPos(h, idx);
+      const group = groups.find((g) => g.id === h.groupId);
+      const isSessionActive = activeSessionHostIds.includes(h.id);
+      const matchingHostTunnels = activeTunnels.filter((t) => isTunnelMatchingHost(t, h.id, h.address, forwardRules));
+      const matchingHostRules = forwardRules.filter((r) => r.hostId === h.id);
+      const isTunnelActive = matchingHostTunnels.length > 0;
+
       nodes.push({
-        id: synthId,
+        id: h.id,
         type: 'hostNode',
-        position: { x: 400, y: Math.max(60, clientNodeY - 40) + idx * 210 },
+        position: pos,
+        zIndex: 10,
         data: {
-          id: synthId,
-          hostId: synthId,
-          label: ag.hostname || ag.label,
+          id: h.id,
+          hostId: h.id,
+          label: h.label,
           nodeType: 'host',
-          address: ag.ip || 'SSH Remote Agent',
-          port: 22,
-          username: 'agent',
-          status: 'active',
-          color: '#10b981',
-          isRemoteAgent: true,
-          isSyntheticAgent: true,
-          remoteAgentIp: ag.ip,
-          services: ag.services,
-        },
+          address: h.address,
+          port: h.effectivePort || 0,
+          username: h.effectiveUser || 'root',
+          groupName: group?.name,
+          groupColor: group?.color,
+          color: h.color,
+          tags: h.tags,
+          fqdn: h.fqdn,
+          domain: h.domain,
+          secondaryIps: h.secondaryIps,
+          os: h.os,
+          role: h.role,
+          compromiseStatus: h.compromiseStatus,
+          zoneId: h.zoneId,
+          summaryNote: h.summaryNote,
+          assetOnly: h.assetOnly,
+          openPorts: portsByHost.get(h.id) || EMPTY_PORTS,
+          status: isSessionActive ? 'active' : isTunnelActive ? 'tunnel' : 'configured',
+          activeSessionsCount: isSessionActive ? 1 : 0,
+          activeTunnelsCount: matchingHostTunnels.length,
+          hostTunnels: matchingHostTunnels,
+          hostRules: matchingHostRules,
+          jumpHops: getEffectiveJumpHopsForHost(h, proxyProfiles),
+          notesCount: notes.filter((n) => n.hostId === h.id).length,
+          isRemoteAgent: Boolean(agentByHostId.has(h.id) || (activeAgentHostId && h.id === activeAgentHostId)),
+          remoteAgentIp: agentByHostId.get(h.id)?.ip || (activeAgentHostId && h.id === activeAgentHostId ? activeAgentIp : undefined),
+          viaAgentLabel: agentRoutedHostIds[h.id],
+          services: agentByHostId.get(h.id)?.services || (activeAgentHostId && h.id === activeAgentHostId ? agentServices : undefined),
+          onConnect: onConnectHost,
+          onSplitConnect: onSplitConnectHost,
+          onOpenSftp,
+          onOpenNotes,
+          onStartTunnel,
+          onStopTunnel,
+        } satisfies TopologyNodeData,
       });
     });
 
-    const activeSyntheticId =
-      activeAgentSessionId && syntheticAgentIds.includes(`agent-node-${activeAgentSessionId}`)
-        ? `agent-node-${activeAgentSessionId}`
-        : syntheticAgentIds[0];
-
-    const effectiveAgentNodeId =
-      activeAgentHostId && nodes.some((n) => n.id === activeAgentHostId)
-        ? activeAgentHostId
-        : activeSyntheticId;
-
-    // 5. Connect Edges (Direct SSH, Jump Chains, Agent RPC, and Active Tunnels)
     const nodeIds = new Set(nodes.map((n) => n.id));
-    for (const synthId of syntheticAgentIds) {
-      if (nodeIds.has('client-node') && nodeIds.has(synthId)) {
-        edges.push({
-          id: `edge-client-${synthId}`,
-          source: 'client-node',
-          target: synthId,
-          animated: true,
-          label: 'SSH AGENT RPC',
-          labelStyle: {
-            fill: '#6ee7b7',
-            fontWeight: 700,
-            fontFamily: "'JetBrains Mono', Consolas, monospace",
-            fontSize: '10px',
-          },
-          labelBgStyle: {
-            fill: '#051411',
-            fillOpacity: 0.94,
-            stroke: '#10b981',
-            strokeWidth: 1,
-          },
-          labelBgPadding: [8, 4],
-          labelBgBorderRadius: 2,
-          style: { stroke: '#10b981', strokeWidth: 2.5 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#10b981' },
-        });
-      }
+
+    // Synthesize external jump hops if any
+    let proxyIdx = 0;
+    for (const hop of bastionIds) {
+      if (scopedHosts.some((c) => c.id === hop || c.address === hop || c.label === hop)) continue;
+      const pid = `proxy-node-${hop}`;
+      nodes.push({
+        id: pid,
+        type: 'hostNode',
+        position: { x: 400, y: 80 + proxyIdx * 170 },
+        zIndex: 10,
+        data: {
+          id: pid,
+          hostId: pid,
+          label: hop.startsWith('SOCKS5:') ? hop : `Bastion: ${hop}`,
+          nodeType: 'host',
+          address: hop,
+          role: 'pivot',
+          assetOnly: true,
+          status: 'configured',
+          tags: ['proxy-jump'],
+        } satisfies TopologyNodeData,
+      });
+      nodeIds.add(pid);
+      proxyIdx += 1;
     }
+
+    // 1. Automatic SSH Jump / Agent / Direct Edges
     for (const h of filteredHosts) {
       if (!nodeIds.has(h.id)) continue;
       const hops = getEffectiveJumpHopsForHost(h, proxyProfiles);
-      if (hops && hops.length > 0) {
-        // Multi-hop Jump Chain edges
-        let prevNodeId = 'client-node';
-        hops.forEach((hop: string, hopIdx: number) => {
-          const hopHost = hosts.find((cand) => cand.id === hop || cand.address === hop || cand.label === hop);
+      if (hops.length > 0) {
+        let prevId = 'client-node';
+        hops.forEach((hop, idx) => {
+          const hopHost = scopedHosts.find((cand) => cand.id === hop || cand.address === hop || cand.label === hop);
           const hopNodeId = hopHost ? hopHost.id : `proxy-node-${hop}`;
-          if (nodeIds.has(prevNodeId) && nodeIds.has(hopNodeId)) {
+          if (nodeIds.has(prevId) && nodeIds.has(hopNodeId)) {
             edges.push({
-              id: `jump-edge-${prevNodeId}-${hopNodeId}-${h.id}`,
-              source: prevNodeId,
+              id: `jump-${prevId}-${hopNodeId}-${h.id}`,
+              source: prevId,
               target: hopNodeId,
               animated: true,
-              label: `Hop #${hopIdx + 1}`,
-              style: { stroke: '#f59e0b', strokeWidth: 2, strokeDasharray: '6,4' },
-              markerEnd: { type: MarkerType.ArrowClosed, color: '#f59e0b' },
+              label: `Hop #${idx + 1}`,
+              style: { stroke: 'var(--hud-amber)', strokeWidth: 2, strokeDasharray: '6,4' },
+              markerEnd: { type: MarkerType.ArrowClosed },
+              data: { edgeType: 'jump', kind: 'reachable_via' },
             });
-            prevNodeId = hopNodeId;
+            prevId = hopNodeId;
           }
         });
-        // Final link to target host
-        if (nodeIds.has(prevNodeId) && nodeIds.has(h.id)) {
+        if (nodeIds.has(prevId) && prevId !== h.id) {
           edges.push({
-            id: `jump-target-${prevNodeId}-${h.id}`,
-            source: prevNodeId,
+            id: `jump-target-${prevId}-${h.id}`,
+            source: prevId,
             target: h.id,
             animated: true,
-            label: 'Target',
-            style: { stroke: '#f59e0b', strokeWidth: 2.5 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: '#f59e0b' },
+            label: 'SSH Jump',
+            style: { stroke: 'var(--hud-amber)', strokeWidth: 2.2 },
+            markerEnd: { type: MarkerType.ArrowClosed },
+            data: { edgeType: 'jump', kind: 'reachable_via' },
           });
         }
       } else {
-        // Check if this host is currently routed through the active Remote Companion Agent (F-46)
-        const routedViaLabel = agentRoutedHostIds[h.id];
-        const isActiveAgentNode = Boolean(agentByHostId.has(h.id) || (effectiveAgentNodeId && h.id === effectiveAgentNodeId));
+        const hasIncomingModeled = snapshot.edges.some((e) => e.targetId === h.id || (h.zoneId && e.targetId === h.zoneId));
         const isSessionActive = activeSessionHostIds.includes(h.id);
-        const routeFromAgent = Boolean(
-          effectiveAgentNodeId &&
-            !isActiveAgentNode &&
-            nodeIds.has(effectiveAgentNodeId) &&
-            (Boolean(routedViaLabel) || !isSessionActive)
-        );
-
-        if (routeFromAgent && effectiveAgentNodeId && nodeIds.has(h.id)) {
-          const isActiveAgentHop = Boolean(routedViaLabel);
-          edges.push({
-            id: `agent-hop-${effectiveAgentNodeId}-${h.id}`,
-            source: effectiveAgentNodeId,
-            target: h.id,
-            animated: isActiveAgentHop,
-            label: isActiveAgentHop ? `via ${routedViaLabel}` : `via ${activeAgentLabel || 'agent'}`,
-            labelStyle: {
-              fill: '#6ee7b7',
-              fontWeight: 700,
-              fontFamily: "'JetBrains Mono', Consolas, monospace",
-              fontSize: '10px',
-            },
-            labelBgStyle: {
-              fill: '#051411',
-              fillOpacity: isActiveAgentHop ? 0.94 : 0.72,
-              stroke: '#10b981',
-              strokeWidth: 1,
-            },
-            labelBgPadding: [8, 4],
-            labelBgBorderRadius: 2,
-            style: {
-              stroke: '#10b981',
-              strokeWidth: isActiveAgentHop ? 2.5 : 1.5,
-              strokeDasharray: isActiveAgentHop ? undefined : '5,5',
-              opacity: isActiveAgentHop ? 1 : 0.65,
-            },
-            markerEnd: { type: MarkerType.ArrowClosed, color: '#10b981' },
-          });
-        } else if (nodeIds.has('client-node') && nodeIds.has(h.id)) {
+        if (!hasIncomingModeled && (isSessionActive || !h.assetOnly) && nodeIds.has('client-node')) {
           edges.push({
             id: `edge-client-${h.id}`,
             source: 'client-node',
             target: h.id,
-            animated: isSessionActive || isActiveAgentNode,
-            label: isActiveAgentNode ? 'SSH AGENT RPC' : undefined,
-            labelStyle: isActiveAgentNode
-              ? {
-                  fill: '#6ee7b7',
-                  fontWeight: 700,
-                  fontFamily: "'JetBrains Mono', Consolas, monospace",
-                  fontSize: '10px',
-                }
-              : undefined,
-            labelBgStyle: isActiveAgentNode
-              ? {
-                  fill: '#051411',
-                  fillOpacity: 0.94,
-                  stroke: '#10b981',
-                  strokeWidth: 1,
-                }
-              : undefined,
-            labelBgPadding: isActiveAgentNode ? [8, 4] : undefined,
-            labelBgBorderRadius: isActiveAgentNode ? 2 : undefined,
+            animated: isSessionActive,
             style: {
-              stroke: isActiveAgentNode
-                ? '#10b981'
-                : isSessionActive
-                  ? 'var(--accent-bright)'
-                  : 'color-mix(in srgb, var(--accent-bright) 45%, transparent)',
-              strokeWidth: isActiveAgentNode || isSessionActive ? 2.5 : 1.5,
+              stroke: isSessionActive ? 'var(--accent-bright)' : 'color-mix(in srgb, var(--accent-bright) 38%, transparent)',
+              strokeWidth: isSessionActive ? 2.2 : 1.3,
             },
-            markerEnd: {
-              type: MarkerType.ArrowClosed,
-              color: isActiveAgentNode
-                ? '#10b981'
-                : isSessionActive
-                  ? 'var(--accent-bright)'
-                  : 'rgba(45, 212, 191, 0.45)',
-            },
+            markerEnd: { type: MarkerType.ArrowClosed },
+            data: { edgeType: 'direct' },
           });
         }
       }
 
-      // Check for Active Port Forwarding Tunnels
-      const hostTunnels = activeTunnels.filter((t) =>
-        isTunnelMatchingHost(t, h.id, h.address, forwardRules)
-      );
-      hostTunnels.forEach((tun) => {
-        const isViaAgentTunnel =
-          tun.id.includes('-via-') &&
-          Boolean(effectiveAgentNodeId && effectiveAgentNodeId !== h.id && nodeIds.has(effectiveAgentNodeId));
-        const tunnelSource = isViaAgentTunnel && effectiveAgentNodeId ? effectiveAgentNodeId : 'client-node';
-        const originLabel = isViaAgentTunnel && activeAgentLabel ? activeAgentLabel : 'Client';
+      // Active tunnels
+      const hTuns = activeTunnels.filter((t) => isTunnelMatchingHost(t, h.id, h.address, forwardRules));
+      for (const tun of hTuns) {
         edges.push({
-          id: `tunnel-edge-${h.id}-${tun.id}`,
-          source: tunnelSource,
-          target: h.id,
-          animated: true,
-          label: formatTunnelRoute(tun, h.label, originLabel),
-          labelStyle: {
-            fill: '#ffffff',
-            fontWeight: 700,
-            fontFamily: "'JetBrains Mono', Consolas, monospace",
-            fontSize: '11px',
-            letterSpacing: '0.03em',
-          },
-          labelBgStyle: {
-            fill: '#080d1a',
-            fillOpacity: 0.96,
-            stroke: '#ec4899',
-            strokeWidth: 1.5,
-          },
-          labelBgPadding: [10, 6],
-          labelBgBorderRadius: 6,
-          style: { stroke: '#ec4899', strokeWidth: 2.5, strokeDasharray: '4,4' },
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#ec4899' },
-        });
-      });
-
-      // Check for Configured Standby Forward Rules
-      const standbyRules = (forwardRules || []).filter(
-        (r) => r.hostId === h.id && !activeTunnels.some((t) => t.ruleId === r.id)
-      );
-      standbyRules.forEach((rule) => {
-        edges.push({
-          id: `standby-edge-${h.id}-${rule.id}`,
+          id: `tunnel-${h.id}-${tun.id}`,
           source: 'client-node',
           target: h.id,
-          animated: false,
-          label: `${formatRuleRoute(rule, h.label)} [STANDBY]`,
-          labelStyle: {
-            fill: 'var(--accent-text)',
-            fontWeight: 600,
-            fontFamily: "'JetBrains Mono', Consolas, monospace",
-            fontSize: '10px',
-            letterSpacing: '0.03em',
-          },
-          labelBgStyle: {
-            fill: '#051119',
-            fillOpacity: 0.92,
-            stroke: 'color-mix(in srgb, var(--accent-bright) 45%, transparent)',
-            strokeWidth: 1,
-          },
-          labelBgPadding: [8, 4],
-          labelBgBorderRadius: 5,
-          style: { stroke: 'color-mix(in srgb, var(--accent-bright) 35%, transparent)', strokeWidth: 1.5, strokeDasharray: '4,6' },
-          markerEnd: { type: MarkerType.ArrowClosed, color: 'rgba(20, 184, 166, 0.5)' },
+          animated: true,
+          label: formatTunnelRoute(tun, h.label),
+          labelStyle: { fill: 'var(--text-main)', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
+          labelBgStyle: { fill: 'var(--bg-card)', fillOpacity: 0.94, stroke: 'var(--accent-bright)', strokeWidth: 1 },
+          style: { stroke: 'var(--accent-bright)', strokeWidth: 2.2, strokeDasharray: '4,4' },
+          markerEnd: { type: MarkerType.ArrowClosed },
+          data: { edgeType: 'tunnel' },
         });
+      }
+    }
+
+    // 2. Live NetworkRoute pivot edges (ligolo-ng, chisel, sshuttle) -> matching Zones
+    for (const r of snapshot.routes) {
+      let srcId = 'client-node';
+      if (r.relayHostId && nodeIds.has(r.relayHostId)) {
+        srcId = r.relayHostId;
+      } else if (r.hops && r.hops.length > 0) {
+        const match = scopedHosts.find((h) => r.hops?.includes(h.id) || r.hops?.includes(h.label) || r.hops?.includes(h.address));
+        if (match && nodeIds.has(match.id)) srcId = match.id;
+      }
+      if (!r.subnets || r.subnets.length === 0) continue;
+      for (const sub of r.subnets) {
+        const zMatch = snapshot.zones.find((z) => z.cidr && z.cidr.trim() === sub.trim());
+        if (zMatch && nodeIds.has(zMatch.id) && srcId !== zMatch.id) {
+          edges.push({
+            id: `route-${r.id}-${zMatch.id}`,
+            source: srcId,
+            target: zMatch.id,
+            animated: r.status === 'running',
+            label: `${r.tool || r.kind}: ${sub}`,
+            labelStyle: { fill: 'var(--hud-amber)', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
+            labelBgStyle: { fill: 'var(--bg-card)', fillOpacity: 0.94, stroke: 'var(--hud-amber)', strokeWidth: 1 },
+            style: { stroke: 'var(--hud-amber)', strokeWidth: 2, strokeDasharray: '5,4' },
+            markerEnd: { type: MarkerType.ArrowClosed },
+            data: { edgeType: 'pivot', kind: 'pivot' },
+          });
+        }
+      }
+    }
+
+    // 3. Modeled TopologyEdges (manual & Nmap-linked)
+    for (const me of snapshot.edges) {
+      if (!nodeIds.has(me.sourceId) || !nodeIds.has(me.targetId)) continue;
+      const meta = EDGE_KIND_META[me.kind] || EDGE_KIND_META.info;
+      const lbl = [me.label || meta.label, me.port ? `:${me.port}` : ''].filter(Boolean).join(' ');
+      edges.push({
+        id: `modeled-${me.id}`,
+        source: me.sourceId,
+        target: me.targetId,
+        animated: Boolean(meta.animated),
+        label: lbl,
+        selected: selectedEdgeId === me.id,
+        labelStyle: { fill: 'var(--text-main)', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
+        labelBgStyle: { fill: 'var(--bg-card)', fillOpacity: 0.95, stroke: meta.stroke, strokeWidth: 1 },
+        labelBgPadding: [6, 3],
+        labelBgBorderRadius: 3,
+        style: { stroke: meta.stroke, strokeWidth: 2, strokeDasharray: meta.dash },
+        markerEnd: { type: MarkerType.ArrowClosed },
+        markerStart: me.bidirectional ? { type: MarkerType.ArrowClosed } : undefined,
+        data: { edgeType: 'modeled', edgeId: me.id, kind: me.kind },
       });
     }
 
-    return { generatedNodes: nodes, generatedEdges: edges };
+    return { rawNodes: nodes, rawEdges: edges };
   }, [
+    snapshot,
     filteredHosts,
-    hosts,
+    scopedHosts,
     groups,
     notes,
+    portsByHost,
+    proxyProfiles,
     activeSessionHostIds,
     activeTunnels,
     forwardRules,
+    activeAgentHostId,
+    activeAgentIp,
+    agentRoutedHostIds,
+    localServices,
+    agentServices,
+    attachedAgents,
     layoutMode,
+    selectedEdgeId,
     onConnectHost,
     onSplitConnectHost,
     onOpenSftp,
     onOpenNotes,
     onStartTunnel,
     onStopTunnel,
-    proxyProfiles,
-    activeAgentHostId,
-    activeAgentSessionId,
-    activeAgentLabel,
-    activeAgentIp,
-    agentRoutedHostIds,
-    localServices,
-    agentServices,
-    attachedAgents,
+    loadSnapshot,
   ]);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(generatedNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(generatedEdges);
+  const highlightedPath = useMemo(() => {
+    if (!tracedTargetId) return null;
+    return computeShortestReachabilityPath(tracedTargetId, rawNodes as Node<TopologyNodeData>[], rawEdges, scopedHosts, snapshot.zones);
+  }, [tracedTargetId, rawNodes, rawEdges, scopedHosts, snapshot.zones]);
 
-  // Sync state whenever generated nodes/edges change
+  const styledNodes = useMemo(() => {
+    if (!highlightedPath || highlightedPath.nodeIds.size === 0) return rawNodes;
+    return rawNodes.map((n) => {
+      const onPath = highlightedPath.nodeIds.has(n.id);
+      return {
+        ...n,
+        data: {
+          ...n.data,
+          isOnHighlightedPath: onPath,
+          isDimmed: !onPath,
+        },
+      };
+    });
+  }, [rawNodes, highlightedPath]);
+
+  const styledEdges = useMemo(() => {
+    if (!highlightedPath || highlightedPath.nodeIds.size === 0) return rawEdges;
+    return rawEdges.map((e) => {
+      const onPath = highlightedPath.edgeIds.has(e.id);
+      return {
+        ...e,
+        style: {
+          ...e.style,
+          opacity: onPath ? 1 : 0.18,
+          strokeWidth: onPath ? 3.2 : 1.2,
+        },
+      };
+    });
+  }, [rawEdges, highlightedPath]);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState(styledNodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(styledEdges);
+
   useEffect(() => {
-    setNodes(generatedNodes);
-    setEdges(generatedEdges);
-  }, [generatedNodes, generatedEdges, setNodes, setEdges]);
+    setNodes(styledNodes);
+    setEdges(styledEdges);
+  }, [styledNodes, styledEdges, setNodes, setEdges]);
 
-  // Handle node click to inspect details
-  const onNodeClick = useCallback((_event: React.MouseEvent, node: Node) => {
+  const persistPositions = useCallback(
+    async (updates: Record<string, TopologyNodePosition>) => {
+      const api = getTopologyBindings();
+      if (!api?.SaveTopologyLayout) return;
+      const merged = { ...(snapshot.layout?.positions || {}), ...updates };
+      setSnapshot((prev) => ({
+        ...prev,
+        layout: {
+          ...prev.layout,
+          engagementId: effectiveEngId,
+          positions: merged,
+        },
+      }));
+      await api.SaveTopologyLayout({
+        id: snapshot.layout?.id || (effectiveEngId ? `layout-${effectiveEngId}` : 'layout-global'),
+        engagementId: effectiveEngId,
+        positions: merged,
+      });
+    },
+    [effectiveEngId, snapshot.layout]
+  );
+
+  const onNodeDragStart = useCallback((_ev: React.MouseEvent, node: Node) => {
+    dragStartPosRef.current.set(node.id, { x: node.position.x, y: node.position.y });
+  }, []);
+
+  const onNodeDragStop = useCallback(
+    (_ev: React.MouseEvent, node: Node) => {
+      const start = dragStartPosRef.current.get(node.id);
+      dragStartPosRef.current.delete(node.id);
+      const updates: Record<string, TopologyNodePosition> = {
+        [node.id]: {
+          x: node.position.x,
+          y: node.position.y,
+          width: node.style?.width ? Number(node.style.width) : undefined,
+          height: node.style?.height ? Number(node.style.height) : undefined,
+        },
+      };
+
+      if (node.type === 'zoneNode' && start) {
+        const dx = node.position.x - start.x;
+        const dy = node.position.y - start.y;
+        const api = getTopologyBindings();
+        const zone = snapshot.zones.find((z) => z.id === node.id);
+        if (zone && api?.SaveTopologyZone) {
+          void api.SaveTopologyZone({ ...zone, x: node.position.x, y: node.position.y });
+        }
+        if (dx !== 0 || dy !== 0) {
+          for (const h of scopedHosts) {
+            if (h.zoneId === node.id) {
+              const cur = nodes.find((n) => n.id === h.id)?.position;
+              if (cur) {
+                updates[h.id] = { x: cur.x + dx, y: cur.y + dy };
+              }
+            }
+          }
+          setNodes((prev) =>
+            prev.map((n) => {
+              const u = updates[n.id];
+              return u && n.id !== node.id ? { ...n, position: { x: u.x, y: u.y } } : n;
+            })
+          );
+        }
+      }
+      void persistPositions(updates);
+    },
+    [nodes, persistPositions, scopedHosts, setNodes, snapshot.zones]
+  );
+
+  const onConnect = useCallback((conn: Connection) => {
+    if (!conn.source || !conn.target || conn.source === conn.target) return;
+    setPendingConn({ source: conn.source, target: conn.target });
+    setConnKind('reachable_via');
+    setConnLabel('');
+    setConnPort('');
+  }, []);
+
+  const handleAutoLayout = useCallback(async () => {
+    const tierOrder: Record<TopologyZoneKind, number> = {
+      external: 0,
+      dmz: 1,
+      internal: 2,
+      ad_domain: 3,
+      cloud: 2,
+      mgmt: 3,
+      isolated: 4,
+    };
+    const sortedZones = [...snapshot.zones].sort((a, b) => (tierOrder[a.kind] ?? 2) - (tierOrder[b.kind] ?? 2));
+    const updates: Record<string, TopologyNodePosition> = {
+      'client-node': { x: 40, y: 200 },
+    };
+    const api = getTopologyBindings();
+
+    const tierY: Record<number, number> = {};
+    for (const z of sortedZones) {
+      const t = tierOrder[z.kind] ?? 2;
+      const members = scopedHosts.filter((h) => h.zoneId === z.id);
+      const zH = Math.max(240, 96 + members.length * 165);
+      const zW = 340;
+      const zx = 340 + t * 420;
+      const zy = tierY[t] ?? 50;
+      tierY[t] = zy + zH + 40;
+      updates[z.id] = { x: zx, y: zy, width: zW, height: zH };
+      if (api?.SaveTopologyZone) {
+        await api.SaveTopologyZone({ ...z, x: zx, y: zy, width: zW, height: zH });
+      }
+      members.forEach((m, idx) => {
+        updates[m.id] = { x: zx + 42, y: zy + 78 + idx * 160 };
+      });
+    }
+
+    const unzoned = scopedHosts.filter((h) => !h.zoneId || !snapshot.zones.some((z) => z.id === h.zoneId));
+    unzoned.forEach((h, idx) => {
+      updates[h.id] = { x: 340 + (idx % 2) * 320, y: 500 + Math.floor(idx / 2) * 180 };
+    });
+
+    await persistPositions(updates);
+    await loadSnapshot();
+    setLayoutMode('zones');
+    showToast('Auto-layout applied and saved to Vault.');
+  }, [loadSnapshot, persistPositions, scopedHosts, showToast, snapshot.zones]);
+
+  const handleCreateZone = async () => {
+    const api = getTopologyBindings();
+    if (!api?.SaveTopologyZone || !newZoneName.trim()) return;
+    const saved = await api.SaveTopologyZone({
+      id: '',
+      engagementId: effectiveEngId || undefined,
+      name: newZoneName.trim(),
+      kind: newZoneKind,
+      cidr: newZoneCIDR.trim() || undefined,
+      domain: newZoneDomain.trim() || undefined,
+      x: 360 + (snapshot.zones.length % 2) * 520,
+      y: 60 + Math.floor(snapshot.zones.length / 2) * 400,
+      width: 440,
+      height: 320,
+    });
+    setNewZoneName('');
+    setNewZoneCIDR('');
+    setNewZoneDomain('');
+    setShowZoneForm(false);
+    setSelectedZoneId(saved.id);
+    setSelectedHostId(null);
+    setSelectedEdgeId(null);
+    setLayoutMode('zones');
+    await loadSnapshot();
+    showToast(`Created zone "${saved.name}".`);
+  };
+
+  const handleCreateHost = async () => {
+    const api = getTopologyBindings();
+    if (!api?.SaveTopologyHost || !newHostLabel.trim() || !newHostAddr.trim()) return;
+    const saved = await api.SaveTopologyHost({
+      id: '',
+      label: newHostLabel.trim(),
+      address: newHostAddr.trim(),
+      port: newHostAssetOnly ? 0 : 22,
+      engagementId: effectiveEngId || undefined,
+      role: newHostRole || undefined,
+      zoneId: newHostZoneId || undefined,
+      compromiseStatus: 'discovered',
+      assetOnly: newHostAssetOnly,
+    });
+    setNewHostLabel('');
+    setNewHostAddr('');
+    setShowHostForm(false);
+    setSelectedHostId(saved.id);
+    setSelectedZoneId(null);
+    await onRefreshVault?.();
+    await loadSnapshot();
+    showToast(`Added asset "${saved.label}".`);
+  };
+
+  const handleGenerateFromScope = async () => {
+    const api = getTopologyBindings();
+    if (!api?.GenerateTopologyZonesFromScope || !activeEngagementId) return;
+    const created = await api.GenerateTopologyZonesFromScope(activeEngagementId);
+    await onRefreshVault?.();
+    await loadSnapshot();
+    setLayoutMode('zones');
+    showToast(created.length > 0 ? `Generated ${created.length} zone(s) from Engagement scope.` : 'All scope ranges already have zones.');
+  };
+
+  const handleExportMermaid = async (toEvidence: boolean) => {
+    const api = getTopologyBindings();
+    if (!api?.ExportTopologyMermaid) return;
+    const md = await api.ExportTopologyMermaid(effectiveEngId);
+    if (toEvidence && onSaveToEvidence) {
+      await onSaveToEvidence(
+        `Network Topology — ${activeEngagementName || 'Global'}`,
+        'Open Ports/Services',
+        `\`\`\`mermaid\n${md}\n\`\`\``
+      );
+      showToast('Mermaid topology saved to Evidence Vault.');
+    } else if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(md);
+      showToast('Mermaid diagram copied to clipboard.');
+    }
+    setShowExportMenu(false);
+  };
+
+  const handleExportSvgOrPng = async (kind: 'svg' | 'png') => {
+    const svg = buildTopologySVG({
+      zones: snapshot.zones,
+      hosts: scopedHosts,
+      edges: snapshot.edges,
+      portsByHost,
+      positions: snapshot.layout?.positions || {},
+      title: `DoubleAgent Topology — ${activeEngagementName || 'Global'}`,
+    });
+    const base = `doubleagent-topology-${(activeEngagementName || 'global').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    if (kind === 'svg') {
+      downloadSvgFile(svg, `${base}.svg`);
+      showToast(`Exported ${base}.svg`);
+    } else {
+      await downloadPngFromSvg(svg, `${base}.png`);
+      showToast(`Exported ${base}.png`);
+    }
+    setShowExportMenu(false);
+  };
+
+  const selectedHost = useMemo(() => scopedHosts.find((h) => h.id === selectedHostId) || null, [scopedHosts, selectedHostId]);
+  const selectedZone = useMemo(() => snapshot.zones.find((z) => z.id === selectedZoneId) || null, [snapshot.zones, selectedZoneId]);
+  const selectedEdge = useMemo(() => snapshot.edges.find((e) => e.id === selectedEdgeId) || null, [snapshot.edges, selectedEdgeId]);
+
+  const onNodeClick = useCallback((_ev: React.MouseEvent, node: Node) => {
     if (node.type === 'hostNode') {
       setSelectedHostId(node.id);
+      setSelectedZoneId(null);
+      setSelectedEdgeId(null);
+    } else if (node.type === 'zoneNode') {
+      setSelectedZoneId(node.id);
+      setSelectedHostId(null);
+      setSelectedEdgeId(null);
     } else {
       setSelectedHostId(null);
+      setSelectedZoneId(null);
+      setSelectedEdgeId(null);
     }
   }, []);
 
-  const selectedHost = useMemo(() => {
-    if (!selectedHostId) return null;
-    return hosts.find((h) => h.id === selectedHostId) || null;
-  }, [selectedHostId, hosts]);
-
-  const selectedHostGroup = useMemo(() => {
-    if (!selectedHost) return null;
-    return groups.find((g) => g.id === selectedHost.groupId) || null;
-  }, [selectedHost, groups]);
-
-  const selectedHostTunnels = useMemo(() => {
-    if (!selectedHost) return [];
-    return activeTunnels.filter((t) =>
-      isTunnelMatchingHost(t, selectedHost.id, selectedHost.address, forwardRules)
-    );
-  }, [selectedHost, activeTunnels, forwardRules]);
-
-  const selectedHostRules = useMemo(() => {
-    if (!selectedHost || !forwardRules) return [];
-    return forwardRules.filter((r) => r.hostId === selectedHost.id);
-  }, [selectedHost, forwardRules]);
-
-  const selectedHostNotes = useMemo(() => {
-    if (!selectedHost) return [];
-    return notes.filter((n) => n.hostId === selectedHost.id);
-  }, [selectedHost, notes]);
+  const onEdgeClick = useCallback((_ev: React.MouseEvent, edge: Edge) => {
+    const edgeId = (edge.data as { edgeId?: string } | undefined)?.edgeId;
+    if (edgeId) {
+      setSelectedEdgeId(edgeId);
+      setSelectedHostId(null);
+      setSelectedZoneId(null);
+    }
+  }, []);
 
   return (
-    <div
-      className={`network-map-view ${isDocked ? 'is-docked' : ''}`}
-      role="region"
-      aria-label="Network Topology Map"
-    >
-      {/* Top HUD Control Deck */}
+    <div className={`network-map-view ${isDocked ? 'is-docked' : ''}`} role="region" aria-label="Network Topology Map">
+      {/* Top Toolbar */}
       <header className="network-map-toolbar">
         <div className="network-map-title-group">
           <CyberIcon name="network" size={16} />
           <strong className="network-map-title">Network Topology Map</strong>
+          {activeEngagementName && (
+            <button
+              type="button"
+              className={`topo-scope-chip ${scopeMode === 'eng' ? 'is-active' : ''}`}
+              onClick={() => setScopeMode((p) => (p === 'eng' ? 'all' : 'eng'))}
+              title="Toggle between Active Engagement scope and All Vault hosts"
+            >
+              {scopeMode === 'eng' ? `ENG: ${activeEngagementName}` : 'ALL VAULT'}
+            </button>
+          )}
         </div>
 
-        {/* Search & Mode Toggles */}
         <div className="network-map-controls">
           <div className="network-map-search-wrapper">
             <CyberIcon name="search" size={12} />
@@ -1197,65 +1298,40 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
             />
             {searchQuery && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                title="Clear Search"
-                onClick={() => setSearchQuery('')}
-              >
-                ×
+              <button type="button" className="search-clear-btn" onClick={() => setSearchQuery('')}>
+                <CyberIcon name="close" size={11} />
               </button>
             )}
           </div>
 
           <div className="network-map-filter-group" role="group" aria-label="Filter Mode">
-            <button
-              type="button"
-              className={`topo-mode-btn ${filterMode === 'all' ? 'active' : ''}`}
-              onClick={() => setFilterMode('all')}
-            >
-              All ({hosts.length})
-            </button>
-            <button
-              type="button"
-              className={`topo-mode-btn ${filterMode === 'active' ? 'active' : ''}`}
-              onClick={() => setFilterMode('active')}
-            >
- Active ({stats.activeSessions})
-            </button>
-            <button
-              type="button"
-              className={`topo-mode-btn ${filterMode === 'tunnels' ? 'active' : ''}`}
-              onClick={() => setFilterMode('tunnels')}
-            >
-              <CyberIcon name="arrow-left-right" size={14} /> Tunnels ({stats.activeTunnels})
-            </button>
-            <button
-              type="button"
-              className={`topo-mode-btn ${filterMode === 'jumps' ? 'active' : ''}`}
-              onClick={() => setFilterMode('jumps')}
-            >
-              <CyberIcon name="chain" size={14} /> Jumps ({stats.jumpChains})
-            </button>
+            {([
+              ['all', `All (${scopedHosts.length})`],
+              ['active', `Active (${stats.activeSessions})`],
+              ['pivots', 'Pivots'],
+              ['compromised', `Owned (${stats.compromisedHosts})`],
+              ['tunnels', `Tunnels (${stats.activeTunnels})`],
+              ['jumps', `Jumps (${stats.jumpChains})`],
+            ] as Array<[TopologyFilterMode, string]>).map(([id, label]) => (
+              <button key={id} type="button" className={`topo-mode-btn ${filterMode === id ? 'active' : ''}`} onClick={() => setFilterMode(id)}>
+                {label}
+              </button>
+            ))}
           </div>
 
-          <div className="network-map-layout-group">
-            <label htmlFor="topo-layout-select" className="sr-only">Layout Mode</label>
-            <select
-              id="topo-layout-select"
-              aria-label="Layout Mode"
-              className="topo-layout-select"
-              value={layoutMode}
-              onChange={(e) => setLayoutMode(e.target.value as TopologyLayoutMode)}
-            >
-              <option value="hierarchical">Hierarchical (Left-to-Right)</option>
-              <option value="subnets">Subnet Clusters</option>
-              <option value="grid">Grid Array</option>
-            </select>
-          </div>
+          <select
+            aria-label="Layout Mode"
+            className="topo-layout-select"
+            value={layoutMode}
+            onChange={(e) => setLayoutMode(e.target.value as TopologyLayoutMode)}
+          >
+            <option value="zones">Zones (Persisted)</option>
+            <option value="hierarchical">Hierarchical</option>
+            <option value="subnets">Subnet Clusters</option>
+            <option value="grid">Grid Array</option>
+          </select>
         </div>
 
-        {/* Telemetry Counter Badges */}
         <div className="network-map-stats">
           <span className="topo-stat-pill" title="Total Configured Hosts">
             <strong>{stats.totalHosts}</strong> Hosts
@@ -1263,21 +1339,140 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           <span className="topo-stat-pill" title="Distinct Subnets">
             <strong>{stats.totalSubnets}</strong> Subnets
           </span>
+          <button type="button" className="topo-toolbar-btn" onClick={() => { setShowZoneForm((v) => !v); setShowHostForm(false); }}>
+            <CyberIcon name="plus" size={12} /> ZONE
+          </button>
+          <button type="button" className="topo-toolbar-btn" onClick={() => { setShowHostForm((v) => !v); setShowZoneForm(false); }}>
+            <CyberIcon name="plus" size={12} /> HOST
+          </button>
+          {activeEngagementId && (
+            <button type="button" className="topo-toolbar-btn" onClick={() => void handleGenerateFromScope()} title="Generate Zones from Engagement Scope Ranges">
+              <CyberIcon name="layers" size={12} /> FROM SCOPE
+            </button>
+          )}
+          <button type="button" className="topo-toolbar-btn" onClick={() => void handleAutoLayout()} title="Arrange Zones & Hosts Left-to-Right">
+            <CyberIcon name="grid" size={12} /> AUTO-LAYOUT
+          </button>
+          {onOpenNmapImport && (
+            <button type="button" className="topo-toolbar-btn" onClick={onOpenNmapImport}>
+              <CyberIcon name="radar" size={12} /> NMAP
+            </button>
+          )}
+          <div className="topo-export-wrap">
+            <button type="button" className="topo-toolbar-btn" onClick={() => setShowExportMenu((v) => !v)}>
+              <CyberIcon name="download" size={12} /> EXPORT
+            </button>
+            {showExportMenu && (
+              <div className="topo-export-menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => void handleExportMermaid(false)}>Copy Mermaid</button>
+                <button type="button" role="menuitem" onClick={() => void handleExportSvgOrPng('svg')}>Download SVG</button>
+                <button type="button" role="menuitem" onClick={() => void handleExportSvgOrPng('png')}>Download PNG</button>
+                {onSaveToEvidence && (
+                  <button type="button" role="menuitem" onClick={() => void handleExportMermaid(true)}>Save to Evidence Vault</button>
+                )}
+              </div>
+            )}
+          </div>
           {onClose && (
-            <button
-              type="button"
-              className="topo-close-btn"
-              aria-label="Close Network Map"
-              title="Close Network Map"
-              onClick={onClose}
-            >
-              ×
+            <button type="button" className="topo-close-btn" aria-label="Close Network Map" onClick={onClose}>
+              <CyberIcon name="close" size={14} />
             </button>
           )}
         </div>
       </header>
 
-      {/* Main Flow Canvas */}
+      {/* Inline Quick-Create Bars */}
+      {showZoneForm && (
+        <div className="topo-quickbar">
+          <span className="cyber-label">NEW ZONE</span>
+          <input className="cyber-hud-input" placeholder="Name (e.g. DMZ / AD Core)" value={newZoneName} onChange={(e) => setNewZoneName(e.target.value)} />
+          <select className="cyber-hud-select" value={newZoneKind} onChange={(e) => setNewZoneKind(e.target.value as TopologyZoneKind)}>
+            {Object.entries(ZONE_KIND_META).map(([k, v]) => (
+              <option key={k} value={k}>{v.label}</option>
+            ))}
+          </select>
+          <input className="cyber-hud-input" placeholder="CIDR (10.10.10.0/24)" value={newZoneCIDR} onChange={(e) => setNewZoneCIDR(e.target.value)} />
+          <input className="cyber-hud-input" placeholder="Domain (corp.local)" value={newZoneDomain} onChange={(e) => setNewZoneDomain(e.target.value)} />
+          <button type="button" className="cyber-btn cyber-btn-primary cyber-btn-sm" onClick={() => void handleCreateZone()}>Create Zone</button>
+          <button type="button" className="cyber-btn cyber-btn-secondary cyber-btn-sm" onClick={() => setShowZoneForm(false)}>Cancel</button>
+        </div>
+      )}
+
+      {showHostForm && (
+        <div className="topo-quickbar">
+          <span className="cyber-label">NEW ASSET / HOST</span>
+          <input className="cyber-hud-input" placeholder="Label (DC01)" value={newHostLabel} onChange={(e) => setNewHostLabel(e.target.value)} />
+          <input className="cyber-hud-input" placeholder="IP / Host (172.16.20.10)" value={newHostAddr} onChange={(e) => setNewHostAddr(e.target.value)} />
+          <select className="cyber-hud-select" value={newHostRole} onChange={(e) => setNewHostRole(e.target.value as HostRole)}>
+            {Object.entries(ROLE_META).map(([k, v]) => (
+              <option key={k} value={k}>{v.label}</option>
+            ))}
+          </select>
+          <select className="cyber-hud-select" value={newHostZoneId} onChange={(e) => setNewHostZoneId(e.target.value)}>
+            <option value="">No Zone</option>
+            {snapshot.zones.map((z) => (
+              <option key={z.id} value={z.id}>{z.name}</option>
+            ))}
+          </select>
+          <label className="webrecon-toggle-chip">
+            <input type="checkbox" checked={newHostAssetOnly} onChange={(e) => setNewHostAssetOnly(e.target.checked)} />
+            <span>ASSET-ONLY</span>
+          </label>
+          <button type="button" className="cyber-btn cyber-btn-primary cyber-btn-sm" onClick={() => void handleCreateHost()}>Create Host</button>
+          <button type="button" className="cyber-btn cyber-btn-secondary cyber-btn-sm" onClick={() => setShowHostForm(false)}>Cancel</button>
+        </div>
+      )}
+
+      {pendingConn && (
+        <div className="topo-quickbar topo-edge-popover">
+          <span className="cyber-label">LINK: {pendingConn.source} &rarr; {pendingConn.target}</span>
+          <select className="cyber-hud-select" value={connKind} onChange={(e) => setConnKind(e.target.value as TopologyEdgeKind)}>
+            {Object.entries(EDGE_KIND_META).map(([k, v]) => (
+              <option key={k} value={k}>{v.label}</option>
+            ))}
+          </select>
+          <input className="cyber-hud-input" placeholder="Label (ligolo / WinRM)" value={connLabel} onChange={(e) => setConnLabel(e.target.value)} />
+          <input className="cyber-hud-input" placeholder="Port" value={connPort} onChange={(e) => setConnPort(e.target.value)} />
+          <button
+            type="button"
+            className="cyber-btn cyber-btn-primary cyber-btn-sm"
+            onClick={() => {
+              const api = getTopologyBindings();
+              if (api?.SaveTopologyEdge) {
+                void api.SaveTopologyEdge({
+                  id: '',
+                  engagementId: effectiveEngId || undefined,
+                  sourceId: pendingConn.source,
+                  targetId: pendingConn.target,
+                  kind: connKind,
+                  label: connLabel.trim() || undefined,
+                  port: connPort.trim() || undefined,
+                  bidirectional: connKind === 'ad_trust',
+                  source: 'manual',
+                }).then(() => {
+                  setPendingConn(null);
+                  void loadSnapshot();
+                  showToast('Link created.');
+                });
+              }
+            }}
+          >
+            Create Link
+          </button>
+          <button type="button" className="cyber-btn cyber-btn-secondary cyber-btn-sm" onClick={() => setPendingConn(null)}>Cancel</button>
+        </div>
+      )}
+
+      {toast && (
+        <div className="topo-toast">
+          <span>{toast}</span>
+          <button type="button" className="topo-mini-btn" onClick={() => setToast(null)}>
+            <CyberIcon name="close" size={11} />
+          </button>
+        </div>
+      )}
+
+      {/* Main Canvas */}
       <div className="network-map-canvas-container">
         <ReactFlow
           nodes={nodes}
@@ -1285,329 +1480,129 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onNodeClick={onNodeClick}
+          onEdgeClick={onEdgeClick}
+          onNodeDragStart={onNodeDragStart}
+          onNodeDragStop={onNodeDragStop}
+          onConnect={onConnect}
           nodeTypes={nodeTypes}
           fitView
           fitViewOptions={{ padding: 0.2 }}
-          minZoom={0.2}
+          minZoom={0.15}
           maxZoom={2.5}
           proOptions={{ hideAttribution: true }}
         >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={20}
-            size={1.2}
-            className="network-map-flow-bg"
-          />
+          <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} className="network-map-flow-bg" />
           <Controls className="network-map-flow-controls" showInteractive={false} />
-          <MiniMap
-            className="network-map-minimap"
-            nodeColor={(n) => {
-              if (n.type === 'clientNode') return 'var(--accent-primary)';
-              const d = n.data as TopologyNodeData;
-              if (d.status === 'active') return '#10b981';
-              if (d.status === 'tunnel') return '#ec4899';
-              return '#64748b';
-            }}
-            maskColor="rgba(4, 8, 15, 0.75)"
-          />
+          <MiniMap className="network-map-minimap" />
         </ReactFlow>
 
-        {/* Node Detail / Steuerpult Inspector Drawer */}
-        {selectedHost && (
-          <aside
-            className="network-map-inspector"
-            role="complementary"
-            aria-label={`Host Details for ${selectedHost.label}`}
-          >
-            <div className="inspector-header">
-              <div className="inspector-title-row">
-                <CyberIcon name="terminal" size={16} />
-                <h3 className="inspector-title">{selectedHost.label}</h3>
-              </div>
-              <button
-                type="button"
-                className="inspector-close-btn"
-                aria-label="Close Inspector"
-                title="Close Inspector"
-                onClick={() => setSelectedHostId(null)}
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="inspector-body">
-              <div className="inspector-field">
-                <span className="inspector-label">Address</span>
-                <strong className="inspector-val">
-                  {selectedHost.effectiveUser || 'root'}@{selectedHost.address}:{selectedHost.effectivePort || 22}
-                </strong>
-              </div>
-
-              {selectedHostGroup && (
-                <div className="inspector-field">
-                  <span className="inspector-label">Host Group</span>
-                  <strong className="inspector-val" style={{ color: selectedHostGroup.color || 'var(--accent-bright)' }}>
-                    {selectedHostGroup.name}
-                  </strong>
-                </div>
-              )}
-
-              <div className="inspector-field">
-                <span className="inspector-label">Subnet CIDR</span>
-                <code className="inspector-val">{extractSubnetCidr(selectedHost.address)}</code>
-              </div>
-
-              {(() => {
-                const hops = getEffectiveJumpHopsForHost(selectedHost, proxyProfiles);
-                const profile = selectedHost.proxyProfileId && proxyProfiles ? proxyProfiles.find((p) => p.id === selectedHost.proxyProfileId) : null;
-                if (hops.length === 0 && !profile) return null;
-                return (
-                  <div className="inspector-field">
-                    <span className="inspector-label">
-                      {profile ? `Proxy Profile: ${profile.name} (${profile.type})` : 'ProxyJump Chain'}
-                    </span>
-                    <div className="inspector-jump-chain">
-                      {hops.map((hop: string, i: number) => {
-                        const hopHost = hosts.find((c) => c.id === hop || c.address === hop || c.label === hop);
-                        return (
-                          <span key={`${hop}-${i}`} className="inspector-jump-badge">
-                            Hop {i + 1}: {hopHost ? `${hopHost.label} (${hopHost.address})` : hop}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Cyberpunk HUD Tunnel Routing Matrix */}
-              <div className="inspector-field inspector-tunnel-matrix-field">
-                <div className="inspector-matrix-header">
-                  <div className="matrix-header-title">
-                    <span className="hud-corner-bracket">///</span>
-                    <span className="inspector-label">TUNNEL ROUTING MATRIX</span>
-                  </div>
-                  {onOpenForwardingManager && (
-                    <button
-                      type="button"
-                      className="inspector-new-tunnel-link"
-                      title="Configure new port forwarding rule for this host"
-                      onClick={() => onOpenForwardingManager(selectedHost.id)}
-                    >
-                      + NEW TUNNEL
-                    </button>
-                  )}
-                </div>
-
-                {/* 1. Active Tunnels */}
-                {selectedHostTunnels.length > 0 && (
-                  <div className="inspector-tunnels-group">
-                    <div className="inspector-group-title">
-                      <span className="hud-dot live" /> ACTIVE TUNNELS ({selectedHostTunnels.length})
-                    </div>
-                    {selectedHostTunnels.map((t) => (
-                      <div key={t.id} className="inspector-tunnel-card active">
-                        <div className="tunnel-card-header">
-                          <span className="tunnel-card-badge active">
-                            -{t.type} {t.type === 'L' ? 'LOCAL FORWARD' : t.type === 'R' ? 'REMOTE FORWARD' : 'DYNAMIC SOCKS5'}
-                          </span>
-                          <span className="tunnel-live-indicator"><CyberIcon name="record" size={12} /> LIVE</span>
-                        </div>
-
-                        {/* Explicit Routing Diagram */}
-                        <div className="tunnel-routing-diagram">
-                          <div className="diagram-endpoint source">
-                            <span className="endpoint-title">{t.type === 'R' ? 'REMOTE LISTENER' : 'LOCAL LISTENER'}</span>
-                            <strong className="endpoint-host">{t.type === 'R' ? selectedHost.label : 'Client (Localhost)'}</strong>
-                            <code className="endpoint-addr">
-                              {t.type === 'R' ? selectedHost.address : (t.bindAddress || '127.0.0.1')}:{t.bindPort}
-                            </code>
-                          </div>
-
-                          <div className="diagram-flow">
-                            <span className="flow-arrow"><CyberIcon name="arrow-right" size={16} /></span>
-                            <span className="flow-mode">SSH TUNNEL</span>
-                          </div>
-
-                          <div className="diagram-endpoint target">
-                            <span className="endpoint-title">{t.type === 'R' ? 'LOCAL TARGET' : 'REMOTE TARGET'}</span>
-                            <strong className="endpoint-host">{t.type === 'R' ? 'Client Workstation' : selectedHost.label}</strong>
-                            <code className="endpoint-addr">
-                              {t.type === 'R' ? (t.targetHost || 'localhost') : (t.targetHost || selectedHost.address)}:{t.targetPort || 'dyn'}
-                            </code>
-                          </div>
-                        </div>
-
-                        {/* Telemetry bar */}
-                        <div className="tunnel-telemetry-bar">
-                          <span className="telemetry-item">Conns: <strong>{t.activeConns}</strong></span>
-                          <span className="telemetry-item">In: <strong>{formatBytes(t.bytesIn)}</strong></span>
-                          <span className="telemetry-item">Out: <strong>{formatBytes(t.bytesOut)}</strong></span>
-                        </div>
-
-                        {/* Action button */}
-                        {onStopTunnel && (
-                          <div className="tunnel-card-actions">
-                            <button
-                              type="button"
-                              className="hud-btn-danger"
-                              onClick={() => onStopTunnel(t.id)}
-                            >
-                              <CyberIcon name="stop" size={14} /> STOP TUNNEL
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* 2. Configured Forward Rules (Available to Start) */}
-                {selectedHostRules.length > 0 && (
-                  <div className="inspector-tunnels-group">
-                    <div className="inspector-group-title">
-                      <span className="hud-dot standby" /> CONFIGURED RULES ({selectedHostRules.length})
-                    </div>
-                    {selectedHostRules.map((r) => {
-                      const isActive = selectedHostTunnels.some((t) => t.ruleId === r.id);
-                      if (isActive) return null; // already shown in active section
-                      return (
-                        <div key={r.id} className="inspector-tunnel-card standby">
-                          <div className="tunnel-card-header">
-                            <span className="tunnel-card-badge standby">
-                              -{r.type} {r.label || (r.type === 'L' ? 'Local Forward' : r.type === 'R' ? 'Remote Forward' : 'Dynamic SOCKS5')}
-                            </span>
-                            <span className="tunnel-standby-indicator">STANDBY</span>
-                          </div>
-
-                          {/* Explicit Routing Diagram */}
-                          <div className="tunnel-routing-diagram standby">
-                            <div className="diagram-endpoint source">
-                              <span className="endpoint-title">{r.type === 'R' ? 'REMOTE LISTENER' : 'LOCAL LISTENER'}</span>
-                              <strong className="endpoint-host">{r.type === 'R' ? selectedHost.label : 'Client (Localhost)'}</strong>
-                              <code className="endpoint-addr">
-                                {r.type === 'R' ? selectedHost.address : (r.bindAddress || '127.0.0.1')}:{r.bindPort}
-                              </code>
-                            </div>
-
-                            <div className="diagram-flow">
-                              <span className="flow-arrow"><CyberIcon name="arrow-right" size={16} /></span>
-                              <span className="flow-mode">STANDBY</span>
-                            </div>
-
-                            <div className="diagram-endpoint target">
-                              <span className="endpoint-title">{r.type === 'R' ? 'LOCAL TARGET' : 'REMOTE TARGET'}</span>
-                              <strong className="endpoint-host">{r.type === 'R' ? 'Client Workstation' : selectedHost.label}</strong>
-                              <code className="endpoint-addr">
-                                {r.type === 'R' ? (r.targetHost || 'localhost') : (r.targetHost || selectedHost.address)}:{r.targetPort || 'dyn'}
-                              </code>
-                            </div>
-                          </div>
-
-                          {/* Action button */}
-                          <div className="tunnel-card-actions">
-                            <button
-                              type="button"
-                              className="hud-btn-primary"
-                              title="Start tunnel (connects automatically if offline)"
-                              onClick={() => onStartTunnel?.(selectedHost.id, r.id)}
-                            >
-                              <CyberIcon name="play" size={14} /> START TUNNEL
-                            </button>
-                            <span className="action-hint">Auto-connects to {selectedHost.label} if offline</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {selectedHostTunnels.length === 0 && selectedHostRules.length === 0 && (
-                  <div className="inspector-empty-tunnels">
-                    <p>No port tunnels configured for {selectedHost.label}.</p>
-                    {onOpenForwardingManager && (
-                      <button
-                        type="button"
-                        className="hud-btn-outline"
-                        onClick={() => onOpenForwardingManager(selectedHost.id)}
-                      >
-                        + Create Port Forwarding Rule
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {selectedHostNotes.length > 0 && (
-                <div className="inspector-field">
-                  <span className="inspector-label">Associated Notes ({selectedHostNotes.length})</span>
-                  <ul className="inspector-notes-list">
-                    {selectedHostNotes.map((n) => (
-                      <li key={n.id}>
-                        <button
-                          type="button"
-                          className="inspector-note-link"
-                          onClick={() => onOpenNotes?.(selectedHost.id)}
-                        >
-                          <CyberIcon name="file" size={14} /> {n.title}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-
-            <div className="inspector-actions">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => onConnectHost?.(selectedHost.id)}
-              >
-                <CyberIcon name="bolt" size={13} /> Connect SSH
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => onSplitConnectHost?.(selectedHost.id)}
-              >
-                <CyberIcon name="split-h" size={13} /> Split Connect
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => onOpenSftp?.(selectedHost.id, selectedHost.label)}
-              >
-                <CyberIcon name="folder" size={13} /> SFTP Browser
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => onOpenNotes?.(selectedHost.id)}
-              >
-                <CyberIcon name="note" size={13} /> Host Notes
-              </button>
-            </div>
-          </aside>
-        )}
+        <TopologyInspector
+          activeEngagementId={activeEngagementId}
+          selectedHost={selectedHost}
+          selectedZone={selectedZone}
+          selectedEdge={selectedEdge}
+          hosts={scopedHosts}
+          groups={groups}
+          zones={snapshot.zones}
+          edges={snapshot.edges}
+          ports={snapshot.portFindings}
+          routes={snapshot.routes}
+          credentials={credentials}
+          notes={notes}
+          proxyProfiles={proxyProfiles}
+          hostTunnels={selectedHost ? activeTunnels.filter((t) => isTunnelMatchingHost(t, selectedHost.id, selectedHost.address, forwardRules)) : EMPTY_TUNNELS}
+          hostRules={selectedHost ? forwardRules.filter((r) => r.hostId === selectedHost.id) : EMPTY_RULES}
+          effectiveHops={selectedHost ? getEffectiveJumpHopsForHost(selectedHost, proxyProfiles) : EMPTY_STRINGS}
+          highlightedPath={highlightedPath}
+          isPathTracing={Boolean(selectedHost && tracedTargetId === selectedHost.id)}
+          onToggleTracePath={(id) => setTracedTargetId((prev) => (prev === id ? null : id))}
+          onSaveHost={async (rec: TopologyHostRecord) => {
+            const api = getTopologyBindings();
+            if (!api?.SaveTopologyHost) return;
+            await api.SaveTopologyHost(rec);
+            await onRefreshVault?.();
+            await loadSnapshot();
+          }}
+          onDeleteHost={async (hostId) => {
+            const api = getTopologyBindings();
+            if (!api?.DeleteHost) return;
+            await api.DeleteHost(hostId);
+            setSelectedHostId(null);
+            await onRefreshVault?.();
+            await loadSnapshot();
+          }}
+          onSaveZone={async (z) => {
+            const api = getTopologyBindings();
+            if (!api?.SaveTopologyZone) return;
+            await api.SaveTopologyZone(z);
+            await loadSnapshot();
+          }}
+          onDeleteZone={async (zid) => {
+            const api = getTopologyBindings();
+            if (!api?.DeleteTopologyZone) return;
+            await api.DeleteTopologyZone(zid);
+            setSelectedZoneId(null);
+            await onRefreshVault?.();
+            await loadSnapshot();
+          }}
+          onSaveEdge={async (e) => {
+            const api = getTopologyBindings();
+            if (!api?.SaveTopologyEdge) return;
+            await api.SaveTopologyEdge(e);
+            await loadSnapshot();
+          }}
+          onDeleteEdge={async (eid) => {
+            const api = getTopologyBindings();
+            if (!api?.DeleteTopologyEdge) return;
+            await api.DeleteTopologyEdge(eid);
+            setSelectedEdgeId(null);
+            await loadSnapshot();
+          }}
+          onSavePort={async (pf) => {
+            const api = getTopologyBindings();
+            if (!api?.SavePortFinding) return;
+            await api.SavePortFinding(pf);
+            await loadSnapshot();
+          }}
+          onDeletePort={async (pid) => {
+            const api = getTopologyBindings();
+            if (!api?.DeletePortFinding) return;
+            await api.DeletePortFinding(pid);
+            await loadSnapshot();
+          }}
+          onAddHostInZone={(zid) => {
+            setNewHostZoneId(zid);
+            setShowHostForm(true);
+            setShowZoneForm(false);
+          }}
+          onConnectHost={onConnectHost}
+          onSplitConnectHost={onSplitConnectHost}
+          onOpenSftp={onOpenSftp}
+          onOpenNotes={onOpenNotes}
+          onOpenWebRecon={onOpenWebRecon}
+          onOpenApiTester={onOpenApiTester}
+          onStartTunnel={onStartTunnel}
+          onStopTunnel={onStopTunnel}
+          onOpenForwardingManager={onOpenForwardingManager}
+          onClose={() => {
+            setSelectedHostId(null);
+            setSelectedZoneId(null);
+            setSelectedEdgeId(null);
+          }}
+        />
       </div>
 
-      {/* Bottom Visual Legend */}
+      {/* Bottom Legend */}
       <footer className="network-map-legend">
+        <div className="legend-item"><span className="legend-line direct-line" /> Direct SSH Connection</div>
+        <div className="legend-item"><span className="legend-line jump-line" /> Multi-Hop Jump Chain</div>
+        <div className="legend-item"><span className="legend-line tunnel-line" /> Active Forward Tunnel</div>
+        <div className="legend-item"><span className="legend-line trust-line" /> AD Trust / Firewall</div>
+        <div className="legend-item"><span className="topo-compromise-dot is-discovered" /> Discovered</div>
+        <div className="legend-item"><span className="topo-compromise-dot is-foothold" /> Foothold</div>
+        <div className="legend-item"><span className="topo-compromise-dot is-owned" /> Owned</div>
         <div className="legend-item">
-          <span className="legend-line direct-line" /> Direct SSH Connection
-        </div>
-        <div className="legend-item">
-          <span className="legend-line jump-line" /> Multi-Hop Jump Chain
-        </div>
-        <div className="legend-item">
-          <span className="legend-line tunnel-line" /> Active Forward Tunnel
-        </div>
-        <div className="legend-item">
-          <span className="legend-dot active-dot" /> Live Session Active
-        </div>
-        <div className="legend-item">
-          <span className="legend-dot tunnel-dot" /> Port Tunnel Active
+          Zones: <strong>{stats.totalZones}</strong> · Drag handles to link
         </div>
       </footer>
     </div>

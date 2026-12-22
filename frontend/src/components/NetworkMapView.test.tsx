@@ -1,0 +1,136 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NetworkMapView } from './NetworkMapView';
+import type { TopologyHostItem, TopologySnapshot } from '../types/networkMap';
+
+class MockResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
+  const originalRO = globalThis.ResizeObserver;
+  let saveZoneMock: ReturnType<typeof vi.fn>;
+  let savePortMock: ReturnType<typeof vi.fn>;
+  let exportMermaidMock: ReturnType<typeof vi.fn>;
+
+  const sampleHosts: TopologyHostItem[] = [
+    {
+      id: 'h-pivot',
+      label: 'web01-dmz',
+      address: '10.10.10.15',
+      effectivePort: 22,
+      effectiveUser: 'www',
+      role: 'pivot',
+      os: 'linux',
+      secondaryIps: ['172.16.20.2'],
+      zoneId: 'z-dmz',
+      compromiseStatus: 'foothold',
+      engagementId: 'eng-1',
+    },
+    {
+      id: 'h-dc',
+      label: 'DC01',
+      address: '172.16.20.10',
+      effectivePort: 0,
+      effectiveUser: 'root',
+      fqdn: 'DC01.corp.local',
+      domain: 'corp.local',
+      role: 'dc',
+      os: 'windows',
+      zoneId: 'z-ad',
+      compromiseStatus: 'discovered',
+      assetOnly: true,
+      engagementId: 'eng-1',
+    },
+  ];
+
+  const sampleSnapshot: TopologySnapshot = {
+    engagementId: 'eng-1',
+    zones: [
+      { id: 'z-dmz', engagementId: 'eng-1', name: 'DMZ Edge', kind: 'dmz', cidr: '10.10.10.0/24', x: 320, y: 40, width: 340, height: 280 },
+      { id: 'z-ad', engagementId: 'eng-1', name: 'AD Internal', kind: 'ad_domain', cidr: '172.16.20.0/24', domain: 'corp.local', x: 760, y: 40, width: 340, height: 280 },
+    ],
+    edges: [
+      { id: 'e-1', engagementId: 'eng-1', sourceId: 'h-pivot', targetId: 'z-ad', kind: 'pivot', label: 'ligolo0' },
+    ],
+    layout: { id: 'layout-eng-1', engagementId: 'eng-1', positions: {} },
+    portFindings: [
+      { id: 'pf-1', hostId: 'h-dc', port: 88, protocol: 'tcp', service: 'kerberos', state: 'open', source: 'nmap' },
+      { id: 'pf-2', hostId: 'h-dc', port: 389, protocol: 'tcp', service: 'ldap', state: 'open', source: 'nmap' },
+    ],
+    routes: [],
+  };
+
+  beforeEach(() => {
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+    saveZoneMock = vi.fn(async (z) => ({ ...z, id: 'z-new' }));
+    savePortMock = vi.fn(async (pf) => ({ ...pf, id: 'pf-new' }));
+    exportMermaidMock = vi.fn(async () => 'flowchart LR\n  CLIENT --> H_h_pivot');
+
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          GetTopologySnapshot: vi.fn(async () => sampleSnapshot),
+          SaveTopologyZone: saveZoneMock,
+          SavePortFinding: savePortMock,
+          SaveTopologyLayout: vi.fn(async () => {}),
+          ExportTopologyMermaid: exportMermaidMock,
+        },
+      },
+    };
+  });
+
+  afterEach(() => {
+    globalThis.ResizeObserver = originalRO;
+    delete (window as unknown as { go?: unknown }).go;
+  });
+
+  it('renders zones, asset-only DC without :22, inspector tabs, zone creation, manual port add, and Mermaid evidence export', async () => {
+    const onSaveToEvidence = vi.fn(async () => {});
+
+    render(
+      <NetworkMapView
+        hosts={sampleHosts}
+        groups={[]}
+        activeEngagementId="eng-1"
+        activeEngagementName="ACME AD"
+        onSaveToEvidence={onSaveToEvidence}
+      />
+    );
+
+    expect(await screen.findByText('DMZ Edge')).toBeTruthy();
+    expect(screen.getByText('AD Internal')).toBeTruthy();
+    expect(screen.getByText('DC01.corp.local')).toBeTruthy();
+    expect(screen.getByText('88/kerberos')).toBeTruthy();
+    expect(screen.queryByText(/root@172\.16\.20\.10:22/)).toBeNull();
+
+    // Open Host Inspector for DC01 and add a manual port
+    fireEvent.click(screen.getByTestId('host-node-h-dc'));
+    fireEvent.click(await screen.findByRole('tab', { name: /PORTS/i }));
+    fireEvent.change(screen.getByLabelText('New Port Number'), { target: { value: '445' } });
+    fireEvent.change(screen.getByLabelText('New Port Service'), { target: { value: 'smb' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add Port/i }));
+    await waitFor(() =>
+      expect(savePortMock).toHaveBeenCalledWith(expect.objectContaining({ hostId: 'h-dc', port: 445, protocol: 'tcp', service: 'smb' }))
+    );
+
+    // Trace shortest reachability path from Client -> Pivot -> Zone -> DC01
+    fireEvent.click(screen.getByRole('tab', { name: /PATHS/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Trace Path/i }));
+    expect(await within(screen.getByRole('complementary')).findByText(/DoubleAgent Client/i)).toBeTruthy();
+
+    // Create a new Zone from toolbar
+    fireEvent.click(screen.getByRole('button', { name: /^ZONE$/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Name \(e\.g\. DMZ/i), { target: { value: 'Cloud VPC' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Zone/i }));
+    await waitFor(() => expect(saveZoneMock).toHaveBeenCalledWith(expect.objectContaining({ name: 'Cloud VPC' })));
+
+    // Export Mermaid directly to Evidence Vault
+    fireEvent.click(screen.getByRole('button', { name: /EXPORT/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Save to Evidence Vault/i }));
+    await waitFor(() => expect(exportMermaidMock).toHaveBeenCalledWith('eng-1'));
+    await waitFor(() => expect(onSaveToEvidence).toHaveBeenCalledTimes(1));
+  });
+});

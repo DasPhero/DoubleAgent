@@ -179,4 +179,70 @@ describe('NmapImportModal (F-39)', () => {
       expect(screen.getByText(/No open ports discovered/i)).toBeDefined();
     });
   });
+
+  it('passes topology zone, pivot host, and auto-detect role options for two-stage Nmap import (F-39, F-37)', async () => {
+    const onScanXML = vi.fn().mockResolvedValue({
+      ...mockScanResult,
+      hosts: [
+        {
+          ...mockScanResult.hosts[0],
+          suggestedRole: 'dc',
+          suggestedOs: 'windows',
+          suggestedDomain: 'corp.local',
+        },
+      ],
+    });
+    const onImportXML = vi.fn().mockResolvedValue({
+      ...mockImportSummary,
+      updatedPortFindings: 1,
+      createdZones: 1,
+      createdEdges: 1,
+    });
+    const onOpenNetworkMap = vi.fn();
+
+    render(
+      <NmapImportModal
+        isOpen={true}
+        engagements={[{ id: 'eng-1', name: 'AD Eng' }]}
+        groups={[]}
+        zones={[{ id: 'z-dmz', name: 'DMZ', kind: 'dmz', cidr: '10.10.10.0/24', x: 0, y: 0, width: 400, height: 300 }]}
+        hosts={[{ id: 'pivot-1', label: 'web01-pivot', address: '10.10.10.15' }]}
+        activeEngagementId="eng-1"
+        onScanXML={onScanXML}
+        onImportXML={onImportXML}
+        onOpenNetworkMap={onOpenNetworkMap}
+        onClose={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText(/Paste Raw XML Directly/i));
+    fireEvent.change(screen.getByPlaceholderText(/<nmaprun/i), { target: { value: '<nmaprun></nmaprun>' } });
+    fireEvent.click(screen.getByRole('button', { name: /Parse & Preview XML/i }));
+
+    await waitFor(() => expect(screen.getByText('DC')).toBeDefined());
+
+    fireEvent.change(screen.getByLabelText('New Zone Name'), { target: { value: 'Internal AD' } });
+    fireEvent.change(screen.getByLabelText('New Zone Kind'), { target: { value: 'ad_domain' } });
+    fireEvent.change(screen.getByLabelText('Scanned / Reachable Via (Pivot Host)'), { target: { value: 'pivot-1' } });
+    fireEvent.change(screen.getByLabelText('Pivot Route Label'), { target: { value: 'ligolo0' } });
+    fireEvent.click(screen.getByRole('button', { name: /Import Into Encrypted Vault/i }));
+
+    await waitFor(() => {
+      expect(onImportXML).toHaveBeenCalledWith(
+        expect.objectContaining({
+          options: expect.objectContaining({
+            autoCreateZone: true,
+            newZoneName: 'Internal AD',
+            newZoneKind: 'ad_domain',
+            pivotHostId: 'pivot-1',
+            pivotEdgeLabel: 'ligolo0',
+            autoDetectRoles: true,
+          }),
+        })
+      );
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Open Topology Map/i }));
+    expect(onOpenNetworkMap).toHaveBeenCalledTimes(1);
+  });
 });

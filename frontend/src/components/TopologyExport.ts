@@ -1,0 +1,382 @@
+import type { Edge, Node } from 'reactflow';
+import type { CyberIconName } from './CyberIcon';
+import type {
+  HostCompromiseStatus,
+  HostOS,
+  HostRole,
+  PortFinding,
+  TopologyEdge,
+  TopologyEdgeKind,
+  TopologyHostItem,
+  TopologyNodeData,
+  TopologyZone,
+  TopologyZoneKind,
+} from '../types/networkMap';
+
+export const ZONE_KIND_META: Record<
+  TopologyZoneKind,
+  { label: string; shortLabel: string; icon: CyberIconName }
+> = {
+  external: { label: 'External / Attacker', shortLabel: 'EXT', icon: 'globe' },
+  dmz: { label: 'DMZ / Edge', shortLabel: 'DMZ', icon: 'firewall' },
+  internal: { label: 'Internal LAN', shortLabel: 'LAN', icon: 'network' },
+  ad_domain: { label: 'AD Domain / Forest', shortLabel: 'AD', icon: 'crown' },
+  mgmt: { label: 'Management / Admin', shortLabel: 'MGMT', icon: 'shield' },
+  cloud: { label: 'Cloud / VPC', shortLabel: 'CLOUD', icon: 'cloud' },
+  isolated: { label: 'Isolated / OT / Tier 0', shortLabel: 'ISO', icon: 'lock' },
+};
+
+export const ROLE_META: Record<Exclude<HostRole, ''>, { label: string; icon: CyberIconName }> = {
+  dc: { label: 'DC', icon: 'crown' },
+  adcs: { label: 'ADCS', icon: 'certificate' },
+  web: { label: 'WEB', icon: 'globe' },
+  db: { label: 'DB', icon: 'database' },
+  fileserver: { label: 'FILE', icon: 'folder' },
+  mail: { label: 'MAIL', icon: 'mail' },
+  workstation: { label: 'WS', icon: 'desktop' },
+  server: { label: 'SRV', icon: 'server' },
+  pivot: { label: 'PIVOT', icon: 'pivot-hop' },
+  firewall: { label: 'FW', icon: 'firewall' },
+  app: { label: 'APP', icon: 'layers' },
+  other: { label: 'HOST', icon: 'terminal' },
+};
+
+export const OS_META: Record<Exclude<HostOS, ''>, string> = {
+  windows: 'WIN',
+  linux: 'LNX',
+  network: 'NET',
+  macos: 'MAC',
+  other: 'OS',
+};
+
+export const COMPROMISE_META: Record<
+  Exclude<HostCompromiseStatus, ''>,
+  { label: string; shortLabel: string; className: string }
+> = {
+  discovered: { label: 'Discovered', shortLabel: 'DISC', className: 'is-discovered' },
+  foothold: { label: 'Foothold', shortLabel: 'FOOT', className: 'is-foothold' },
+  privileged: { label: 'Privileged', shortLabel: 'PRIV', className: 'is-privileged' },
+  owned: { label: 'Owned / Admin', shortLabel: 'OWNED', className: 'is-owned' },
+  out_of_scope: { label: 'Out of Scope', shortLabel: 'OOS', className: 'is-oos' },
+};
+
+export const EDGE_KIND_META: Record<
+  TopologyEdgeKind,
+  { label: string; stroke: string; dash?: string; animated?: boolean }
+> = {
+  reachable_via: { label: 'Reachable Via', stroke: 'var(--accent-bright)', dash: '6,4', animated: true },
+  pivot: { label: 'Pivot / Route', stroke: 'var(--hud-amber)', dash: '5,4', animated: true },
+  firewall_allow: { label: 'Firewall Allow', stroke: 'var(--accent-text)', dash: '3,4', animated: false },
+  ad_trust: { label: 'AD Trust', stroke: 'var(--hud-amber)', animated: false },
+  lateral_path: { label: 'Lateral Path', stroke: 'var(--text-main)', dash: '8,4', animated: true },
+  dependency: { label: 'Dependency', stroke: 'var(--text-muted)', dash: '2,3', animated: false },
+  info: { label: 'Note / Link', stroke: 'var(--border-accent)', animated: false },
+};
+
+export function getRoleIconName(role?: HostRole): CyberIconName {
+  if (!role) return 'server';
+  return ROLE_META[role]?.icon || 'server';
+}
+
+export interface ReachabilityPathResult {
+  nodeIds: Set<string>;
+  edgeIds: Set<string>;
+  steps: Array<{ id: string; label: string; via?: string }>;
+}
+
+/**
+ * Computes the shortest reachability path from 'client-node' to targetId using BFS across active
+ * and modeled graph edges, plus implicit Zone -> Member Host traversal (F-37).
+ */
+export function computeShortestReachabilityPath(
+  targetId: string,
+  nodes: Node<TopologyNodeData>[],
+  edges: Edge[],
+  hosts: TopologyHostItem[],
+  zones: TopologyZone[]
+): ReachabilityPathResult {
+  const empty: ReachabilityPathResult = { nodeIds: new Set(), edgeIds: new Set(), steps: [] };
+  if (!targetId) return empty;
+  const startId = 'client-node';
+  if (targetId === startId) {
+    return {
+      nodeIds: new Set([startId]),
+      edgeIds: new Set(),
+      steps: [{ id: startId, label: 'Client Workstation' }],
+    };
+  }
+
+  const labelById = new Map<string, string>();
+  for (const n of nodes) {
+    if (n.type === 'zoneNode') {
+      const z = zones.find((x) => x.id === n.id);
+      labelById.set(n.id, z ? `Zone: ${z.name}` : n.id);
+    } else {
+      labelById.set(n.id, n.data?.label || n.id);
+    }
+  }
+  for (const z of zones) {
+    if (!labelById.has(z.id)) labelById.set(z.id, `Zone: ${z.name}`);
+  }
+  for (const h of hosts) {
+    if (!labelById.has(h.id)) labelById.set(h.id, h.label);
+  }
+
+  type AdjEntry = { to: string; edgeId?: string; via?: string };
+  const adj = new Map<string, AdjEntry[]>();
+  const addAdj = (from: string, to: string, edgeId?: string, via?: string) => {
+    const list = adj.get(from) || [];
+    list.push({ to, edgeId, via });
+    adj.set(from, list);
+  };
+
+  for (const e of edges) {
+    const lbl = typeof e.label === 'string' ? e.label : undefined;
+    addAdj(e.source, e.target, e.id, lbl);
+    const kind = (e.data as { kind?: TopologyEdgeKind } | undefined)?.kind;
+    if (kind === 'ad_trust') {
+      addAdj(e.target, e.source, e.id, lbl);
+    }
+  }
+
+  // Allow Pivot -> Zone -> Member Host traversal (and Member Host -> Zone for multi-hop exits)
+  const zoneIds = new Set(zones.map((z) => z.id));
+  for (const h of hosts) {
+    if (h.zoneId && zoneIds.has(h.zoneId)) {
+      addAdj(h.zoneId, h.id, undefined, 'in zone');
+    }
+  }
+
+  const queue: string[] = [startId];
+  const visited = new Set<string>([startId]);
+  const prev = new Map<string, { from: string; edgeId?: string; via?: string }>();
+
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    if (!cur) break;
+    if (cur === targetId) break;
+    const neighbors = adj.get(cur) || [];
+    for (const nb of neighbors) {
+      if (visited.has(nb.to)) continue;
+      visited.add(nb.to);
+      prev.set(nb.to, { from: cur, edgeId: nb.edgeId, via: nb.via });
+      queue.push(nb.to);
+    }
+  }
+
+  if (!visited.has(targetId)) {
+    return empty;
+  }
+
+  const nodeIds = new Set<string>();
+  const edgeIds = new Set<string>();
+  const steps: Array<{ id: string; label: string; via?: string }> = [];
+
+  let cur: string | undefined = targetId;
+  while (cur) {
+    nodeIds.add(cur);
+    const p = prev.get(cur);
+    steps.unshift({ id: cur, label: labelById.get(cur) || cur, via: p?.via });
+    if (p?.edgeId) edgeIds.add(p.edgeId);
+    cur = p?.from;
+  }
+
+  return { nodeIds, edgeIds, steps };
+}
+
+function escXml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export interface TopologySVGParams {
+  zones: TopologyZone[];
+  hosts: TopologyHostItem[];
+  edges: TopologyEdge[];
+  portsByHost: Map<string, PortFinding[]>;
+  positions: Record<string, { x: number; y: number; width?: number; height?: number }>;
+  title?: string;
+}
+
+/**
+ * Generates a standalone dark-HUD SVG representation without foreignObject
+ * so export works cleanly across WebKit2GTK (Linux) and WebView2 (Windows).
+ */
+export function buildTopologySVG(params: TopologySVGParams): string {
+  const { zones, hosts, edges, portsByHost, positions, title = 'DoubleAgent Network Topology' } = params;
+
+  const boxW = 240;
+  const boxH = 104;
+  let minX = 0;
+  let minY = 0;
+  let maxX = 1100;
+  let maxY = 640;
+
+  const rectOf = (id: string, fallbackX: number, fallbackY: number, w: number, h: number) => {
+    const pos = positions[id];
+    const x = pos?.x ?? fallbackX;
+    const y = pos?.y ?? fallbackY;
+    const rw = pos?.width ?? w;
+    const rh = pos?.height ?? h;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x + rw > maxX) maxX = x + rw;
+    if (y + rh > maxY) maxY = y + rh;
+    return { x, y, w: rw, h: rh };
+  };
+
+  const clientRect = rectOf('client-node', 50, 240, 210, 84);
+  const zoneRects = new Map<string, { x: number; y: number; w: number; h: number }>();
+  zones.forEach((z, idx) => {
+    zoneRects.set(z.id, rectOf(z.id, z.x || 360 + (idx % 2) * 540, z.y || 60 + Math.floor(idx / 2) * 410, z.width || 480, z.height || 350));
+  });
+  const hostRects = new Map<string, { x: number; y: number; w: number; h: number }>();
+  hosts.forEach((h, idx) => {
+    hostRects.set(h.id, rectOf(h.id, 400 + (idx % 3) * 310, 120 + Math.floor(idx / 3) * 160, boxW, boxH));
+  });
+
+  const pad = 48;
+  const vbX = Math.floor(minX - pad);
+  const vbY = Math.floor(minY - pad - 34);
+  const vbW = Math.ceil(maxX - minX + pad * 2);
+  const vbH = Math.ceil(maxY - minY + pad * 2 + 34);
+
+  const centerOf = (id: string) => {
+    if (id === 'client-node') return { x: clientRect.x + clientRect.w / 2, y: clientRect.y + clientRect.h / 2 };
+    const hr = hostRects.get(id);
+    if (hr) return { x: hr.x + hr.w / 2, y: hr.y + hr.h / 2 };
+    const zr = zoneRects.get(id);
+    if (zr) return { x: zr.x + zr.w / 2, y: zr.y + zr.h / 2 };
+    return null;
+  };
+
+  const parts: string[] = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" width="${vbW}" height="${vbH}">`);
+  parts.push(`<defs><marker id="da-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#2dd4bf"/></marker></defs>`);
+  parts.push(`<rect x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" fill="#070d16"/>`);
+  parts.push(`<text x="${vbX + 20}" y="${vbY + 26}" fill="#2dd4bf" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">${escXml(title)}</text>`);
+
+  // Zones
+  for (const z of zones) {
+    const r = zoneRects.get(z.id);
+    if (!r) continue;
+    const stroke = z.kind === 'dmz' ? '#f59e0b' : z.kind === 'ad_domain' ? '#a855f7' : z.kind === 'isolated' ? '#ef4444' : '#2dd4bf';
+    parts.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="6" fill="rgba(15,23,42,0.55)" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="6,4"/>`);
+    const zLbl = `${ZONE_KIND_META[z.kind]?.shortLabel || 'ZONE'} · ${z.name}${z.cidr ? ` (${z.cidr})` : ''}`;
+    parts.push(`<text x="${r.x + 12}" y="${r.y + 22}" fill="${stroke}" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">${escXml(zLbl)}</text>`);
+  }
+
+  // Edges
+  for (const e of edges) {
+    const src = centerOf(e.sourceId);
+    const dst = centerOf(e.targetId);
+    if (!src || !dst) continue;
+    const stroke = e.kind === 'pivot' || e.kind === 'ad_trust' ? '#f59e0b' : e.kind === 'firewall_allow' ? '#38bdf8' : '#2dd4bf';
+    const dash = e.kind === 'ad_trust' ? '' : ' stroke-dasharray="6,4"';
+    parts.push(`<line x1="${src.x}" y1="${src.y}" x2="${dst.x}" y2="${dst.y}" stroke="${stroke}" stroke-width="2"${dash} marker-end="url(#da-arrow)"/>`);
+    const lbl = (e.label || e.kind) + (e.port ? ` :${e.port}` : '');
+    const mx = (src.x + dst.x) / 2;
+    const my = (src.y + dst.y) / 2 - 6;
+    parts.push(`<text x="${mx}" y="${my}" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="10">${escXml(lbl)}</text>`);
+  }
+
+  // Client node
+  parts.push(`<rect x="${clientRect.x}" y="${clientRect.y}" width="${clientRect.w}" height="${clientRect.h}" rx="6" fill="#0d1b2a" stroke="#2dd4bf" stroke-width="2"/>`);
+  parts.push(`<text x="${clientRect.x + 14}" y="${clientRect.y + 34}" fill="#ffffff" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">DoubleAgent Client</text>`);
+  parts.push(`<text x="${clientRect.x + 14}" y="${clientRect.y + 54}" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="10">LOCAL WORKSTATION</text>`);
+
+  // Hosts
+  for (const h of hosts) {
+    const r = hostRects.get(h.id);
+    if (!r) continue;
+    const border =
+      h.compromiseStatus === 'owned'
+        ? '#ef4444'
+        : h.compromiseStatus === 'privileged'
+          ? '#f97316'
+          : h.compromiseStatus === 'foothold'
+            ? '#f59e0b'
+            : '#334155';
+    parts.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="6" fill="#0f172a" stroke="${border}" stroke-width="1.8"/>`);
+    const roleTxt = h.role ? `${h.role.toUpperCase()} · ` : '';
+    parts.push(`<text x="${r.x + 12}" y="${r.y + 24}" fill="#f8fafc" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">${escXml(roleTxt + h.label)}</text>`);
+    parts.push(`<text x="${r.x + 12}" y="${r.y + 44}" fill="#2dd4bf" font-family="JetBrains Mono, monospace" font-size="10">${escXml(h.fqdn || h.address)}</text>`);
+    if (h.fqdn && h.fqdn !== h.address) {
+      parts.push(`<text x="${r.x + 12}" y="${r.y + 60}" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9.5">${escXml(h.address)}</text>`);
+    }
+    const openPorts = (portsByHost.get(h.id) || []).filter((p) => !p.state || p.state === 'open');
+    if (openPorts.length > 0) {
+      const pTxt =
+        openPorts
+          .slice(0, 4)
+          .map((p) => `${p.port}/${p.service}`)
+          .join('  ') + (openPorts.length > 4 ? ` +${openPorts.length - 4}` : '');
+      parts.push(`<text x="${r.x + 12}" y="${r.y + 82}" fill="#cbd5e1" font-family="JetBrains Mono, monospace" font-size="9.5">${escXml(pTxt)}</text>`);
+    }
+  }
+
+  parts.push(`</svg>`);
+  return parts.join('\n');
+}
+
+export function downloadSvgFile(svg: string, filename: string): void {
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function downloadPngFromSvg(svg: string, filename: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(800, img.naturalWidth || 1280);
+        canvas.height = Math.max(500, img.naturalHeight || 720);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          reject(new Error('Canvas context unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((pngBlob) => {
+          URL.revokeObjectURL(url);
+          if (!pngBlob) {
+            reject(new Error('PNG conversion failed'));
+            return;
+          }
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(pngUrl);
+          resolve();
+        }, 'image/png');
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Failed to render SVG for PNG export'));
+    };
+    img.src = url;
+  });
+}
