@@ -174,6 +174,7 @@ export interface TopologyZoneNodeData {
   hostCount: number;
   isOnHighlightedPath?: boolean;
   isDimmed?: boolean;
+  isDropTarget?: boolean;
   onResizeEnd?: (zoneId: string, x: number, y: number, width: number, height: number) => void;
 }
 

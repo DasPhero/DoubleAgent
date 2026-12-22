@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NetworkMapView } from './NetworkMapView';
+import { computeExpandedZoneBounds, findDropTargetZoneId } from './TopologyExport';
 import type { TopologyHostItem, TopologySnapshot } from '../types/networkMap';
 
 class MockResizeObserver {
@@ -12,6 +13,7 @@ class MockResizeObserver {
 describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
   const originalRO = globalThis.ResizeObserver;
   let saveZoneMock: ReturnType<typeof vi.fn>;
+  let saveLayoutMock: ReturnType<typeof vi.fn>;
   let savePortMock: ReturnType<typeof vi.fn>;
   let saveHostMock: ReturnType<typeof vi.fn>;
   let saveEdgeMock: ReturnType<typeof vi.fn>;
@@ -68,6 +70,7 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
   beforeEach(() => {
     globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
     saveZoneMock = vi.fn(async (z) => ({ ...z, id: 'z-new' }));
+    saveLayoutMock = vi.fn(async () => {});
     savePortMock = vi.fn(async (pf) => ({ ...pf, id: 'pf-new' }));
     saveHostMock = vi.fn(async (h) => h);
     saveEdgeMock = vi.fn(async (e) => ({ ...e, id: 'e-new' }));
@@ -81,7 +84,7 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
           SaveTopologyHost: saveHostMock,
           SaveTopologyEdge: saveEdgeMock,
           SavePortFinding: savePortMock,
-          SaveTopologyLayout: vi.fn(async () => {}),
+          SaveTopologyLayout: saveLayoutMock,
           ExportTopologyMermaid: exportMermaidMock,
         },
       },
@@ -223,5 +226,56 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
         })
       )
     );
+  });
+
+  it('computes drop-target zones and auto-grows bounds cleanly for drag-and-drop host assignment (F-37)', () => {
+    const zones = [
+      { id: 'z-outer', rect: { x: 100, y: 100, width: 600, height: 500 } },
+      { id: 'z-inner', rect: { x: 200, y: 200, width: 260, height: 220 } },
+    ];
+
+    // Prefers smallest zone containing center
+    expect(findDropTargetZoneId({ x: 220, y: 220, width: 200, height: 120 }, zones)).toBe('z-inner');
+    // Assigns to outer zone when center is inside outer only
+    expect(findDropTargetZoneId({ x: 460, y: 140, width: 200, height: 120 }, zones)).toBe('z-outer');
+    // Stickiness keeps current zone when still overlapping its border slightly
+    expect(findDropTargetZoneId({ x: 650, y: 550, width: 256, height: 140 }, zones, 'z-outer')).toBe('z-outer');
+    // Detaches cleanly when dragged completely outside all zones
+    expect(findDropTargetZoneId({ x: 900, y: 900, width: 256, height: 140 }, zones, 'z-outer')).toBeNull();
+
+    // Tucks dropped host below header and grows zone right + bottom
+    const grown = computeExpandedZoneBounds(
+      { x: 100, y: 100, width: 320, height: 220 },
+      { x: 280, y: 110, width: 256, height: 140 }
+    );
+    expect(grown.grew).toBe(true);
+    expect(grown.hostPos).toEqual({ x: 280, y: 176 });
+    expect(grown.zoneRect).toEqual({ x: 100, y: 100, width: 460, height: 240 });
+
+    // No growth when host already fits comfortably inside
+    const unchanged = computeExpandedZoneBounds(
+      { x: 100, y: 100, width: 480, height: 360 },
+      { x: 140, y: 190, width: 256, height: 140 }
+    );
+    expect(unchanged.grew).toBe(false);
+    expect(unchanged.hostPos).toEqual({ x: 140, y: 190 });
+  });
+
+  it('keeps zone resize handles always visible for direct edge and corner resizing (F-37)', async () => {
+    render(
+      <NetworkMapView
+        hosts={sampleHosts}
+        groups={[]}
+        activeEngagementId="eng-1"
+        activeEngagementName="ACME AD"
+      />
+    );
+
+    const zoneEl = await screen.findByTestId('zone-node-z-dmz');
+    const handles = zoneEl.querySelectorAll('.topo-zone-resize-handle');
+    const lines = zoneEl.querySelectorAll('.topo-zone-resize-line');
+    expect(handles.length).toBe(4);
+    expect(lines.length).toBe(4);
+    expect(saveLayoutMock).not.toHaveBeenCalled();
   });
 });

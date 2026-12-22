@@ -28,10 +28,13 @@ import {
   PRIMARY_EDGE_KINDS,
   ROLE_META,
   ZONE_KIND_META,
+  type RectBox,
   buildTopologySVG,
+  computeExpandedZoneBounds,
   computeShortestReachabilityPath,
   downloadPngFromSvg,
   downloadSvgFile,
+  findDropTargetZoneId,
   formatEdgeReading,
   getEffectiveHostRoles,
   getRoleIconName,
@@ -59,6 +62,47 @@ import type {
   TopologyZoneNodeData,
   WailsTopologyBindings,
 } from '../types/networkMap';
+
+function getZoneRectFromNode(
+  n: Node,
+  fallbackZone?: { x: number; y: number; width: number; height: number }
+): RectBox {
+  const rawW = Number(n.style?.width ?? n.width ?? fallbackZone?.width ?? 480);
+  const rawH = Number(n.style?.height ?? n.height ?? fallbackZone?.height ?? 350);
+  return {
+    x: n.position.x,
+    y: n.position.y,
+    width: Number.isFinite(rawW) && rawW > 0 ? rawW : 480,
+    height: Number.isFinite(rawH) && rawH > 0 ? rawH : 350,
+  };
+}
+
+function buildHostSavePayload(h: TopologyHostItem, zoneIdOverride: string | undefined): TopologyHostRecord {
+  return {
+    id: h.id,
+    label: h.label,
+    address: h.address,
+    port: h.assetOnly ? 0 : h.effectivePort || 22,
+    groupId: h.groupId || undefined,
+    identityId: h.identityId || undefined,
+    engagementId: h.engagementId || undefined,
+    tags: h.tags,
+    color: h.color,
+    jumpChain: h.jumpChain,
+    proxyProfileId: h.proxyProfileId || undefined,
+    proxyCommand: h.proxyCommand || undefined,
+    fqdn: h.fqdn || undefined,
+    domain: h.domain || undefined,
+    secondaryIps: h.secondaryIps,
+    os: h.os || undefined,
+    role: h.role || undefined,
+    roles: h.roles,
+    compromiseStatus: h.compromiseStatus || undefined,
+    zoneId: zoneIdOverride,
+    summaryNote: h.summaryNote || undefined,
+    assetOnly: h.assetOnly,
+  };
+}
 
 function getTopologyBindings(): WailsTopologyBindings | undefined {
   const w = window as unknown as { go?: { main?: { App?: WailsTopologyBindings } } };
@@ -576,7 +620,60 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const dragStartPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const lastDragPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const dropTargetZoneIdRef = useRef<string | null>(null);
+  const snapshotRef = useRef<TopologySnapshot>(snapshot);
+  const effectiveEngIdRef = useRef<string>('');
+  const nodesRef = useRef<Node[]>([]);
+  const scopedHostsRef = useRef<TopologyHostItem[]>([]);
+  const layoutModeRef = useRef<TopologyLayoutMode>(layoutMode);
+  const setNodesRef = useRef<React.Dispatch<React.SetStateAction<Node[]>> | null>(null);
   const effectiveEngId = scopeMode === 'eng' ? activeEngagementId || '' : '';
+
+  snapshotRef.current = snapshot;
+  effectiveEngIdRef.current = effectiveEngId;
+  layoutModeRef.current = layoutMode;
+
+  const handleZoneResizeEnd = useCallback(
+    (zoneId: string, x: number, y: number, width: number, height: number) => {
+      const snap = snapshotRef.current;
+      const engId = effectiveEngIdRef.current;
+      const target = snap.zones.find((item) => item.id === zoneId);
+      const nextPos: TopologyNodePosition = { x, y, width, height };
+      const mergedPositions = { ...(snap.layout?.positions || {}), [zoneId]: nextPos };
+
+      setSnapshot((prev) => ({
+        ...prev,
+        zones: prev.zones.map((z) => (z.id === zoneId ? { ...z, x, y, width, height } : z)),
+        layout: {
+          ...prev.layout,
+          id: prev.layout?.id || (engId ? `layout-${engId}` : 'layout-global'),
+          engagementId: engId,
+          positions: mergedPositions,
+        },
+      }));
+      setNodesRef.current?.((prev) =>
+        prev.map((n) =>
+          n.id === zoneId
+            ? { ...n, position: { x, y }, style: { ...n.style, width, height }, width, height }
+            : n
+        )
+      );
+
+      const api = getTopologyBindings();
+      if (target && api?.SaveTopologyZone) {
+        void api.SaveTopologyZone({ ...target, x, y, width, height });
+      }
+      if (api?.SaveTopologyLayout) {
+        void api.SaveTopologyLayout({
+          id: snap.layout?.id || (engId ? `layout-${engId}` : 'layout-global'),
+          engagementId: engId,
+          positions: mergedPositions,
+        });
+      }
+    },
+    []
+  );
 
   const toggleNavMode = useCallback(() => {
     setNavMode((prev) => {
@@ -693,6 +790,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     if (scopeMode === 'all' || !activeEngagementId) return hosts;
     return hosts.filter((h) => !h.engagementId || h.engagementId === activeEngagementId);
   }, [hosts, scopeMode, activeEngagementId]);
+  scopedHostsRef.current = scopedHosts;
 
   const portsByHost = useMemo(() => {
     const map = new Map<string, PortFinding[]>();
@@ -800,18 +898,13 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           type: 'zoneNode',
           position: { x: pos?.x ?? z.x ?? 360 + (idx % 2) * 560, y: pos?.y ?? z.y ?? 60 + Math.floor(idx / 2) * 430 },
           style: { width: pos?.width ?? z.width ?? 480, height: pos?.height ?? z.height ?? 350 },
+          selected: selectedZoneId === z.id,
           zIndex: 0,
           data: {
             id: z.id,
             zone: z,
             hostCount: memberCount,
-            onResizeEnd: (zoneId: string, x: number, y: number, width: number, height: number) => {
-              const api = getTopologyBindings();
-              const target = snapshot.zones.find((item) => item.id === zoneId);
-              if (target && api?.SaveTopologyZone) {
-                void api.SaveTopologyZone({ ...target, x, y, width, height }).then(() => void loadSnapshot());
-              }
-            },
+            onResizeEnd: handleZoneResizeEnd,
           } satisfies TopologyZoneNodeData,
         });
       });
@@ -886,6 +979,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         id: h.id,
         type: 'hostNode',
         position: pos,
+        selected: selectedHostId === h.id,
         zIndex: 10,
         data: {
           id: h.id,
@@ -1130,6 +1224,8 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     attachedAgents,
     layoutMode,
     selectedEdgeId,
+    selectedHostId,
+    selectedZoneId,
     onConnectHost,
     onSplitConnectHost,
     onOpenSftp,
@@ -1137,7 +1233,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     onOpenWebRecon,
     onStartTunnel,
     onStopTunnel,
-    loadSnapshot,
+    handleZoneResizeEnd,
   ]);
 
   const highlightedPath = useMemo(() => {
@@ -1177,9 +1273,35 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
 
   const [nodes, setNodes, onNodesChange] = useNodesState(styledNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(styledEdges);
+  nodesRef.current = nodes;
+  setNodesRef.current = setNodes;
 
   useEffect(() => {
-    setNodes(styledNodes);
+    setNodes((prevNodes) => {
+      const prevById = new Map(prevNodes.map((n) => [n.id, n]));
+      return styledNodes.map((nextNode) => {
+        const old = prevById.get(nextNode.id);
+        if (!old) return nextNode;
+        const preserveDrop =
+          nextNode.type === 'zoneNode' &&
+          dropTargetZoneIdRef.current !== null &&
+          Boolean((old.data as TopologyZoneNodeData | undefined)?.isDropTarget);
+        if (old.dragging || old.resizing) {
+          return {
+            ...nextNode,
+            position: old.position,
+            style: old.style ?? nextNode.style,
+            width: old.width,
+            height: old.height,
+            dragging: old.dragging,
+            resizing: old.resizing,
+            selected: old.selected,
+            data: preserveDrop ? { ...nextNode.data, isDropTarget: true } : nextNode.data,
+          };
+        }
+        return preserveDrop ? { ...nextNode, data: { ...nextNode.data, isDropTarget: true } } : nextNode;
+      });
+    });
     setEdges(styledEdges);
   }, [styledNodes, styledEdges, setNodes, setEdges]);
 
@@ -1187,58 +1309,126 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     async (updates: Record<string, TopologyNodePosition>) => {
       const api = getTopologyBindings();
       if (!api?.SaveTopologyLayout) return;
-      const merged = { ...(snapshot.layout?.positions || {}), ...updates };
+      const snap = snapshotRef.current;
+      const engId = effectiveEngIdRef.current;
+      const merged = { ...(snap.layout?.positions || {}), ...updates };
       setSnapshot((prev) => ({
         ...prev,
         layout: {
           ...prev.layout,
-          engagementId: effectiveEngId,
+          id: prev.layout?.id || (engId ? `layout-${engId}` : 'layout-global'),
+          engagementId: engId,
           positions: merged,
         },
       }));
       await api.SaveTopologyLayout({
-        id: snapshot.layout?.id || (effectiveEngId ? `layout-${effectiveEngId}` : 'layout-global'),
-        engagementId: effectiveEngId,
+        id: snap.layout?.id || (engId ? `layout-${engId}` : 'layout-global'),
+        engagementId: engId,
         positions: merged,
       });
     },
-    [effectiveEngId, snapshot.layout]
+    []
   );
 
   const onNodeDragStart = useCallback((_ev: React.MouseEvent, node: Node) => {
     dragStartPosRef.current.set(node.id, { x: node.position.x, y: node.position.y });
+    lastDragPosRef.current.set(node.id, { x: node.position.x, y: node.position.y });
   }, []);
+
+  const onNodeDrag = useCallback(
+    (_ev: React.MouseEvent, node: Node) => {
+      if (node.type === 'zoneNode') {
+        const last = lastDragPosRef.current.get(node.id) ?? dragStartPosRef.current.get(node.id);
+        if (!last) {
+          lastDragPosRef.current.set(node.id, { x: node.position.x, y: node.position.y });
+          return;
+        }
+        const stepDx = node.position.x - last.x;
+        const stepDy = node.position.y - last.y;
+        lastDragPosRef.current.set(node.id, { x: node.position.x, y: node.position.y });
+        if (stepDx === 0 && stepDy === 0) return;
+
+        const memberIds = new Set(
+          scopedHostsRef.current.filter((h) => h.zoneId === node.id).map((h) => h.id)
+        );
+        if (memberIds.size === 0) return;
+
+        setNodes((prev) =>
+          prev.map((n) =>
+            memberIds.has(n.id)
+              ? { ...n, position: { x: n.position.x + stepDx, y: n.position.y + stepDy } }
+              : n
+          )
+        );
+        return;
+      }
+
+      if (
+        node.type === 'hostNode' &&
+        layoutModeRef.current === 'zones' &&
+        snapshotRef.current.zones.length > 0
+      ) {
+        const draggedHost = scopedHostsRef.current.find((h) => h.id === node.id);
+        const zoneRects = nodesRef.current
+          .filter((n) => n.type === 'zoneNode')
+          .map((n) => ({
+            id: n.id,
+            rect: getZoneRectFromNode(n, snapshotRef.current.zones.find((z) => z.id === n.id)),
+          }));
+        const hostRect: RectBox = {
+          x: node.position.x,
+          y: node.position.y,
+          width: node.width || 256,
+          height: node.height || 140,
+        };
+        const nextTarget = findDropTargetZoneId(hostRect, zoneRects, draggedHost?.zoneId);
+        if (nextTarget !== dropTargetZoneIdRef.current) {
+          dropTargetZoneIdRef.current = nextTarget;
+          setNodes((prev) =>
+            prev.map((n) =>
+              n.type === 'zoneNode'
+                ? { ...n, data: { ...n.data, isDropTarget: n.id === nextTarget } }
+                : n
+            )
+          );
+        }
+      }
+    },
+    [setNodes]
+  );
 
   const onNodeDragStop = useCallback(
     (_ev: React.MouseEvent, node: Node) => {
       const start = dragStartPosRef.current.get(node.id);
+      const last = lastDragPosRef.current.get(node.id) ?? start;
       dragStartPosRef.current.delete(node.id);
-      const updates: Record<string, TopologyNodePosition> = {
-        [node.id]: {
-          x: node.position.x,
-          y: node.position.y,
-          width: node.style?.width ? Number(node.style.width) : undefined,
-          height: node.style?.height ? Number(node.style.height) : undefined,
-        },
-      };
+      lastDragPosRef.current.delete(node.id);
 
-      if (node.type === 'zoneNode' && start) {
-        const dx = node.position.x - start.x;
-        const dy = node.position.y - start.y;
-        const api = getTopologyBindings();
-        const zone = snapshot.zones.find((z) => z.id === node.id);
-        if (zone && api?.SaveTopologyZone) {
-          void api.SaveTopologyZone({ ...zone, x: node.position.x, y: node.position.y });
-        }
-        if (dx !== 0 || dy !== 0) {
-          for (const h of scopedHosts) {
-            if (h.zoneId === node.id) {
-              const cur = nodes.find((n) => n.id === h.id)?.position;
-              if (cur) {
-                updates[h.id] = { x: cur.x + dx, y: cur.y + dy };
-              }
+      const api = getTopologyBindings();
+
+      if (node.type === 'zoneNode') {
+        const zone = snapshotRef.current.zones.find((z) => z.id === node.id);
+        const zRect = getZoneRectFromNode(node, zone);
+        const updates: Record<string, TopologyNodePosition> = {
+          [node.id]: {
+            x: Math.round(zRect.x),
+            y: Math.round(zRect.y),
+            width: Math.round(zRect.width),
+            height: Math.round(zRect.height),
+          },
+        };
+        const remDx = last ? node.position.x - last.x : 0;
+        const remDy = last ? node.position.y - last.y : 0;
+        const liveNodeById = new Map(nodesRef.current.map((n) => [n.id, n]));
+        for (const h of scopedHostsRef.current) {
+          if (h.zoneId === node.id) {
+            const cur = liveNodeById.get(h.id)?.position;
+            if (cur) {
+              updates[h.id] = { x: Math.round(cur.x + remDx), y: Math.round(cur.y + remDy) };
             }
           }
+        }
+        if (remDx !== 0 || remDy !== 0) {
           setNodes((prev) =>
             prev.map((n) => {
               const u = updates[n.id];
@@ -1246,10 +1436,129 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             })
           );
         }
+        if (zone) {
+          setSnapshot((prev) => ({
+            ...prev,
+            zones: prev.zones.map((z) =>
+              z.id === zone.id ? { ...z, ...updates[node.id] } : z
+            ),
+          }));
+          if (api?.SaveTopologyZone) {
+            void api.SaveTopologyZone({ ...zone, ...updates[node.id] });
+          }
+        }
+        void persistPositions(updates);
+        return;
       }
+
+      if (node.type === 'hostNode') {
+        if (dropTargetZoneIdRef.current !== null) {
+          dropTargetZoneIdRef.current = null;
+          setNodes((prev) =>
+            prev.map((n) =>
+              n.type === 'zoneNode' && (n.data as TopologyZoneNodeData)?.isDropTarget
+                ? { ...n, data: { ...n.data, isDropTarget: false } }
+                : n
+            )
+          );
+        }
+
+        if (layoutModeRef.current === 'zones' && snapshotRef.current.zones.length > 0) {
+          const draggedHost = scopedHostsRef.current.find((h) => h.id === node.id);
+          const zoneNodes = nodesRef.current.filter((n) => n.type === 'zoneNode');
+          const zoneRects = zoneNodes.map((n) => ({
+            id: n.id,
+            rect: getZoneRectFromNode(n, snapshotRef.current.zones.find((z) => z.id === n.id)),
+          }));
+          const hostRect: RectBox = {
+            x: node.position.x,
+            y: node.position.y,
+            width: node.width || 256,
+            height: node.height || 140,
+          };
+          const targetZoneId = findDropTargetZoneId(hostRect, zoneRects, draggedHost?.zoneId);
+
+          if (targetZoneId) {
+            const targetZone = snapshotRef.current.zones.find((z) => z.id === targetZoneId);
+            const targetRect = zoneRects.find((zr) => zr.id === targetZoneId)?.rect;
+            if (targetZone && targetRect) {
+              const expanded = computeExpandedZoneBounds(targetRect, hostRect);
+              const updates: Record<string, TopologyNodePosition> = {
+                [node.id]: expanded.hostPos,
+              };
+              if (expanded.grew) {
+                updates[targetZoneId] = expanded.zoneRect;
+                setSnapshot((prev) => ({
+                  ...prev,
+                  zones: prev.zones.map((z) =>
+                    z.id === targetZoneId ? { ...z, ...expanded.zoneRect } : z
+                  ),
+                }));
+                if (api?.SaveTopologyZone) {
+                  void api.SaveTopologyZone({ ...targetZone, ...expanded.zoneRect });
+                }
+              }
+              setNodes((prev) =>
+                prev.map((n) => {
+                  if (n.id === node.id) {
+                    return { ...n, position: expanded.hostPos };
+                  }
+                  if (expanded.grew && n.id === targetZoneId) {
+                    return {
+                      ...n,
+                      position: { x: expanded.zoneRect.x, y: expanded.zoneRect.y },
+                      style: { ...n.style, width: expanded.zoneRect.width, height: expanded.zoneRect.height },
+                      width: expanded.zoneRect.width,
+                      height: expanded.zoneRect.height,
+                    };
+                  }
+                  return n;
+                })
+              );
+
+              if (draggedHost && draggedHost.zoneId !== targetZoneId && api?.SaveTopologyHost) {
+                void api
+                  .SaveTopologyHost(buildHostSavePayload(draggedHost, targetZoneId))
+                  .then(async () => {
+                    await onRefreshVault?.();
+                    showToast(`Assigned "${draggedHost.label}" to zone "${targetZone.name}".`);
+                  });
+              }
+              void persistPositions(updates);
+              return;
+            }
+          } else if (draggedHost && draggedHost.zoneId) {
+            const oldZoneName =
+              snapshotRef.current.zones.find((z) => z.id === draggedHost.zoneId)?.name ||
+              draggedHost.zoneId;
+            const updates: Record<string, TopologyNodePosition> = {
+              [node.id]: { x: Math.round(node.position.x), y: Math.round(node.position.y) },
+            };
+            if (api?.SaveTopologyHost) {
+              void api
+                .SaveTopologyHost(buildHostSavePayload(draggedHost, undefined))
+                .then(async () => {
+                  await onRefreshVault?.();
+                  showToast(`Removed "${draggedHost.label}" from zone "${oldZoneName}".`);
+                });
+            }
+            void persistPositions(updates);
+            return;
+          }
+        }
+      }
+
+      const updates: Record<string, TopologyNodePosition> = {
+        [node.id]: {
+          x: Math.round(node.position.x),
+          y: Math.round(node.position.y),
+          width: node.style?.width ? Number(node.style.width) : undefined,
+          height: node.style?.height ? Number(node.style.height) : undefined,
+        },
+      };
       void persistPositions(updates);
     },
-    [nodes, persistPositions, scopedHosts, setNodes, snapshot.zones]
+    [onRefreshVault, persistPositions, setNodes, showToast]
   );
 
   const onConnect = useCallback((conn: Connection) => {
@@ -1335,6 +1644,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   const handleCreateHost = async () => {
     const api = getTopologyBindings();
     if (!api?.SaveTopologyHost || !newHostLabel.trim() || !newHostAddr.trim()) return;
+    const targetZoneId = newHostZoneId || undefined;
     const saved = await api.SaveTopologyHost({
       id: '',
       label: newHostLabel.trim(),
@@ -1343,10 +1653,35 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       engagementId: effectiveEngId || undefined,
       role: newHostRole || undefined,
       roles: newHostRole ? [newHostRole] : undefined,
-      zoneId: newHostZoneId || undefined,
+      zoneId: targetZoneId,
       compromiseStatus: 'discovered',
       assetOnly: newHostAssetOnly,
     });
+    if (targetZoneId) {
+      const targetZone = snapshotRef.current.zones.find((z) => z.id === targetZoneId);
+      const zoneNode = nodesRef.current.find((n) => n.id === targetZoneId);
+      if (targetZone) {
+        const zRect = zoneNode
+          ? getZoneRectFromNode(zoneNode, targetZone)
+          : { x: targetZone.x, y: targetZone.y, width: targetZone.width || 480, height: targetZone.height || 350 };
+        const memberCount = scopedHostsRef.current.filter((h) => h.zoneId === targetZoneId).length;
+        const proposedHostRect: RectBox = {
+          x: zRect.x + 28,
+          y: zRect.y + 76 + memberCount * 165,
+          width: 256,
+          height: 140,
+        };
+        const expanded = computeExpandedZoneBounds(zRect, proposedHostRect);
+        const posUpdates: Record<string, TopologyNodePosition> = { [saved.id]: expanded.hostPos };
+        if (expanded.grew) {
+          posUpdates[targetZoneId] = expanded.zoneRect;
+          if (api.SaveTopologyZone) {
+            await api.SaveTopologyZone({ ...targetZone, ...expanded.zoneRect });
+          }
+        }
+        await persistPositions(posUpdates);
+      }
+    }
     setNewHostLabel('');
     setNewHostAddr('');
     setShowHostForm(false);
@@ -1697,6 +2032,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           onNodeClick={onNodeClick}
           onEdgeClick={onEdgeClick}
           onNodeDragStart={onNodeDragStart}
+          onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
           onConnect={onConnect}
           nodeTypes={nodeTypes}
@@ -1836,7 +2172,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         <div className="legend-item"><span className="topo-compromise-dot is-foothold" /> Foothold</div>
         <div className="legend-item"><span className="topo-compromise-dot is-owned" /> Owned</div>
         <div className="legend-item">
-          Zones: <strong>{stats.totalZones}</strong> · Drag handles to link
+          Zones: <strong>{stats.totalZones}</strong> · Drag hosts into zones · Drag zone edges to resize
         </div>
       </footer>
     </div>

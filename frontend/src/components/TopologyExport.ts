@@ -508,3 +508,118 @@ export function downloadPngFromSvg(svg: string, filename: string): Promise<void>
     img.src = url;
   });
 }
+
+export interface RectBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function rectOverlapArea(a: RectBox, b: RectBox): number {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.width, b.x + b.width);
+  const y2 = Math.min(a.y + a.height, b.y + b.height);
+  if (x2 <= x1 || y2 <= y1) return 0;
+  return (x2 - x1) * (y2 - y1);
+}
+
+/**
+ * Determines which zone a dragged host card should belong to based on center containment,
+ * overlap ratio, and current-zone stickiness (F-37).
+ */
+export function findDropTargetZoneId(
+  hostRect: RectBox,
+  zoneRects: Array<{ id: string; rect: RectBox }>,
+  currentZoneId?: string
+): string | null {
+  if (zoneRects.length === 0) return null;
+
+  const cx = hostRect.x + hostRect.width / 2;
+  const cy = hostRect.y + hostRect.height / 2;
+
+  // 1. Prefer smallest zone containing host center
+  let bestCenterZone: { id: string; area: number } | null = null;
+  for (const z of zoneRects) {
+    const r = z.rect;
+    if (cx >= r.x && cx <= r.x + r.width && cy >= r.y && cy <= r.y + r.height) {
+      const area = r.width * r.height;
+      if (!bestCenterZone || area < bestCenterZone.area) {
+        bestCenterZone = { id: z.id, area };
+      }
+    }
+  }
+  if (bestCenterZone) return bestCenterZone.id;
+
+  // 2. Otherwise accept zone with >= 35% host overlap area
+  const hostArea = Math.max(1, hostRect.width * hostRect.height);
+  let bestOverlapZone: { id: string; overlap: number } | null = null;
+  for (const z of zoneRects) {
+    const overlap = rectOverlapArea(hostRect, z.rect);
+    if (overlap >= 0.35 * hostArea) {
+      if (!bestOverlapZone || overlap > bestOverlapZone.overlap) {
+        bestOverlapZone = { id: z.id, overlap };
+      }
+    }
+  }
+  if (bestOverlapZone) return bestOverlapZone.id;
+
+  // 3. Stickiness: if still touching current zone at all, keep membership so zone expands instead of detaching
+  if (currentZoneId) {
+    const current = zoneRects.find((z) => z.id === currentZoneId);
+    if (current && rectOverlapArea(hostRect, current.rect) > 0) {
+      return currentZoneId;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Computes expanded zone bounds (and header-cleared host coordinates) so a dropped or added
+ * host fits cleanly inside its zone container without covering the header bar (F-37).
+ */
+export function computeExpandedZoneBounds(
+  zoneRect: RectBox,
+  hostRect: RectBox,
+  opts?: { headerClearance?: number; padding?: number; minWidth?: number; minHeight?: number }
+): { zoneRect: RectBox; hostPos: { x: number; y: number }; grew: boolean } {
+  const headerClearance = opts?.headerClearance ?? 76;
+  const padding = opts?.padding ?? 24;
+  const minWidth = opts?.minWidth ?? 260;
+  const minHeight = opts?.minHeight ?? 180;
+
+  const hostX = hostRect.x;
+  const hostY = hostRect.y < zoneRect.y + headerClearance ? zoneRect.y + headerClearance : hostRect.y;
+
+  const nextX = Math.min(zoneRect.x, hostX - padding);
+  const nextRight = Math.max(zoneRect.x + zoneRect.width, hostX + hostRect.width + padding);
+  const nextY = zoneRect.y;
+  const nextBottom = Math.max(zoneRect.y + zoneRect.height, hostY + hostRect.height + padding);
+
+  const roundedX = Math.round(nextX);
+  const roundedY = Math.round(nextY);
+  const nextWidth = Math.max(minWidth, Math.round(nextRight - nextX));
+  const nextHeight = Math.max(minHeight, Math.round(nextBottom - nextY));
+
+  const grew =
+    roundedX !== Math.round(zoneRect.x) ||
+    roundedY !== Math.round(zoneRect.y) ||
+    nextWidth !== Math.round(zoneRect.width) ||
+    nextHeight !== Math.round(zoneRect.height);
+
+  return {
+    zoneRect: {
+      x: roundedX,
+      y: roundedY,
+      width: nextWidth,
+      height: nextHeight,
+    },
+    hostPos: {
+      x: Math.round(hostX),
+      y: Math.round(hostY),
+    },
+    grew,
+  };
+}

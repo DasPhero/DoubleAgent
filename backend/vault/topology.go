@@ -428,6 +428,12 @@ func (s *Store) SaveTopologyHost(host core.HostRecord) (core.HostSummary, error)
 		if norm.Color == "" {
 			norm.Color = prev.Color
 		}
+		if norm.EngagementID == "" {
+			norm.EngagementID = prev.EngagementID
+		}
+		if !norm.Favorite && prev.Favorite {
+			norm.Favorite = true
+		}
 		s.payload.Hosts[idx] = norm
 	} else {
 		s.payload.Hosts = append(s.payload.Hosts, norm)

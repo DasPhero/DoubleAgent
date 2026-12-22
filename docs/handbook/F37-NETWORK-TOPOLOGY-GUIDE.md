@@ -15,7 +15,8 @@ Open **Network Topology Map** from the toolbar or Command Palette (`Ctrl+K`).
 - **Zones (`+ ZONE` or `FROM SCOPE`):**
   - Click **`+ ZONE`** to create named segments (`External / Attacker`, `DMZ / Edge`, `Internal LAN`, `AD Domain / Forest`, `Management / Admin`, `Cloud / VPC`, `Isolated / OT / Tier 0`) with `CIDR`, `AD / DNS Domain`, `VLAN`, and notes.
   - Click **`FROM SCOPE`** to auto-generate zones directly from your active Engagement's `ScopeRanges` and auto-assign matching unzoned hosts by longest-prefix CIDR match.
-  - Select a zone to resize it with corner handles; dragging a zone automatically shifts its member hosts and persists the updated coordinates.
+  - Resize any zone directly from its **4 corner handles or generous edge grab strips** (dimensions persist across reloads and drags).
+  - **Drag & drop hosts directly onto a zone** to assign them (highlighted drop target + `DROP TO ASSIGN` badge); the zone automatically grows to fit the host and clears the header bar. Dragging a host completely outside all zones detaches it. Dragging a zone moves all member hosts smoothly in real time.
 - **Hosts & Non-SSH Assets (`+ HOST`):**
   - Model SSH hosts **and** non-SSH assets (**`ASSET-ONLY`**, e.g., Windows Domain Controllers, ADCS, firewalls, alive-check hosts) so cards show FQDN, IP, roles, OS, and open port chips instead of `root@ip:22`.
   - Assign **multiple roles** per host (e.g., `Domain Controller` + `ADCS / CA`, or `Web Server` + `Database`) via toggle chips in the Host Inspector.

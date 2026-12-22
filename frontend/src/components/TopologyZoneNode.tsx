@@ -1,30 +1,42 @@
 import type React from 'react';
+import { useCallback } from 'react';
 import { Handle, NodeProps, NodeResizer, Position } from 'reactflow';
 import { CyberIcon } from './CyberIcon';
 import { ZONE_KIND_META } from './TopologyExport';
 import type { TopologyZoneNodeData } from '../types/networkMap';
 
 export const TopologyZoneNode: React.FC<NodeProps<TopologyZoneNodeData>> = ({ data, selected }) => {
-  const { zone, hostCount, isOnHighlightedPath, isDimmed, onResizeEnd } = data;
+  const { zone, hostCount, isOnHighlightedPath, isDimmed, isDropTarget, onResizeEnd } = data;
   const meta = ZONE_KIND_META[zone.kind] || ZONE_KIND_META.internal;
+
+  const handleResizeEnd = useCallback(
+    (_ev: unknown, params: { x: number; y: number; width: number; height: number }) => {
+      onResizeEnd?.(
+        zone.id,
+        Math.round(params.x),
+        Math.round(params.y),
+        Math.round(params.width),
+        Math.round(params.height)
+      );
+    },
+    [zone.id, onResizeEnd]
+  );
 
   return (
     <div
       className={`topo-zone-node kind-${zone.kind} ${selected ? 'is-selected' : ''} ${
-        isOnHighlightedPath ? 'is-path-highlight' : ''
-      } ${isDimmed ? 'is-path-dimmed' : ''}`}
+        isDropTarget ? 'is-drop-target' : ''
+      } ${isOnHighlightedPath ? 'is-path-highlight' : ''} ${isDimmed ? 'is-path-dimmed' : ''}`}
       style={zone.color ? { borderColor: zone.color } : undefined}
       data-testid={`zone-node-${zone.id}`}
     >
       <NodeResizer
         minWidth={260}
         minHeight={180}
-        isVisible={Boolean(selected)}
+        isVisible={true}
         lineClassName="topo-zone-resize-line"
         handleClassName="topo-zone-resize-handle"
-        onResizeEnd={(_ev, params) => {
-          onResizeEnd?.(zone.id, params.x, params.y, params.width, params.height);
-        }}
+        onResizeEnd={handleResizeEnd}
       />
 
       <Handle
@@ -50,9 +62,13 @@ export const TopologyZoneNode: React.FC<NodeProps<TopologyZoneNodeData>> = ({ da
             {zone.name}
           </strong>
         </div>
-        <span className="topo-zone-count" title={`${hostCount} host(s) in zone`}>
-          {hostCount} {hostCount === 1 ? 'HOST' : 'HOSTS'}
-        </span>
+        {isDropTarget ? (
+          <span className="topo-zone-drop-badge">DROP TO ASSIGN</span>
+        ) : (
+          <span className="topo-zone-count" title={`${hostCount} host(s) in zone`}>
+            {hostCount} {hostCount === 1 ? 'HOST' : 'HOSTS'}
+          </span>
+        )}
       </div>
 
       <div className="topo-zone-meta-row">

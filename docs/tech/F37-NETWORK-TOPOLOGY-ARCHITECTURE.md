@@ -48,7 +48,7 @@ All methods are exported on `App` (`app_topology.go`) and exposed over **`F-49` 
 
 1. **No Secrets in Map/Inspector:** `HostSummary` and `TopologySnapshot` expose zero passwords, keys, or credential secrets (`Golden Rule 2`).
 2. **XSS Prevention:** NSE script outputs, notes, host labels, and zone names render strictly via React text nodes / `<pre>` (zero `innerHTML` / `dangerouslySetInnerHTML`); Mermaid labels strip quotes, backticks, newlines, brackets, and pipes.
-3. **No `parentNode` Clipping:** Zones sit at `zIndex: 0` with absolute coordinates while hosts sit at `zIndex: 10`; dragging a zone shifts member hosts by `(dx, dy)` and persists coordinates via `SaveTopologyLayout`.
+3. **No `parentNode` Clipping, Stable Resizing & Drag-and-Drop Auto-Growth:** Zones sit at `zIndex: 0` with absolute coordinates while hosts sit at `zIndex: 10`. `TopologyZoneNode` keeps `<NodeResizer isVisible={true} />` with stable `useCallback`/ref handlers so `d3-drag` listeners are never torn down mid-resize, and `handleZoneResizeEnd` persists both `SaveTopologyZone` and `SaveTopologyLayout`. Dragging a zone moves member hosts live via `onNodeDrag`; dropping a host onto a zone (`findDropTargetZoneId`) assigns `zoneId` via `SaveTopologyHost` and auto-grows the zone via `computeExpandedZoneBounds` (dragging completely outside detaches it).
 4. **Pure-SVG Export:** `buildTopologySVG` emits standalone SVG geometry without `foreignObject`, avoiding tainted-canvas errors on Linux WebKit2GTK and Windows WebView2.
 
 ---
