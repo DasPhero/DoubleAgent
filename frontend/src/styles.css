@@ -14266,6 +14266,20 @@ body.perf-low-latency .terminal-bg-layer {
 
 .webrecon-wordlist-row {
   align-items: center;
+  flex-wrap: nowrap;
+}
+
+.webrecon-switches-row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+@media (max-width: 820px) {
+  .webrecon-wordlist-row,
+  .webrecon-saved-wl-bar {
+    flex-wrap: wrap;
+  }
 }
 
 .webrecon-method-select {
@@ -14373,7 +14387,12 @@ body.perf-low-latency .terminal-bg-layer {
   align-items: center;
   gap: 0.4rem;
   flex-wrap: wrap;
+  width: 100%;
+}
+
+.webrecon-options-btn {
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 .webrecon-toggle-chip {
@@ -14416,22 +14435,27 @@ body.perf-low-latency .terminal-bg-layer {
 }
 
 .webrecon-saved-wl-bar {
-  flex: 1 1 420px;
-  min-width: 240px;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.webrecon-saved-wl-bar .cyber-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .webrecon-saved-wl-select {
-  flex: 0 1 220px;
-  min-width: 165px;
+  flex: 0 1 210px;
+  min-width: 140px;
 }
 
 .webrecon-saved-wl-name {
-  flex: 1 1 170px;
-  min-width: 140px;
+  flex: 1 1 160px;
+  min-width: 120px;
 }
 
 .webrecon-scope-btn {

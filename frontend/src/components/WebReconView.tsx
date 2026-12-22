@@ -1267,7 +1267,7 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Wordlist Picker & Quick Tactical Switches */}
+        {/* Row 2: Dedicated Wordlist Bar (identical across all 4 modes) */}
         <div className="webrecon-deck-row webrecon-wordlist-row">
           <div className="webrecon-source-toggle" role="group" aria-label="Wordlist source">
             {(['builtin', 'file', 'custom'] as WebReconWordlistSource[]).map((src) => (
@@ -1428,8 +1428,10 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
               )}
             </div>
           )}
+        </div>
 
-          {/* Quick Switches */}
+        {/* Row 3: Dedicated Scan Switches & Options Bar */}
+        <div className="webrecon-deck-row webrecon-switches-row">
           <div className="webrecon-quick-switches">
             <label
               className="webrecon-toggle-chip"
@@ -1473,7 +1475,7 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
 
             <button
               type="button"
-              className={`cyber-btn cyber-btn-secondary cyber-btn-sm ${showAdvanced ? 'is-expanded' : ''}`}
+              className={`cyber-btn cyber-btn-secondary cyber-btn-sm webrecon-options-btn ${showAdvanced ? 'is-expanded' : ''}`}
               onClick={() => setShowAdvanced((v) => !v)}
               aria-expanded={showAdvanced}
             >
