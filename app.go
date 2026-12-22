@@ -35,6 +35,7 @@ import (
 	"doubleagent/backend/transfer"
 	"doubleagent/backend/vault"
 	"doubleagent/backend/webrecon"
+	"doubleagent/backend/webspider"
 	"doubleagent/backend/winrm"
 )
 
@@ -96,6 +97,7 @@ type App struct {
 	flasherMgr                  *flasher.Manager
 	sdrEngine                   *sdr.Engine
 	webReconEngine              *webrecon.Engine
+	webSpiderEngine             *webspider.Engine
 
 	remoteDaemonMu       sync.Mutex
 	remoteDaemonClient   *remotedaemon.Client
@@ -536,6 +538,9 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	if a.webReconEngine != nil {
 		a.webReconEngine.StopAll()
+	}
+	if a.webSpiderEngine != nil {
+		a.webSpiderEngine.StopAll()
 	}
 	if a.pivotMgr != nil {
 		a.pivotMgr.StopAll()

@@ -143,6 +143,8 @@ export function DeleteWebReconScan(arg1:string):Promise<boolean>;
 
 export function DeleteWebReconWordlist(arg1:string):Promise<void>;
 
+export function DeleteWebSpiderCrawl(arg1:string):Promise<boolean>;
+
 export function DeleteWinrmProfile(arg1:string):Promise<void>;
 
 export function DetachRemoteDaemon():Promise<core.RemoteDaemonStatus>;
@@ -331,6 +333,8 @@ export function GetVaultSyncInfo():Promise<core.VaultSyncInfo>;
 
 export function GetWebReconScan(arg1:string):Promise<core.WebReconScanSnapshot>;
 
+export function GetWebSpiderCrawl(arg1:string):Promise<core.WebSpiderSnapshot>;
+
 export function HasSessionSudoPassword(arg1:string):Promise<boolean>;
 
 export function HashHostedTransferFile(arg1:string,arg2:string):Promise<core.HostedFileEntry>;
@@ -471,6 +475,8 @@ export function ListWebReconScans():Promise<Array<core.WebReconScanStatus>>;
 
 export function ListWebReconWordlists():Promise<Array<core.WebReconWordlistInfo>>;
 
+export function ListWebSpiderCrawls():Promise<Array<core.WebSpiderStatus>>;
+
 export function ListWinrmProfileSummaries():Promise<Array<core.WinrmProfileSummary>>;
 
 export function LoadCyberdeckDemoSignal(arg1:string):Promise<core.SignalImportResult>;
@@ -508,6 +514,8 @@ export function ParseRouteProbeTargets(arg1:string):Promise<Array<string>>;
 export function ParseTermiusContent(arg1:string):Promise<core.ImportScanResult>;
 
 export function PauseWebReconScan(arg1:string):Promise<core.WebReconScanStatus>;
+
+export function PauseWebSpiderCrawl(arg1:string):Promise<core.WebSpiderStatus>;
 
 export function PreviewHexPayload(arg1:string):Promise<core.HexParsePreview>;
 
@@ -552,6 +560,8 @@ export function ResolveSnippetTemplate(arg1:string,arg2:string,arg3:Record<strin
 export function ResolveVaultConflicts(arg1:Record<string, string>,arg2:boolean):Promise<void>;
 
 export function ResumeWebReconScan(arg1:string):Promise<core.WebReconScanStatus>;
+
+export function ResumeWebSpiderCrawl(arg1:string):Promise<core.WebSpiderStatus>;
 
 export function RevealPathInExplorer(arg1:string):Promise<void>;
 
@@ -640,6 +650,8 @@ export function SaveSnippetChain(arg1:core.SnippetChain):Promise<void>;
 export function SaveSnippetChainToFile(arg1:core.SnippetChain):Promise<void>;
 
 export function SaveSnippetToFile(arg1:core.Snippet):Promise<void>;
+
+export function SaveSpiderHarvestAsWordlist(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<core.WebReconWordlistRecord>;
 
 export function SaveTotpRecord(arg1:core.TotpRecord):Promise<void>;
 
@@ -743,6 +755,8 @@ export function StartSftpUpload(arg1:string,arg2:string,arg3:string):Promise<str
 
 export function StartWebReconScan(arg1:core.WebReconScanConfig):Promise<core.WebReconScanStatus>;
 
+export function StartWebSpiderCrawl(arg1:core.WebSpiderConfig):Promise<core.WebSpiderStatus>;
+
 export function StopCyberdeckCapture():Promise<void>;
 
 export function StopCyberdeckCollector():Promise<core.CollectorStatus>;
@@ -770,6 +784,8 @@ export function StopSdrSpectrum():Promise<void>;
 export function StopSessionLogging(arg1:string):Promise<core.SessionLogStatus>;
 
 export function StopWebReconScan(arg1:string):Promise<core.WebReconScanStatus>;
+
+export function StopWebSpiderCrawl(arg1:string):Promise<core.WebSpiderStatus>;
 
 export function SuggestFreeLocalPort(arg1:number):Promise<number>;
 

@@ -65,6 +65,7 @@ import { CyberIcon } from './components/CyberIcon';
 import { NetworkMapView } from './components/NetworkMapView';
 import { ApiTesterView } from './components/ApiTesterView';
 import { WebReconView } from './components/WebReconView';
+import { WebSpiderView } from './components/WebSpiderView';
 import { HexRunnerView } from './components/HexRunnerView';
 import { CyberdeckView } from './components/CyberdeckView';
 import type { TopologyAttachedAgent, TopologyServiceChip } from './types/networkMap';
@@ -392,7 +393,7 @@ export interface TabItem {
   viaAgentLabel?: string;
   rootNode: WorkspaceNode;
   activePaneId: string;
-  tabType?: 'terminal' | 'sftp' | 'settings' | 'notes' | 'network-map' | 'editor' | 'winrm' | 'route-health' | 'api-tester' | 'hex-runner' | 'cyberdeck' | 'web-recon';
+  tabType?: 'terminal' | 'sftp' | 'settings' | 'notes' | 'network-map' | 'editor' | 'winrm' | 'route-health' | 'api-tester' | 'hex-runner' | 'cyberdeck' | 'web-recon' | 'web-spider';
   sftpSessionId?: string;
   notesHostId?: string;
   notesInitialNoteId?: string | null;
@@ -735,6 +736,7 @@ export function dockablePaneForToolTab(
     case 'route-health':
     case 'api-tester':
     case 'web-recon':
+    case 'web-spider':
     case 'hex-runner':
     case 'cyberdeck':
     case 'sftp':
@@ -3164,6 +3166,35 @@ export function App({
           id: paneId,
           sessionId: `web-recon-${seq}`,
           title: 'Web Recon & Fuzzer',
+        },
+        activePaneId: paneId,
+      };
+      setActiveTabId(tabId);
+      return [...prev, newTab];
+    });
+  }, []);
+
+  const openWebSpiderTab = useCallback((): void => {
+    setTabs((prev) => {
+      const existingTab = prev.find((t) => t.tabType === 'web-spider');
+      if (existingTab) {
+        setActiveTabId(existingTab.id);
+        return prev;
+      }
+      tabCounterRef.current += 1;
+      const seq = tabCounterRef.current;
+      const tabId = `web-spider-tab-${seq}`;
+      const paneId = `web-spider-pane-${seq}-1`;
+      const newTab: TabItem = {
+        id: tabId,
+        title: 'Web Spider & Harvester',
+        color: '#a855f7',
+        tabType: 'web-spider',
+        rootNode: {
+          type: 'pane',
+          id: paneId,
+          sessionId: `web-spider-${seq}`,
+          title: 'Web Spider & Wordlist Harvester',
         },
         activePaneId: paneId,
       };
@@ -7299,6 +7330,7 @@ export function App({
       activeTab.tabType === 'route-health' ||
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'web-recon' ||
+      activeTab.tabType === 'web-spider' ||
       activeTab.tabType === 'hex-runner' ||
       activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
@@ -8012,6 +8044,7 @@ export function App({
       activeTab.tabType === 'route-health' ||
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'web-recon' ||
+      activeTab.tabType === 'web-spider' ||
       activeTab.tabType === 'hex-runner' ||
       activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
@@ -8105,6 +8138,7 @@ export function App({
         activeTab.tabType === 'route-health' ||
         activeTab.tabType === 'api-tester' ||
         activeTab.tabType === 'web-recon' ||
+        activeTab.tabType === 'web-spider' ||
         activeTab.tabType === 'hex-runner' ||
         activeTab.tabType === 'cyberdeck'
       ) {
@@ -8231,6 +8265,7 @@ export function App({
       activeTab.tabType === 'route-health' ||
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'web-recon' ||
+      activeTab.tabType === 'web-spider' ||
       activeTab.tabType === 'hex-runner' ||
       activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
@@ -11832,6 +11867,7 @@ export function App({
                 {renderDropdownRow('nmap-import', 'Nmap XML Recon Ingest', undefined, () => setShowNmapImportModal(true), false, false, 'XML')}
                 {renderDropdownRow('api-tester', 'API Tester & HTTP Repeater', undefined, () => openApiTesterTab())}
                 {renderDropdownRow('web-recon', 'Web Recon & Fuzzer (Subdir/DNS/VHost)', undefined, () => openWebReconTab(), false, false, 'FUZZ')}
+                {renderDropdownRow('web-spider', 'Web Spider & Wordlist Harvester', undefined, () => openWebSpiderTab(), false, false, 'CRAWL')}
                 {renderDropdownRow('hex-runner', 'Binary / Hex Runner (No-PTY)', undefined, () => openHexRunnerTab(), false, false, 'RAW')}
                 {renderDropdownRow('cyberdeck', 'Cyberdeck // Signal & Hardware Ops', undefined, () => openCyberdeckTab(), false, false, 'DECK')}
                 {renderDropdownRow('remote-sockets', 'Remote Sockets & Quick -L Tunnel', undefined, () => setShowRemoteSocketsModal(true), false, false, 'SSH')}
@@ -15317,6 +15353,7 @@ export function App({
               activeTab.tabType !== 'route-health' &&
               activeTab.tabType !== 'api-tester' &&
               activeTab.tabType !== 'web-recon' &&
+              activeTab.tabType !== 'web-spider' &&
               activeTab.tabType !== 'hex-runner' &&
               activeTab.tabType !== 'cyberdeck' &&
               activeTab.tabType !== 'editor' && (
@@ -15923,6 +15960,30 @@ export function App({
                             order: 0,
                             createdAt: now,
                             updatedAt: now,
+                          });
+                        }}
+                        onClose={() => void handleCloseTab(tab.id)}
+                      />
+                    ) : tab.tabType === 'web-spider' ? (
+                      <WebSpiderView
+                        activeEngagementId={activeEngagement?.id || null}
+                        activeEngagementName={activeEngagement?.name || null}
+                        activeTargetAddress={activeTargetHost?.address || null}
+                        activeTargetDomain={activeEngagement?.defaultDomain || null}
+                        eventsOn={getWailsRuntime()?.EventsOn}
+                        onOpenWebRecon={() => openWebReconTab()}
+                        onSaveToEvidence={async (title, category, content) => {
+                          await handleSaveSelectionEvidence({
+                            id: `ev-webspider-${Date.now()}`,
+                            engagementId: activeEngagement?.id || '',
+                            category,
+                            title,
+                            type: 'text',
+                            content,
+                            source: 'web-spider',
+                            inReport: true,
+                            severity: 'info',
+                            capturedAt: new Date().toISOString(),
                           });
                         }}
                         onClose={() => void handleCloseTab(tab.id)}
@@ -16861,6 +16922,43 @@ export function App({
                           <span>Web Recon &amp; Fuzzer</span>
                         </strong>
                         <span>Subdir discovery (extensions &amp; recursion), DNS subdomain brute-force, HTTP VHost &amp; FUZZ marker engine</span>
+                      </div>
+                      <div className="palette-tags">
+                        <span className="kbd-badge">Open View <CyberIcon name="return" size={14} /></span>
+                      </div>
+                    </button>
+                  );
+                })()}
+
+                {(() => {
+                  const q = paletteQuery.toLowerCase();
+                  const showWebSpider =
+                    !q ||
+                    'spider'.includes(q) ||
+                    'crawl'.includes(q) ||
+                    'crawler'.includes(q) ||
+                    'wordlist'.includes(q) ||
+                    'harvester'.includes(q) ||
+                    'cewl'.includes(q) ||
+                    'username'.includes(q) ||
+                    'email'.includes(q);
+                  if (!showWebSpider) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="palette-item"
+                      onClick={() => {
+                        setShowCommandPalette(false);
+                        setPaletteQuery('');
+                        openWebSpiderTab();
+                      }}
+                    >
+                      <div className="palette-item-main">
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <CyberIcon name="globe" size={14} />
+                          <span>Web Spider &amp; Wordlist Harvester</span>
+                        </strong>
+                        <span>BFS crawler, JS endpoint mining, CeWL-style word harvesting, email-to-username enum &amp; Vault wordlist export</span>
                       </div>
                       <div className="palette-tags">
                         <span className="kbd-badge">Open View <CyberIcon name="return" size={14} /></span>

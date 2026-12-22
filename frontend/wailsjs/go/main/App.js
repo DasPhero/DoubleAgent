@@ -282,6 +282,10 @@ export function DeleteWebReconWordlist(arg1) {
   return window['go']['main']['App']['DeleteWebReconWordlist'](arg1);
 }
 
+export function DeleteWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['DeleteWebSpiderCrawl'](arg1);
+}
+
 export function DeleteWinrmProfile(arg1) {
   return window['go']['main']['App']['DeleteWinrmProfile'](arg1);
 }
@@ -658,6 +662,10 @@ export function GetWebReconScan(arg1) {
   return window['go']['main']['App']['GetWebReconScan'](arg1);
 }
 
+export function GetWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['GetWebSpiderCrawl'](arg1);
+}
+
 export function HasSessionSudoPassword(arg1) {
   return window['go']['main']['App']['HasSessionSudoPassword'](arg1);
 }
@@ -938,6 +946,10 @@ export function ListWebReconWordlists() {
   return window['go']['main']['App']['ListWebReconWordlists']();
 }
 
+export function ListWebSpiderCrawls() {
+  return window['go']['main']['App']['ListWebSpiderCrawls']();
+}
+
 export function ListWinrmProfileSummaries() {
   return window['go']['main']['App']['ListWinrmProfileSummaries']();
 }
@@ -1012,6 +1024,10 @@ export function ParseTermiusContent(arg1) {
 
 export function PauseWebReconScan(arg1) {
   return window['go']['main']['App']['PauseWebReconScan'](arg1);
+}
+
+export function PauseWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['PauseWebSpiderCrawl'](arg1);
 }
 
 export function PreviewHexPayload(arg1) {
@@ -1100,6 +1116,10 @@ export function ResolveVaultConflicts(arg1, arg2) {
 
 export function ResumeWebReconScan(arg1) {
   return window['go']['main']['App']['ResumeWebReconScan'](arg1);
+}
+
+export function ResumeWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['ResumeWebSpiderCrawl'](arg1);
 }
 
 export function RevealPathInExplorer(arg1) {
@@ -1276,6 +1296,10 @@ export function SaveSnippetChainToFile(arg1) {
 
 export function SaveSnippetToFile(arg1) {
   return window['go']['main']['App']['SaveSnippetToFile'](arg1);
+}
+
+export function SaveSpiderHarvestAsWordlist(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['SaveSpiderHarvestAsWordlist'](arg1, arg2, arg3, arg4, arg5);
 }
 
 export function SaveTotpRecord(arg1) {
@@ -1482,6 +1506,10 @@ export function StartWebReconScan(arg1) {
   return window['go']['main']['App']['StartWebReconScan'](arg1);
 }
 
+export function StartWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['StartWebSpiderCrawl'](arg1);
+}
+
 export function StopCyberdeckCapture() {
   return window['go']['main']['App']['StopCyberdeckCapture']();
 }
@@ -1536,6 +1564,10 @@ export function StopSessionLogging(arg1) {
 
 export function StopWebReconScan(arg1) {
   return window['go']['main']['App']['StopWebReconScan'](arg1);
+}
+
+export function StopWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['StopWebSpiderCrawl'](arg1);
 }
 
 export function SuggestFreeLocalPort(arg1) {

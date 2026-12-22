@@ -7750,6 +7750,250 @@ export namespace core {
 	    }
 	}
 	
+	export class WebSpiderConfig {
+	    crawlId?: string;
+	    engagementId?: string;
+	    envId?: string;
+	    startUrl: string;
+	    scope: string;
+	    maxDepth: number;
+	    maxPages: number;
+	    concurrency: number;
+	    delayMs?: number;
+	    timeoutSec?: number;
+	    minWordLen: number;
+	    maxWordLen: number;
+	    parseJs: boolean;
+	    seedRobotsSitemap: boolean;
+	    deriveUsernames: boolean;
+	    tlsSkipVerify?: boolean;
+	    routeId?: string;
+	    userAgent?: string;
+	    headers?: ApiKeyValue[];
+	    auth?: ApiAuthConfig;
+	    variables?: ApiKeyValue[];
+	
+	    static createFrom(source: any = {}) {
+	        return new WebSpiderConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.crawlId = source["crawlId"];
+	        this.engagementId = source["engagementId"];
+	        this.envId = source["envId"];
+	        this.startUrl = source["startUrl"];
+	        this.scope = source["scope"];
+	        this.maxDepth = source["maxDepth"];
+	        this.maxPages = source["maxPages"];
+	        this.concurrency = source["concurrency"];
+	        this.delayMs = source["delayMs"];
+	        this.timeoutSec = source["timeoutSec"];
+	        this.minWordLen = source["minWordLen"];
+	        this.maxWordLen = source["maxWordLen"];
+	        this.parseJs = source["parseJs"];
+	        this.seedRobotsSitemap = source["seedRobotsSitemap"];
+	        this.deriveUsernames = source["deriveUsernames"];
+	        this.tlsSkipVerify = source["tlsSkipVerify"];
+	        this.routeId = source["routeId"];
+	        this.userAgent = source["userAgent"];
+	        this.headers = this.convertValues(source["headers"], ApiKeyValue);
+	        this.auth = this.convertValues(source["auth"], ApiAuthConfig);
+	        this.variables = this.convertValues(source["variables"], ApiKeyValue);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class WebSpiderWordStat {
+	    word: string;
+	    count: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebSpiderWordStat(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.word = source["word"];
+	        this.count = source["count"];
+	    }
+	}
+	export class WebSpiderHarvest {
+	    paths: string[];
+	    words: WebSpiderWordStat[];
+	    emails: string[];
+	    usernames: string[];
+	    params: string[];
+	    subdomains: string[];
+	    endpoints: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new WebSpiderHarvest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.paths = source["paths"];
+	        this.words = this.convertValues(source["words"], WebSpiderWordStat);
+	        this.emails = source["emails"];
+	        this.usernames = source["usernames"];
+	        this.params = source["params"];
+	        this.subdomains = source["subdomains"];
+	        this.endpoints = source["endpoints"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class WebSpiderPage {
+	    url: string;
+	    statusCode: number;
+	    contentType?: string;
+	    sizeBytes: number;
+	    depth: number;
+	    title?: string;
+	    linksFound: number;
+	    durationMs: number;
+	    crawledAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebSpiderPage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.url = source["url"];
+	        this.statusCode = source["statusCode"];
+	        this.contentType = source["contentType"];
+	        this.sizeBytes = source["sizeBytes"];
+	        this.depth = source["depth"];
+	        this.title = source["title"];
+	        this.linksFound = source["linksFound"];
+	        this.durationMs = source["durationMs"];
+	        this.crawledAt = source["crawledAt"];
+	    }
+	}
+	export class WebSpiderStatus {
+	    crawlId: string;
+	    startUrl: string;
+	    scope: string;
+	    state: string;
+	    routeUsed?: string;
+	    pagesCrawled: number;
+	    pagesQueued: number;
+	    maxPages: number;
+	    currentDepth: number;
+	    errorCount: number;
+	    pathsCount: number;
+	    wordsCount: number;
+	    emailsCount: number;
+	    usernamesCount: number;
+	    paramsCount: number;
+	    subdomainsCount: number;
+	    endpointsCount: number;
+	    startedAt?: string;
+	    updatedAt?: string;
+	    finishedAt?: string;
+	    lastError?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebSpiderStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.crawlId = source["crawlId"];
+	        this.startUrl = source["startUrl"];
+	        this.scope = source["scope"];
+	        this.state = source["state"];
+	        this.routeUsed = source["routeUsed"];
+	        this.pagesCrawled = source["pagesCrawled"];
+	        this.pagesQueued = source["pagesQueued"];
+	        this.maxPages = source["maxPages"];
+	        this.currentDepth = source["currentDepth"];
+	        this.errorCount = source["errorCount"];
+	        this.pathsCount = source["pathsCount"];
+	        this.wordsCount = source["wordsCount"];
+	        this.emailsCount = source["emailsCount"];
+	        this.usernamesCount = source["usernamesCount"];
+	        this.paramsCount = source["paramsCount"];
+	        this.subdomainsCount = source["subdomainsCount"];
+	        this.endpointsCount = source["endpointsCount"];
+	        this.startedAt = source["startedAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.finishedAt = source["finishedAt"];
+	        this.lastError = source["lastError"];
+	    }
+	}
+	export class WebSpiderSnapshot {
+	    status: WebSpiderStatus;
+	    config: WebSpiderConfig;
+	    pages: WebSpiderPage[];
+	    harvest: WebSpiderHarvest;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebSpiderSnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = this.convertValues(source["status"], WebSpiderStatus);
+	        this.config = this.convertValues(source["config"], WebSpiderConfig);
+	        this.pages = this.convertValues(source["pages"], WebSpiderPage);
+	        this.harvest = this.convertValues(source["harvest"], WebSpiderHarvest);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
 	export class WiegandFrame {
 	    bitLength: number;
 	    format: string;
