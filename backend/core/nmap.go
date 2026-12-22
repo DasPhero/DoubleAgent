@@ -155,9 +155,13 @@ type ParsedNmapHost struct {
 	OSAccuracy    string           `json:"osAccuracy"`
 	OpenPorts     []ParsedNmapPort `json:"openPorts"`
 	FilteredPorts []ParsedNmapPort `json:"filteredPorts"`
-	ClosedCount   int              `json:"closedCount"`
-	FilteredCount int              `json:"filteredCount"`
-	IsAliveOnly   bool             `json:"isAliveOnly"`
+	ClosedCount     int              `json:"closedCount"`
+	FilteredCount   int              `json:"filteredCount"`
+	IsAliveOnly     bool             `json:"isAliveOnly"`
+	SuggestedRole   string           `json:"suggestedRole,omitempty"`
+	SuggestedOS     string           `json:"suggestedOs,omitempty"`
+	SuggestedDomain string           `json:"suggestedDomain,omitempty"`
+	SuggestedSubnet string           `json:"suggestedSubnet,omitempty"`
 }
 
 // NmapScanResult holds the complete normalized scan results for UI preview and import.
@@ -176,7 +180,7 @@ type NmapScanResult struct {
 	Hosts          []ParsedNmapHost `json:"hosts"`
 }
 
-// NmapImportOptions configures how parsed scan results are integrated into the vault (F-39).
+// NmapImportOptions configures how parsed scan results are integrated into the vault (F-39, F-37).
 type NmapImportOptions struct {
 	EngagementID       string `json:"engagementId,omitempty"`
 	GroupID            string `json:"groupId,omitempty"`
@@ -186,6 +190,13 @@ type NmapImportOptions struct {
 	CreatePortFindings bool   `json:"createPortFindings"` // Creates PortFinding records
 	OnlyUpHosts        bool   `json:"onlyUpHosts"`        // Skip hosts that are 'down'
 	TagPrefix          string `json:"tagPrefix,omitempty"`
+	TargetZoneID       string `json:"targetZoneId,omitempty"`
+	AutoCreateZone     bool   `json:"autoCreateZone,omitempty"`
+	NewZoneName        string `json:"newZoneName,omitempty"`
+	NewZoneKind        string `json:"newZoneKind,omitempty"`
+	PivotHostID        string `json:"pivotHostId,omitempty"`
+	PivotEdgeLabel     string `json:"pivotEdgeLabel,omitempty"`
+	AutoDetectRoles    bool   `json:"autoDetectRoles,omitempty"`
 }
 
 // NmapImportRequest wraps the parsed data or raw XML with options for the backend.
@@ -201,6 +212,9 @@ type NmapImportSummary struct {
 	CreatedNotes        int      `json:"createdNotes"`
 	CreatedPortNotes    int      `json:"createdPortNotes"`
 	CreatedPortFindings int      `json:"createdPortFindings"`
+	UpdatedPortFindings int      `json:"updatedPortFindings,omitempty"`
+	CreatedZones        int      `json:"createdZones,omitempty"`
+	CreatedEdges        int      `json:"createdEdges,omitempty"`
 	HostIDs             []string `json:"hostIds"`
 	ScanKind            string   `json:"scanKind"`
 	Message             string   `json:"message"`
@@ -329,6 +343,33 @@ func ParseNmapXML(data []byte) (*NmapScanResult, error) {
 			h.IsAliveOnly = true
 		}
 
+		portFindingsPreview := make([]PortFinding, 0, len(h.OpenPorts))
+		var scriptOutputs []string
+		for _, p := range h.OpenPorts {
+			portFindingsPreview = append(portFindingsPreview, PortFinding{
+				Port:     p.Port,
+				Protocol: p.Protocol,
+				Service:  p.Service,
+				Product:  p.Product,
+				Version:  p.Version,
+				State:    p.State,
+			})
+			for _, out := range p.Scripts {
+				if out != "" {
+					scriptOutputs = append(scriptOutputs, out)
+				}
+			}
+		}
+		sRole, sOS, _, sDomain := InferHostRoleAndOS(portFindingsPreview, h.OSName, h.Hostnames, scriptOutputs)
+		h.SuggestedRole = sRole
+		h.SuggestedOS = sOS
+		h.SuggestedDomain = sDomain
+		if h.IPv4 != "" {
+			h.SuggestedSubnet = InferZoneCIDRFromIP(h.IPv4)
+		} else if h.IPv6 != "" {
+			h.SuggestedSubnet = InferZoneCIDRFromIP(h.IPv6)
+		}
+
 		if h.State == "up" {
 			result.UpHostsCount++
 		} else {
@@ -389,6 +430,99 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 		tagPrefix = "nmap"
 	}
 
+	// Pre-collect distinct subnets when auto-creating zones so a single-subnet scan uses opts.NewZoneName.
+	distinctSubnets := make(map[string]struct{})
+	if opts.AutoCreateZone && opts.TargetZoneID == "" {
+		for _, host := range result.Hosts {
+			if opts.OnlyUpHosts && host.State != "up" {
+				continue
+			}
+			addr := host.IPv4
+			if addr == "" {
+				addr = host.IPv6
+			}
+			if sub := InferZoneCIDRFromIP(addr); sub != "" {
+				distinctSubnets[sub] = struct{}{}
+			}
+		}
+	}
+
+	hasPivotEdge := func(src, dst string) bool {
+		for _, existing := range payload.TopologyEdges {
+			if existing.SourceID == src && existing.TargetID == dst &&
+				existing.Kind == TopologyEdgeReachableVia &&
+				(opts.EngagementID == "" || existing.EngagementID == "" || existing.EngagementID == opts.EngagementID) {
+				return true
+			}
+		}
+		return false
+	}
+
+	ensureZoneForIP := func(ip string) string {
+		if opts.TargetZoneID != "" {
+			return opts.TargetZoneID
+		}
+		if !opts.AutoCreateZone {
+			return ""
+		}
+		var scopedZones []TopologyZone
+		for _, z := range payload.TopologyZones {
+			if opts.EngagementID == "" || z.EngagementID == "" || z.EngagementID == opts.EngagementID {
+				scopedZones = append(scopedZones, z)
+			}
+		}
+		if matched := MatchIPToZone(ip, scopedZones); matched != "" {
+			return matched
+		}
+		subnet := InferZoneCIDRFromIP(ip)
+		if subnet == "" {
+			return ""
+		}
+		zoneName := fmt.Sprintf("Subnet %s", subnet)
+		if len(distinctSubnets) == 1 && strings.TrimSpace(opts.NewZoneName) != "" {
+			zoneName = strings.TrimSpace(opts.NewZoneName)
+		}
+		kind := TopologyZoneKind(strings.ToLower(strings.TrimSpace(opts.NewZoneKind)))
+		if _, ok := validZoneKinds[kind]; !ok {
+			kind = inferZoneKindFromLabel(zoneName)
+		}
+		col := len(payload.TopologyZones) % 2
+		row := len(payload.TopologyZones) / 2
+		newZone := TopologyZone{
+			ID:           fmt.Sprintf("zone-nmap-%d-%d", time.Now().UnixNano()%1000000, len(payload.TopologyZones)+1),
+			EngagementID: opts.EngagementID,
+			Name:         zoneName,
+			Kind:         kind,
+			CIDR:         subnet,
+			X:            380.0 + float64(col)*540.0,
+			Y:            60.0 + float64(row)*410.0,
+			Width:        480,
+			Height:       350,
+		}
+		payload.TopologyZones = append(payload.TopologyZones, newZone)
+		summary.CreatedZones++
+		return newZone.ID
+	}
+
+	appendTagUnique := func(tags []string, val string) []string {
+		for _, t := range tags {
+			if t == val {
+				return tags
+			}
+		}
+		return append(tags, val)
+	}
+
+	removeTag := func(tags []string, val string) []string {
+		out := make([]string, 0, len(tags))
+		for _, t := range tags {
+			if t != val {
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+
 	for _, host := range result.Hosts {
 		if opts.OnlyUpHosts && host.State != "up" {
 			continue
@@ -405,11 +539,48 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 			continue
 		}
 
-		// Find existing host in vault by IP or Label
+		portFindingsPreview := make([]PortFinding, 0, len(host.OpenPorts))
+		var scriptOutputs []string
+		hasSSH := false
+		for _, p := range host.OpenPorts {
+			if (p.Port == 22 && p.Protocol == "tcp") || strings.EqualFold(p.Service, "ssh") {
+				hasSSH = true
+			}
+			portFindingsPreview = append(portFindingsPreview, PortFinding{
+				Port:     p.Port,
+				Protocol: p.Protocol,
+				Service:  p.Service,
+				Product:  p.Product,
+				Version:  p.Version,
+				State:    p.State,
+			})
+			for _, out := range p.Scripts {
+				if out != "" {
+					scriptOutputs = append(scriptOutputs, out)
+				}
+			}
+		}
+		inferredRole, inferredOS, inferredFQDN, inferredDomain := InferHostRoleAndOS(portFindingsPreview, host.OSName, host.Hostnames, scriptOutputs)
+		assignedZoneID := ensureZoneForIP(targetAddr)
+
+		// Find existing host in vault by primary Address, SecondaryIPs, FQDN, or Label
 		var targetHost *HostRecord
 		for i := range payload.Hosts {
 			h := &payload.Hosts[i]
-			if (targetAddr != "" && h.Address == targetAddr) || (host.PrimaryName != "" && h.Label == host.PrimaryName) {
+			if (targetAddr != "" && strings.EqualFold(h.Address, targetAddr)) ||
+				(inferredFQDN != "" && strings.EqualFold(h.FQDN, inferredFQDN)) ||
+				(host.PrimaryName != "" && strings.EqualFold(h.Label, host.PrimaryName)) {
+				targetHost = h
+				break
+			}
+			matchedSecondary := false
+			for _, sip := range h.SecondaryIPs {
+				if targetAddr != "" && strings.EqualFold(sip, targetAddr) {
+					matchedSecondary = true
+					break
+				}
+			}
+			if matchedSecondary {
 				targetHost = h
 				break
 			}
@@ -417,48 +588,63 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 
 		var hostID string
 		if targetHost != nil {
-			// Update existing host
+			// Update / enrich existing host without overwriting manual operator edits
 			hostID = targetHost.ID
 			summary.UpdatedHosts++
-			// Add nmap tag if missing
-			hasTag := false
-			for _, t := range targetHost.Tags {
-				if t == tagPrefix || t == "nmap-imported" {
-					hasTag = true
-					break
-				}
-			}
-			if !hasTag {
+			if !hasTagName(targetHost.Tags, tagPrefix) && !hasTagName(targetHost.Tags, "nmap-imported") {
 				targetHost.Tags = append(targetHost.Tags, "nmap-imported")
 			}
 			if osTag := detectOsTag(host.OSName); osTag != "" {
-				hasOs := false
-				for _, t := range targetHost.Tags {
-					if t == osTag {
-						hasOs = true
-						break
-					}
-				}
-				if !hasOs {
-					targetHost.Tags = append(targetHost.Tags, osTag)
-				}
+				targetHost.Tags = appendTagUnique(targetHost.Tags, osTag)
 			}
 			if opts.EngagementID != "" && targetHost.EngagementID == "" {
 				targetHost.EngagementID = opts.EngagementID
 			}
+			if targetHost.ZoneID == "" && assignedZoneID != "" {
+				targetHost.ZoneID = assignedZoneID
+			}
+			if targetHost.CompromiseStatus == "" {
+				targetHost.CompromiseStatus = "discovered"
+			}
+			if targetHost.FQDN == "" && inferredFQDN != "" {
+				targetHost.FQDN = inferredFQDN
+			}
+			if targetHost.Domain == "" && inferredDomain != "" {
+				targetHost.Domain = inferredDomain
+			}
+			if targetHost.OS == "" && inferredOS != "" {
+				targetHost.OS = inferredOS
+			}
+			if opts.AutoDetectRoles && targetHost.Role == "" && inferredRole != "" {
+				targetHost.Role = inferredRole
+			}
+
+			if !host.IsAliveOnly {
+				// Stage 2 port scan promotes alive-check host with real services
+				targetHost.Tags = removeTag(targetHost.Tags, "alive-check")
+				if hasSSH {
+					targetHost.AssetOnly = false
+					if targetHost.Port == 0 {
+						targetHost.Port = 22
+					}
+				} else if targetHost.Port == 0 && len(host.OpenPorts) > 0 {
+					targetHost.Port = host.OpenPorts[0].Port
+					targetHost.AssetOnly = true
+				}
+			}
 		} else if opts.CreateHostRecords {
 			// Create new host record
 			hostID = fmt.Sprintf("host-nmap-%d-%d", time.Now().UnixNano()%1000000, len(payload.Hosts)+1)
-			primaryPort := uint16(22)
-			has22 := false
-			for _, p := range host.OpenPorts {
-				if p.Port == 22 && p.Protocol == "tcp" {
-					has22 = true
-					break
+			primaryPort := uint16(0)
+			assetOnly := true
+			if !host.IsAliveOnly {
+				if hasSSH {
+					primaryPort = 22
+					assetOnly = false
+				} else if len(host.OpenPorts) > 0 {
+					primaryPort = host.OpenPorts[0].Port
+					assetOnly = true
 				}
-			}
-			if !has22 && len(host.OpenPorts) > 0 {
-				primaryPort = host.OpenPorts[0].Port
 			}
 
 			tags := []string{"nmap-imported"}
@@ -470,13 +656,22 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 			}
 
 			newHost := HostRecord{
-				ID:           hostID,
-				Label:        host.PrimaryName,
-				Address:      targetAddr,
-				Port:         primaryPort,
-				GroupID:      opts.GroupID,
-				EngagementID: opts.EngagementID,
-				Tags:         tags,
+				ID:               hostID,
+				Label:            host.PrimaryName,
+				Address:          targetAddr,
+				Port:             primaryPort,
+				GroupID:          opts.GroupID,
+				EngagementID:     opts.EngagementID,
+				Tags:             tags,
+				FQDN:             inferredFQDN,
+				Domain:           inferredDomain,
+				OS:               inferredOS,
+				CompromiseStatus: "discovered",
+				ZoneID:           assignedZoneID,
+				AssetOnly:        assetOnly,
+			}
+			if opts.AutoDetectRoles && inferredRole != "" {
+				newHost.Role = inferredRole
 			}
 			payload.Hosts = append(payload.Hosts, newHost)
 			summary.CreatedHosts++
@@ -487,26 +682,49 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 		}
 		summary.HostIDs = append(summary.HostIDs, hostID)
 
-		// Create Port Findings if enabled
+		// Create deduplicated reachability edge from pivot host -> zone (preferred) or host
+		if pivotID := strings.TrimSpace(opts.PivotHostID); pivotID != "" && pivotID != hostID {
+			edgeTarget := hostID
+			if assignedZoneID != "" {
+				edgeTarget = assignedZoneID
+			}
+			if pivotID != edgeTarget && !hasPivotEdge(pivotID, edgeTarget) {
+				lbl := strings.TrimSpace(opts.PivotEdgeLabel)
+				if lbl == "" {
+					lbl = "Discovered via Pivot"
+				}
+				payload.TopologyEdges = append(payload.TopologyEdges, TopologyEdge{
+					ID:           fmt.Sprintf("edge-nmap-%d-%d", time.Now().UnixNano()%1000000, len(payload.TopologyEdges)+1),
+					EngagementID: opts.EngagementID,
+					SourceID:     pivotID,
+					TargetID:     edgeTarget,
+					Kind:         TopologyEdgeReachableVia,
+					Label:        lbl,
+					Source:       "nmap",
+				})
+				summary.CreatedEdges++
+			}
+		}
+
+		// Create or enrich Port Findings if enabled
 		if opts.CreatePortFindings && len(host.OpenPorts) > 0 {
 			for _, p := range host.OpenPorts {
-				// Check for duplicate port finding
-				exists := false
-				for _, pf := range payload.PortFindings {
+				scriptResults := make([]ScriptResult, 0, len(p.Scripts))
+				for sID, sOut := range p.Scripts {
+					scriptResults = append(scriptResults, ScriptResult{
+						ID:     sID,
+						Output: sOut,
+					})
+				}
+
+				existingIdx := -1
+				for i, pf := range payload.PortFindings {
 					if pf.HostID == hostID && pf.Port == p.Port && pf.Protocol == p.Protocol {
-						exists = true
+						existingIdx = i
 						break
 					}
 				}
-				if !exists {
-					scriptResults := make([]ScriptResult, 0, len(p.Scripts))
-					for sID, sOut := range p.Scripts {
-						scriptResults = append(scriptResults, ScriptResult{
-							ID:     sID,
-							Output: sOut,
-						})
-					}
-
+				if existingIdx < 0 {
 					pf := PortFinding{
 						ID:            fmt.Sprintf("pf-%s-%d-%s", hostID, p.Port, p.Protocol),
 						HostID:        hostID,
@@ -523,6 +741,49 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 					}
 					payload.PortFindings = append(payload.PortFindings, pf)
 					summary.CreatedPortFindings++
+				} else {
+					pf := &payload.PortFindings[existingIdx]
+					changed := false
+					if pf.Service == "" && p.Service != "" {
+						pf.Service = p.Service
+						changed = true
+					}
+					if p.Product != "" && pf.Product != p.Product {
+						pf.Product = p.Product
+						changed = true
+					}
+					if p.Version != "" && pf.Version != p.Version {
+						pf.Version = p.Version
+						changed = true
+					}
+					if p.State != "" && pf.State != p.State {
+						pf.State = p.State
+						changed = true
+					}
+					if opts.EngagementID != "" && pf.EngagementID == "" {
+						pf.EngagementID = opts.EngagementID
+						changed = true
+					}
+					if len(scriptResults) > 0 {
+						seenScripts := make(map[string]int, len(pf.ScriptResults))
+						for si, sr := range pf.ScriptResults {
+							seenScripts[sr.ID] = si
+						}
+						for _, sr := range scriptResults {
+							if si, ok := seenScripts[sr.ID]; ok {
+								if pf.ScriptResults[si].Output != sr.Output {
+									pf.ScriptResults[si].Output = sr.Output
+									changed = true
+								}
+							} else {
+								pf.ScriptResults = append(pf.ScriptResults, sr)
+								changed = true
+							}
+						}
+					}
+					if changed {
+						summary.UpdatedPortFindings++
+					}
 				}
 			}
 		}
@@ -667,8 +928,17 @@ func ImportNmapScan(payload *VaultPayload, result *NmapScanResult, opts NmapImpo
 	}
 
 	summary.Message = fmt.Sprintf(
-		"Nmap import completed successfully: %d created hosts, %d updated hosts, %d total notes (%d port subpages), %d port findings.",
-		summary.CreatedHosts, summary.UpdatedHosts, summary.CreatedNotes, summary.CreatedPortNotes, summary.CreatedPortFindings,
+		"Nmap import completed successfully: %d created hosts, %d updated hosts, %d total notes (%d port subpages), %d created / %d updated port findings, %d zones, %d links.",
+		summary.CreatedHosts, summary.UpdatedHosts, summary.CreatedNotes, summary.CreatedPortNotes, summary.CreatedPortFindings, summary.UpdatedPortFindings, summary.CreatedZones, summary.CreatedEdges,
 	)
 	return summary, nil
+}
+
+func hasTagName(tags []string, name string) bool {
+	for _, t := range tags {
+		if t == name {
+			return true
+		}
+	}
+	return false
 }

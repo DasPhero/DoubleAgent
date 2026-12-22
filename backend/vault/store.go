@@ -778,6 +778,18 @@ func ensureNonNilSlices(p core.VaultPayload) core.VaultPayload {
 	if p.CustomWordlists == nil {
 		p.CustomWordlists = []core.WebReconWordlistRecord{}
 	}
+	if p.PortFindings == nil {
+		p.PortFindings = []core.PortFinding{}
+	}
+	if p.TopologyZones == nil {
+		p.TopologyZones = []core.TopologyZone{}
+	}
+	if p.TopologyEdges == nil {
+		p.TopologyEdges = []core.TopologyEdge{}
+	}
+	if p.TopologyLayouts == nil {
+		p.TopologyLayouts = []core.TopologyLayout{}
+	}
 	return p
 }
 

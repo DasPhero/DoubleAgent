@@ -309,24 +309,33 @@ type ProxyProfileSummary struct {
 	HasPassword   bool             `json:"hasPassword,omitempty"`
 }
 
-// HostRecord represents a configured SSH target stored inside the encrypted vault (Spec Section 8, F-01, F-10, F-14, F-21).
+// HostRecord represents a configured SSH or topology asset stored inside the encrypted vault (Spec Section 8, F-01, F-10, F-14, F-21, F-37).
 type HostRecord struct {
-	ID             string   `json:"id"`
-	Label          string   `json:"label"`
-	Address        string   `json:"address"`
-	Port           uint16   `json:"port"`
-	GroupID        string   `json:"groupId,omitempty"`
-	IdentityID     string   `json:"identityId,omitempty"`
-	InitialDir     string   `json:"initialDir,omitempty"`
-	Tags           []string `json:"tags,omitempty"`
-	Color          string   `json:"color,omitempty"`
-	Favorite       bool     `json:"favorite,omitempty"`
-	JumpChain      []string `json:"jumpChain,omitempty"`
-	ForwardRuleIDs []string `json:"forwardRuleIds,omitempty"`
-	ProxyProfileID string   `json:"proxyProfileId,omitempty"`
-	ProxyCommand   string   `json:"proxyCommand,omitempty"`
-	SessionLogging *bool    `json:"sessionLogging,omitempty"`
-	EngagementID   string   `json:"engagementId,omitempty"`
+	ID               string   `json:"id"`
+	Label            string   `json:"label"`
+	Address          string   `json:"address"`
+	Port             uint16   `json:"port"`
+	GroupID          string   `json:"groupId,omitempty"`
+	IdentityID       string   `json:"identityId,omitempty"`
+	InitialDir       string   `json:"initialDir,omitempty"`
+	Tags             []string `json:"tags,omitempty"`
+	Color            string   `json:"color,omitempty"`
+	Favorite         bool     `json:"favorite,omitempty"`
+	JumpChain        []string `json:"jumpChain,omitempty"`
+	ForwardRuleIDs   []string `json:"forwardRuleIds,omitempty"`
+	ProxyProfileID   string   `json:"proxyProfileId,omitempty"`
+	ProxyCommand     string   `json:"proxyCommand,omitempty"`
+	SessionLogging   *bool    `json:"sessionLogging,omitempty"`
+	EngagementID     string   `json:"engagementId,omitempty"`
+	FQDN             string   `json:"fqdn,omitempty"`
+	Domain           string   `json:"domain,omitempty"`
+	SecondaryIPs     []string `json:"secondaryIps,omitempty"`
+	OS               string   `json:"os,omitempty"`
+	Role             string   `json:"role,omitempty"`
+	CompromiseStatus string   `json:"compromiseStatus,omitempty"`
+	ZoneID           string   `json:"zoneId,omitempty"`
+	SummaryNote      string   `json:"summaryNote,omitempty"`
+	AssetOnly        bool     `json:"assetOnly,omitempty"`
 }
 
 // GroupDefaults holds inheritable connection settings for a host group (F-01, F-10, F-14, F-21).
@@ -612,6 +621,9 @@ type VaultPayload struct {
 	Quickhacks      []QuickhackItem          `json:"quickhacks,omitempty"`
 	DeckPinouts     []BoardPinoutProfile     `json:"deckPinouts,omitempty"`
 	CustomWordlists []WebReconWordlistRecord `json:"customWordlists,omitempty"`
+	TopologyZones   []TopologyZone           `json:"topologyZones,omitempty"`
+	TopologyEdges   []TopologyEdge           `json:"topologyEdges,omitempty"`
+	TopologyLayouts []TopologyLayout         `json:"topologyLayouts,omitempty"`
 }
 
 // RemoteEditStatus defines the synchronization status of a remote edited file (F-28).

@@ -316,3 +316,143 @@ func TestNmap_ImportAliveCheck_F39(t *testing.T) {
 		t.Errorf("expected alive-check tag on host %s, got tags: %v", h1.Label, h1.Tags)
 	}
 }
+
+func TestNmap_TwoStageDiscoveryThenPortScanEnrichmentAndTopology_F39_F37(t *testing.T) {
+	discoveryXML := `<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sn 172.16.20.0/24" version="7.94">
+  <host>
+    <status state="up" reason="echo-reply"/>
+    <address addr="172.16.20.10" addrtype="ipv4"/>
+    <hostnames><hostname name="DC01.corp.local" type="PTR"/></hostnames>
+  </host>
+  <host>
+    <status state="up" reason="echo-reply"/>
+    <address addr="172.16.20.20" addrtype="ipv4"/>
+    <hostnames><hostname name="web02.corp.local" type="PTR"/></hostnames>
+  </host>
+</nmaprun>`
+
+	portScanXML := `<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sV -sC 172.16.20.10 172.16.20.20" version="7.94">
+  <host>
+    <status state="up" reason="syn-ack"/>
+    <address addr="172.16.20.10" addrtype="ipv4"/>
+    <hostnames><hostname name="DC01.corp.local" type="PTR"/></hostnames>
+    <ports>
+      <port protocol="tcp" portid="88"><state state="open" reason="syn-ack"/><service name="kerberos-sec"/></port>
+      <port protocol="tcp" portid="389"><state state="open" reason="syn-ack"/><service name="ldap" product="Microsoft Windows Active Directory LDAP"/><script id="ldap-rootdse" output="defaultNamingContext: DC=corp,DC=local"/></port>
+    </ports>
+    <os><osmatch name="Microsoft Windows Server 2022" accuracy="98"/></os>
+  </host>
+  <host>
+    <status state="up" reason="syn-ack"/>
+    <address addr="172.16.20.20" addrtype="ipv4"/>
+    <hostnames><hostname name="web02.corp.local" type="PTR"/></hostnames>
+    <ports>
+      <port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/><service name="ssh" product="OpenSSH" version="8.9p1 Ubuntu"/></port>
+      <port protocol="tcp" portid="443"><state state="open" reason="syn-ack"/><service name="https" product="nginx" version="1.24"/></port>
+    </ports>
+    <os><osmatch name="Linux 5.15" accuracy="95"/></os>
+  </host>
+</nmaprun>`
+
+	payload := &core.VaultPayload{
+		Hosts: []core.HostRecord{
+			{ID: "pivot-1", Label: "DMZ Web Pivot", Address: "10.10.10.15", Role: "pivot", OS: "linux", EngagementID: "eng-ad"},
+		},
+	}
+
+	// Stage 1: Alive Check via pivot into auto-created zone
+	stage1Parsed, err := core.ParseNmapXML([]byte(discoveryXML))
+	if err != nil {
+		t.Fatalf("ParseNmapXML stage 1 failed: %v", err)
+	}
+	sum1, err := core.ImportNmapScan(payload, stage1Parsed, core.NmapImportOptions{
+		EngagementID:      "eng-ad",
+		CreateHostRecords: true,
+		OnlyUpHosts:       true,
+		AutoCreateZone:    true,
+		NewZoneName:       "Internal AD",
+		NewZoneKind:       "ad_domain",
+		PivotHostID:       "pivot-1",
+		PivotEdgeLabel:    "ligolo0",
+		AutoDetectRoles:   true,
+	})
+	if err != nil {
+		t.Fatalf("ImportNmapScan stage 1 failed: %v", err)
+	}
+	if sum1.CreatedHosts != 2 || sum1.CreatedZones != 1 || sum1.CreatedEdges != 1 {
+		t.Fatalf("unexpected stage 1 summary: %+v", sum1)
+	}
+	if payload.TopologyZones[0].Name != "Internal AD" || payload.TopologyZones[0].Kind != core.TopologyZoneADDomain {
+		t.Errorf("unexpected auto-created zone: %+v", payload.TopologyZones[0])
+	}
+	if payload.TopologyEdges[0].TargetID != payload.TopologyZones[0].ID || payload.TopologyEdges[0].SourceID != "pivot-1" {
+		t.Errorf("expected deduplicated pivot->zone edge, got %+v", payload.TopologyEdges[0])
+	}
+	dcHost := payload.Hosts[1]
+	if !dcHost.AssetOnly || dcHost.CompromiseStatus != "discovered" || dcHost.Domain != "corp.local" || dcHost.Port != 0 {
+		t.Errorf("unexpected stage 1 DC host: %+v", dcHost)
+	}
+
+	// Manually set a custom role on web02 before Stage 2 to verify manual overrides are preserved
+	payload.Hosts[2].Role = "app"
+
+	// Stage 2: Port scan enriches existing hosts, removes alive-check, preserves manual role override
+	stage2Parsed, err := core.ParseNmapXML([]byte(portScanXML))
+	if err != nil {
+		t.Fatalf("ParseNmapXML stage 2 failed: %v", err)
+	}
+	if stage2Parsed.Hosts[0].SuggestedRole != "dc" || stage2Parsed.Hosts[0].SuggestedOS != "windows" {
+		t.Errorf("expected DC preview inference, got role=%q os=%q", stage2Parsed.Hosts[0].SuggestedRole, stage2Parsed.Hosts[0].SuggestedOS)
+	}
+
+	sum2, err := core.ImportNmapScan(payload, stage2Parsed, core.NmapImportOptions{
+		EngagementID:       "eng-ad",
+		CreateHostRecords:  true,
+		CreatePortFindings: true,
+		OnlyUpHosts:        true,
+		AutoCreateZone:     true,
+		PivotHostID:        "pivot-1",
+		AutoDetectRoles:    true,
+	})
+	if err != nil {
+		t.Fatalf("ImportNmapScan stage 2 failed: %v", err)
+	}
+	if sum2.CreatedHosts != 0 || sum2.UpdatedHosts != 2 || sum2.CreatedZones != 0 || sum2.CreatedEdges != 0 || sum2.CreatedPortFindings != 4 {
+		t.Fatalf("unexpected stage 2 summary: %+v", sum2)
+	}
+
+	dcAfter := payload.Hosts[1]
+	if dcAfter.Role != "dc" || dcAfter.OS != "windows" || !dcAfter.AssetOnly {
+		t.Errorf("expected enriched Windows DC asset-only host, got %+v", dcAfter)
+	}
+	for _, tag := range dcAfter.Tags {
+		if tag == "alive-check" {
+			t.Errorf("expected alive-check tag removed after stage 2 port scan, tags=%v", dcAfter.Tags)
+		}
+	}
+
+	webAfter := payload.Hosts[2]
+	if webAfter.Role != "app" {
+		t.Errorf("expected manual role 'app' preserved, got %q", webAfter.Role)
+	}
+	if webAfter.AssetOnly || webAfter.Port != 22 || webAfter.OS != "linux" {
+		t.Errorf("expected SSH-capable Linux host promoted from alive-check, got %+v", webAfter)
+	}
+
+	// Stage 2 re-import with upgraded version updates existing PortFinding instead of duplicating
+	upgradedXML := strings.Replace(portScanXML, `version="1.24"`, `version="1.26"`, 1)
+	upParsed, _ := core.ParseNmapXML([]byte(upgradedXML))
+	sum3, err := core.ImportNmapScan(payload, upParsed, core.NmapImportOptions{
+		EngagementID:       "eng-ad",
+		CreatePortFindings: true,
+		OnlyUpHosts:        true,
+	})
+	if err != nil {
+		t.Fatalf("ImportNmapScan stage 2 re-import failed: %v", err)
+	}
+	if sum3.CreatedPortFindings != 0 || sum3.UpdatedPortFindings != 1 {
+		t.Errorf("expected 0 created and 1 updated port finding, got %+v", sum3)
+	}
+}

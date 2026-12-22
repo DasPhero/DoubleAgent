@@ -138,7 +138,7 @@ Jedes Feature hat ein prüfbares Akzeptanzkriterium; der Coding Agent darf ein F
 | F-29 | Datei-Sync | v1 | Vault über Google Drive/Syncthing; Konflikt wird erkannt und gemerged |
 | F-30 | Import PuTTY / Termius | v1 | Import von PuTTY (Registry / .reg / Sessions) und Termius (JSON / CSV); Hosts, Keys, Gruppen, Tunnel übernommen |
 | F-31 | Raw TCP Socket & Listener | v1 | Raw-TCP-Client mit Line-Buffering & Local-Echo (HTTP/Redis/SMTP); Inbound-TCP-Listener zum Fangen von Reverse Shells mit automatischem Terminal-Tab |
-| F-37 | Netzwerkkarte | v1 | Hosts, Subnetze und konfigurierte Tunnel/Jumps als Graph (react-flow); Visualisierung |
+| F-37 | Netzwerkkarte & Topologie-Modellierung | v1 | Hosts, benannte Zonen (DMZ/AD/Internal/Cloud/MGMT/Isolated), Rollen/OS/Domain/Multi-IP/Ports, konfigurierte & manuelle Tunnel/Jumps/Pivots/AD-Trusts als Graph (`react-flow`), Pfad-Tracing & SVG/PNG/Mermaid-Export (`ADR-0014`) |
 | F-41 | WinRM Client (PowerShell Remoting) | v1 | WinRM Management für Windows Hosts (Port 5985/5986, NTLM/Kerberos/Pass-the-Hash, Evil-WinRM Parität) |
 | F-42 | API Tester & HTTP Repeater View | v1 | Pentest-Modul: Go-seitiger HTTP/Raw-Repeater mit Pivot/SOCKS5-Routing, Vault-Secret-Injektion, Environments, Inspector/Diff, gedrosseltem Parameter-Replay, Hex-Body-Mode und Evidence-Export |
 | F-43 | Binary / Hex Payload Runner | v1 | Pentest-Modul: Non-PTY `os/exec` / SSH-Exec Raw-Byte-Runner für beliebige Hex-Payloads (`0x00–0xFF`), Hex-Dump-Viewer sowie HTTP-API/Raw-TCP-Bridge |
