@@ -34,8 +34,14 @@ export const TopologyZoneNode: React.FC<NodeProps<TopologyZoneNodeData>> = ({ da
         title="Connect Pivot / Firewall / Trust into Zone"
       />
 
+      <div className="topo-zone-corner tl" aria-hidden="true" />
+      <div className="topo-zone-corner tr" aria-hidden="true" />
+      <div className="topo-zone-corner bl" aria-hidden="true" />
+      <div className="topo-zone-corner br" aria-hidden="true" />
+
       <div className="topo-zone-header">
         <div className="topo-zone-title-cluster">
+          <span className="topo-zone-hazard" aria-hidden="true">{'///'}</span>
           <span className="topo-zone-kind-badge">
             <CyberIcon name={meta.icon} size={11} />
             <span>{meta.shortLabel}</span>

@@ -11,6 +11,7 @@ The **Network Topology Map (`F-37`)** lets you model complete operational networ
 Open **Network Topology Map** from the toolbar or Command Palette (`Ctrl+K`).
 
 - **Scope Switch:** Toggle between **`ENG: <name>`** (active Engagement only) and **`ALL VAULT`**.
+- **Navigation (`TOUCHPAD` / `MOUSE`):** Defaults to **`TOUCHPAD`** mode (2-finger swipe pans freely across the canvas; pinch or `Ctrl+scroll` zooms smoothly around the cursor; scrolling inside the right Inspector drawer stays local). Click the **`TOUCHPAD`** button in the toolbar to switch to classic **`MOUSE`** mode (scroll wheel zooms, click-drag pans); preference persists locally.
 - **Zones (`+ ZONE` or `FROM SCOPE`):**
   - Click **`+ ZONE`** to create named segments (`External / Attacker`, `DMZ / Edge`, `Internal LAN`, `AD Domain / Forest`, `Management / Admin`, `Cloud / VPC`, `Isolated / OT / Tier 0`) with `CIDR`, `AD / DNS Domain`, `VLAN`, and notes.
   - Click **`FROM SCOPE`** to auto-generate zones directly from your active Engagement's `ScopeRanges` and auto-assign matching unzoned hosts by longest-prefix CIDR match.

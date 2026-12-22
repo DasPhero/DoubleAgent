@@ -62,15 +62,15 @@ export const COMPROMISE_META: Record<
 
 export const EDGE_KIND_META: Record<
   TopologyEdgeKind,
-  { label: string; stroke: string; dash?: string; animated?: boolean }
+  { label: string; stroke: string; markerColor: string; dash?: string; animated?: boolean }
 > = {
-  reachable_via: { label: 'Reachable Via', stroke: 'var(--accent-bright)', dash: '6,4', animated: true },
-  pivot: { label: 'Pivot / Route', stroke: 'var(--hud-amber)', dash: '5,4', animated: true },
-  firewall_allow: { label: 'Firewall Allow', stroke: 'var(--accent-text)', dash: '3,4', animated: false },
-  ad_trust: { label: 'AD Trust', stroke: 'var(--hud-amber)', animated: false },
-  lateral_path: { label: 'Lateral Path', stroke: 'var(--text-main)', dash: '8,4', animated: true },
-  dependency: { label: 'Dependency', stroke: 'var(--text-muted)', dash: '2,3', animated: false },
-  info: { label: 'Note / Link', stroke: 'var(--border-accent)', animated: false },
+  reachable_via: { label: 'Reachable Via', stroke: 'var(--accent-bright)', markerColor: '#2dd4bf', dash: '6,4', animated: true },
+  pivot: { label: 'Pivot / Route', stroke: 'var(--hud-amber)', markerColor: '#ffaa00', dash: '5,4', animated: true },
+  firewall_allow: { label: 'Firewall Allow', stroke: 'var(--hud-cyan)', markerColor: '#00f0ff', dash: '3,4', animated: false },
+  ad_trust: { label: 'AD Trust', stroke: 'var(--hud-amber)', markerColor: '#ffaa00', animated: false },
+  lateral_path: { label: 'Lateral Path', stroke: 'var(--hud-crimson)', markerColor: '#ff003c', dash: '8,4', animated: true },
+  dependency: { label: 'Dependency', stroke: 'var(--text-muted)', markerColor: '#94a3b8', dash: '2,3', animated: false },
+  info: { label: 'Note / Link', stroke: 'var(--border-accent)', markerColor: '#5eead4', animated: false },
 };
 
 export function getRoleIconName(role?: HostRole): CyberIconName {

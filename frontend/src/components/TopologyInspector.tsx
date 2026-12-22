@@ -232,7 +232,7 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
     const meta = ZONE_KIND_META[selectedZone.kind] || ZONE_KIND_META.internal;
 
     return (
-      <aside className="network-map-inspector" role="complementary" aria-label={`Zone Details for ${selectedZone.name}`}>
+      <aside className="network-map-inspector nowheel" role="complementary" aria-label={`Zone Details for ${selectedZone.name}`}>
         <div className="inspector-header">
           <div className="inspector-title-row">
             <CyberIcon name={meta.icon} size={15} />
@@ -351,7 +351,7 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
   // --- EDGE INSPECTOR ---
   if (selectedEdge && !selectedHost) {
     return (
-      <aside className="network-map-inspector" role="complementary" aria-label="Topology Link Details">
+      <aside className="network-map-inspector nowheel" role="complementary" aria-label="Topology Link Details">
         <div className="inspector-header">
           <div className="inspector-title-row">
             <CyberIcon name="route" size={15} />
@@ -464,7 +464,7 @@ export const TopologyInspector: React.FC<TopologyInspectorProps> = ({
     : undefined;
 
   return (
-    <aside className="network-map-inspector" role="complementary" aria-label={`Host Details for ${selectedHost.label}`}>
+    <aside className="network-map-inspector nowheel" role="complementary" aria-label={`Host Details for ${selectedHost.label}`}>
       <div className="inspector-header">
         <div className="inspector-title-row">
           <CyberIcon name={getRoleIconName(selectedHost.role)} size={15} />

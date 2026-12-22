@@ -84,7 +84,26 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
 
   afterEach(() => {
     globalThis.ResizeObserver = originalRO;
+    window.localStorage.removeItem('da-topo-nav-mode');
     delete (window as unknown as { go?: unknown }).go;
+  });
+
+  it('defaults to TOUCHPAD navigation mode, toggles to MOUSE, and persists in localStorage (F-37)', async () => {
+    render(
+      <NetworkMapView
+        hosts={sampleHosts}
+        groups={[]}
+        activeEngagementId="eng-1"
+        activeEngagementName="ACME AD"
+      />
+    );
+
+    const navBtn = await screen.findByRole('button', { name: 'Toggle Touchpad or Mouse Navigation' });
+    expect(navBtn.textContent).toContain('TOUCHPAD');
+
+    fireEvent.click(navBtn);
+    expect(navBtn.textContent).toContain('MOUSE');
+    expect(window.localStorage.getItem('da-topo-nav-mode')).toBe('mouse');
   });
 
   it('renders zones, asset-only DC without :22, inspector tabs, zone creation, manual port add, and Mermaid evidence export', async () => {

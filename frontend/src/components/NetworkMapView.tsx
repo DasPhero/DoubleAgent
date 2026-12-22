@@ -11,7 +11,9 @@ import ReactFlow, {
   MiniMap,
   type Node,
   type NodeProps,
+  PanOnScrollMode,
   Position,
+  type ReactFlowInstance,
   useEdgesState,
   useNodesState,
 } from 'reactflow';
@@ -145,6 +147,11 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data,
 
       <div className="topo-node-header">
         <div className="topo-node-title-group">
+          <span
+            className="topo-color-strip"
+            style={{ backgroundColor: data.color || data.groupColor || 'var(--accent-bright)' }}
+            aria-hidden="true"
+          />
           <span className="topo-role-icon-wrap" title={roleMeta ? `Role: ${roleMeta.label}` : 'Host'}>
             <CyberIcon name={getRoleIconName(data.role)} size={13} />
           </span>
@@ -517,9 +524,95 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
 
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [navMode, setNavMode] = useState<'touchpad' | 'mouse'>(() => {
+    try {
+      return window.localStorage.getItem('da-topo-nav-mode') === 'mouse' ? 'mouse' : 'touchpad';
+    } catch {
+      return 'touchpad';
+    }
+  });
 
+  const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
+  const canvasWrapRef = useRef<HTMLDivElement | null>(null);
   const dragStartPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const effectiveEngId = scopeMode === 'eng' ? activeEngagementId || '' : '';
+
+  const toggleNavMode = useCallback(() => {
+    setNavMode((prev) => {
+      const next = prev === 'touchpad' ? 'mouse' : 'touchpad';
+      try {
+        window.localStorage.setItem('da-topo-nav-mode', next);
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
+
+  // Cursor-anchored touchpad pinch-to-zoom (Ctrl+Wheel) & WebKit gesture fallback
+  useEffect(() => {
+    const el = canvasWrapRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      const target = e.target;
+      if (target instanceof Element && target.closest('.nowheel, .network-map-inspector')) return;
+      const inst = rfInstanceRef.current;
+      if (!inst) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const vp = inst.getViewport();
+      const factor = Math.abs(e.deltaY) < 40 ? Math.exp(-e.deltaY * 0.01) : Math.exp(-Math.sign(e.deltaY) * 0.14);
+      const nextZoom = Math.min(2.5, Math.max(0.15, vp.zoom * factor));
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const scaleRatio = nextZoom / vp.zoom;
+      const nextX = cx - (cx - vp.x) * scaleRatio;
+      const nextY = cy - (cy - vp.y) * scaleRatio;
+      inst.setViewport({ x: nextX, y: nextY, zoom: nextZoom });
+    };
+
+    let gestureBaseZoom = 1;
+    let gestureAnchor = { x: 0, y: 0 };
+    const handleGestureStart = (ev: Event) => {
+      const target = ev.target;
+      if (target instanceof Element && target.closest('.nowheel, .network-map-inspector')) return;
+      const inst = rfInstanceRef.current;
+      if (!inst) return;
+      ev.preventDefault();
+      const vp = inst.getViewport();
+      const rect = el.getBoundingClientRect();
+      gestureBaseZoom = vp.zoom;
+      gestureAnchor = { x: rect.width / 2, y: rect.height / 2 };
+    };
+    const handleGestureChange = (ev: Event) => {
+      const target = ev.target;
+      if (target instanceof Element && target.closest('.nowheel, .network-map-inspector')) return;
+      const inst = rfInstanceRef.current;
+      if (!inst) return;
+      const scale = (ev as unknown as { scale?: number }).scale;
+      if (!scale || !Number.isFinite(scale)) return;
+      ev.preventDefault();
+      const vp = inst.getViewport();
+      const nextZoom = Math.min(2.5, Math.max(0.15, gestureBaseZoom * scale));
+      const scaleRatio = nextZoom / vp.zoom;
+      const nextX = gestureAnchor.x - (gestureAnchor.x - vp.x) * scaleRatio;
+      const nextY = gestureAnchor.y - (gestureAnchor.y - vp.y) * scaleRatio;
+      inst.setViewport({ x: nextX, y: nextY, zoom: nextZoom });
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false, capture: true });
+    el.addEventListener('gesturestart', handleGestureStart, { passive: false });
+    el.addEventListener('gesturechange', handleGestureChange, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheel, { capture: true });
+      el.removeEventListener('gesturestart', handleGestureStart);
+      el.removeEventListener('gesturechange', handleGestureChange);
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -838,8 +931,12 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
               target: hopNodeId,
               animated: true,
               label: `Hop #${idx + 1}`,
-              style: { stroke: 'var(--hud-amber)', strokeWidth: 2, strokeDasharray: '6,4' },
-              markerEnd: { type: MarkerType.ArrowClosed },
+              labelStyle: { fill: '#fde68a', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
+              labelBgStyle: { fill: '#0b101d', fillOpacity: 0.94, stroke: '#ffaa00', strokeWidth: 1 },
+              labelBgPadding: [6, 3],
+              labelBgBorderRadius: 2,
+              style: { stroke: '#ffaa00', strokeWidth: 2, strokeDasharray: '6,4' },
+              markerEnd: { type: MarkerType.ArrowClosed, color: '#ffaa00' },
               data: { edgeType: 'jump', kind: 'reachable_via' },
             });
             prevId = hopNodeId;
@@ -852,8 +949,12 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             target: h.id,
             animated: true,
             label: 'SSH Jump',
-            style: { stroke: 'var(--hud-amber)', strokeWidth: 2.2 },
-            markerEnd: { type: MarkerType.ArrowClosed },
+            labelStyle: { fill: '#fde68a', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
+            labelBgStyle: { fill: '#0b101d', fillOpacity: 0.94, stroke: '#ffaa00', strokeWidth: 1 },
+            labelBgPadding: [6, 3],
+            labelBgBorderRadius: 2,
+            style: { stroke: '#ffaa00', strokeWidth: 2.2 },
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#ffaa00' },
             data: { edgeType: 'jump', kind: 'reachable_via' },
           });
         }
@@ -867,10 +968,13 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             target: h.id,
             animated: isSessionActive,
             style: {
-              stroke: isSessionActive ? 'var(--accent-bright)' : 'color-mix(in srgb, var(--accent-bright) 38%, transparent)',
-              strokeWidth: isSessionActive ? 2.2 : 1.3,
+              stroke: isSessionActive ? 'var(--accent-bright)' : 'color-mix(in srgb, var(--accent-bright) 42%, transparent)',
+              strokeWidth: isSessionActive ? 2.4 : 1.4,
             },
-            markerEnd: { type: MarkerType.ArrowClosed },
+            markerEnd: {
+              type: MarkerType.ArrowClosed,
+              color: isSessionActive ? '#2dd4bf' : 'rgba(45, 212, 191, 0.45)',
+            },
             data: { edgeType: 'direct' },
           });
         }
@@ -885,10 +989,12 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           target: h.id,
           animated: true,
           label: formatTunnelRoute(tun, h.label),
-          labelStyle: { fill: 'var(--text-main)', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
-          labelBgStyle: { fill: 'var(--bg-card)', fillOpacity: 0.94, stroke: 'var(--accent-bright)', strokeWidth: 1 },
-          style: { stroke: 'var(--accent-bright)', strokeWidth: 2.2, strokeDasharray: '4,4' },
-          markerEnd: { type: MarkerType.ArrowClosed },
+          labelStyle: { fill: '#f9a8d4', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
+          labelBgStyle: { fill: '#0b101d', fillOpacity: 0.96, stroke: '#ec4899', strokeWidth: 1.2 },
+          labelBgPadding: [8, 4],
+          labelBgBorderRadius: 2,
+          style: { stroke: '#ec4899', strokeWidth: 2.3, strokeDasharray: '4,4' },
+          markerEnd: { type: MarkerType.ArrowClosed, color: '#ec4899' },
           data: { edgeType: 'tunnel' },
         });
       }
@@ -913,10 +1019,12 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             target: zMatch.id,
             animated: r.status === 'running',
             label: `${r.tool || r.kind}: ${sub}`,
-            labelStyle: { fill: 'var(--hud-amber)', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
-            labelBgStyle: { fill: 'var(--bg-card)', fillOpacity: 0.94, stroke: 'var(--hud-amber)', strokeWidth: 1 },
-            style: { stroke: 'var(--hud-amber)', strokeWidth: 2, strokeDasharray: '5,4' },
-            markerEnd: { type: MarkerType.ArrowClosed },
+            labelStyle: { fill: '#fde68a', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
+            labelBgStyle: { fill: '#0b101d', fillOpacity: 0.95, stroke: '#ffaa00', strokeWidth: 1 },
+            labelBgPadding: [6, 3],
+            labelBgBorderRadius: 2,
+            style: { stroke: '#ffaa00', strokeWidth: 2.2, strokeDasharray: '5,4' },
+            markerEnd: { type: MarkerType.ArrowClosed, color: '#ffaa00' },
             data: { edgeType: 'pivot', kind: 'pivot' },
           });
         }
@@ -936,12 +1044,12 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
         label: lbl,
         selected: selectedEdgeId === me.id,
         labelStyle: { fill: 'var(--text-main)', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
-        labelBgStyle: { fill: 'var(--bg-card)', fillOpacity: 0.95, stroke: meta.stroke, strokeWidth: 1 },
+        labelBgStyle: { fill: '#0b101d', fillOpacity: 0.95, stroke: meta.stroke, strokeWidth: 1 },
         labelBgPadding: [6, 3],
-        labelBgBorderRadius: 3,
+        labelBgBorderRadius: 2,
         style: { stroke: meta.stroke, strokeWidth: 2, strokeDasharray: meta.dash },
-        markerEnd: { type: MarkerType.ArrowClosed },
-        markerStart: me.bidirectional ? { type: MarkerType.ArrowClosed } : undefined,
+        markerEnd: { type: MarkerType.ArrowClosed, color: meta.markerColor },
+        markerStart: me.bidirectional ? { type: MarkerType.ArrowClosed, color: meta.markerColor } : undefined,
         data: { edgeType: 'modeled', edgeId: me.id, kind: me.kind },
       });
     }
@@ -1330,6 +1438,20 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
             <option value="subnets">Subnet Clusters</option>
             <option value="grid">Grid Array</option>
           </select>
+          <button
+            type="button"
+            className={`topo-toolbar-btn ${navMode === 'touchpad' ? 'is-active' : ''}`}
+            aria-label="Toggle Touchpad or Mouse Navigation"
+            title={
+              navMode === 'touchpad'
+                ? 'Touchpad mode: 2-finger swipe pans, pinch / Ctrl+scroll zooms'
+                : 'Mouse mode: wheel zooms, drag pans'
+            }
+            onClick={toggleNavMode}
+          >
+            <CyberIcon name={navMode === 'touchpad' ? 'swap' : 'target'} size={12} />
+            {navMode === 'touchpad' ? 'TOUCHPAD' : 'MOUSE'}
+          </button>
         </div>
 
         <div className="network-map-stats">
@@ -1473,10 +1595,13 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       )}
 
       {/* Main Canvas */}
-      <div className="network-map-canvas-container">
+      <div className="network-map-canvas-container" ref={canvasWrapRef}>
         <ReactFlow
           nodes={nodes}
           edges={edges}
+          onInit={(inst) => {
+            rfInstanceRef.current = inst;
+          }}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onNodeClick={onNodeClick}
@@ -1485,15 +1610,34 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           onNodeDragStop={onNodeDragStop}
           onConnect={onConnect}
           nodeTypes={nodeTypes}
+          panOnScroll={navMode === 'touchpad'}
+          panOnScrollMode={PanOnScrollMode.Free}
+          panOnScrollSpeed={0.9}
+          zoomOnScroll={navMode === 'mouse'}
+          zoomOnPinch={true}
+          panOnDrag={true}
           fitView
           fitViewOptions={{ padding: 0.2 }}
           minZoom={0.15}
           maxZoom={2.5}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} className="network-map-flow-bg" />
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} className="network-map-flow-bg" />
           <Controls className="network-map-flow-controls" showInteractive={false} />
-          <MiniMap className="network-map-minimap" />
+          <MiniMap
+            className="network-map-minimap"
+            maskColor="rgba(4, 8, 15, 0.78)"
+            nodeColor={(n) => {
+              if (n.type === 'clientNode') return 'var(--accent-bright)';
+              if (n.type === 'zoneNode') return 'rgba(148, 163, 184, 0.22)';
+              const d = n.data as TopologyNodeData;
+              if (d.status === 'active') return '#10b981';
+              if (d.status === 'tunnel') return '#ec4899';
+              if (d.compromiseStatus === 'owned' || d.compromiseStatus === 'privileged') return '#ff003c';
+              if (d.compromiseStatus === 'foothold') return '#ffaa00';
+              return '#475569';
+            }}
+          />
         </ReactFlow>
 
         <TopologyInspector
