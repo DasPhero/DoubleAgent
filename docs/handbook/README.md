@@ -30,7 +30,7 @@ Highlighting text in any terminal session displays four quick-save targets:
 ## Current Capabilities (`M0`, `M1-1`, `M1-2`, `M1-3`, `F-08`, `F-10`, `F-12`, `F-13`, `F-14`, `F-15`, `F-16`, `F-17`, `F-18`, `F-19`, `F-20`, `F-21`, `F-23`, `F-24`, `F-26`, `F-27`, `F-28`, `F-29`, `F-30`, `F-31`, `F-32`, `F-33`, `F-36`, `F-37`, `F-38`, `F-39`, `F-40`, `F-41`, `F-49`, & `F-50`)
 
 - **Cyberdeck — Signal & Hardware Ops (`F-50`)** *(Full walkthrough: [F50-CYBERDECK-GUIDE.md](F50-CYBERDECK-GUIDE.md) · Technical architecture: [F50-CYBERDECK-ARCHITECTURE.md](../tech/F50-CYBERDECK-ARCHITECTURE.md))*:
-  - Open via **Terminals ▾ → Cyberdeck // Signal & Hardware Ops**, **Recon & Exploit ▾ → Cyberdeck // Signal & Hardware Ops**, or `Ctrl+K` (`cyberdeck` / `quickhack` / `signal`).
+  - Open via **Recon & Exploit ▾ → Cyberdeck // Signal & Hardware Ops** or `Ctrl+K` (`cyberdeck` / `quickhack` / `signal`).
   - **Open `DA-BRIDGE v1` Serial Protocol:** Connect an ESP32, ESP32-C6, ESP8266, or RP2040 board running `firmware/da-deck/` over USB-Serial (or select **SIMULATE** to test workflows offline without hardware attached). Works both locally and transparently over **`F-49` Remote Daemon Mode**.
   - **Quickhack Library & Briefing Panel:** Browse built-in and Vault-saved quickhacks on the left (`↑`/`↓` keyboard navigation, category filters, status LEDs). Inspect technical specs, **How It Works**, and **Setup & Wiring** instructions in the **BRIEFING** tab on the right.
   - **Microsecond Pulse Timing Analyzer & Diff:** Capture live 38 kHz IR pulses (with automatic NEC decoding), inspect exact mark/space microsecond timings, zoom/pan, compare any two captures via **Pulse Diff**, transmit live replays, or save captures as reusable quickhacks in the encrypted Vault.

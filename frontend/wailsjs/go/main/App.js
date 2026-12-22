@@ -54,6 +54,10 @@ export function BrowseFirmwareFile() {
   return window['go']['main']['App']['BrowseFirmwareFile']();
 }
 
+export function BrowseWebReconWordlistFile() {
+  return window['go']['main']['App']['BrowseWebReconWordlistFile']();
+}
+
 export function BuildCyberdeckBitMatrix(arg1, arg2, arg3) {
   return window['go']['main']['App']['BuildCyberdeckBitMatrix'](arg1, arg2, arg3);
 }
@@ -270,6 +274,18 @@ export function DeleteTotpRecord(arg1) {
   return window['go']['main']['App']['DeleteTotpRecord'](arg1);
 }
 
+export function DeleteWebReconScan(arg1) {
+  return window['go']['main']['App']['DeleteWebReconScan'](arg1);
+}
+
+export function DeleteWebReconWordlist(arg1) {
+  return window['go']['main']['App']['DeleteWebReconWordlist'](arg1);
+}
+
+export function DeleteWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['DeleteWebSpiderCrawl'](arg1);
+}
+
 export function DeleteWinrmProfile(arg1) {
   return window['go']['main']['App']['DeleteWinrmProfile'](arg1);
 }
@@ -416,6 +432,10 @@ export function ExportSprayList(arg1) {
 
 export function ExportTotpTokens(arg1) {
   return window['go']['main']['App']['ExportTotpTokens'](arg1);
+}
+
+export function ExportWebReconCommand(arg1, arg2) {
+  return window['go']['main']['App']['ExportWebReconCommand'](arg1, arg2);
 }
 
 export function ExtractCyberdeckLogicChannelToSignal(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
@@ -636,6 +656,14 @@ export function GetVaultSummary() {
 
 export function GetVaultSyncInfo() {
   return window['go']['main']['App']['GetVaultSyncInfo']();
+}
+
+export function GetWebReconScan(arg1) {
+  return window['go']['main']['App']['GetWebReconScan'](arg1);
+}
+
+export function GetWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['GetWebSpiderCrawl'](arg1);
 }
 
 export function HasSessionSudoPassword(arg1) {
@@ -874,6 +902,10 @@ export function ListReportTemplates() {
   return window['go']['main']['App']['ListReportTemplates']();
 }
 
+export function ListSavedWebReconWordlists(arg1) {
+  return window['go']['main']['App']['ListSavedWebReconWordlists'](arg1);
+}
+
 export function ListSdrDecodedPackets() {
   return window['go']['main']['App']['ListSdrDecodedPackets']();
 }
@@ -904,6 +936,18 @@ export function ListSnippetsFromFile() {
 
 export function ListTotpRecords() {
   return window['go']['main']['App']['ListTotpRecords']();
+}
+
+export function ListWebReconScans() {
+  return window['go']['main']['App']['ListWebReconScans']();
+}
+
+export function ListWebReconWordlists() {
+  return window['go']['main']['App']['ListWebReconWordlists']();
+}
+
+export function ListWebSpiderCrawls() {
+  return window['go']['main']['App']['ListWebSpiderCrawls']();
 }
 
 export function ListWinrmProfileSummaries() {
@@ -976,6 +1020,14 @@ export function ParseRouteProbeTargets(arg1) {
 
 export function ParseTermiusContent(arg1) {
   return window['go']['main']['App']['ParseTermiusContent'](arg1);
+}
+
+export function PauseWebReconScan(arg1) {
+  return window['go']['main']['App']['PauseWebReconScan'](arg1);
+}
+
+export function PauseWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['PauseWebSpiderCrawl'](arg1);
 }
 
 export function PreviewHexPayload(arg1) {
@@ -1060,6 +1112,14 @@ export function ResolveSnippetTemplate(arg1, arg2, arg3) {
 
 export function ResolveVaultConflicts(arg1, arg2) {
   return window['go']['main']['App']['ResolveVaultConflicts'](arg1, arg2);
+}
+
+export function ResumeWebReconScan(arg1) {
+  return window['go']['main']['App']['ResumeWebReconScan'](arg1);
+}
+
+export function ResumeWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['ResumeWebSpiderCrawl'](arg1);
 }
 
 export function RevealPathInExplorer(arg1) {
@@ -1238,8 +1298,16 @@ export function SaveSnippetToFile(arg1) {
   return window['go']['main']['App']['SaveSnippetToFile'](arg1);
 }
 
+export function SaveSpiderHarvestAsWordlist(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['SaveSpiderHarvestAsWordlist'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function SaveTotpRecord(arg1) {
   return window['go']['main']['App']['SaveTotpRecord'](arg1);
+}
+
+export function SaveWebReconWordlist(arg1) {
+  return window['go']['main']['App']['SaveWebReconWordlist'](arg1);
 }
 
 export function SaveWinrmProfile(arg1) {
@@ -1434,6 +1502,14 @@ export function StartSftpUpload(arg1, arg2, arg3) {
   return window['go']['main']['App']['StartSftpUpload'](arg1, arg2, arg3);
 }
 
+export function StartWebReconScan(arg1) {
+  return window['go']['main']['App']['StartWebReconScan'](arg1);
+}
+
+export function StartWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['StartWebSpiderCrawl'](arg1);
+}
+
 export function StopCyberdeckCapture() {
   return window['go']['main']['App']['StopCyberdeckCapture']();
 }
@@ -1484,6 +1560,14 @@ export function StopSdrSpectrum() {
 
 export function StopSessionLogging(arg1) {
   return window['go']['main']['App']['StopSessionLogging'](arg1);
+}
+
+export function StopWebReconScan(arg1) {
+  return window['go']['main']['App']['StopWebReconScan'](arg1);
+}
+
+export function StopWebSpiderCrawl(arg1) {
+  return window['go']['main']['App']['StopWebSpiderCrawl'](arg1);
 }
 
 export function SuggestFreeLocalPort(arg1) {
