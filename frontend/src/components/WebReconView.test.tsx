@@ -220,4 +220,26 @@ describe('WebReconView (F-51)', () => {
     expect(subdirInput.value).not.toContain('FUZZ');
     expect(screen.getByText(/GET https:\/\/corp\.local\/<word>/i)).toBeTruthy();
   });
+
+  it('matches default probe preview to input placeholder and only warns for non-empty URLs missing FUZZ', () => {
+    render(
+      <WebReconView
+        activeEngagementId="eng-1"
+        activeEngagementName="ACME Corp"
+        eventsOn={mockEventsOn}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /URL \/ FUZZ/i }));
+    const fuzzInput = screen.getByLabelText('TARGET URL (FUZZ MARKER)') as HTMLInputElement;
+    fireEvent.change(fuzzInput, { target: { value: '' } });
+
+    const previewStrip = document.querySelector('.webrecon-preview-strip');
+    expect(previewStrip?.textContent).toContain(`GET ${fuzzInput.placeholder}`);
+    expect(previewStrip?.classList.contains('is-warn')).toBe(false);
+
+    fireEvent.change(fuzzInput, { target: { value: 'https://target.local/api' } });
+    expect(previewStrip?.classList.contains('is-warn')).toBe(true);
+    expect(previewStrip?.textContent).toContain('GET https://target.local/api');
+  });
 });

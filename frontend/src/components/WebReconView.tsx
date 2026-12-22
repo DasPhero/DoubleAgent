@@ -839,7 +839,7 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
     const cleanTarget = target.trim();
     const cleanDomain = domain.trim();
     if (mode === 'subdir') {
-      const base = (cleanTarget || 'https://target.local').replace(/\/+$/, '');
+      const base = (cleanTarget || currentModeMeta.placeholder).replace(/\/+$/, '');
       const exts = parseExtList(extensionsText).map((e) => (e.startsWith('.') ? e : `.${e}`));
       const extras: string[] = [];
       if (exts.length > 0) extras.push(`extensions: ${exts.join(', ')}`);
@@ -851,7 +851,7 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
       };
     }
     if (mode === 'subdomain') {
-      const dom = cleanTarget || cleanDomain || 'corp.local';
+      const dom = cleanTarget || cleanDomain || currentModeMeta.placeholder;
       const resolverLabel = dnsServer.trim() ? `DNS ${dnsServer.trim()}` : 'System DNS';
       return {
         text: `DNS A / AAAA / CNAME  <word>.${dom}`,
@@ -860,12 +860,12 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
       };
     }
     if (mode === 'vhost') {
-      const ep = cleanTarget || 'https://10.10.10.15';
+      const ep = cleanTarget || currentModeMeta.placeholder;
       const dom = cleanDomain || 'corp.local';
       return {
         text: `${method} ${ep}   [Host: <word>.${dom}]`,
         note: 'rotates the HTTP Host header against the endpoint',
-        warn: !cleanDomain && /^\s*https?:\/\/\d+\.\d+\.\d+\.\d+/.test(ep),
+        warn: Boolean(cleanTarget) && !cleanDomain && /^\s*https?:\/\/\d+\.\d+\.\d+\.\d+/.test(cleanTarget),
       };
     }
     const fuzzLocations: string[] = [];
@@ -874,15 +874,19 @@ export const WebReconView: React.FC<WebReconViewProps> = ({
       fuzzLocations.push('Header');
     }
     if (body.includes('FUZZ')) fuzzLocations.push('Body');
+    const previewTarget = cleanTarget || currentModeMeta.placeholder;
+    const isExampleState = cleanTarget === '' && fuzzLocations.length === 0;
     return {
-      text: `${method} ${cleanTarget || 'https://target.local/?FUZZ=1'}`,
+      text: `${method} ${previewTarget}`,
       note:
         fuzzLocations.length > 0
           ? `replaces FUZZ in: ${fuzzLocations.join(' + ')}`
-          : 'Add FUZZ in the URL, a custom header, or the request body',
-      warn: fuzzLocations.length === 0,
+          : isExampleState
+            ? 'Example probe — place FUZZ in the URL, a header, or the body'
+            : 'Add FUZZ in the URL, a custom header, or the request body',
+      warn: cleanTarget !== '' && fuzzLocations.length === 0,
     };
-  }, [body, dnsServer, domain, extensionsText, headers, method, mode, recursion, recursionDepth, target]);
+  }, [body, currentModeMeta.placeholder, dnsServer, domain, extensionsText, headers, method, mode, recursion, recursionDepth, target]);
 
   return (
     <section className="webrecon-view" aria-label="Web Recon and Fuzzer">
