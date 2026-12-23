@@ -734,6 +734,35 @@ func MergeVaultPayloads(local, remote core.VaultPayload) (core.VaultPayload, cor
 		&report,
 	)
 
+	// 21. ReportDrafts, TimelineEntries, CleanupItems (F-18, F-30)
+	merged.ReportDrafts = mergeSliceByID(
+		local.ReportDrafts,
+		remote.ReportDrafts,
+		func(v core.ReportDraft) string { return v.ID },
+		func(v core.ReportDraft) string { return fmt.Sprintf("Report Draft %s", v.EngagementID) },
+		func(v core.ReportDraft) string { return fmt.Sprintf("Risk %s, Exec %d chars", v.OverallRiskRating, len(v.ExecutiveSummary)) },
+		"report_draft",
+		&report,
+	)
+	merged.TimelineEntries = mergeSliceByID(
+		local.TimelineEntries,
+		remote.TimelineEntries,
+		func(v core.TimelineEntry) string { return v.ID },
+		func(v core.TimelineEntry) string { return v.Title },
+		func(v core.TimelineEntry) string { return fmt.Sprintf("%s @ %s", v.Kind, v.Timestamp.UTC().Format("2006-01-02 15:04")) },
+		"timeline_entry",
+		&report,
+	)
+	merged.CleanupItems = mergeSliceByID(
+		local.CleanupItems,
+		remote.CleanupItems,
+		func(v core.CleanupItem) string { return v.ID },
+		func(v core.CleanupItem) string { return v.Location },
+		func(v core.CleanupItem) string { return fmt.Sprintf("%s (%s)", v.Category, v.Status) },
+		"cleanup_item",
+		&report,
+	)
+
 	return ensureNonNilSlices(merged), report
 }
 
@@ -1304,6 +1333,36 @@ func ResolveVaultConflicts(local, remote core.VaultPayload, resolutions map[stri
 		resolutions,
 		func(v core.TopologyLayout) string { return v.ID },
 		func(v core.TopologyLayout) core.TopologyLayout {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			return v
+		},
+	)
+	resolved.ReportDrafts = resolveSliceConflictsByID(
+		resolved.ReportDrafts,
+		remote.ReportDrafts,
+		resolutions,
+		func(v core.ReportDraft) string { return v.ID },
+		func(v core.ReportDraft) core.ReportDraft {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			return v
+		},
+	)
+	resolved.TimelineEntries = resolveSliceConflictsByID(
+		resolved.TimelineEntries,
+		remote.TimelineEntries,
+		resolutions,
+		func(v core.TimelineEntry) string { return v.ID },
+		func(v core.TimelineEntry) core.TimelineEntry {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			return v
+		},
+	)
+	resolved.CleanupItems = resolveSliceConflictsByID(
+		resolved.CleanupItems,
+		remote.CleanupItems,
+		resolutions,
+		func(v core.CleanupItem) string { return v.ID },
+		func(v core.CleanupItem) core.CleanupItem {
 			v.ID = fmt.Sprintf("%s-synced", v.ID)
 			return v
 		},

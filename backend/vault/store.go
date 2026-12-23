@@ -790,6 +790,15 @@ func ensureNonNilSlices(p core.VaultPayload) core.VaultPayload {
 	if p.TopologyLayouts == nil {
 		p.TopologyLayouts = []core.TopologyLayout{}
 	}
+	if p.ReportDrafts == nil {
+		p.ReportDrafts = []core.ReportDraft{}
+	}
+	if p.TimelineEntries == nil {
+		p.TimelineEntries = []core.TimelineEntry{}
+	}
+	if p.CleanupItems == nil {
+		p.CleanupItems = []core.CleanupItem{}
+	}
 	return p
 }
 

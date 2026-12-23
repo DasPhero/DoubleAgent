@@ -23,6 +23,8 @@ export function AttachRemoteDaemonTLS(arg1:core.RemoteDaemonTLSRequest):Promise<
 
 export function AutoDetectSerial(arg1:string):Promise<core.SerialAutoDetectResult>;
 
+export function AutoDraftReportNarrative(arg1:string,arg2:string):Promise<core.ReportDraft>;
+
 export function AutoTrimCyberdeckCapture(arg1:core.SignalCapture):Promise<core.SignalCapture>;
 
 export function BroadcastInput(arg1:Array<string>,arg2:string):Promise<void>;
@@ -38,6 +40,10 @@ export function BuildCyberdeckMifareBlock0(arg1:string,arg2:string,arg3:string,a
 export function BuildPivotCommands(arg1:core.NetworkRoute,arg2:string):Promise<core.PivotCommandSet>;
 
 export function BuildWinrmCLICommand(arg1:core.WinrmProfile):Promise<string>;
+
+export function CalculateCVSSv31(arg1:core.CvssV31Input):Promise<core.CvssScoreResult>;
+
+export function CalculateCVSSv40(arg1:core.CvssV40Input):Promise<core.CvssScoreResult>;
 
 export function CancelApiExecution(arg1:string):Promise<boolean>;
 
@@ -88,6 +94,8 @@ export function DecodeCyberdeckSignalData(arg1:core.SignalCapture,arg2:boolean,a
 export function DeleteApiEnvironment(arg1:string):Promise<void>;
 
 export function DeleteApiRequest(arg1:string):Promise<void>;
+
+export function DeleteCleanupItem(arg1:string):Promise<void>;
 
 export function DeleteCredential(arg1:string):Promise<void>;
 
@@ -141,6 +149,8 @@ export function DeleteSnippetChainFromFile(arg1:string):Promise<void>;
 
 export function DeleteSnippetFromFile(arg1:string):Promise<void>;
 
+export function DeleteTimelineEntry(arg1:string):Promise<void>;
+
 export function DeleteTopologyEdge(arg1:string):Promise<void>;
 
 export function DeleteTopologyZone(arg1:string):Promise<void>;
@@ -190,6 +200,8 @@ export function EnableQuickUnlock():Promise<void>;
 export function EncodeCyberdeckMessage(arg1:core.EncodeMessageRequest):Promise<core.EncodeMessageResult>;
 
 export function EncodeCyberdeckWiegand(arg1:number,arg2:number,arg3:number):Promise<core.WiegandFrame>;
+
+export function EvaluateReportReadiness(arg1:string):Promise<core.ReportReadinessReport>;
 
 export function ExecuteApiAiChat(arg1:core.ApiAiChatRequest):Promise<core.ApiAiChatResult>;
 
@@ -319,6 +331,8 @@ export function GetRemoteDaemonStatus():Promise<core.RemoteDaemonStatus>;
 
 export function GetRemoteEditContent(arg1:string):Promise<string>;
 
+export function GetReportDraft(arg1:string):Promise<core.ReportDraft>;
+
 export function GetSdrStatus():Promise<core.SdrStatus>;
 
 export function GetSessionLogStatus(arg1:string):Promise<core.SessionLogStatus>;
@@ -415,6 +429,8 @@ export function ListApiRequests(arg1:string):Promise<Array<core.ApiRequestItem>>
 
 export function ListApiRoutes():Promise<Array<core.ApiRouteOption>>;
 
+export function ListCleanupItems(arg1:string):Promise<Array<core.CleanupItem>>;
+
 export function ListCredentials(arg1:string,arg2:string):Promise<Array<core.CredentialEntry>>;
 
 export function ListCyberdeckBoards():Promise<Array<core.BoardSpec>>;
@@ -485,6 +501,8 @@ export function ListSnippets():Promise<Array<core.Snippet>>;
 
 export function ListSnippetsFromFile():Promise<Array<core.Snippet>>;
 
+export function ListTimelineEntries(arg1:string):Promise<Array<core.TimelineEntry>>;
+
 export function ListTotpRecords():Promise<Array<core.TotpSummary>>;
 
 export function ListWebReconScans():Promise<Array<core.WebReconScanStatus>>;
@@ -536,6 +554,8 @@ export function PauseWebSpiderCrawl(arg1:string):Promise<core.WebSpiderStatus>;
 export function PreviewHexPayload(arg1:string):Promise<core.HexParsePreview>;
 
 export function PromoteEngagementToMultiTarget(arg1:string):Promise<core.Engagement>;
+
+export function PromoteEvidenceToFinding(arg1:string,arg2:string):Promise<core.FindingItem>;
 
 export function QuickStartLocalForward(arg1:string,arg2:string,arg3:number,arg4:number,arg5:boolean,arg6:string,arg7:string):Promise<core.QuickForwardResult>;
 
@@ -615,6 +635,8 @@ export function SaveApiEnvironment(arg1:core.ApiEnvironment):Promise<core.ApiEnv
 
 export function SaveApiRequest(arg1:core.ApiRequestItem):Promise<core.ApiRequestItem>;
 
+export function SaveCleanupItem(arg1:core.CleanupItem):Promise<core.CleanupItem>;
+
 export function SaveCredential(arg1:core.CredentialEntry):Promise<void>;
 
 export function SaveDeckPinoutProfile(arg1:core.BoardPinoutProfile):Promise<core.BoardPinoutProfile>;
@@ -657,6 +679,8 @@ export function SaveRemoteEditContent(arg1:string,arg2:string,arg3:boolean):Prom
 
 export function SaveRemoteEditContentWithSudo(arg1:string,arg2:string,arg3:string):Promise<core.RemoteEditResult>;
 
+export function SaveReportDraft(arg1:core.ReportDraft):Promise<core.ReportDraft>;
+
 export function SaveReportFileDialog(arg1:string,arg2:string):Promise<string>;
 
 export function SaveReportTemplateToFile(arg1:core.ReportTemplate):Promise<void>;
@@ -670,6 +694,8 @@ export function SaveSnippetChainToFile(arg1:core.SnippetChain):Promise<void>;
 export function SaveSnippetToFile(arg1:core.Snippet):Promise<void>;
 
 export function SaveSpiderHarvestAsWordlist(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<core.WebReconWordlistRecord>;
+
+export function SaveTimelineEntry(arg1:core.TimelineEntry):Promise<core.TimelineEntry>;
 
 export function SaveTopologyEdge(arg1:core.TopologyEdge):Promise<core.TopologyEdge>;
 

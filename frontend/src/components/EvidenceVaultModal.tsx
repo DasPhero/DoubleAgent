@@ -14,78 +14,11 @@ import {
 } from '../types/pentest';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { CyberIcon } from './CyberIcon';
+import { COMMON_MITRE_TECHNIQUES, computeCvssV31 } from '../utils/cvss';
+import type { CvssV31Input } from '../types/pentest';
 
-export const COMMON_MITRE_TECHNIQUES = [
-  'T1059.001 - Command and Scripting Interpreter: PowerShell',
-  'T1059.004 - Command and Scripting Interpreter: Unix Shell',
-  'T1003.001 - OS Credential Dumping: LSASS Memory',
-  'T1003.002 - OS Credential Dumping: Security Account Manager (SAM)',
-  'T1078.002 - Valid Accounts: Domain Accounts',
-  'T1078.003 - Valid Accounts: Local Accounts',
-  'T1021.002 - Remote Services: SMB/Windows Admin Shares',
-  'T1021.004 - Remote Services: SSH',
-  'T1021.006 - Remote Services: Windows Remote Management (WinRM)',
-  'T1558.003 - Steal or Forge Kerberos Tickets: Kerberoasting',
-  'T1558.004 - Steal or Forge Kerberos Tickets: AS-REP Roasting',
-  'T1574.009 - Hijack Execution Flow: Path Interception by Unquoted Path',
-  'T1548.003 - Abuse Elevation Control Mechanism: Sudo and Sudo Caching',
-  'T1190 - Exploit Public-Facing Application',
-  'T1552.005 - Unsecured Credentials: Cloud Instance Metadata API',
-  'T1046 - Network Service Discovery',
-  'T1110.003 - Brute Force: Password Spraying',
-  'T1068 - Exploitation for Privilege Escalation',
-];
-
-export interface CvssV31Input {
-  av: 'N' | 'A' | 'L' | 'P';
-  ac: 'L' | 'H';
-  pr: 'N' | 'L' | 'H';
-  ui: 'N' | 'R';
-  s: 'U' | 'C';
-  c: 'H' | 'L' | 'N';
-  i: 'H' | 'L' | 'N';
-  a: 'H' | 'L' | 'N';
-}
-
-export function computeCvssV31(m: CvssV31Input): { score: number; vector: string; severity: EvidenceSeverity } {
-  const avWeights = { N: 0.85, A: 0.62, L: 0.55, P: 0.2 };
-  const acWeights = { L: 0.77, H: 0.44 };
-  const prWeightsU = { N: 0.85, L: 0.62, H: 0.27 };
-  const prWeightsC = { N: 0.85, L: 0.68, H: 0.50 };
-  const uiWeights = { N: 0.85, R: 0.62 };
-  const impactWeights = { H: 0.56, L: 0.22, N: 0.0 };
-
-  const prWeight = m.s === 'U' ? prWeightsU[m.pr] : prWeightsC[m.pr];
-  const exploitability = 8.22 * avWeights[m.av] * acWeights[m.ac] * prWeight * uiWeights[m.ui];
-
-  const iss = 1.0 - (1.0 - impactWeights[m.c]) * (1.0 - impactWeights[m.i]) * (1.0 - impactWeights[m.a]);
-  let impact = 0;
-  if (m.s === 'U') {
-    impact = 6.42 * iss;
-  } else {
-    impact = 7.52 * (iss - 0.029) - 3.25 * Math.pow(iss - 0.02, 15);
-  }
-
-  let rawScore = 0;
-  if (impact <= 0) {
-    rawScore = 0;
-  } else if (m.s === 'U') {
-    rawScore = Math.min(impact + exploitability, 10);
-  } else {
-    rawScore = Math.min(1.08 * (impact + exploitability), 10);
-  }
-
-  const score = Math.round((Math.ceil(rawScore * 10) / 10) * 10) / 10;
-  const vector = `CVSS:3.1/AV:${m.av}/AC:${m.ac}/PR:${m.pr}/UI:${m.ui}/S:${m.s}/C:${m.c}/I:${m.i}/A:${m.a}`;
-
-  let severity: EvidenceSeverity = 'info';
-  if (score >= 9.0) severity = 'critical';
-  else if (score >= 7.0) severity = 'high';
-  else if (score >= 4.0) severity = 'medium';
-  else if (score > 0) severity = 'low';
-
-  return { score, vector, severity };
-}
+export { COMMON_MITRE_TECHNIQUES, computeCvssV31 };
+export type { CvssV31Input };
 
 export interface HostOption {
   id: string;
@@ -99,6 +32,7 @@ interface EvidenceVaultModalProps {
   hosts: HostOption[];
   activeHostId?: string;
   onOpenFileManager?: () => void;
+  onOpenReportStudio?: () => void;
 }
 
 interface WailsPentestEvidenceApi {
@@ -134,6 +68,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
   hosts,
   activeHostId,
   onOpenFileManager,
+  onOpenReportStudio,
 }) => {
   // Navigation Tabs: Findings (Vulnerabilities), Evidence Vault (Proof Artifacts), Assessment Report
   const [activeTab, setActiveTab] = useState<'findings' | 'evidence' | 'report'>('findings');
@@ -1186,6 +1121,17 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
             <CyberIcon name="file" size={14} />
             Assessment Report
           </button>
+          {onOpenReportStudio && (
+            <button
+              type="button"
+              className="cyber-btn cyber-btn-secondary"
+              style={{ marginLeft: 'auto', fontSize: '0.76rem', padding: '5px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', color: 'var(--accent-bright)', borderColor: 'var(--border-accent)' }}
+              onClick={onOpenReportStudio}
+            >
+              <CyberIcon name="rocket" size={13} />
+              Open Report Studio
+            </button>
+          )}
         </div>
 
         {/* Scrollable Modal Body */}

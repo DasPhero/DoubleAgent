@@ -625,6 +625,9 @@ type VaultPayload struct {
 	TopologyZones   []TopologyZone           `json:"topologyZones,omitempty"`
 	TopologyEdges   []TopologyEdge           `json:"topologyEdges,omitempty"`
 	TopologyLayouts []TopologyLayout         `json:"topologyLayouts,omitempty"`
+	ReportDrafts    []ReportDraft            `json:"reportDrafts,omitempty"`
+	TimelineEntries []TimelineEntry          `json:"timelineEntries,omitempty"`
+	CleanupItems    []CleanupItem            `json:"cleanupItems,omitempty"`
 }
 
 // RemoteEditStatus defines the synchronization status of a remote edited file (F-28).

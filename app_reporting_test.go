@@ -1,0 +1,229 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
+	"strings"
+	"testing"
+
+	"doubleagent/backend/core"
+	"doubleagent/backend/remotedaemon"
+	"doubleagent/backend/vault"
+)
+
+func makeReportingTestPNG() string {
+	img := image.NewRGBA(image.Rect(0, 0, 24, 16))
+	img.Set(0, 0, color.RGBA{0, 240, 255, 255})
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return base64.StdEncoding.EncodeToString(buf.Bytes())
+}
+
+func TestApp_ReportingSuiteAndRemoteDaemonParity_F18_F30_F49(t *testing.T) {
+	remoteVault := vault.NewStore(vault.StoreOptions{FilePath: t.TempDir() + "/remote.vault"})
+	if err := remoteVault.Initialize(context.Background(), "report-daemon-pass"); err != nil {
+		t.Fatalf("remoteVault.Initialize: %v", err)
+	}
+	var daemonSrv *remotedaemon.DaemonServer
+	remoteApp := NewAppWithDependencies(nil, nil, remoteVault, func(ctx context.Context, name string, data ...interface{}) {
+		if daemonSrv != nil {
+			daemonSrv.EmitEvent(ctx, name, data...)
+		}
+	})
+	remoteApp.uiHost = &headlessUIHost{emit: remoteApp.emit}
+	remoteApp.startup(context.Background())
+	defer remoteApp.shutdown(context.Background())
+
+	if err := remoteApp.SaveEngagement(core.Engagement{
+		ID:        "eng-rep-1",
+		Name:      "Orion Financial",
+		Scope:     "10.50.0.0/24",
+		Timeframe: "2026-12",
+		IsActive:  true,
+	}); err != nil {
+		t.Fatalf("SaveEngagement: %v", err)
+	}
+
+	// Reject SVG screenshot locally
+	if err := remoteApp.SaveEvidence(core.EvidenceItem{
+		ID:              "ev-svg",
+		EngagementID:    "eng-rep-1",
+		Category:        "Web",
+		Title:           "Bad SVG",
+		Type:            core.EvidenceTypeImage,
+		ImageDataBase64: base64.StdEncoding.EncodeToString([]byte(`<svg><script>alert(1)</script></svg>`)),
+		ImageMimeType:   "image/svg+xml",
+	}); err == nil {
+		t.Fatalf("expected SVG screenshot save to fail")
+	}
+
+	tlsCfg, fp, err := remotedaemon.LoadOrGenerateTLSConfig("")
+	if err != nil {
+		t.Fatalf("LoadOrGenerateTLSConfig: %v", err)
+	}
+	token, err := remotedaemon.GenerateAuthToken()
+	if err != nil {
+		t.Fatalf("GenerateAuthToken: %v", err)
+	}
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", tlsCfg)
+	if err != nil {
+		t.Fatalf("tls.Listen: %v", err)
+	}
+	defer ln.Close()
+
+	daemonSrv = remotedaemon.NewDaemonServer(remotedaemon.ServerOptions{
+		Target:      remoteApp,
+		Blocklist:   remoteDaemonRPCBlocklist,
+		AuthToken:   token,
+		ListenAddr:  ln.Addr().String(),
+		Fingerprint: fp,
+		Version:     "0.1.0-test",
+	})
+	srvCtx, srvCancel := context.WithCancel(context.Background())
+	defer srvCancel()
+	go func() { _ = daemonSrv.ServeListener(srvCtx, ln, true) }()
+
+	localApp := NewAppWithDependencies(nil, nil, vault.NewStore(vault.StoreOptions{
+		FilePath: t.TempDir() + "/local.vault",
+	}), nil)
+	localApp.startup(context.Background())
+	defer localApp.shutdown(context.Background())
+
+	if _, err := localApp.AttachRemoteDaemonTLS(core.RemoteDaemonTLSRequest{
+		Address:     ln.Addr().String(),
+		Token:       token,
+		Fingerprint: fp,
+		Label:       "Remote Reporting Node",
+	}); err != nil {
+		t.Fatalf("AttachRemoteDaemonTLS: %v", err)
+	}
+
+	callRPC := func(method string, args ...any) string {
+		t.Helper()
+		rawArgs, _ := json.Marshal(args)
+		res, rpcErr := localApp.InvokeRemoteDaemonRPC(method, string(rawArgs))
+		if rpcErr != nil {
+			t.Fatalf("RPC %s failed: %v", method, rpcErr)
+		}
+		return res
+	}
+
+	// 1. Save valid PNG screenshot via RPC & promote to Finding
+	pngB64 := makeReportingTestPNG()
+	callRPC("SaveEvidence", core.EvidenceItem{
+		ID:              "ev-png-1",
+		EngagementID:    "eng-rep-1",
+		Category:        "Web",
+		Title:           "Admin Panel Exposed",
+		Type:            core.EvidenceTypeImage,
+		ImageDataBase64: "data:image/png;base64," + pngB64,
+		ImageMimeType:   "image/png",
+		Caption:         "Unauthenticated /admin dashboard",
+		InReport:        true,
+	})
+	fRaw := callRPC("PromoteEvidenceToFinding", "ev-png-1", "")
+	var promoted core.FindingItem
+	if err := json.Unmarshal([]byte(fRaw), &promoted); err != nil || promoted.ID == "" {
+		t.Fatalf("PromoteEvidenceToFinding failed: %s (err=%v)", fRaw, err)
+	}
+
+	// 2. Verify auto-timeline recorded finding creation
+	tlRaw := callRPC("ListTimelineEntries", "eng-rep-1")
+	var tl []core.TimelineEntry
+	if err := json.Unmarshal([]byte(tlRaw), &tl); err != nil || len(tl) != 1 || !tl[0].Auto {
+		t.Fatalf("expected 1 auto timeline entry, got %s", tlRaw)
+	}
+
+	// 3. Add open cleanup item -> readiness not ready
+	clRaw := callRPC("SaveCleanupItem", core.CleanupItem{
+		ID:           "cl-1",
+		EngagementID: "eng-rep-1",
+		Category:     "file",
+		Location:     "/tmp/shell.php",
+		Description:  "PoC upload",
+		Status:       "open",
+	})
+	var cl core.CleanupItem
+	if err := json.Unmarshal([]byte(clRaw), &cl); err != nil || cl.Status != "open" {
+		t.Fatalf("SaveCleanupItem failed: %s", clRaw)
+	}
+
+	// 4. Auto-draft report narrative + readiness check
+	draftRaw := callRPC("AutoDraftReportNarrative", "eng-rep-1", "")
+	var draft core.ReportDraft
+	if err := json.Unmarshal([]byte(draftRaw), &draft); err != nil || !strings.Contains(draft.ExecutiveSummary, "Orion Financial") {
+		t.Fatalf("AutoDraftReportNarrative failed: %s", draftRaw)
+	}
+	rdRaw := callRPC("EvaluateReportReadiness", "eng-rep-1")
+	var rd core.ReportReadinessReport
+	if err := json.Unmarshal([]byte(rdRaw), &rd); err != nil || rd.Ready || rd.OpenCleanup != 1 {
+		t.Fatalf("expected readiness blocked by open cleanup, got %s", rdRaw)
+	}
+
+	// 5. Revert cleanup & confirm finding -> ready!
+	cl.Status = "reverted"
+	callRPC("SaveCleanupItem", cl)
+	promoted.Status = core.FindingStatusConfirmed
+	promoted.Impact = "Unauthorized admin access."
+	promoted.Remediation = "Enforce SSO + RBAC."
+	promoted.CVSS = "9.3"
+	promoted.CVSSVersion = "4.0"
+	promoted.CWE = "CWE-306"
+	callRPC("SaveFinding", promoted)
+
+	rdRaw2 := callRPC("EvaluateReportReadiness", "eng-rep-1")
+	var rd2 core.ReportReadinessReport
+	if err := json.Unmarshal([]byte(rdRaw2), &rd2); err != nil || !rd2.Ready || rd2.Score != 100 {
+		t.Fatalf("expected readiness 100/ready, got %s", rdRaw2)
+	}
+
+	// 6. Export HTML report via RPC — draft auto-loaded + PNG embedded + timeline & cleanup included
+	repRaw := callRPC("GenerateEvidenceReport", core.ReportExportRequest{
+		EngagementID:         "eng-rep-1",
+		Format:               core.ReportFormatHTML,
+		IncludeTimeline:      true,
+		IncludeCleanupLedger: true,
+	})
+	var repRes core.ReportExportResult
+	if err := json.Unmarshal([]byte(repRaw), &repRes); err != nil {
+		t.Fatalf("unmarshal report result: %v", err)
+	}
+	checks := []struct {
+		name string
+		want string
+	}{
+		{"png data URI", "data:image/png;base64," + pngB64},
+		{"CWE-306", "CWE-306"},
+		{"cleanup location", "/tmp/shell.php"},
+		{"engagement/draft name", "Orion Financial"},
+	}
+	var missing []string
+	for _, c := range checks {
+		if !strings.Contains(repRes.Content, c.want) {
+			missing = append(missing, c.name)
+		}
+	}
+	if len(missing) > 0 {
+		excerpt := repRes.Content
+		if len(excerpt) > 1200 {
+			excerpt = excerpt[:1200]
+		}
+		t.Fatalf("remote HTML report missing %v (len=%d, findings=%d, evidence=%d); excerpt:\n%s", missing, len(repRes.Content), repRes.FindingsCount, repRes.EvidenceCount, excerpt)
+	}
+
+	// 7. CVSS v4.0 RPC sanity check
+	cvssRaw := callRPC("CalculateCVSSv40", core.CvssV40Input{
+		AV: "N", AC: "L", AT: "N", PR: "N", UI: "N",
+		VC: "H", VI: "H", VA: "H", SC: "N", SI: "N", SA: "N",
+	})
+	var cvssRes core.CvssScoreResult
+	if err := json.Unmarshal([]byte(cvssRaw), &cvssRes); err != nil || cvssRes.Score != 9.3 {
+		t.Fatalf("expected CVSS v4.0 score 9.3 via RPC, got %s", cvssRaw)
+	}
+}

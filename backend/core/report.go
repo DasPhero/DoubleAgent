@@ -22,11 +22,14 @@ type ReportExportRequest struct {
 	Format                  string          `json:"format"`           // "markdown" | "html" | "docx"
 	TemplateID              string          `json:"templateId,omitempty"`
 	ReportTemplate          *ReportTemplate `json:"reportTemplate,omitempty"`
+	ReportDraft             *ReportDraft    `json:"reportDraft,omitempty"`
 	SplitByHost             bool            `json:"splitByHost,omitempty"`
 	IncludeInternalEvidence bool            `json:"includeInternalEvidence,omitempty"`
 	IncludePortFindings     bool            `json:"includePortFindings"`
 	IncludeUnlinkedEvidence bool            `json:"includeUnlinkedEvidence"`
 	IncludeLinkedNotes      bool            `json:"includeLinkedNotes"`
+	IncludeTimeline         bool            `json:"includeTimeline,omitempty"`
+	IncludeCleanupLedger    bool            `json:"includeCleanupLedger,omitempty"`
 	OutputDir               string          `json:"outputDir,omitempty"`
 }
 
@@ -108,18 +111,23 @@ func (c *ReportSeverityCounts) add(sev string) {
 
 // ReportEvidenceArtifact is a compiled, reproducible proof record with provenance and hash slot.
 type ReportEvidenceArtifact struct {
-	ID            string                `json:"id"`
-	Title         string                `json:"title"`
-	Category      string                `json:"category"`
-	Type          EvidenceType          `json:"type"`
-	Severity      string                `json:"severity,omitempty"`
-	Source        string                `json:"source,omitempty"`
-	CapturedAt    string                `json:"capturedAt"` // Deterministic RFC3339 UTC
-	InReport      bool                  `json:"inReport"`
-	Content       string                `json:"content"`
-	Table         *TableEvidenceContent `json:"table,omitempty"`
-	Tags          []string              `json:"tags,omitempty"`
-	ContentSHA256 string                `json:"contentSha256,omitempty"`
+	ID              string                `json:"id"`
+	Title           string                `json:"title"`
+	Category        string                `json:"category"`
+	Type            EvidenceType          `json:"type"`
+	Severity        string                `json:"severity,omitempty"`
+	Source          string                `json:"source,omitempty"`
+	CapturedAt      string                `json:"capturedAt"` // Deterministic RFC3339 UTC
+	InReport        bool                  `json:"inReport"`
+	Content         string                `json:"content"`
+	ImageDataBase64 string                `json:"imageDataBase64,omitempty"`
+	ImageMimeType   string                `json:"imageMimeType,omitempty"`
+	ImageWidth      int                   `json:"imageWidth,omitempty"`
+	ImageHeight     int                   `json:"imageHeight,omitempty"`
+	Caption         string                `json:"caption,omitempty"`
+	Table           *TableEvidenceContent `json:"table,omitempty"`
+	Tags            []string              `json:"tags,omitempty"`
+	ContentSHA256   string                `json:"contentSha256,omitempty"`
 }
 
 // ReportFindingSection groups a FindingItem with its linked reportable evidence and killchain notes.
@@ -143,22 +151,27 @@ type ReportHostSection struct {
 	Notes              []NotePage               `json:"notes,omitempty"`
 }
 
-// CompiledReport is the deterministic structured representation rendered to Markdown or HTML (F-30).
+// CompiledReport is the deterministic structured representation rendered to Markdown, HTML, or DOCX (F-30).
 type CompiledReport struct {
-	EngagementID           string               `json:"engagementId,omitempty"`
-	EngagementName         string               `json:"engagementName"`
-	EngagementScope        string               `json:"engagementScope,omitempty"`
-	EngagementTimeframe    string               `json:"engagementTimeframe,omitempty"`
-	TargetHostID           string               `json:"targetHostId,omitempty"`
-	Format                 string               `json:"format"`
-	DeterministicTimestamp string               `json:"deterministicTimestamp"`
-	IncludeInternal        bool                 `json:"includeInternal"`
-	Template               *ReportTemplate      `json:"template,omitempty"`
-	TotalSeverityCounts    ReportSeverityCounts `json:"totalSeverityCounts"`
-	TotalFindings          int                  `json:"totalFindings"`
-	TotalEvidence          int                  `json:"totalEvidence"`
-	InternalExcludedCount  int                  `json:"internalExcludedCount"`
-	HostSections           []ReportHostSection  `json:"hostSections"`
+	EngagementID           string                  `json:"engagementId,omitempty"`
+	EngagementName         string                  `json:"engagementName"`
+	EngagementScope        string                  `json:"engagementScope,omitempty"`
+	EngagementTimeframe    string                  `json:"engagementTimeframe,omitempty"`
+	TargetHostID           string                  `json:"targetHostId,omitempty"`
+	Format                 string                  `json:"format"`
+	DeterministicTimestamp string                  `json:"deterministicTimestamp"`
+	IncludeInternal        bool                    `json:"includeInternal"`
+	Template               *ReportTemplate         `json:"template,omitempty"`
+	Draft                  *ReportDraft            `json:"draft,omitempty"`
+	OverallRiskRating      string                  `json:"overallRiskRating,omitempty"`
+	FindingsIndex          []ReportFindingIndexRow `json:"findingsIndex,omitempty"`
+	TotalSeverityCounts    ReportSeverityCounts    `json:"totalSeverityCounts"`
+	TotalFindings          int                     `json:"totalFindings"`
+	TotalEvidence          int                     `json:"totalEvidence"`
+	InternalExcludedCount  int                     `json:"internalExcludedCount"`
+	HostSections           []ReportHostSection     `json:"hostSections"`
+	TimelineEntries        []TimelineEntry         `json:"timelineEntries,omitempty"`
+	CleanupItems           []CleanupItem           `json:"cleanupItems,omitempty"`
 }
 
 // ReportWrittenFile describes a single file written during consolidated or per-host batch export (F-30).
@@ -206,16 +219,21 @@ func toReportEvidenceArtifact(ev EvidenceItem) ReportEvidenceArtifact {
 		ts = ev.CapturedAt.UTC().Format(time.RFC3339)
 	}
 	art := ReportEvidenceArtifact{
-		ID:         ev.ID,
-		Title:      ev.Title,
-		Category:   ev.Category,
-		Type:       ev.Type,
-		Severity:   ev.Severity,
-		Source:     ev.Source,
-		CapturedAt: ts,
-		InReport:   ev.InReport,
-		Content:    ev.Content,
-		Tags:       append([]string(nil), ev.Tags...),
+		ID:              ev.ID,
+		Title:           ev.Title,
+		Category:        ev.Category,
+		Type:            ev.Type,
+		Severity:        ev.Severity,
+		Source:          ev.Source,
+		CapturedAt:      ts,
+		InReport:        ev.InReport,
+		Content:         ev.Content,
+		ImageDataBase64: ev.ImageDataBase64,
+		ImageMimeType:   ev.ImageMimeType,
+		ImageWidth:      ev.ImageWidth,
+		ImageHeight:     ev.ImageHeight,
+		Caption:         ev.Caption,
+		Tags:            append([]string(nil), ev.Tags...),
 	}
 	if ev.Type == EvidenceTypeTable && strings.TrimSpace(ev.Content) != "" {
 		var tbl TableEvidenceContent
@@ -372,11 +390,61 @@ func BuildCompiledReport(req ReportExportRequest, payload VaultPayload) (*Compil
 		if ri != rj {
 			return ri < rj
 		}
+		oi, oj := filteredFindings[i].Order, filteredFindings[j].Order
+		if oi > 0 && oj > 0 && oi != oj {
+			return oi < oj
+		}
 		if filteredFindings[i].Title != filteredFindings[j].Title {
 			return filteredFindings[i].Title < filteredFindings[j].Title
 		}
 		return filteredFindings[i].ID < filteredFindings[j].ID
 	})
+
+	findingsIndex := make([]ReportFindingIndexRow, 0, len(filteredFindings))
+	for fIdx, f := range filteredFindings {
+		var affected []string
+		if f.HostID != "" {
+			if h, ok := hostByID[f.HostID]; ok {
+				affected = append(affected, h.Label)
+			} else {
+				affected = append(affected, f.HostID)
+			}
+		}
+		for _, ah := range f.AffectedHosts {
+			if ah == "" || ah == f.HostID {
+				continue
+			}
+			if h, ok := hostByID[ah]; ok {
+				affected = append(affected, h.Label)
+			} else {
+				affected = append(affected, ah)
+			}
+		}
+		affText := strings.Join(affected, ", ")
+		if affText == "" {
+			affText = "Engagement-Wide"
+		}
+		cvssVer := strings.TrimSpace(f.CVSSVersion)
+		if cvssVer == "" {
+			if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(f.CVSSVector)), "CVSS:4.0") {
+				cvssVer = "4.0"
+			} else {
+				cvssVer = "3.1"
+			}
+		}
+		findingsIndex = append(findingsIndex, ReportFindingIndexRow{
+			Index:             fIdx + 1,
+			FindingID:         f.ID,
+			Severity:          strings.ToUpper(f.Severity),
+			Title:             f.Title,
+			AffectedSystems:   affText,
+			CVSS:              f.CVSS,
+			CVSSVersion:       cvssVer,
+			Status:            strings.ToUpper(string(f.Status)),
+			RemediationEffort: f.RemediationEffort,
+			SLABucket:         RemediationSLABucket(f.Severity, f.RemediationEffort),
+		})
+	}
 
 	for _, f := range filteredFindings {
 		recordTime(f.CreatedAt)
@@ -559,6 +627,76 @@ func BuildCompiledReport(req ReportExportRequest, payload VaultPayload) (*Compil
 		return sections[i].HostID < sections[j].HostID
 	})
 
+	// 5. Optional Engagement Timeline & Cleanup Verification Ledger (F-30)
+	var timelineItems []TimelineEntry
+	if req.IncludeTimeline {
+		for _, te := range payload.TimelineEntries {
+			if req.EngagementID != "" && te.EngagementID != "" && te.EngagementID != req.EngagementID {
+				continue
+			}
+			if req.HostID != "" && te.HostID != req.HostID {
+				continue
+			}
+			timelineItems = append(timelineItems, te)
+			recordTime(te.Timestamp)
+		}
+		sort.Slice(timelineItems, func(i, j int) bool {
+			if !timelineItems[i].Timestamp.Equal(timelineItems[j].Timestamp) {
+				return timelineItems[i].Timestamp.Before(timelineItems[j].Timestamp)
+			}
+			return timelineItems[i].ID < timelineItems[j].ID
+		})
+	}
+
+	var cleanupItems []CleanupItem
+	if req.IncludeCleanupLedger {
+		statusRank := func(s string) int {
+			switch strings.ToLower(strings.TrimSpace(s)) {
+			case "open":
+				return 0
+			case "accepted":
+				return 1
+			default:
+				return 2
+			}
+		}
+		for _, ci := range payload.CleanupItems {
+			if req.EngagementID != "" && ci.EngagementID != "" && ci.EngagementID != req.EngagementID {
+				continue
+			}
+			if req.HostID != "" && ci.HostID != req.HostID {
+				continue
+			}
+			cleanupItems = append(cleanupItems, ci)
+			recordTime(ci.CreatedAt)
+			recordTime(ci.RevertedAt)
+		}
+		sort.Slice(cleanupItems, func(i, j int) bool {
+			si, sj := statusRank(cleanupItems[i].Status), statusRank(cleanupItems[j].Status)
+			if si != sj {
+				return si < sj
+			}
+			if cleanupItems[i].HostID != cleanupItems[j].HostID {
+				return cleanupItems[i].HostID < cleanupItems[j].HostID
+			}
+			if cleanupItems[i].Location != cleanupItems[j].Location {
+				return cleanupItems[i].Location < cleanupItems[j].Location
+			}
+			return cleanupItems[i].ID < cleanupItems[j].ID
+		})
+	}
+
+	draft := req.ReportDraft
+	if draft != nil {
+		cp := *draft
+		draft = &cp
+		recordTime(draft.UpdatedAt)
+	}
+	overallRisk := DeriveOverallRiskRating(filteredFindings)
+	if draft != nil && strings.TrimSpace(draft.OverallRiskRating) != "" {
+		overallRisk = strings.ToUpper(strings.TrimSpace(draft.OverallRiskRating))
+	}
+
 	detTS := "N/A (empty vault)"
 	if !maxTS.IsZero() {
 		detTS = maxTS.UTC().Format(time.RFC3339)
@@ -574,11 +712,16 @@ func BuildCompiledReport(req ReportExportRequest, payload VaultPayload) (*Compil
 		DeterministicTimestamp: detTS,
 		IncludeInternal:        req.IncludeInternalEvidence,
 		Template:               req.ReportTemplate,
+		Draft:                  draft,
+		OverallRiskRating:      overallRisk,
+		FindingsIndex:          findingsIndex,
 		TotalSeverityCounts:    totalCounts,
 		TotalFindings:          totalFindings,
 		TotalEvidence:          totalEvidence,
 		InternalExcludedCount:  internalExcluded,
 		HostSections:           sections,
+		TimelineEntries:        timelineItems,
+		CleanupItems:           cleanupItems,
 	}, nil
 }
 

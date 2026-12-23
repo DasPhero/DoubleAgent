@@ -20,22 +20,136 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+type resolvedReportNarrative struct {
+	TitlePrefix       string
+	ClientName        string
+	Author            string
+	Classification    string
+	AssessmentType    string
+	OverallRiskRating string
+	ExecutiveSummary  string
+	BusinessImpact    string
+	MethodologyText   string
+	ScopeNotes        string
+	OutOfScopeNotes   string
+	AttackNarrative   string
+	LimitationsText   string
+	ConclusionText    string
+}
+
+func resolveNarrative(doc *core.CompiledReport) resolvedReportNarrative {
+	n := resolvedReportNarrative{
+		OverallRiskRating: doc.OverallRiskRating,
+		ClientName:        doc.EngagementName,
+	}
+	if doc.Template != nil {
+		n.TitlePrefix = strings.TrimSpace(doc.Template.TitlePrefix)
+		n.Author = strings.TrimSpace(doc.Template.Author)
+		n.Classification = strings.TrimSpace(doc.Template.Classification)
+		n.ExecutiveSummary = strings.TrimSpace(doc.Template.ExecutiveSummaryIntro)
+		n.MethodologyText = strings.TrimSpace(doc.Template.MethodologyText)
+		n.ScopeNotes = strings.TrimSpace(doc.Template.ScopeNotes)
+		n.AttackNarrative = strings.TrimSpace(doc.Template.AttackPathTemplate)
+		n.LimitationsText = strings.TrimSpace(doc.Template.LimitationsText)
+		n.ConclusionText = strings.TrimSpace(doc.Template.ConclusionText)
+	}
+	if doc.Draft != nil {
+		if v := strings.TrimSpace(doc.Draft.Title); v != "" {
+			n.TitlePrefix = v
+		}
+		if v := strings.TrimSpace(doc.Draft.ClientName); v != "" {
+			n.ClientName = v
+		}
+		if v := strings.TrimSpace(doc.Draft.Author); v != "" {
+			n.Author = v
+		}
+		if v := strings.TrimSpace(doc.Draft.Classification); v != "" {
+			n.Classification = v
+		}
+		if v := strings.TrimSpace(doc.Draft.AssessmentType); v != "" {
+			n.AssessmentType = v
+		}
+		if v := strings.TrimSpace(doc.Draft.OverallRiskRating); v != "" {
+			n.OverallRiskRating = strings.ToUpper(v)
+		}
+		if v := strings.TrimSpace(doc.Draft.ExecutiveSummary); v != "" {
+			n.ExecutiveSummary = v
+		}
+		if v := strings.TrimSpace(doc.Draft.BusinessImpact); v != "" {
+			n.BusinessImpact = v
+		}
+		if v := strings.TrimSpace(doc.Draft.MethodologyText); v != "" {
+			n.MethodologyText = v
+		}
+		if v := strings.TrimSpace(doc.Draft.ScopeNotes); v != "" {
+			n.ScopeNotes = v
+		}
+		if v := strings.TrimSpace(doc.Draft.OutOfScopeNotes); v != "" {
+			n.OutOfScopeNotes = v
+		}
+		if v := strings.TrimSpace(doc.Draft.AttackNarrative); v != "" {
+			n.AttackNarrative = v
+		}
+		if v := strings.TrimSpace(doc.Draft.LimitationsText); v != "" {
+			n.LimitationsText = v
+		}
+		if v := strings.TrimSpace(doc.Draft.ConclusionText); v != "" {
+			n.ConclusionText = v
+		}
+	}
+	if n.OverallRiskRating == "" {
+		n.OverallRiskRating = "INFORMATIONAL"
+	}
+	return n
+}
+
+func safeImageSrcAttr(mime string, b64 string) template.HTMLAttr {
+	cleanB64, verifiedMime, _, _, _, err := core.ValidateAndNormalizeEvidenceImage(b64, mime)
+	if err != nil || !core.IsAllowedEvidenceImageMime(verifiedMime) {
+		return ""
+	}
+	return template.HTMLAttr(`src="data:` + verifiedMime + `;base64,` + cleanB64 + `"`)
+}
+
+func decodeEvidenceImageBytes(ev core.ReportEvidenceArtifact) ([]byte, string, error) {
+	if ev.Type != core.EvidenceTypeImage || strings.TrimSpace(ev.ImageDataBase64) == "" {
+		return nil, "", errors.New("not an image artifact")
+	}
+	_, mime, _, _, raw, err := core.ValidateAndNormalizeEvidenceImage(ev.ImageDataBase64, ev.ImageMimeType)
+	if err != nil {
+		return nil, "", err
+	}
+	return raw, mime, nil
+}
+
+func evidenceAssetFilename(ev core.ReportEvidenceArtifact) string {
+	ext := core.ImageFileExtension(ev.ImageMimeType)
+	return core.SanitizeReportSlug(ev.ID) + "." + ext
+}
+
 // populateArtifactHashes fills ContentSHA256 deterministically for every evidence artifact in doc.
 func populateArtifactHashes(doc *core.CompiledReport) {
 	if doc == nil {
 		return
 	}
+	hashOne := func(ev *core.ReportEvidenceArtifact) {
+		if ev.Type == core.EvidenceTypeImage && strings.TrimSpace(ev.ImageDataBase64) != "" {
+			if raw, _, err := decodeEvidenceImageBytes(*ev); err == nil {
+				ev.ContentSHA256 = sha256Hex(raw)
+				return
+			}
+		}
+		ev.ContentSHA256 = sha256Hex([]byte(ev.Content))
+	}
 	for hi := range doc.HostSections {
 		sec := &doc.HostSections[hi]
 		for fi := range sec.Findings {
 			for ei := range sec.Findings[fi].Evidence {
-				ev := &sec.Findings[fi].Evidence[ei]
-				ev.ContentSHA256 = sha256Hex([]byte(ev.Content))
+				hashOne(&sec.Findings[fi].Evidence[ei])
 			}
 		}
 		for ei := range sec.StandaloneEvidence {
-			ev := &sec.StandaloneEvidence[ei]
-			ev.ContentSHA256 = sha256Hex([]byte(ev.Content))
+			hashOne(&sec.StandaloneEvidence[ei])
 		}
 	}
 }
@@ -54,6 +168,18 @@ func escapeMarkdownCell(s string) string {
 	return s
 }
 
+func findingCvssLabel(f core.FindingItem) string {
+	ver := strings.TrimSpace(f.CVSSVersion)
+	if ver == "" {
+		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(f.CVSSVector)), "CVSS:4.0") {
+			ver = "4.0"
+		} else {
+			ver = "3.1"
+		}
+	}
+	return "CVSS v" + ver
+}
+
 func writeMarkdownEvidence(b *strings.Builder, idx int, ev core.ReportEvidenceArtifact) {
 	scopeTag := ""
 	if !ev.InReport {
@@ -68,6 +194,9 @@ func writeMarkdownEvidence(b *strings.Builder, idx int, ev core.ReportEvidenceAr
 	if ev.CapturedAt != "" {
 		b.WriteString(fmt.Sprintf("- **Captured At (UTC):** %s\n", ev.CapturedAt))
 	}
+	if ev.Type == core.EvidenceTypeImage && ev.ImageWidth > 0 && ev.ImageHeight > 0 {
+		b.WriteString(fmt.Sprintf("- **Image:** `%s` (%dx%d px)\n", ev.ImageMimeType, ev.ImageWidth, ev.ImageHeight))
+	}
 	if ev.ContentSHA256 != "" {
 		b.WriteString(fmt.Sprintf("- **Content SHA-256:** `%s`\n", ev.ContentSHA256))
 	}
@@ -75,6 +204,21 @@ func writeMarkdownEvidence(b *strings.Builder, idx int, ev core.ReportEvidenceAr
 		b.WriteString(fmt.Sprintf("- **Tags:** `%s`\n", strings.Join(ev.Tags, "`, `")))
 	}
 	b.WriteString("\n")
+
+	if ev.Type == core.EvidenceTypeImage && strings.TrimSpace(ev.ImageDataBase64) != "" {
+		alt := strings.TrimSpace(ev.Caption)
+		if alt == "" {
+			alt = ev.Title
+		}
+		b.WriteString(fmt.Sprintf("![%s](assets/%s)\n\n", escapeMarkdownCell(alt), evidenceAssetFilename(ev)))
+		if strings.TrimSpace(ev.Caption) != "" {
+			b.WriteString(fmt.Sprintf("_Figure: %s_\n\n", strings.TrimSpace(ev.Caption)))
+		}
+		if strings.TrimSpace(ev.Content) != "" {
+			b.WriteString(strings.TrimSpace(ev.Content) + "\n\n")
+		}
+		return
+	}
 
 	if ev.Table != nil && len(ev.Table.Headers) > 0 {
 		headers := make([]string, len(ev.Table.Headers))
@@ -110,19 +254,29 @@ func writeMarkdownEvidence(b *strings.Builder, idx int, ev core.ReportEvidenceAr
 // RenderMarkdown renders a compiled per-host report into deterministic GitHub-Flavored Markdown and returns its SHA-256 digest (F-30).
 func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 	populateArtifactHashes(doc)
+	narr := resolveNarrative(doc)
 
 	var b strings.Builder
 	title := "# DoubleAgent — Security Assessment & Evidence Report\n\n"
-	if doc.Template != nil && strings.TrimSpace(doc.Template.TitlePrefix) != "" {
-		title = fmt.Sprintf("# %s — %s\n\n", strings.TrimSpace(doc.Template.TitlePrefix), doc.EngagementName)
+	if narr.TitlePrefix != "" {
+		title = fmt.Sprintf("# %s — %s\n\n", narr.TitlePrefix, doc.EngagementName)
 	}
 	b.WriteString(title)
 	b.WriteString(fmt.Sprintf("- **Engagement:** %s\n", doc.EngagementName))
-	if doc.Template != nil && strings.TrimSpace(doc.Template.Author) != "" {
-		b.WriteString(fmt.Sprintf("- **Author:** %s\n", strings.TrimSpace(doc.Template.Author)))
+	if narr.ClientName != "" && narr.ClientName != doc.EngagementName {
+		b.WriteString(fmt.Sprintf("- **Client:** %s\n", narr.ClientName))
 	}
-	if doc.Template != nil && strings.TrimSpace(doc.Template.Classification) != "" {
-		b.WriteString(fmt.Sprintf("- **Classification:** %s\n", strings.TrimSpace(doc.Template.Classification)))
+	if narr.Author != "" {
+		b.WriteString(fmt.Sprintf("- **Author:** %s\n", narr.Author))
+	}
+	if narr.Classification != "" {
+		b.WriteString(fmt.Sprintf("- **Classification:** %s\n", narr.Classification))
+	}
+	if narr.AssessmentType != "" {
+		b.WriteString(fmt.Sprintf("- **Assessment Type:** %s\n", strings.ToUpper(narr.AssessmentType)))
+	}
+	if narr.OverallRiskRating != "" {
+		b.WriteString(fmt.Sprintf("- **Overall Risk Rating:** **%s**\n", narr.OverallRiskRating))
 	}
 	if doc.EngagementScope != "" {
 		b.WriteString(fmt.Sprintf("- **Scope:** %s\n", doc.EngagementScope))
@@ -138,27 +292,33 @@ func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 	}
 	b.WriteString("\n---\n\n")
 
-	if doc.Template != nil {
-		if strings.TrimSpace(doc.Template.ExecutiveSummaryIntro) != "" {
-			b.WriteString("## Executive Summary\n\n")
-			b.WriteString(strings.TrimSpace(doc.Template.ExecutiveSummaryIntro) + "\n\n")
+	if narr.ExecutiveSummary != "" || narr.BusinessImpact != "" {
+		b.WriteString("## Executive Summary\n\n")
+		if narr.ExecutiveSummary != "" {
+			b.WriteString(narr.ExecutiveSummary + "\n\n")
 		}
-		if strings.TrimSpace(doc.Template.MethodologyText) != "" || strings.TrimSpace(doc.Template.ScopeNotes) != "" || strings.TrimSpace(doc.Template.LimitationsText) != "" {
-			b.WriteString("## Methodology & Scope\n\n")
-			if strings.TrimSpace(doc.Template.MethodologyText) != "" {
-				b.WriteString(strings.TrimSpace(doc.Template.MethodologyText) + "\n\n")
-			}
-			if strings.TrimSpace(doc.Template.ScopeNotes) != "" {
-				b.WriteString("**Scope Notes:** " + strings.TrimSpace(doc.Template.ScopeNotes) + "\n\n")
-			}
-			if strings.TrimSpace(doc.Template.LimitationsText) != "" {
-				b.WriteString("**Limitations:** " + strings.TrimSpace(doc.Template.LimitationsText) + "\n\n")
-			}
+		if narr.BusinessImpact != "" {
+			b.WriteString("**Business Impact:** " + narr.BusinessImpact + "\n\n")
 		}
-		if strings.TrimSpace(doc.Template.AttackPathTemplate) != "" {
-			b.WriteString("## Attack Narrative\n\n")
-			b.WriteString(strings.TrimSpace(doc.Template.AttackPathTemplate) + "\n\n")
+	}
+	if narr.MethodologyText != "" || narr.ScopeNotes != "" || narr.OutOfScopeNotes != "" || narr.LimitationsText != "" {
+		b.WriteString("## Methodology & Scope\n\n")
+		if narr.MethodologyText != "" {
+			b.WriteString(narr.MethodologyText + "\n\n")
 		}
+		if narr.ScopeNotes != "" {
+			b.WriteString("**Scope Notes:** " + narr.ScopeNotes + "\n\n")
+		}
+		if narr.OutOfScopeNotes != "" {
+			b.WriteString("**Out of Scope:** " + narr.OutOfScopeNotes + "\n\n")
+		}
+		if narr.LimitationsText != "" {
+			b.WriteString("**Limitations:** " + narr.LimitationsText + "\n\n")
+		}
+	}
+	if narr.AttackNarrative != "" {
+		b.WriteString("## Attack Narrative\n\n")
+		b.WriteString(narr.AttackNarrative + "\n\n")
 	}
 
 	b.WriteString("## 1. Executive Severity Summary\n\n")
@@ -170,6 +330,23 @@ func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 	b.WriteString(fmt.Sprintf("| Low | %d |\n", doc.TotalSeverityCounts.Low))
 	b.WriteString(fmt.Sprintf("| Info | %d |\n", doc.TotalSeverityCounts.Info))
 	b.WriteString(fmt.Sprintf("| **Total Findings** | **%d** |\n\n", doc.TotalSeverityCounts.Total))
+
+	if len(doc.FindingsIndex) > 0 {
+		b.WriteString("## 1.1 Findings Index & Prioritized Remediation Roadmap\n\n")
+		b.WriteString("| # | Severity | Title | Affected Systems | CVSS | Status | Remediation SLA |\n")
+		b.WriteString("| ---: | :--- | :--- | :--- | :--- | :--- | :--- |\n")
+		for _, row := range doc.FindingsIndex {
+			cvss := "-"
+			if row.CVSS != "" {
+				cvss = fmt.Sprintf("%s (v%s)", row.CVSS, row.CVSSVersion)
+			}
+			b.WriteString(fmt.Sprintf("| %d | %s | %s | %s | %s | %s | %s |\n",
+				row.Index, row.Severity, escapeMarkdownCell(row.Title),
+				escapeMarkdownCell(row.AffectedSystems), escapeMarkdownCell(cvss),
+				row.Status, escapeMarkdownCell(row.SLABucket)))
+		}
+		b.WriteString("\n")
+	}
 
 	b.WriteString("## 2. Target Host Index\n\n")
 	if len(doc.HostSections) == 0 {
@@ -231,15 +408,21 @@ func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 			if f.CVE != "" {
 				b.WriteString(fmt.Sprintf("- **CVE:** %s\n", f.CVE))
 			}
+			if f.CWE != "" {
+				b.WriteString(fmt.Sprintf("- **CWE:** %s\n", f.CWE))
+			}
 			if f.CVSS != "" {
 				vec := ""
 				if f.CVSSVector != "" {
 					vec = fmt.Sprintf(" (`%s`)", f.CVSSVector)
 				}
-				b.WriteString(fmt.Sprintf("- **CVSS v3.1:** %s%s\n", f.CVSS, vec))
+				b.WriteString(fmt.Sprintf("- **%s:** %s%s\n", findingCvssLabel(f), f.CVSS, vec))
 			}
 			if f.MitreAttack != "" {
 				b.WriteString(fmt.Sprintf("- **MITRE ATT&CK:** %s\n", f.MitreAttack))
+			}
+			if f.RemediationEffort != "" {
+				b.WriteString(fmt.Sprintf("- **Remediation Effort:** %s\n", strings.ToUpper(f.RemediationEffort)))
 			}
 			if !f.UpdatedAt.IsZero() {
 				b.WriteString(fmt.Sprintf("- **Last Updated (UTC):** %s\n", f.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z")))
@@ -255,6 +438,20 @@ func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 			if strings.TrimSpace(f.Remediation) != "" {
 				b.WriteString("##### Remediation\n\n")
 				b.WriteString(f.Remediation + "\n\n")
+			}
+			if strings.TrimSpace(f.RemediationVerify) != "" {
+				b.WriteString("##### Verification Step\n\n")
+				fence := safeFenceFor(f.RemediationVerify)
+				b.WriteString(fence + "text\n" + strings.TrimSpace(f.RemediationVerify) + "\n" + fence + "\n\n")
+			}
+			if len(f.References) > 0 {
+				b.WriteString("##### References\n\n")
+				for _, ref := range f.References {
+					if strings.TrimSpace(ref) != "" {
+						b.WriteString("- " + strings.TrimSpace(ref) + "\n")
+					}
+				}
+				b.WriteString("\n")
 			}
 
 			if len(fs.Evidence) > 0 {
@@ -293,13 +490,55 @@ func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 		b.WriteString("---\n\n")
 	}
 
-	if doc.Template != nil && strings.TrimSpace(doc.Template.ConclusionText) != "" {
+	if len(doc.TimelineEntries) > 0 {
+		b.WriteString("## 4. Appendix — Engagement Activity Timeline\n\n")
+		b.WriteString("| Timestamp (UTC) | Phase | Activity | Details |\n")
+		b.WriteString("| :--- | :--- | :--- | :--- |\n")
+		for _, te := range doc.TimelineEntries {
+			details := te.Details
+			if details == "" {
+				details = "-"
+			}
+			b.WriteString(fmt.Sprintf("| %s | %s | %s | %s |\n",
+				te.Timestamp.UTC().Format("2006-01-02 15:04:05"),
+				strings.ToUpper(te.Kind),
+				escapeMarkdownCell(te.Title),
+				escapeMarkdownCell(details)))
+		}
+		b.WriteString("\n")
+	}
+
+	if len(doc.CleanupItems) > 0 {
+		b.WriteString("## 5. Appendix — Cleanup & State-Change Verification Ledger\n\n")
+		b.WriteString("| Status | Category | Location | Description | Revert Command |\n")
+		b.WriteString("| :--- | :--- | :--- | :--- | :--- |\n")
+		for _, ci := range doc.CleanupItems {
+			rev := ci.RevertCommand
+			if rev == "" {
+				rev = "-"
+			}
+			b.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %s |\n",
+				strings.ToUpper(ci.Status),
+				strings.ToUpper(ci.Category),
+				escapeMarkdownCell(ci.Location),
+				escapeMarkdownCell(ci.Description),
+				escapeMarkdownCell(rev)))
+		}
+		b.WriteString("\n")
+	}
+
+	if narr.ConclusionText != "" {
 		b.WriteString("## Conclusion & Remediation Roadmap\n\n")
-		b.WriteString(strings.TrimSpace(doc.Template.ConclusionText) + "\n\n")
+		b.WriteString(narr.ConclusionText + "\n\n")
 	}
 
 	out := b.String()
 	return out, sha256Hex([]byte(out))
+}
+
+type htmlReportData struct {
+	*core.CompiledReport
+	Narrative resolvedReportNarrative
 }
 
 var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap{
@@ -319,10 +558,9 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
 			return "sev-info"
 		}
 	},
-	"inc": func(i int) int { return i + 1 },
-	"formatTime": func(t interface{ UTC() interface{} }) string {
-		return fmt.Sprintf("%v", t)
-	},
+	"inc":              func(i int) int { return i + 1 },
+	"safeImageSrcAttr": safeImageSrcAttr,
+	"cvssLabel":        findingCvssLabel,
 }).Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -361,6 +599,7 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
   h1, h2, h3, h4 { margin: 0 0 0.6rem 0; color: #f8fafc; }
   h1 { font-size: 1.65rem; color: var(--accent); letter-spacing: 0.03em; }
   h2 { font-size: 1.2rem; margin-top: 1.75rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+  .narrative { white-space: pre-line; }
   .meta-grid { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; font-size: 0.88rem; color: var(--muted); }
   .meta-grid strong { color: var(--text); }
   .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.65rem; margin: 1rem 0 1.5rem; }
@@ -393,7 +632,6 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     border-radius: 8px;
     padding: 1.25rem;
     margin-bottom: 1.5rem;
-    break-inside: avoid-page;
   }
   .finding-card {
     background: rgba(15, 23, 42, 0.7);
@@ -402,6 +640,7 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     border-radius: 6px;
     padding: 1rem;
     margin: 1rem 0;
+    break-inside: avoid;
   }
   .evidence-card {
     background: #020617;
@@ -409,6 +648,24 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     border-radius: 5px;
     padding: 0.75rem;
     margin: 0.65rem 0;
+    break-inside: avoid;
+  }
+  .evidence-figure {
+    margin: 0.5rem 0 0;
+    break-inside: avoid;
+  }
+  .evidence-figure img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid #334155;
+    border-radius: 3px;
+  }
+  .evidence-figure figcaption {
+    margin-top: 0.35rem;
+    font-size: 0.8rem;
+    font-style: italic;
+    color: var(--muted);
   }
   .evidence-meta {
     font-size: 0.75rem;
@@ -440,26 +697,37 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     color: #bae6fd;
     margin-bottom: 1rem;
   }
+  ul.refs { margin: 0.3rem 0 0; padding-left: 1.25rem; font-size: 0.84rem; }
   @media print {
-    body { background: #ffffff; color: #0f172a; padding: 0.75rem; }
+    @page { margin: 1.4cm; }
+    body { background: #ffffff; color: #0f172a; padding: 0; }
     h1, h2, h3, h4 { color: #0f172a; }
     .host-card, .finding-card, .kpi { background: #ffffff; border-color: #cbd5e1; }
     .evidence-card, pre { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+    .evidence-figure img { border-color: #94a3b8; }
     th { background: #f1f5f9; color: #0f172a; }
-    .meta-grid, .evidence-meta, .kpi .lbl { color: #475569; }
+    .meta-grid, .evidence-meta, .kpi .lbl, .evidence-figure figcaption { color: #475569; }
     .meta-grid strong { color: #0f172a; }
     .notice { background: #f8fafc; color: #0f172a; border-color: #94a3b8; }
+    .sev-critical { background: #fee2e2; color: #991b1b; border-color: #dc2626; }
+    .sev-high { background: #ffedd5; color: #9a3412; border-color: #ea580c; }
+    .sev-medium { background: #fef9c3; color: #854d0e; border-color: #ca8a04; }
+    .sev-low { background: #dbeafe; color: #1e40af; border-color: #2563eb; }
+    .sev-info { background: #f1f5f9; color: #334155; border-color: #64748b; }
   }
 </style>
 </head>
 <body>
 <div class="container">
   <header>
-    <h1>{{if and .Template .Template.TitlePrefix}}{{.Template.TitlePrefix}} — {{.EngagementName}}{{else}}DoubleAgent — Security Assessment &amp; Evidence Report{{end}}</h1>
+    <h1>{{if .Narrative.TitlePrefix}}{{.Narrative.TitlePrefix}} — {{.EngagementName}}{{else}}DoubleAgent — Security Assessment &amp; Evidence Report{{end}}</h1>
     <div class="meta-grid">
       <div><strong>Engagement:</strong> {{.EngagementName}}</div>
-      {{if and .Template .Template.Author}}<div><strong>Author:</strong> {{.Template.Author}}</div>{{end}}
-      {{if and .Template .Template.Classification}}<div><strong>Classification:</strong> {{.Template.Classification}}</div>{{end}}
+      {{if and .Narrative.ClientName (ne .Narrative.ClientName .EngagementName)}}<div><strong>Client:</strong> {{.Narrative.ClientName}}</div>{{end}}
+      {{if .Narrative.Author}}<div><strong>Author:</strong> {{.Narrative.Author}}</div>{{end}}
+      {{if .Narrative.Classification}}<div><strong>Classification:</strong> {{.Narrative.Classification}}</div>{{end}}
+      {{if .Narrative.AssessmentType}}<div><strong>Assessment Type:</strong> {{upper .Narrative.AssessmentType}}</div>{{end}}
+      {{if .Narrative.OverallRiskRating}}<div><strong>Overall Risk:</strong> <span class="badge {{sevClass .Narrative.OverallRiskRating}}">{{.Narrative.OverallRiskRating}}</span></div>{{end}}
       {{if .EngagementScope}}<div><strong>Scope:</strong> {{.EngagementScope}}</div>{{end}}
       {{if .EngagementTimeframe}}<div><strong>Timeframe:</strong> {{.EngagementTimeframe}}</div>{{end}}
       <div><strong>Revision (UTC):</strong> {{.DeterministicTimestamp}}</div>
@@ -469,27 +737,27 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     </div>
   </header>
 
-  {{if .Template}}
-  {{if .Template.ExecutiveSummaryIntro}}
+  {{if or .Narrative.ExecutiveSummary .Narrative.BusinessImpact}}
   <section>
     <h2>Executive Summary</h2>
-    <p>{{.Template.ExecutiveSummaryIntro}}</p>
+    {{if .Narrative.ExecutiveSummary}}<p class="narrative">{{.Narrative.ExecutiveSummary}}</p>{{end}}
+    {{if .Narrative.BusinessImpact}}<p class="narrative"><strong>Business Impact:</strong> {{.Narrative.BusinessImpact}}</p>{{end}}
   </section>
   {{end}}
-  {{if or .Template.MethodologyText .Template.ScopeNotes .Template.LimitationsText}}
+  {{if or .Narrative.MethodologyText .Narrative.ScopeNotes .Narrative.OutOfScopeNotes .Narrative.LimitationsText}}
   <section>
     <h2>Methodology &amp; Scope</h2>
-    {{if .Template.MethodologyText}}<p>{{.Template.MethodologyText}}</p>{{end}}
-    {{if .Template.ScopeNotes}}<p><strong>Scope Notes:</strong> {{.Template.ScopeNotes}}</p>{{end}}
-    {{if .Template.LimitationsText}}<p><strong>Limitations:</strong> {{.Template.LimitationsText}}</p>{{end}}
+    {{if .Narrative.MethodologyText}}<p class="narrative">{{.Narrative.MethodologyText}}</p>{{end}}
+    {{if .Narrative.ScopeNotes}}<p class="narrative"><strong>Scope Notes:</strong> {{.Narrative.ScopeNotes}}</p>{{end}}
+    {{if .Narrative.OutOfScopeNotes}}<p class="narrative"><strong>Out of Scope:</strong> {{.Narrative.OutOfScopeNotes}}</p>{{end}}
+    {{if .Narrative.LimitationsText}}<p class="narrative"><strong>Limitations:</strong> {{.Narrative.LimitationsText}}</p>{{end}}
   </section>
   {{end}}
-  {{if .Template.AttackPathTemplate}}
+  {{if .Narrative.AttackNarrative}}
   <section>
     <h2>Attack Narrative</h2>
-    <p>{{.Template.AttackPathTemplate}}</p>
+    <p class="narrative">{{.Narrative.AttackNarrative}}</p>
   </section>
-  {{end}}
   {{end}}
 
   {{if and (gt .InternalExcludedCount 0) (not .IncludeInternal)}}
@@ -508,6 +776,25 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
       <div class="kpi"><span class="num" style="color:#94a3b8">{{.TotalSeverityCounts.Info}}</span><span class="lbl">Info</span></div>
       <div class="kpi"><span class="num">{{.TotalSeverityCounts.Total}}</span><span class="lbl">Total Findings</span></div>
     </div>
+    {{if .FindingsIndex}}
+    <h3>Findings Index &amp; Prioritized Remediation Roadmap</h3>
+    <table>
+      <thead><tr><th>#</th><th>Severity</th><th>Title</th><th>Affected Systems</th><th>CVSS</th><th>Status</th><th>SLA</th></tr></thead>
+      <tbody>
+      {{range .FindingsIndex}}
+        <tr>
+          <td>{{.Index}}</td>
+          <td><span class="badge {{sevClass .Severity}}">{{.Severity}}</span></td>
+          <td>{{.Title}}</td>
+          <td>{{.AffectedSystems}}</td>
+          <td>{{if .CVSS}}{{.CVSS}} (v{{.CVSSVersion}}){{else}}-{{end}}</td>
+          <td>{{.Status}}</td>
+          <td>{{.SLABucket}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{end}}
   </section>
 
   <section>
@@ -547,13 +834,20 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
           <div><strong>Category:</strong> {{$fs.Finding.Category}}</div>
           <div><strong>Status:</strong> {{upper (printf "%s" $fs.Finding.Status)}}</div>
           {{if $fs.Finding.CVE}}<div><strong>CVE:</strong> {{$fs.Finding.CVE}}</div>{{end}}
-          {{if $fs.Finding.CVSS}}<div><strong>CVSS:</strong> {{$fs.Finding.CVSS}}{{if $fs.Finding.CVSSVector}} ({{$fs.Finding.CVSSVector}}){{end}}</div>{{end}}
+          {{if $fs.Finding.CWE}}<div><strong>CWE:</strong> {{$fs.Finding.CWE}}</div>{{end}}
+          {{if $fs.Finding.CVSS}}<div><strong>{{cvssLabel $fs.Finding}}:</strong> {{$fs.Finding.CVSS}}{{if $fs.Finding.CVSSVector}} ({{$fs.Finding.CVSSVector}}){{end}}</div>{{end}}
           {{if $fs.Finding.MitreAttack}}<div><strong>MITRE ATT&amp;CK:</strong> {{$fs.Finding.MitreAttack}}</div>{{end}}
+          {{if $fs.Finding.RemediationEffort}}<div><strong>Effort:</strong> {{upper $fs.Finding.RemediationEffort}}</div>{{end}}
         </div>
 
-        <p><strong>Description:</strong><br />{{$fs.Finding.Description}}</p>
-        {{if $fs.Finding.Impact}}<p><strong>Impact:</strong><br />{{$fs.Finding.Impact}}</p>{{end}}
-        {{if $fs.Finding.Remediation}}<p><strong>Remediation:</strong><br />{{$fs.Finding.Remediation}}</p>{{end}}
+        <p class="narrative"><strong>Description:</strong><br />{{$fs.Finding.Description}}</p>
+        {{if $fs.Finding.Impact}}<p class="narrative"><strong>Impact:</strong><br />{{$fs.Finding.Impact}}</p>{{end}}
+        {{if $fs.Finding.Remediation}}<p class="narrative"><strong>Remediation:</strong><br />{{$fs.Finding.Remediation}}</p>{{end}}
+        {{if $fs.Finding.RemediationVerify}}<p><strong>Verification Step:</strong></p><pre>{{$fs.Finding.RemediationVerify}}</pre>{{end}}
+        {{if $fs.Finding.References}}
+        <p><strong>References:</strong></p>
+        <ul class="refs">{{range $fs.Finding.References}}<li>{{.}}</li>{{end}}</ul>
+        {{end}}
 
         {{if $fs.Evidence}}
         <h4>Supporting Evidence Artifacts ({{len $fs.Evidence}})</h4>
@@ -561,9 +855,20 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
         <div class="evidence-card">
           <div><strong>{{.Title}}</strong>{{if not .InReport}} <span class="badge sev-medium">INTERNAL VAULT ONLY</span>{{end}}</div>
           <div class="evidence-meta">
-            ID: {{.ID}} · Category: {{.Category}}{{if .Source}} · Source: {{.Source}}{{end}}{{if .CapturedAt}} · Captured (UTC): {{.CapturedAt}}{{end}}{{if .ContentSHA256}} · SHA-256: {{.ContentSHA256}}{{end}}
+            ID: {{.ID}} · Category: {{.Category}}{{if .Source}} · Source: {{.Source}}{{end}}{{if .CapturedAt}} · Captured (UTC): {{.CapturedAt}}{{end}}{{if and (gt .ImageWidth 0) (gt .ImageHeight 0)}} · {{.ImageWidth}}x{{.ImageHeight}} px{{end}}{{if .ContentSHA256}} · SHA-256: {{.ContentSHA256}}{{end}}
           </div>
-          {{if .Table}}
+          {{if eq (printf "%s" .Type) "image"}}
+          {{$srcAttr := safeImageSrcAttr .ImageMimeType .ImageDataBase64}}
+          {{if $srcAttr}}
+          <figure class="evidence-figure">
+            <img {{$srcAttr}} alt="{{.Title}}" />
+            {{if .Caption}}<figcaption>{{.Caption}}</figcaption>{{end}}
+          </figure>
+          {{else}}
+          <p class="evidence-meta">[Image omitted: unsupported MIME type or invalid encoding]</p>
+          {{end}}
+          {{if .Content}}<pre style="margin-top:0.5rem;">{{.Content}}</pre>{{end}}
+          {{else if .Table}}
           <table>
             <thead><tr>{{range .Table.Headers}}<th>{{.}}</th>{{end}}</tr></thead>
             <tbody>{{range .Table.Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
@@ -593,9 +898,18 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
       <div class="evidence-card">
         <div><strong>{{.Title}}</strong>{{if not .InReport}} <span class="badge sev-medium">INTERNAL VAULT ONLY</span>{{end}}</div>
         <div class="evidence-meta">
-          ID: {{.ID}} · Category: {{.Category}}{{if .Source}} · Source: {{.Source}}{{end}}{{if .CapturedAt}} · Captured (UTC): {{.CapturedAt}}{{end}}{{if .ContentSHA256}} · SHA-256: {{.ContentSHA256}}{{end}}
+          ID: {{.ID}} · Category: {{.Category}}{{if .Source}} · Source: {{.Source}}{{end}}{{if .CapturedAt}} · Captured (UTC): {{.CapturedAt}}{{end}}{{if and (gt .ImageWidth 0) (gt .ImageHeight 0)}} · {{.ImageWidth}}x{{.ImageHeight}} px{{end}}{{if .ContentSHA256}} · SHA-256: {{.ContentSHA256}}{{end}}
         </div>
-        {{if .Table}}
+        {{if eq (printf "%s" .Type) "image"}}
+        {{$srcAttr := safeImageSrcAttr .ImageMimeType .ImageDataBase64}}
+        {{if $srcAttr}}
+        <figure class="evidence-figure">
+          <img {{$srcAttr}} alt="{{.Title}}" />
+          {{if .Caption}}<figcaption>{{.Caption}}</figcaption>{{end}}
+        </figure>
+        {{end}}
+        {{if .Content}}<pre style="margin-top:0.5rem;">{{.Content}}</pre>{{end}}
+        {{else if .Table}}
         <table>
           <thead><tr>{{range .Table.Headers}}<th>{{.}}</th>{{end}}</tr></thead>
           <tbody>{{range .Table.Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
@@ -620,10 +934,38 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     {{end}}
   </section>
 
-  {{if and .Template .Template.ConclusionText}}
+  {{if .TimelineEntries}}
+  <section>
+    <h2>Appendix — Engagement Activity Timeline</h2>
+    <table>
+      <thead><tr><th>Timestamp (UTC)</th><th>Phase</th><th>Activity</th><th>Details</th></tr></thead>
+      <tbody>
+      {{range .TimelineEntries}}
+        <tr><td>{{.Timestamp.UTC.Format "2006-01-02 15:04:05"}}</td><td>{{upper .Kind}}</td><td>{{.Title}}</td><td>{{if .Details}}{{.Details}}{{else}}-{{end}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  {{end}}
+
+  {{if .CleanupItems}}
+  <section>
+    <h2>Appendix — Cleanup &amp; State-Change Verification Ledger</h2>
+    <table>
+      <thead><tr><th>Status</th><th>Category</th><th>Location</th><th>Description</th><th>Revert Command</th></tr></thead>
+      <tbody>
+      {{range .CleanupItems}}
+        <tr><td>{{upper .Status}}</td><td>{{upper .Category}}</td><td>{{.Location}}</td><td>{{.Description}}</td><td>{{if .RevertCommand}}<code>{{.RevertCommand}}</code>{{else}}-{{end}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </section>
+  {{end}}
+
+  {{if .Narrative.ConclusionText}}
   <section>
     <h2>Conclusion &amp; Remediation Roadmap</h2>
-    <p>{{.Template.ConclusionText}}</p>
+    <p class="narrative">{{.Narrative.ConclusionText}}</p>
   </section>
   {{end}}
 </div>
@@ -634,8 +976,12 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
 // RenderHTML renders a compiled per-host report into a self-contained, XSS-escaped standalone HTML5 document and returns its SHA-256 digest (F-30).
 func RenderHTML(doc *core.CompiledReport) (string, string, error) {
 	populateArtifactHashes(doc)
+	data := htmlReportData{
+		CompiledReport: doc,
+		Narrative:      resolveNarrative(doc),
+	}
 	var buf bytes.Buffer
-	if err := htmlReportTmpl.Execute(&buf, doc); err != nil {
+	if err := htmlReportTmpl.Execute(&buf, data); err != nil {
 		return "", "", fmt.Errorf("failed to execute HTML report template: %w", err)
 	}
 	out := buf.String()
@@ -657,7 +1003,7 @@ func renderReportArtifact(doc *core.CompiledReport, format string) (previewConte
 			return "", nil, "", "", ".docx", renderErr
 		}
 		mdPreview, _ := RenderMarkdown(doc)
-		banner := fmt.Sprintf("> **Word Pentest Report Scaffold (.docx)** — %d bytes · SHA-256: `%s`\n> Includes Cover & Document Control, Editable Executive Summary & Risk Matrix, Scope & Methodology, Attack Path Narrative, Per-Host Findings & Proof Artifacts, Port Discovery Appendix, and SHA-256 Provenance Manifest.\n\n", len(raw), sum)
+		banner := fmt.Sprintf("> **Word Pentest Report Scaffold (.docx)** — %d bytes · SHA-256: `%s`\n> Includes Cover & Document Control, Editable Executive Summary & Risk Matrix, Findings Index & SLA Roadmap, Scope & Methodology, Attack Path Narrative, Per-Host Findings with Embedded Screenshots, Port Discovery / Timeline / Cleanup Appendices, and SHA-256 Provenance Manifest.\n\n", len(raw), sum)
 		return banner + mdPreview, raw, base64.StdEncoding.EncodeToString(raw), sum, ".docx", nil
 	default:
 		content, sum := RenderMarkdown(doc)
@@ -684,6 +1030,59 @@ func writeContainedFile(baseDir string, filename string, data []byte) (string, e
 		return "", err
 	}
 	return target, nil
+}
+
+// writeImageAssetsToDir writes sibling assets/<id>.<ext> files referenced by Markdown image links (F-30).
+func writeImageAssetsToDir(outDir string, doc *core.CompiledReport) ([]core.ReportWrittenFile, error) {
+	var written []core.ReportWrittenFile
+	seen := make(map[string]bool)
+	assetsDir := filepath.Join(outDir, "assets")
+
+	emit := func(ev core.ReportEvidenceArtifact) error {
+		if ev.Type != core.EvidenceTypeImage || strings.TrimSpace(ev.ImageDataBase64) == "" {
+			return nil
+		}
+		fname := evidenceAssetFilename(ev)
+		if seen[fname] {
+			return nil
+		}
+		raw, _, err := decodeEvidenceImageBytes(ev)
+		if err != nil {
+			return nil
+		}
+		if err := os.MkdirAll(assetsDir, 0o750); err != nil {
+			return fmt.Errorf("failed to create assets directory: %w", err)
+		}
+		writtenPath, err := writeContainedFile(assetsDir, fname, raw)
+		if err != nil {
+			return err
+		}
+		seen[fname] = true
+		written = append(written, core.ReportWrittenFile{
+			HostLabel: "Screenshot Asset",
+			FileName:  "assets/" + fname,
+			FilePath:  writtenPath,
+			SHA256:    sha256Hex(raw),
+			Bytes:     len(raw),
+		})
+		return nil
+	}
+
+	for _, sec := range doc.HostSections {
+		for _, fs := range sec.Findings {
+			for _, ev := range fs.Evidence {
+				if err := emit(ev); err != nil {
+					return written, err
+				}
+			}
+		}
+		for _, ev := range sec.StandaloneEvidence {
+			if err := emit(ev); err != nil {
+				return written, err
+			}
+		}
+	}
+	return written, nil
 }
 
 // CompileAndExport builds a report (Markdown/HTML/DOCX) and optionally writes consolidated or per-host files to OutputDir (F-30).
@@ -763,6 +1162,17 @@ func CompileAndExport(req core.ReportExportRequest, payload core.VaultPayload) (
 			manifest.WriteString(fmt.Sprintf("%s  %s\n", hDigest, fname))
 		}
 
+		if req.Format == core.ReportFormatMarkdown {
+			assetFiles, aErr := writeImageAssetsToDir(outDir, doc)
+			if aErr != nil {
+				return nil, aErr
+			}
+			for _, af := range assetFiles {
+				res.WrittenFiles = append(res.WrittenFiles, af)
+				manifest.WriteString(fmt.Sprintf("%s  %s\n", af.SHA256, af.FileName))
+			}
+		}
+
 		manifestBytes := []byte(manifest.String())
 		manifestPath, mErr := writeContainedFile(outDir, "manifest.sha256", manifestBytes)
 		if mErr == nil {
@@ -789,6 +1199,13 @@ func CompileAndExport(req core.ReportExportRequest, payload core.VaultPayload) (
 		SHA256:    digest,
 		Bytes:     len(rawBytes),
 	})
+	if req.Format == core.ReportFormatMarkdown {
+		assetFiles, aErr := writeImageAssetsToDir(outDir, doc)
+		if aErr != nil {
+			return nil, aErr
+		}
+		res.WrittenFiles = append(res.WrittenFiles, assetFiles...)
+	}
 	return res, nil
 }
 
@@ -806,13 +1223,31 @@ func ExportToFile(req core.ReportExportRequest, payload core.VaultPayload, fileP
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(trimmed), 0o750); err != nil {
+	outDir := filepath.Dir(trimmed)
+	if err := os.MkdirAll(outDir, 0o750); err != nil {
 		return nil, fmt.Errorf("failed to create parent directory: %w", err)
 	}
 	if err := os.WriteFile(trimmed, raw, 0o600); err != nil {
 		return nil, fmt.Errorf("failed to write report file: %w", err)
 	}
 	fname := filepath.Base(trimmed)
+	writtenFiles := []core.ReportWrittenFile{
+		{
+			HostID:    req.HostID,
+			HostLabel: fname,
+			FileName:  fname,
+			FilePath:  trimmed,
+			SHA256:    digest,
+			Bytes:     len(raw),
+		},
+	}
+	if core.NormalizeReportFormat(req.Format) == core.ReportFormatMarkdown {
+		assetFiles, aErr := writeImageAssetsToDir(outDir, doc)
+		if aErr != nil {
+			return nil, aErr
+		}
+		writtenFiles = append(writtenFiles, assetFiles...)
+	}
 	return &core.ReportExportResult{
 		Format:           core.NormalizeReportFormat(req.Format),
 		FileName:         fname,
@@ -823,16 +1258,6 @@ func ExportToFile(req core.ReportExportRequest, payload core.VaultPayload, fileP
 		EvidenceCount:    doc.TotalEvidence,
 		HostCount:        len(doc.HostSections),
 		InternalExcluded: doc.InternalExcludedCount,
-		WrittenFiles: []core.ReportWrittenFile{
-			{
-				HostID:    req.HostID,
-				HostLabel: fname,
-				FileName:  fname,
-				FilePath:  trimmed,
-				SHA256:    digest,
-				Bytes:     len(raw),
-			},
-		},
+		WrittenFiles:     writtenFiles,
 	}, nil
 }
-

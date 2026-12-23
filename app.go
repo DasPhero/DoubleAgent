@@ -6000,6 +6000,16 @@ func (a *App) SaveEvidence(item core.EvidenceItem) error {
 	if err := core.ValidateEvidenceItem(item); err != nil {
 		return err
 	}
+	if item.Type == core.EvidenceTypeImage {
+		cleanB64, mime, w, h, _, err := core.ValidateAndNormalizeEvidenceImage(item.ImageDataBase64, item.ImageMimeType)
+		if err != nil {
+			return err
+		}
+		item.ImageDataBase64 = cleanB64
+		item.ImageMimeType = mime
+		item.ImageWidth = w
+		item.ImageHeight = h
+	}
 	a.vaultStore.Touch()
 	payload, err := a.vaultStore.GetPayload()
 	if err != nil {
@@ -6218,6 +6228,27 @@ func (a *App) SaveFinding(item core.FindingItem) error {
 		payload.Findings[idx] = item
 	} else {
 		payload.Findings = append(payload.Findings, item)
+		if strings.TrimSpace(item.EngagementID) != "" {
+			hasTL := false
+			for _, te := range payload.TimelineEntries {
+				if te.FindingID == item.ID {
+					hasTL = true
+					break
+				}
+			}
+			if !hasTL {
+				payload.TimelineEntries = append(payload.TimelineEntries, core.NormalizeTimelineEntry(core.TimelineEntry{
+					ID:           fmt.Sprintf("tl-find-%s", item.ID),
+					EngagementID: item.EngagementID,
+					Timestamp:    now.UTC(),
+					Kind:         "finding",
+					Title:        fmt.Sprintf("Finding logged [%s]: %s", strings.ToUpper(item.Severity), item.Title),
+					HostID:       item.HostID,
+					FindingID:    item.ID,
+					Auto:         true,
+				}))
+			}
+		}
 	}
 
 	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
@@ -7595,23 +7626,35 @@ func (a *App) DownloadWinrmFile(sessionID string, remotePath string, localPath s
 	return sess.Download(ctx, remotePath, localPath)
 }
 
-func (a *App) resolveReportTemplateForRequest(req core.ReportExportRequest) core.ReportExportRequest {
-	if req.ReportTemplate != nil || strings.TrimSpace(req.TemplateID) == "" {
-		return req
-	}
-	if list, err := core.LoadReportTemplates(a.getReportTemplatesFilePath()); err == nil {
-		for _, tpl := range list {
-			if tpl.ID == req.TemplateID {
-				copyTpl := tpl
-				req.ReportTemplate = &copyTpl
+func (a *App) resolveReportTemplateForRequest(req core.ReportExportRequest, payload core.VaultPayload) core.ReportExportRequest {
+	engID := a.resolveActiveEngagementID(req.EngagementID, payload)
+	if req.ReportDraft == nil {
+		for i := range payload.ReportDrafts {
+			if payload.ReportDrafts[i].EngagementID == engID {
+				cp := payload.ReportDrafts[i]
+				req.ReportDraft = &cp
 				break
+			}
+		}
+	}
+	if strings.TrimSpace(req.TemplateID) == "" && req.ReportDraft != nil && strings.TrimSpace(req.ReportDraft.TemplateID) != "" {
+		req.TemplateID = req.ReportDraft.TemplateID
+	}
+	if req.ReportTemplate == nil && strings.TrimSpace(req.TemplateID) != "" {
+		if list, err := core.LoadReportTemplates(a.getReportTemplatesFilePath()); err == nil {
+			for _, tpl := range list {
+				if tpl.ID == req.TemplateID {
+					copyTpl := tpl
+					req.ReportTemplate = &copyTpl
+					break
+				}
 			}
 		}
 	}
 	return req
 }
 
-// GenerateEvidenceReport compiles an engagement/per-host Assessment & Evidence report (Markdown or HTML) with SHA-256 integrity digests (F-30).
+// GenerateEvidenceReport compiles an engagement/per-host Assessment & Evidence report (Markdown, HTML, or DOCX) with SHA-256 integrity digests (F-30).
 // When req.SplitByHost is true and req.OutputDir is provided, each host report + manifest.sha256 is written directly into OutputDir.
 func (a *App) GenerateEvidenceReport(req core.ReportExportRequest) (*core.ReportExportResult, error) {
 	a.vaultStore.Touch()
@@ -7619,7 +7662,7 @@ func (a *App) GenerateEvidenceReport(req core.ReportExportRequest) (*core.Report
 	if err != nil {
 		return nil, err
 	}
-	return report.CompileAndExport(a.resolveReportTemplateForRequest(req), payload)
+	return report.CompileAndExport(a.resolveReportTemplateForRequest(req, payload), payload)
 }
 
 // ExportEvidenceReportToFile compiles the F-30 report and writes it deterministically to filePath with SHA-256 verification.
@@ -7629,7 +7672,7 @@ func (a *App) ExportEvidenceReportToFile(req core.ReportExportRequest, filePath 
 	if err != nil {
 		return nil, err
 	}
-	return report.ExportToFile(a.resolveReportTemplateForRequest(req), payload, filePath)
+	return report.ExportToFile(a.resolveReportTemplateForRequest(req, payload), payload, filePath)
 }
 
 // SaveReportFileDialog opens a native Wails Save File dialog configured for Markdown or HTML reports (F-30).
