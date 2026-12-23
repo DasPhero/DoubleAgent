@@ -540,12 +540,12 @@ export const CredentialStoreModal: React.FC<CredentialStoreModalProps> = ({
               className="cyber-hud-select"
               value={selectedEngagementId}
               onChange={(e) => void handleEngagementChange(e.target.value)}
-              style={{ fontSize: '0.78rem', height: '32px', minWidth: '320px', borderColor: 'color-mix(in srgb, var(--accent-bright) 45%, transparent)', padding: '2px 8px' }}
+              style={{ fontSize: '0.78rem', height: '32px', minWidth: '320px', borderColor: 'color-mix(in srgb, var(--accent-bright) 45%, transparent)', padding: '0 0.6rem' }}
             >
-              <option value=""><CyberIcon name="globe" size={14} /> No Engagement (Casual / Global Pool)</option>
+              <option value="">No Engagement (Casual / Global Pool)</option>
               {engagements.map((eng) => (
                 <option key={eng.id} value={eng.id}>
-                  <CyberIcon name="target" size={14} /> {eng.name}
+                  {eng.name}
                 </option>
               ))}
             </select>
@@ -666,7 +666,7 @@ export const CredentialStoreModal: React.FC<CredentialStoreModalProps> = ({
                     className="cyber-hud-select"
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    style={{ width: '130px', height: '32px' }}
+                    style={{ width: '130px', height: '32px', padding: '0 0.55rem' }}
                   >
                     <option value="all">All Types</option>
                     <option value="plaintext">Plaintext</option>
@@ -746,7 +746,7 @@ export const CredentialStoreModal: React.FC<CredentialStoreModalProps> = ({
                         className="cyber-hud-select"
                         value={credCategory}
                         onChange={(e) => setCredCategory(e.target.value as CredentialCategory)}
-                        style={{ height: '32px' }}
+                        style={{ height: '32px', padding: '0 0.55rem' }}
                       >
                         <option value="plaintext">Plaintext</option>
                         <option value="hash">Hash</option>
@@ -797,7 +797,7 @@ export const CredentialStoreModal: React.FC<CredentialStoreModalProps> = ({
                         className="cyber-hud-select"
                         value={credSource}
                         onChange={(e) => setCredSource(e.target.value)}
-                        style={{ height: '32px' }}
+                        style={{ height: '32px', padding: '0 0.55rem' }}
                       >
                         <option value="manual">Manual</option>
                         <option value="lsass">LSASS</option>
@@ -816,7 +816,7 @@ export const CredentialStoreModal: React.FC<CredentialStoreModalProps> = ({
                         className="cyber-hud-select"
                         value={credHostId}
                         onChange={(e) => setCredHostId(e.target.value)}
-                        style={{ height: '32px' }}
+                        style={{ height: '32px', padding: '0 0.55rem' }}
                       >
                         <option value="">(None - Engagement Pool Only)</option>
                         {hosts.map((h) => (

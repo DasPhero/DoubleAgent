@@ -440,10 +440,10 @@ export function ProxychainsExportModal({
                   + Add Proxy Hop to Chain
                 </span>
                 <select
-                  className="input"
+                  className="cyber-hud-select"
                   value={newEngagementId}
                   onChange={(e) => setNewEngagementId(e.target.value)}
-                  style={{ padding: '2px 6px', fontSize: '0.72rem', width: 'auto' }}
+                  style={{ width: 'auto', height: '28px', padding: '0 0.5rem', fontSize: '0.72rem' }}
                   aria-label="New Proxy Scope"
                 >
                   <option value="">Global Hop</option>
@@ -456,10 +456,10 @@ export function ProxychainsExportModal({
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 80px', gap: '8px', marginBottom: '8px' }}>
                 <select
-                  className="input"
+                  className="cyber-hud-select"
                   value={newType}
                   onChange={(e) => setNewType(e.target.value)}
-                  style={{ padding: '4px 6px', fontSize: '0.8rem' }}
+                  style={{ height: '30px', padding: '0 0.5rem', fontSize: '0.78rem' }}
                 >
                   <option value="socks5">socks5</option>
                   <option value="socks4">socks4</option>

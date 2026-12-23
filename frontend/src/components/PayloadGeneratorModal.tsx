@@ -564,7 +564,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
               value={customPathValue}
               onChange={(e) => setCustomPathValue(e.target.value)}
               placeholder="e.g. data/payload_templates.json or folder path"
-              style={{ flex: 1, minWidth: '240px', height: '32px' }}
+              style={{ flex: 1, minWidth: '240px', height: '32px', padding: '0 0.6rem' }}
             />
             <button
               type="button"
@@ -650,7 +650,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
                     }
                   }}
                   title="Select network interface IP for LHOST"
-                  style={{ height: '34px', maxWidth: '215px', fontSize: '0.75rem' }}
+                  style={{ height: '34px', padding: '0 0.55rem', maxWidth: '215px', fontSize: '0.75rem' }}
                 >
                   <option value="">-- Interface --</option>
                   {localIPs.map((iface) => (
@@ -671,7 +671,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
                   setLhost(e.target.value);
                 }}
                 placeholder="e.g. 10.0.0.1"
-                style={{ flex: 1, height: '34px', minWidth: '120px' }}
+                style={{ flex: 1, height: '34px', padding: '0 0.6rem', minWidth: '120px' }}
               />
               {getLocalIPs && (
                 <button
@@ -740,7 +740,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
                 className="cyber-input"
                 value={lport}
                 onChange={(e) => setLport(parseInt(e.target.value, 10) || 443)}
-                style={{ width: '92px', height: '34px' }}
+                style={{ width: '92px', height: '34px', padding: '0 0.6rem' }}
               />
               <div className="cyber-filter-pills">
                 <button
@@ -799,7 +799,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
               className="cyber-select"
               value={encoding}
               onChange={(e) => setEncoding(e.target.value as PayloadEncoding)}
-              style={{ width: '100%', height: '34px' }}
+              style={{ width: '100%', height: '34px', padding: '0 0.55rem' }}
             >
               <option value="none">Raw / None</option>
               <option value="powershell_b64">PowerShell (-EncodedCommand UTF-16LE B64)</option>
@@ -860,7 +860,7 @@ export const PayloadGeneratorModal: React.FC<PayloadGeneratorModalProps> = ({
                         setCustomVars((prev) => ({ ...prev, [varName]: val }));
                       }}
                       placeholder={`value for ${varName}`}
-                      style={{ width: isPort ? '92px' : '150px', height: '28px', fontSize: '0.76rem' }}
+                      style={{ width: isPort ? '92px' : '150px', height: '28px', padding: '0 0.5rem', fontSize: '0.76rem' }}
                     />
                     {isPort && (
                       <div className="cyber-filter-pills">

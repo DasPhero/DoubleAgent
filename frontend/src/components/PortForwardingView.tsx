@@ -698,7 +698,7 @@ export function PortForwardingView({
                                     <optgroup label="Connect in background">
                                       {hosts.map((h) => (
                                         <option key={`host-${h.id}`} value={`host:${h.id}`}>
-                                          <CyberIcon name="bolt" size={14} /> Connect {h.label} ({h.address})
+                                          Connect {h.label} ({h.address})
                                         </option>
                                       ))}
                                     </optgroup>

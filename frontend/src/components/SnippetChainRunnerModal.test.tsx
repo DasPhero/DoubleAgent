@@ -214,6 +214,11 @@ describe('SnippetChainRunnerModal sudo handling (F-16)', () => {
     await waitFor(() => {
       const sel = screen.getByLabelText('Sudo prompt handling mode') as HTMLSelectElement;
       expect(sel.value).toBe('cached');
+      expect(sel.style.height).toBe('30px');
+      expect(sel.style.paddingTop).toBe('0px');
+      expect(sel.style.paddingBottom).toBe('0px');
+      expect(sel.title).toBe('Auto-answer via cached session / Vault password');
+      expect(sel.querySelectorAll('option svg')).toHaveLength(0);
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Execute Step 1/i }));

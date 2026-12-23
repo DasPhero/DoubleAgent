@@ -5487,11 +5487,11 @@ export function App({
     tags.length > 0 ? (
       <div className="drawer-filter-bar">
         <select
-          className="sidebar-search"
+          className="cyber-hud-select"
           aria-label={ariaLabel}
           value={selectedTag}
           onChange={(e) => onSelect(e.target.value)}
-          style={{ width: '100%', padding: '0.28rem 0.45rem', fontSize: '0.73rem' }}
+          style={{ width: '100%', height: '28px', padding: '0 0.5rem', fontSize: '0.73rem' }}
         >
           <option value="all">All Tags ({tags.length})</option>
           {tags.map((tag) => (
@@ -11544,7 +11544,7 @@ export function App({
                         <input
                           type="text"
                           className="cyber-hud-input"
-                          style={{ height: '26px', fontSize: '0.72rem' }}
+                          style={{ height: '28px', padding: '0 0.5rem', fontSize: '0.72rem' }}
                           placeholder="Label (e.g. DC01)"
                           value={quickTargetLabel}
                           onChange={(e) => setQuickTargetLabel(e.target.value)}
@@ -11553,7 +11553,7 @@ export function App({
                         <input
                           type="text"
                           className="cyber-hud-input"
-                          style={{ height: '26px', fontSize: '0.72rem', fontFamily: 'JetBrains Mono, monospace' }}
+                          style={{ height: '28px', padding: '0 0.5rem', fontSize: '0.72rem', fontFamily: 'JetBrains Mono, monospace' }}
                           placeholder="IP / Host"
                           value={quickTargetAddress}
                           onChange={(e) => setQuickTargetAddress(e.target.value)}
@@ -11564,7 +11564,7 @@ export function App({
                         type="submit"
                         className="cyber-hud-btn btn-sm btn-primary"
                         disabled={!quickTargetAddress.trim()}
-                        style={{ justifyContent: 'center', height: '26px', fontSize: '0.7rem' }}
+                        style={{ justifyContent: 'center', height: '28px', fontSize: '0.7rem' }}
                       >
                         <CyberIcon name="plus" size={11} />
                         <span>Add &amp; Select Target</span>
@@ -14697,7 +14697,7 @@ export function App({
                       <select
                         aria-label="Scratchpad target host"
                         className="cyber-hud-select font-mono"
-                        style={{ width: '100%', fontSize: '0.7rem', height: '24px' }}
+                        style={{ width: '100%', fontSize: '0.72rem', height: '28px', padding: '0 0.5rem' }}
                         value={activeTargetHost?.id || ''}
                         onChange={(e) => void handleSelectActiveTarget(e.target.value)}
                       >
@@ -14715,7 +14715,7 @@ export function App({
                       <select
                         aria-label="Select quick note file"
                         className="cyber-hud-select font-mono"
-                        style={{ flex: 1, minWidth: 0, fontSize: '0.7rem', height: '26px' }}
+                        style={{ flex: 1, minWidth: 0, fontSize: '0.72rem', height: '28px', padding: '0 0.5rem' }}
                         value={quickNoteSelectedId}
                         onChange={(e) => setQuickNoteSelectedId(e.target.value)}
                         title="Switch between Scratchpad and any saved Vault note file"
@@ -14743,7 +14743,7 @@ export function App({
                       <button
                         type="button"
                         className="btn-secondary btn-sm"
-                        style={{ height: '26px', padding: '0 0.45rem', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}
+                        style={{ height: '28px', padding: '0 0.45rem', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}
                         onClick={() => void handleCreateQuickDrawerNote()}
                         title="Create a new note file in this context"
                         aria-label="New Quick Note File"

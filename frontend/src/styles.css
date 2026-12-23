@@ -570,7 +570,7 @@ body,
 .quick-connect-bar input,
 .sidebar-search,
 .drawer-search-input,
-.modal-card select {
+.modal-card select:not(.cyber-hud-select):not(.cyber-select) {
   background-color: rgba(9, 13, 20, 0.75);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
@@ -618,11 +618,19 @@ body,
   box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
+:where(.app-shell) :where(select) {
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .quick-connect-bar input:focus,
 .sidebar-search:focus,
 .drawer-search-input:focus,
 .modal-card input:focus,
-.modal-card select:focus {
+.modal-card select:not(.cyber-hud-select):not(.cyber-select):focus {
   outline: none;
   border-color: var(--accent-bright);
   box-shadow: 0 0 0 2px var(--accent-glow);
@@ -3972,6 +3980,16 @@ body,
   width: 100%;
 }
 
+.cyber-select {
+  color-scheme: dark;
+  padding: 0.35rem 0.65rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .cyber-textarea {
   line-height: 1.5;
   resize: vertical;
@@ -5405,14 +5423,16 @@ body,
   display: block;
 }
 
-.notes-filter-select {
+.notes-filter-select,
+.cyber-hud-select.notes-filter-select {
   width: 100%;
   background: rgba(5, 12, 22, 0.95);
   border: 1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent);
   color: var(--accent-bright);
   border-radius: 2px;
-  padding: 0.35rem 0.5rem;
-  font-size: 0.8rem;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.76rem;
+  line-height: 1.25;
   font-family: 'JetBrains Mono', Consolas, monospace;
 }
 
@@ -5881,14 +5901,17 @@ body,
   border-bottom: 1px solid color-mix(in srgb, var(--accent-bright) 20%, transparent);
 }
 
-.drawer-notes-dropdown {
+.drawer-notes-dropdown,
+.cyber-hud-select.drawer-notes-dropdown {
   flex: 1;
+  min-width: 0;
   height: 28px;
-  font-size: 0.76rem;
+  padding: 0 0.55rem;
+  font-size: 0.74rem;
+  line-height: 1.25;
   background: rgba(2, 6, 12, 0.95);
   border: 1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent);
   color: var(--accent-bright);
-  border-radius: 2px;
 }
 
 .drawer-tab-pill {
@@ -9991,6 +10014,7 @@ button:hover .cyber-svg-icon {
   box-sizing: border-box;
   background: rgba(5, 9, 16, 0.9);
   border: 1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent);
+  border-radius: 0;
   clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 5px 100%, 0 calc(100% - 5px));
   color: #f1f5f9;
   color-scheme: dark;
@@ -9999,6 +10023,25 @@ button:hover .cyber-svg-icon {
   padding: 0.45rem 0.65rem;
   outline: none;
   transition: all 0.15s ease;
+}
+
+.cyber-hud-select {
+  padding: 0.35rem 0.6rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Fixed-height selects/inputs zero vertical padding so WebView centers text cleanly without clipping descenders */
+select.cyber-hud-select[style*="height"],
+select.cyber-select[style*="height"],
+input.cyber-hud-input[style*="height"],
+input.cyber-input[style*="height"] {
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1.25;
 }
 
 .cyber-hud-select option,

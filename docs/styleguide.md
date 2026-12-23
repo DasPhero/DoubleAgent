@@ -372,7 +372,10 @@ Rules:
 
 Inputs are always dark (`#03060c` / `rgba(5,9,16,.9)`), have a 1px accent border at ~28–30%,
 and on focus get a full `--accent-bright` border plus glow. Never `outline` focus rings.
-Selects set `color-scheme: dark` so native popups stay dark.
+Selects set `color-scheme: dark` so native popups stay dark. Fixed-height `.cyber-hud-select`
+and `.cyber-select` controls must use zero vertical padding (e.g. `padding: 0 0.5rem` to
+`0 0.65rem`) and at least `28px` height so descenders are never clipped in WebView2/WebKitGTK;
+`<option>` children must be plain text only (never `<CyberIcon />` SVGs).
 
 When inserting a variable pill (`.btn-var-pill`) into an editor, restore focus and caret
 (`el.focus()` + `setSelectionRange`).

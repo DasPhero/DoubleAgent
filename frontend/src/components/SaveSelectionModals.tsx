@@ -300,10 +300,10 @@ export function SaveSelectionCredModal({
                   value={engagementId}
                   onChange={(e) => setEngagementId(e.target.value)}
                 >
-                  <option value=""><CyberIcon name="globe" size={14} /> Global / No Engagement</option>
+                  <option value="">Global / No Engagement</option>
                   {engagements.map((eng) => (
                     <option key={eng.id} value={eng.id}>
-                      <CyberIcon name="target" size={14} /> {eng.name}
+                      {eng.name}
                     </option>
                   ))}
                 </select>
@@ -322,7 +322,7 @@ export function SaveSelectionCredModal({
                   <option value="">(No specific host)</option>
                   {hosts.map((h) => (
                     <option key={h.id} value={h.id}>
-                      <CyberIcon name="desktop" size={14} /> {h.label} ({h.address})
+                      {h.label} ({h.address})
                     </option>
                   ))}
                 </select>
@@ -680,10 +680,10 @@ export function SaveSelectionEvidenceModal({
                   value={engagementId}
                   onChange={(e) => setEngagementId(e.target.value)}
                 >
-                  <option value=""><CyberIcon name="globe" size={14} /> Global / No Engagement</option>
+                  <option value="">Global / No Engagement</option>
                   {engagements.map((eng) => (
                     <option key={eng.id} value={eng.id}>
-                      <CyberIcon name="target" size={14} /> {eng.name}
+                      {eng.name}
                     </option>
                   ))}
                 </select>
@@ -702,7 +702,7 @@ export function SaveSelectionEvidenceModal({
                   <option value="">(No specific host)</option>
                   {hosts.map((h) => (
                     <option key={h.id} value={h.id}>
-                      <CyberIcon name="desktop" size={14} /> {h.label} ({h.address})
+                      {h.label} ({h.address})
                     </option>
                   ))}
                 </select>
@@ -755,7 +755,7 @@ export function SaveSelectionEvidenceModal({
                   <option value="">(None - Standalone Internal Evidence)</option>
                   {findings.map((f) => (
                     <option key={f.id} value={f.id}>
-                      <CyberIcon name="target" size={14} /> [{(f.severity || 'info').toUpperCase()}] {f.title}
+                      [{(f.severity || 'info').toUpperCase()}] {f.title}
                     </option>
                   ))}
                 </select>
@@ -1042,10 +1042,10 @@ export function SaveSelectionNoteModal({
                   value={engagementId}
                   onChange={(e) => setEngagementId(e.target.value)}
                 >
-                  <option value=""><CyberIcon name="globe" size={14} /> Global / No Engagement</option>
+                  <option value="">Global / No Engagement</option>
                   {engagements.map((eng) => (
                     <option key={eng.id} value={eng.id}>
-                      <CyberIcon name="target" size={14} /> {eng.name}
+                      {eng.name}
                     </option>
                   ))}
                 </select>
@@ -1064,7 +1064,7 @@ export function SaveSelectionNoteModal({
                   <option value="">(Global Workspace Note)</option>
                   {hosts.map((h) => (
                     <option key={h.id} value={h.id}>
-                      <CyberIcon name="desktop" size={14} /> {h.label} ({h.address})
+                      {h.label} ({h.address})
                     </option>
                   ))}
                 </select>
@@ -1357,10 +1357,10 @@ export function SaveSelectionFindingModal({
                   value={engagementId}
                   onChange={(e) => setEngagementId(e.target.value)}
                 >
-                  <option value=""><CyberIcon name="globe" size={14} /> Global / No Engagement</option>
+                  <option value="">Global / No Engagement</option>
                   {engagements.map((eng) => (
                     <option key={eng.id} value={eng.id}>
-                      <CyberIcon name="target" size={14} /> {eng.name}
+                      {eng.name}
                     </option>
                   ))}
                 </select>
@@ -1379,7 +1379,7 @@ export function SaveSelectionFindingModal({
                   <option value="">(No specific host)</option>
                   {hosts.map((h) => (
                     <option key={h.id} value={h.id}>
-                      <CyberIcon name="desktop" size={14} /> {h.label} ({h.address})
+                      {h.label} ({h.address})
                     </option>
                   ))}
                 </select>

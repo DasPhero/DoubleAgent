@@ -522,7 +522,7 @@ export function SnippetsManagerModal({
                   className="cyber-hud-select"
                   value={selectedTag}
                   onChange={(e) => setSelectedTag(e.target.value)}
-                  style={{ width: '145px', height: '36px' }}
+                  style={{ width: '145px', height: '36px', padding: '0 0.6rem' }}
                 >
                   <option value="all">All Tags</option>
                   {allTags.map((t) => (

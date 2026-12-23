@@ -476,7 +476,7 @@ export const RawTcpModal: React.FC<RawTcpModalProps> = ({
                       className="cyber-hud-select"
                       value={bindAddress}
                       onChange={(e) => setBindAddress(e.target.value)}
-                      style={{ height: '34px' }}
+                      style={{ height: '34px', padding: '0 0.6rem' }}
                     >
                       <option value="0.0.0.0">0.0.0.0 (All Interfaces / External - Reverse Shell)</option>
                       <option value="127.0.0.1">127.0.0.1 (Localhost Only - Internal)</option>

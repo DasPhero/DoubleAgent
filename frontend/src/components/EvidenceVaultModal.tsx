@@ -1105,12 +1105,12 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                         }
                       }
                     }}
-                    style={{ fontSize: '0.78rem', height: '32px', minWidth: '320px', borderColor: 'color-mix(in srgb, var(--accent-bright) 45%, transparent)', padding: '2px 8px' }}
+                    style={{ fontSize: '0.78rem', height: '32px', minWidth: '320px', borderColor: 'color-mix(in srgb, var(--accent-bright) 45%, transparent)', padding: '0 0.6rem' }}
                   >
-                    <option value=""><CyberIcon name="globe" size={14} /> No Engagement (Casual / Global)</option>
+                    <option value="">No Engagement (Casual / Global)</option>
                     {engagements.map((eng) => (
                       <option key={eng.id} value={eng.id}>
-                        <CyberIcon name="target" size={14} /> {eng.name}
+                        {eng.name}
                       </option>
                     ))}
                   </select>
@@ -1241,7 +1241,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     className="cyber-hud-select"
                     value={selectedSeverity}
                     onChange={(e) => setSelectedSeverity(e.target.value)}
-                    style={{ width: '135px', height: '32px' }}
+                    style={{ width: '135px', height: '32px', padding: '0 0.55rem' }}
                   >
                     <option value="all">All Severities</option>
                     <option value="critical">Critical</option>
@@ -1254,7 +1254,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     className="cyber-hud-select"
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    style={{ width: '135px', height: '32px' }}
+                    style={{ width: '135px', height: '32px', padding: '0 0.55rem' }}
                   >
                     <option value="all">All Categories</option>
                     {categories.map((c) => (
@@ -1267,7 +1267,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     className="cyber-hud-select"
                     value={selectedHostId}
                     onChange={(e) => setSelectedHostId(e.target.value)}
-                    style={{ width: '140px', height: '32px' }}
+                    style={{ width: '140px', height: '32px', padding: '0 0.55rem' }}
                   >
                     <option value="all">All Hosts</option>
                     <option value="unassigned">Engagement-wide</option>
@@ -1285,7 +1285,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                       <select
                         aria-label="Finding Template Selector"
                         className="cyber-hud-select"
-                        style={{ width: '210px', height: '32px', border: '1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent)' }}
+                        style={{ width: '210px', height: '32px', padding: '0 0.55rem', border: '1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent)' }}
                         defaultValue=""
                         onChange={(e) => {
                           const tpl = findingTemplates.find((t) => t.id === e.target.value);
@@ -1974,7 +1974,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                       className="cyber-hud-select"
                       value={selectedEvidenceToAttach}
                       onChange={(e) => setSelectedEvidenceToAttach(e.target.value)}
-                      style={{ flex: 1, height: '28px', fontSize: '0.74rem' }}
+                      style={{ flex: 1, height: '30px', padding: '0 0.55rem', fontSize: '0.74rem' }}
                     >
                       <option value="">-- Attach Existing Evidence from Vault --</option>
                       {evidenceList
@@ -1988,7 +1988,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     <button
                       type="button"
                       className="cyber-btn cyber-btn-secondary"
-                      style={{ padding: '3px 10px', fontSize: '0.74rem' }}
+                      style={{ height: '30px', padding: '0 0.65rem', fontSize: '0.74rem' }}
                       disabled={!selectedEvidenceToAttach}
                       onClick={() => {
                         if (selectedEvidenceToAttach && !findEditEvidenceIds.includes(selectedEvidenceToAttach)) {
@@ -2052,18 +2052,18 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     className="cyber-hud-select"
                     value={evidenceReportFilter}
                     onChange={(e) => setEvidenceReportFilter(e.target.value as 'all' | 'reportable' | 'internal' | 'unlinked')}
-                    style={{ width: '160px', height: '32px' }}
+                    style={{ width: '160px', height: '32px', padding: '0 0.55rem' }}
                   >
                     <option value="all">All Evidence</option>
-                    <option value="reportable"><CyberIcon name="file" size={14} /> Reportable Only</option>
-                    <option value="internal"><CyberIcon name="lock" size={14} /> Internal Only</option>
-                    <option value="unlinked"><CyberIcon name="warning" size={14} /> Unassigned</option>
+                    <option value="reportable">Reportable Only</option>
+                    <option value="internal">Internal Only</option>
+                    <option value="unlinked">Unassigned</option>
                   </select>
                   <select
                     className="cyber-hud-select"
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    style={{ width: '135px', height: '32px' }}
+                    style={{ width: '135px', height: '32px', padding: '0 0.55rem' }}
                   >
                     <option value="all">All Categories</option>
                     {categories.map((c) => (
@@ -2076,7 +2076,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     className="cyber-hud-select"
                     value={selectedHostId}
                     onChange={(e) => setSelectedHostId(e.target.value)}
-                    style={{ width: '140px', height: '32px' }}
+                    style={{ width: '140px', height: '32px', padding: '0 0.55rem' }}
                   >
                     <option value="all">All Hosts</option>
                     <option value="unassigned">Engagement-wide</option>
@@ -2092,7 +2092,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                   {evidenceTemplates.length > 0 && (
                     <select
                       className="cyber-hud-select"
-                      style={{ width: '185px', height: '32px', border: '1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent)' }}
+                      style={{ width: '185px', height: '32px', padding: '0 0.55rem', border: '1px solid color-mix(in srgb, var(--accent-bright) 40%, transparent)' }}
                       defaultValue=""
                       onChange={(e) => {
                         const tpl = evidenceTemplates.find((t) => t.id === e.target.value);
@@ -2103,7 +2103,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                       }}
                     >
                       <option value="" disabled>
-                        <CyberIcon name="star" size={14} /> Use Evidence Preset...
+                        Use Evidence Preset...
                       </option>
                       {evidenceTemplates.map((tpl) => (
                         <option key={tpl.id} value={tpl.id}>
@@ -2435,7 +2435,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                       <option value="">-- No Linked Finding (Standalone Proof) --</option>
                       {findingsList.map((f) => (
                         <option key={f.id} value={f.id}>
-                          <CyberIcon name="target" size={14} /> [{f.severity.toUpperCase()}] {f.title}
+                          [{f.severity.toUpperCase()}] {f.title}
                         </option>
                       ))}
                     </select>
@@ -2642,16 +2642,10 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                   <span>Host Scope:</span>
                   <select
                     aria-label="Report Host Scope"
+                    className="cyber-hud-select"
                     value={reportHostScope}
                     onChange={(e) => setReportHostScope(e.target.value)}
-                    style={{
-                      background: 'rgba(2, 6, 12, 0.9)',
-                      border: '1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent)',
-                      color: '#e2e8f0',
-                      padding: '3px 8px',
-                      fontFamily: 'JetBrains Mono, monospace',
-                      fontSize: '0.75rem',
-                    }}
+                    style={{ width: 'auto', height: '28px', padding: '0 0.55rem', fontSize: '0.74rem' }}
                   >
                     <option value="all">All Hosts (Grouped Per Host)</option>
                     {hosts.map((h) => (
@@ -2666,17 +2660,10 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                   <span>Report Template:</span>
                   <select
                     aria-label="Report Template Selector"
+                    className="cyber-hud-select"
                     value={selectedReportTemplateId}
                     onChange={(e) => setSelectedReportTemplateId(e.target.value)}
-                    style={{
-                      background: 'rgba(2, 6, 12, 0.9)',
-                      border: '1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent)',
-                      color: '#e2e8f0',
-                      padding: '3px 8px',
-                      fontFamily: 'JetBrains Mono, monospace',
-                      fontSize: '0.75rem',
-                      maxWidth: '230px',
-                    }}
+                    style={{ width: 'auto', height: '28px', padding: '0 0.55rem', fontSize: '0.74rem', maxWidth: '230px' }}
                   >
                     <option value="">Default Bare Scaffold</option>
                     {reportTemplates.map((rt) => (

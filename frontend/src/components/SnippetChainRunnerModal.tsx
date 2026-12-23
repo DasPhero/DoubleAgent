@@ -672,7 +672,7 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
             placeholder="Enter sudo password..."
             value={inlineSudoPassword}
             onChange={(e) => setInlineSudoPassword(e.target.value)}
-            style={{ flex: 1, minWidth: 0, height: '28px', fontSize: '0.75rem' }}
+            style={{ flex: 1, minWidth: 0, height: '28px', padding: '0 0.55rem', fontSize: '0.75rem' }}
           />
           <button
             type="button"
@@ -737,8 +737,15 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
           className="cyber-hud-select font-mono"
           value={sudoMode}
           disabled={executing}
+          title={
+            sudoMode === 'cached'
+              ? 'Auto-answer via cached session / Vault password'
+              : sudoMode === 'ask'
+                ? 'Pause & prompt for sudo password when asked'
+                : 'Skip sudo prompts automatically (Ctrl+C)'
+          }
           onChange={(e) => setSudoMode(e.target.value as SudoHandlingMode)}
-          style={{ width: '100%', fontSize: '0.71rem', height: '27px' }}
+          style={{ width: '100%', fontSize: '0.72rem', height: '30px', padding: '0 0.55rem' }}
         >
           {hasCachedSudoPassword && (
             <option value="cached">Auto-answer via cached session / Vault password</option>
@@ -756,7 +763,7 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
               value={preEnteredSudoPassword}
               disabled={executing}
               onChange={(e) => setPreEnteredSudoPassword(e.target.value)}
-              style={{ flex: 1, minWidth: 0, height: '26px', fontSize: '0.72rem' }}
+              style={{ flex: 1, minWidth: 0, height: '28px', padding: '0 0.55rem', fontSize: '0.72rem' }}
             />
             <button
               type="button"
@@ -800,14 +807,14 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
                     onChange={(e) =>
                       setUserValues({ ...userValues, [v.name]: e.target.value })
                     }
-                    style={{ width: '100%', fontSize: '0.74rem', height: '27px' }}
+                    style={{ width: '100%', fontSize: '0.74rem', height: '28px', padding: '0 0.55rem' }}
                     placeholder={v.defaultValue || v.name}
                   />
                   {showTargetPicker && (
                     <select
                       aria-label={`Pick engagement target for ${v.name}`}
                       className="cyber-hud-select font-mono"
-                      style={{ width: '100%', marginTop: '0.2rem', fontSize: '0.69rem', height: '24px' }}
+                      style={{ width: '100%', marginTop: '0.2rem', fontSize: '0.71rem', height: '28px', padding: '0 0.5rem' }}
                       value=""
                       onChange={(e) => {
                         if (e.target.value) {
@@ -827,7 +834,7 @@ export const SnippetChainRunnerModal: React.FC<SnippetChainRunnerModalProps> = (
                     <select
                       aria-label={`Pick engagement scope range for ${v.name}`}
                       className="cyber-hud-select font-mono"
-                      style={{ width: '100%', marginTop: '0.2rem', fontSize: '0.69rem', height: '24px' }}
+                      style={{ width: '100%', marginTop: '0.2rem', fontSize: '0.71rem', height: '28px', padding: '0 0.5rem' }}
                       value=""
                       onChange={(e) => {
                         if (e.target.value) {

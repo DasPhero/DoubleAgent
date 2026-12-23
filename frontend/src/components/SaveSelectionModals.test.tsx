@@ -125,6 +125,10 @@ describe('F-19 Terminal Selection & Quick Save to Vault', () => {
       const engSelect = screen.getByLabelText(/Pentest Engagement/i) as HTMLSelectElement;
       expect(engSelect.value).toBe('eng-test-1');
 
+      // Native <option> elements must contain plain text only (no inline SVG icons)
+      expect(hostSelect.querySelectorAll('option svg')).toHaveLength(0);
+      expect(engSelect.querySelectorAll('option svg')).toHaveLength(0);
+
       // Submit form
       fireEvent.click(screen.getByRole('button', { name: /Save to Vault/i }));
 

@@ -364,7 +364,7 @@ export function ProxyProfilesView({
                     className="cyber-hud-select"
                     value={profileEngagementId}
                     onChange={(e) => setProfileEngagementId(e.target.value)}
-                    style={{ width: '100%', height: '36px' }}
+                    style={{ width: '100%', height: '36px', padding: '0 0.65rem' }}
                   >
                     <option value="">Global (All Engagements)</option>
                     {engagements.map((eng) => (
@@ -485,7 +485,7 @@ export function ProxyProfilesView({
                         Add from Saved Hosts
                       </label>
                       <select
-                        className="input"
+                        className="cyber-hud-select"
                         onChange={(e) => {
                           if (e.target.value) {
                             handleAddJumpHop(e.target.value);
@@ -493,7 +493,7 @@ export function ProxyProfilesView({
                           }
                         }}
                         defaultValue=""
-                        style={{ width: '100%', padding: '6px 10px', fontSize: '0.85rem' }}
+                        style={{ width: '100%', height: '34px', padding: '0 0.6rem', fontSize: '0.8rem' }}
                       >
                         <option value="" disabled>
                           -- Select saved host --

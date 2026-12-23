@@ -987,6 +987,7 @@ export function SettingsView({
                       Leader Key Combo
                     </label>
                     <select
+                      className="cyber-hud-select"
                       aria-label="Leader Key Combination"
                       value={leaderKey}
                       onChange={(e) => onUpdateSettings({ leaderKey: e.target.value })}
@@ -1004,6 +1005,7 @@ export function SettingsView({
                       Leader Timeout (Auto-disarm)
                     </label>
                     <select
+                      className="cyber-hud-select"
                       aria-label="Leader Timeout"
                       value={leaderTimeout}
                       onChange={(e) => onUpdateSettings({ leaderTimeoutMs: Number(e.target.value) })}
@@ -1282,6 +1284,7 @@ export function SettingsView({
                       Shortcut Target Type
                     </label>
                     <select
+                      className="cyber-hud-select"
                       value={customType}
                       onChange={(e) => setCustomType(e.target.value as 'action' | 'snippet')}
                       style={{ width: '100%' }}
@@ -1298,13 +1301,14 @@ export function SettingsView({
                     {customType === 'snippet' ? (
                       availableSnippets.length > 0 ? (
                         <select
+                          className="cyber-hud-select"
                           value={selectedSnippetId}
                           onChange={(e) => setSelectedSnippetId(e.target.value)}
                           style={{ width: '100%' }}
                         >
                           {availableSnippets.map((s) => (
                             <option key={s.id} value={s.id}>
-                              <CyberIcon name="bolt" size={14} /> {s.name}
+                              {s.name}
                             </option>
                           ))}
                         </select>
@@ -1315,6 +1319,7 @@ export function SettingsView({
                       )
                     ) : (
                       <select
+                        className="cyber-hud-select"
                         value={newShortcutAction}
                         onChange={(e) => setNewShortcutAction(e.target.value)}
                         style={{ width: '100%' }}
