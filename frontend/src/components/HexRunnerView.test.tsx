@@ -89,4 +89,103 @@ describe('HexRunnerView (F-43)', () => {
       })
     );
   });
+
+  it('generates bad-char arrays, updates in place on preset/exclusion changes, compares stdout, and excludes suspected bytes', async () => {
+    const genBadCharMock = vi.fn(async (excludedExpr: string) => {
+      const has0a = excludedExpr.includes('0a');
+      const has0d = excludedExpr.includes('0d');
+      const excludedHex = ['00', ...(has0a ? ['0a'] : []), ...(has0d ? ['0d'] : [])];
+      return {
+        startByte: 0,
+        endByte: 255,
+        excludedHex,
+        byteCount: 256 - excludedHex.length,
+        dslExpr: '\\x01\\x02\\x03',
+        hexSpaced: '01 02 03',
+        rawHex: '010203',
+        excludedLabel: excludedHex.map((h) => `\\x${h}`).join(''),
+      };
+    });
+    const compareBadCharMock = vi.fn(async () => ({
+      expectedCount: 253,
+      observedCount: 253,
+      matchedCount: 252,
+      clean: false,
+      startOffset: 0,
+      mismatches: [{ index: 12, expected: '20', observed: '00', kind: 'modified' as const }],
+      suspectedHex: ['20'],
+      summary: '1 suspected bad byte(s): \\x20 (matched 252/253)',
+    }));
+    const execLocalMock = vi.fn(async () => ({
+      executionId: 'hex-2',
+      targetType: 'local',
+      inputByteCount: 253,
+      inputHexPreview: '01 02 03',
+      exitCode: 0,
+      durationMs: 12,
+      stdoutHexDump: '00000000: 0102 0304  |....|',
+      stdoutASCII: '\\x01\\x02\\x03\\x04',
+      stdoutBase64: 'AQIDBA==',
+      stdoutBytes: 4,
+      stderrHexDump: '',
+      stderrASCII: '',
+      stderrBytes: 0,
+      truncated: false,
+    }));
+
+    (window as unknown as { go: unknown }).go = {
+      main: {
+        App: {
+          PreviewHexPayload: vi.fn(async () => ({ byteCount: 253, hexCompact: '', hexDump: '', base64: '' })),
+          GenerateBadCharArray: genBadCharMock,
+          CompareBadCharOutput: compareBadCharMock,
+          ExecuteHexLocal: execLocalMock,
+        },
+      },
+    };
+
+    render(
+      <HexRunnerView
+        activeEngagementId="eng-1"
+        activeEngagementName="Acme"
+        sshSessions={[]}
+        rawTcpSessions={[]}
+        onSendToApiTester={vi.fn()}
+      />
+    );
+
+    // Toggle +0a 0d preset and insert into Chunk 1
+    fireEvent.click(screen.getByRole('button', { name: '+0a 0d' }));
+    expect(screen.getByLabelText('Excluded Bad Bytes')).toHaveValue('\\x00\\x0a\\x0d');
+
+    fireEvent.click(screen.getByRole('button', { name: /Insert Byte Array/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Chunk 1 Payload')).toHaveValue(
+        '41*16 \\x00\\x01\\xfe\\xff u32le(0xdeadbeef) badchars(\\x00\\x0a\\x0d)'
+      );
+    });
+
+    // Execute binary to populate stdout, then compare From Stdout
+    fireEvent.change(screen.getByLabelText('Target Executable'), {
+      target: { value: './vuln_bin' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Execute Raw Binary/i }));
+    await waitFor(() => {
+      expect(execLocalMock).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /From Stdout/i }));
+    await waitFor(() => {
+      expect(compareBadCharMock).toHaveBeenCalledWith('\\x00\\x0a\\x0d', '00000000: 0102 0304  |....|');
+      expect(screen.getAllByText(/1 suspected bad byte\(s\): \\x20/i).length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByRole('button', { name: /Exclude All Suspected/i })).toBeInTheDocument();
+    });
+
+    // Exclude All Suspected updates exclusion input and Chunk 1 badchars(...) token in place
+    fireEvent.click(screen.getByRole('button', { name: /Exclude All Suspected/i }));
+    expect(screen.getByLabelText('Excluded Bad Bytes')).toHaveValue('\\x00\\x0a\\x0d\\x20');
+    expect(screen.getByLabelText('Chunk 1 Payload')).toHaveValue(
+      '41*16 \\x00\\x01\\xfe\\xff u32le(0xdeadbeef) badchars(\\x00\\x0a\\x0d\\x20)'
+    );
+  });
 });

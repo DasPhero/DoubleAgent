@@ -110,6 +110,10 @@ export function CloseRemoteEdit(arg1) {
   return window['go']['main']['App']['CloseRemoteEdit'](arg1);
 }
 
+export function CompareBadCharOutput(arg1, arg2) {
+  return window['go']['main']['App']['CompareBadCharOutput'](arg1, arg2);
+}
+
 export function ComputeCyberdeckLoRaAirtime(arg1, arg2) {
   return window['go']['main']['App']['ComputeCyberdeckLoRaAirtime'](arg1, arg2);
 }
@@ -488,6 +492,10 @@ export function FormatCyberdeckWifiReport(arg1) {
 
 export function GenerateApiCodeSnippet(arg1, arg2, arg3) {
   return window['go']['main']['App']['GenerateApiCodeSnippet'](arg1, arg2, arg3);
+}
+
+export function GenerateBadCharArray(arg1) {
+  return window['go']['main']['App']['GenerateBadCharArray'](arg1);
 }
 
 export function GenerateCyberdeckCode(arg1, arg2, arg3) {

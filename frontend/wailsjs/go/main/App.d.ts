@@ -57,6 +57,8 @@ export function ClearWorkspace():Promise<void>;
 
 export function CloseRemoteEdit(arg1:string):Promise<void>;
 
+export function CompareBadCharOutput(arg1:string,arg2:string):Promise<core.BadCharCompareResult>;
+
 export function ComputeCyberdeckLoRaAirtime(arg1:core.LoRaConfig,arg2:number):Promise<core.LoRaAirtimeResult>;
 
 export function ConnectApiWebSocket(arg1:core.ApiWsConnectRequest):Promise<core.ApiWsConnectResult>;
@@ -246,6 +248,8 @@ export function FormatCyberdeckMifareDump(arg1:core.MifareDumpResult):Promise<st
 export function FormatCyberdeckWifiReport(arg1:core.WifiAuditSummary):Promise<string>;
 
 export function GenerateApiCodeSnippet(arg1:core.ApiRequestItem,arg2:string,arg3:boolean):Promise<string>;
+
+export function GenerateBadCharArray(arg1:string):Promise<core.BadCharArrayResult>;
 
 export function GenerateCyberdeckCode(arg1:core.QuickhackItem,arg2:string,arg3:Record<string, number>):Promise<core.QuickhackCodeBundle>;
 

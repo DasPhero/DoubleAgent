@@ -1,16 +1,64 @@
 import React, { useEffect, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
-import type { HexExecChunk, HexParsePreview, HexRunRequest, HexRunResult } from '../types/hexrunner';
+import type {
+  BadCharArrayResult,
+  BadCharCompareResult,
+  HexExecChunk,
+  HexParsePreview,
+  HexRunRequest,
+  HexRunResult,
+} from '../types/hexrunner';
 
 interface AppHexBindings {
   PreviewHexPayload?: (expr: string) => Promise<HexParsePreview>;
   GenerateCyclicPattern?: (length: number) => Promise<string>;
   FindCyclicOffset?: (query: string) => Promise<number>;
+  GenerateBadCharArray?: (excludedExpr: string) => Promise<BadCharArrayResult>;
+  CompareBadCharOutput?: (excludedExpr: string, observedDump: string) => Promise<BadCharCompareResult>;
   ExecuteHexLocal?: (req: HexRunRequest) => Promise<HexRunResult>;
   ExecuteHexSsh?: (req: HexRunRequest) => Promise<HexRunResult>;
   CancelHexExecution?: (executionId: string) => Promise<boolean>;
   SendRawTcpHex?: (sessionId: string, expr: string) => Promise<number>;
   SelectFileDialog?: (title: string, pattern: string, filterName: string) => Promise<string>;
+}
+
+const BADCHAR_DSL_RE = /\b(?:badchars|bytearray)\([^)]*\)/i;
+
+const BADCHAR_PRESETS: Array<{ label: string; bytes: string[]; title: string }> = [
+  { label: '+00', bytes: ['00'], title: 'Toggle NUL (\\x00)' },
+  { label: '+0a 0d', bytes: ['0a', '0d'], title: 'Toggle LF/CR (\\x0a\\x0d)' },
+  { label: '+20', bytes: ['20'], title: 'Toggle Space (\\x20)' },
+  { label: '+25', bytes: ['25'], title: 'Toggle Percent (\\x25)' },
+];
+
+function parseClientHexBytes(expr: string): string[] {
+  const seen = new Set<string>();
+  const tokens = expr
+    .trim()
+    .split(/[\s,;]+/)
+    .filter(Boolean);
+  for (const tok of tokens) {
+    const lower = tok.toLowerCase();
+    if (lower.includes('\\x')) {
+      const matches = lower.match(/\\x[0-9a-f]{2}/g);
+      if (matches) {
+        for (const m of matches) seen.add(m.slice(2));
+      }
+      continue;
+    }
+    const raw = lower.startsWith('0x') ? lower.slice(2) : lower;
+    if (!/^[0-9a-f]+$/.test(raw)) continue;
+    const padded = lower.startsWith('0x') && raw.length === 1 ? `0${raw}` : raw;
+    if (padded.length % 2 !== 0) continue;
+    for (let i = 0; i < padded.length; i += 2) {
+      seen.add(padded.slice(i, i + 2));
+    }
+  }
+  return Array.from(seen).sort((a, b) => parseInt(a, 16) - parseInt(b, 16));
+}
+
+function formatBadCharExclusions(hexList: string[]): string {
+  return hexList.map((h) => `\\x${h}`).join('');
 }
 
 function getHexBindings(): AppHexBindings | undefined {
@@ -84,6 +132,12 @@ export function HexRunnerView({
   const [cyclicQuery, setCyclicQuery] = useState<string>('0x61616164');
   const [cyclicOffsetMsg, setCyclicOffsetMsg] = useState<string>('');
 
+  const [badCharExcluded, setBadCharExcluded] = useState<string>('\\x00');
+  const [badCharPreview, setBadCharPreview] = useState<BadCharArrayResult | null>(null);
+  const [badCharPreviewErr, setBadCharPreviewErr] = useState<string>('');
+  const [badCharObserved, setBadCharObserved] = useState<string>('');
+  const [badCharCompare, setBadCharCompare] = useState<BadCharCompareResult | null>(null);
+
   const [selectedRawTcpId, setSelectedRawTcpId] = useState<string>('');
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [activeExecId, setActiveExecId] = useState<string>('');
@@ -136,6 +190,32 @@ export function HexRunnerView({
       window.clearTimeout(handle);
     };
   }, [combinedPayloadExpr]);
+
+  // Debounced live bad-character byte count preview using Go GenerateBadCharArray
+  useEffect(() => {
+    const api = getHexBindings();
+    const genFn = api?.GenerateBadCharArray;
+    if (!genFn) return;
+    let cancelled = false;
+    const handle = window.setTimeout(async () => {
+      try {
+        const res = await genFn(badCharExcluded);
+        if (!cancelled) {
+          setBadCharPreview(res);
+          setBadCharPreviewErr('');
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setBadCharPreview(null);
+          setBadCharPreviewErr(err instanceof Error ? err.message : String(err));
+        }
+      }
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [badCharExcluded]);
 
   const handleBrowseBinary = async () => {
     const api = getHexBindings();
@@ -245,6 +325,113 @@ export function HexRunnerView({
     } catch (err) {
       setCyclicOffsetMsg(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  const replaceOrInsertBadCharToken = (token: string, insertIfMissing: boolean) => {
+    setChunks((prev) => {
+      const next = [...prev];
+      if (next.length === 0) {
+        return insertIfMissing ? [{ payloadExpr: token, delayMs: 0 }] : next;
+      }
+      const cur = next[0].payloadExpr;
+      if (BADCHAR_DSL_RE.test(cur)) {
+        next[0] = { ...next[0], payloadExpr: cur.replace(BADCHAR_DSL_RE, token) };
+      } else if (insertIfMissing) {
+        const trimmed = cur.trim();
+        next[0] = { ...next[0], payloadExpr: trimmed ? `${trimmed} ${token}` : token };
+      }
+      return next;
+    });
+  };
+
+  const handleInsertBadCharArray = async () => {
+    const api = getHexBindings();
+    if (!api?.GenerateBadCharArray) return;
+    setErrorBanner('');
+    try {
+      const res = await api.GenerateBadCharArray(badCharExcluded);
+      setBadCharPreview(res);
+      setBadCharPreviewErr('');
+      const token = res.excludedLabel ? `badchars(${res.excludedLabel})` : 'badchars()';
+      replaceOrInsertBadCharToken(token, true);
+      const exclDesc = res.excludedLabel ? ` (excluding ${res.excludedLabel})` : ' (all 256 bytes)';
+      setStatusBanner(`Inserted ${res.byteCount}-byte bad-char test array into Chunk 1${exclDesc}.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBadCharPreviewErr(msg);
+      setErrorBanner(msg);
+    }
+  };
+
+  const handleCopyBadCharEscaped = async () => {
+    const api = getHexBindings();
+    if (!api?.GenerateBadCharArray) return;
+    setErrorBanner('');
+    try {
+      const res = await api.GenerateBadCharArray(badCharExcluded);
+      setBadCharPreview(res);
+      setBadCharPreviewErr('');
+      await navigator.clipboard?.writeText(res.dslExpr);
+      setStatusBanner(`Copied ${res.byteCount}-byte \\xHH bad-char sequence to clipboard.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBadCharPreviewErr(msg);
+      setErrorBanner(msg);
+    }
+  };
+
+  const handleToggleBadCharPreset = (presetBytes: string[]) => {
+    const current = new Set(parseClientHexBytes(badCharExcluded));
+    const allPresent = presetBytes.every((b) => current.has(b));
+    if (allPresent) {
+      for (const b of presetBytes) current.delete(b);
+    } else {
+      for (const b of presetBytes) current.add(b);
+    }
+    const sorted = Array.from(current).sort((a, b) => parseInt(a, 16) - parseInt(b, 16));
+    setBadCharExcluded(formatBadCharExclusions(sorted));
+  };
+
+  const handleCompareBadChars = async (overrideObserved?: string) => {
+    const api = getHexBindings();
+    if (!api?.CompareBadCharOutput) return;
+    const dump = (overrideObserved ?? badCharObserved).trim();
+    if (!dump) {
+      setErrorBanner('Paste an observed hex/memory dump or click From Stdout before comparing.');
+      return;
+    }
+    setErrorBanner('');
+    try {
+      const res = await api.CompareBadCharOutput(badCharExcluded, dump);
+      setBadCharCompare(res);
+      setStatusBanner(res.summary);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleCompareFromStdout = async () => {
+    if (!result || result.stdoutBytes === 0 || !result.stdoutHexDump) {
+      setErrorBanner('No stdout bytes captured yet. Execute a binary first.');
+      return;
+    }
+    setBadCharObserved(result.stdoutHexDump);
+    await handleCompareBadChars(result.stdoutHexDump);
+  };
+
+  const handleAddExcludedHex = (hexBytes: string[]) => {
+    if (hexBytes.length === 0) return;
+    const current = new Set(parseClientHexBytes(badCharExcluded));
+    for (const raw of hexBytes) {
+      const norm = raw.toLowerCase().replace(/^0x|^\\x/, '');
+      if (/^[0-9a-f]{2}$/.test(norm)) current.add(norm);
+    }
+    const sorted = Array.from(current).sort((a, b) => parseInt(a, 16) - parseInt(b, 16));
+    const nextExpr = formatBadCharExclusions(sorted);
+    setBadCharExcluded(nextExpr);
+    replaceOrInsertBadCharToken(nextExpr ? `badchars(${nextExpr})` : 'badchars()', false);
+    const addedDesc = hexBytes.map((b) => `\\x${b.toLowerCase()}`).join(', ');
+    setStatusBanner(`Excluded ${addedDesc} from bad-char array. Re-run to verify remaining bytes.`);
   };
 
   const handleSendToRawTcp = async () => {
@@ -683,7 +870,7 @@ export function HexRunnerView({
                   className="cyber-textarea font-mono"
                   rows={3}
                   style={{ fontSize: '0.75rem' }}
-                  placeholder='41 42 00 ff | \x90*16 | "hello\n" | u32le(0xdeadbeef) | cyclic(64)'
+                  placeholder='41 42 00 ff | \x90*16 | "hello\n" | u32le(0xdeadbeef) | cyclic(64) | badchars(\x00)'
                   value={chunk.payloadExpr}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -753,6 +940,233 @@ export function HexRunnerView({
             {cyclicOffsetMsg && (
               <div className="font-mono" style={{ fontSize: '0.72rem', color: 'var(--accent-bright)' }}>
                 {cyclicOffsetMsg}
+              </div>
+            )}
+          </div>
+
+          {/* Bad Character Tester (0x00-0xFF) */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.42rem',
+              padding: '0.5rem',
+              borderRadius: '2px',
+              border: '1px solid var(--border-subtle)',
+              background: 'color-mix(in srgb, var(--bg-panel) 45%, transparent)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: '0.74rem' }}>Bad Character Tester (0x00–0xFF)</strong>
+                <span className="cyber-telemetry-chip chip-cyan" style={{ fontSize: '0.66rem', padding: '0.1rem 0.4rem' }}>
+                  {badCharPreview ? `${badCharPreview.byteCount} / 256 bytes` : '255 / 256 bytes'}
+                </span>
+              </div>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap' }}>
+                {BADCHAR_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="cyber-hud-btn btn-sm"
+                    style={{ fontSize: '0.65rem', padding: '0.1rem 0.35rem' }}
+                    title={preset.title}
+                    onClick={() => handleToggleBadCharPreset(preset.bytes)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="cyber-hud-btn btn-sm"
+                  style={{ fontSize: '0.65rem', padding: '0.1rem 0.35rem' }}
+                  onClick={() => setBadCharExcluded('\\x00')}
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <label style={{ fontSize: '0.71rem' }}>Exclude:</label>
+              <input
+                aria-label="Excluded Bad Bytes"
+                type="text"
+                className="cyber-input font-mono"
+                style={{ flex: 1, minWidth: '140px', fontSize: '0.72rem' }}
+                placeholder="\x00\x0a\x0d or 00 0a 0d"
+                value={badCharExcluded}
+                onChange={(e) => setBadCharExcluded(e.target.value)}
+              />
+              <button
+                type="button"
+                className="cyber-hud-btn btn-sm"
+                onClick={handleInsertBadCharArray}
+              >
+                <CyberIcon name="plus" size={12} /> Insert Byte Array
+              </button>
+              <button
+                type="button"
+                className="cyber-hud-btn btn-sm"
+                onClick={handleCopyBadCharEscaped}
+              >
+                <CyberIcon name="copy" size={12} /> Copy \xHH
+              </button>
+            </div>
+
+            {badCharPreviewErr && (
+              <div className="font-mono" style={{ fontSize: '0.7rem', color: 'var(--hud-crimson)' }}>
+                {badCharPreviewErr}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                  Observed Memory / Stdout Hex Dump:
+                </label>
+                <div style={{ display: 'inline-flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm"
+                    style={{ fontSize: '0.67rem' }}
+                    disabled={!result || result.stdoutBytes === 0}
+                    onClick={handleCompareFromStdout}
+                  >
+                    From Stdout
+                  </button>
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm"
+                    style={{ fontSize: '0.67rem' }}
+                    onClick={() => handleCompareBadChars()}
+                  >
+                    Compare
+                  </button>
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm"
+                    style={{ fontSize: '0.67rem' }}
+                    onClick={() => {
+                      setBadCharObserved('');
+                      setBadCharCompare(null);
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <textarea
+                aria-label="Observed Byte Dump"
+                className="cyber-textarea font-mono"
+                rows={2}
+                style={{ fontSize: '0.71rem' }}
+                placeholder="Paste debugger memory dump, xxd/hexdump output, \xHH escapes, or raw hex pairs..."
+                value={badCharObserved}
+                onChange={(e) => setBadCharObserved(e.target.value)}
+              />
+            </div>
+
+            {badCharCompare && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.35rem',
+                  padding: '0.4rem 0.5rem',
+                  borderRadius: '2px',
+                  border: `1px solid ${
+                    badCharCompare.clean
+                      ? 'color-mix(in srgb, var(--accent-bright) 35%, transparent)'
+                      : 'color-mix(in srgb, var(--hud-amber) 45%, transparent)'
+                  }`,
+                  background: 'var(--bg-card)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <div
+                    className="font-mono"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      fontSize: '0.71rem',
+                      color: badCharCompare.clean ? 'var(--accent-bright)' : 'var(--hud-amber)',
+                    }}
+                  >
+                    <CyberIcon name={badCharCompare.clean ? 'check' : 'warning'} size={13} />
+                    <span>{badCharCompare.summary}</span>
+                  </div>
+                  {badCharCompare.suspectedHex.length > 0 && (
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      style={{ fontSize: '0.66rem', padding: '0.1rem 0.4rem' }}
+                      onClick={() => handleAddExcludedHex(badCharCompare.suspectedHex)}
+                    >
+                      Exclude All Suspected
+                    </button>
+                  )}
+                </div>
+
+                {badCharCompare.startOffset > 0 && (
+                  <div className="font-mono" style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>
+                    Auto-aligned at observed byte offset +{badCharCompare.startOffset}.
+                  </div>
+                )}
+
+                {badCharCompare.mismatches.length > 0 && (
+                  <div
+                    className="font-mono"
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '0.28rem',
+                      maxHeight: '110px',
+                      overflowY: 'auto',
+                    }}
+                  >
+                    {badCharCompare.mismatches.slice(0, 32).map((m) => (
+                      <div
+                        key={`${m.index}-${m.expected}-${m.kind}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.3rem',
+                          padding: '0.12rem 0.35rem',
+                          fontSize: '0.66rem',
+                          borderRadius: '2px',
+                          border: `1px solid ${
+                            m.kind === 'truncated'
+                              ? 'color-mix(in srgb, var(--hud-crimson) 45%, transparent)'
+                              : 'color-mix(in srgb, var(--hud-amber) 35%, transparent)'
+                          }`,
+                          background: 'var(--bg-base)',
+                          color: m.kind === 'truncated' ? 'var(--hud-crimson)' : 'var(--text-main)',
+                        }}
+                      >
+                        <span>
+                          0x{m.expected}
+                          {m.kind === 'modified' ? ` -> 0x${m.observed}` : ` ${m.kind}`}
+                        </span>
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm"
+                          style={{ fontSize: '0.62rem', padding: '0 0.25rem' }}
+                          title={`Exclude \\x${m.expected}`}
+                          onClick={() => handleAddExcludedHex([m.expected])}
+                        >
+                          +0x{m.expected}
+                        </button>
+                      </div>
+                    ))}
+                    {badCharCompare.mismatches.length > 32 && (
+                      <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', alignSelf: 'center' }}>
+                        +{badCharCompare.mismatches.length - 32} more
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

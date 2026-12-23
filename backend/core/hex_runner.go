@@ -53,3 +53,35 @@ type HexParsePreview struct {
 type SshBinaryRunner interface {
 	ExecRaw(ctx context.Context, sessionID string, command string, stdin []byte, maxBytes int) (stdout []byte, stderr []byte, exitCode int, err error)
 }
+
+// BadCharArrayResult holds a generated 0x00..0xFF bad-character test byte array minus exclusions (F-43).
+type BadCharArrayResult struct {
+	StartByte     int      `json:"startByte"`
+	EndByte       int      `json:"endByte"`
+	ExcludedHex   []string `json:"excludedHex"`
+	ByteCount     int      `json:"byteCount"`
+	DslExpr       string   `json:"dslExpr"`
+	HexSpaced     string   `json:"hexSpaced"`
+	RawHex        string   `json:"rawHex"`
+	ExcludedLabel string   `json:"excludedLabel"`
+}
+
+// BadCharMismatch describes a single expected-vs-observed byte discrepancy (F-43).
+type BadCharMismatch struct {
+	Index    int    `json:"index"`
+	Expected string `json:"expected"`
+	Observed string `json:"observed"`
+	Kind     string `json:"kind"` // "modified" | "truncated" | "dropped"
+}
+
+// BadCharCompareResult summarizes comparing an observed memory/stdout dump against the expected bad-char sequence (F-43).
+type BadCharCompareResult struct {
+	ExpectedCount int               `json:"expectedCount"`
+	ObservedCount int               `json:"observedCount"`
+	MatchedCount  int               `json:"matchedCount"`
+	Clean         bool              `json:"clean"`
+	StartOffset   int               `json:"startOffset"`
+	Mismatches    []BadCharMismatch `json:"mismatches"`
+	SuspectedHex  []string          `json:"suspectedHex"`
+	Summary       string            `json:"summary"`
+}

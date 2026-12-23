@@ -39,3 +39,32 @@ export interface HexParsePreview {
   base64: string;
   error?: string;
 }
+
+export interface BadCharArrayResult {
+  startByte: number;
+  endByte: number;
+  excludedHex: string[];
+  byteCount: number;
+  dslExpr: string;
+  hexSpaced: string;
+  rawHex: string;
+  excludedLabel: string;
+}
+
+export interface BadCharMismatch {
+  index: number;
+  expected: string;
+  observed: string;
+  kind: 'modified' | 'truncated' | 'dropped';
+}
+
+export interface BadCharCompareResult {
+  expectedCount: number;
+  observedCount: number;
+  matchedCount: number;
+  clean: boolean;
+  startOffset: number;
+  mismatches: BadCharMismatch[];
+  suspectedHex: string[];
+  summary: string;
+}

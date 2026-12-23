@@ -792,6 +792,95 @@ export namespace core {
 	        this.quickUnlockReady = source["quickUnlockReady"];
 	    }
 	}
+	export class BadCharArrayResult {
+	    startByte: number;
+	    endByte: number;
+	    excludedHex: string[];
+	    byteCount: number;
+	    dslExpr: string;
+	    hexSpaced: string;
+	    rawHex: string;
+	    excludedLabel: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BadCharArrayResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.startByte = source["startByte"];
+	        this.endByte = source["endByte"];
+	        this.excludedHex = source["excludedHex"];
+	        this.byteCount = source["byteCount"];
+	        this.dslExpr = source["dslExpr"];
+	        this.hexSpaced = source["hexSpaced"];
+	        this.rawHex = source["rawHex"];
+	        this.excludedLabel = source["excludedLabel"];
+	    }
+	}
+	export class BadCharMismatch {
+	    index: number;
+	    expected: string;
+	    observed: string;
+	    kind: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BadCharMismatch(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.index = source["index"];
+	        this.expected = source["expected"];
+	        this.observed = source["observed"];
+	        this.kind = source["kind"];
+	    }
+	}
+	export class BadCharCompareResult {
+	    expectedCount: number;
+	    observedCount: number;
+	    matchedCount: number;
+	    clean: boolean;
+	    startOffset: number;
+	    mismatches: BadCharMismatch[];
+	    suspectedHex: string[];
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BadCharCompareResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.expectedCount = source["expectedCount"];
+	        this.observedCount = source["observedCount"];
+	        this.matchedCount = source["matchedCount"];
+	        this.clean = source["clean"];
+	        this.startOffset = source["startOffset"];
+	        this.mismatches = this.convertValues(source["mismatches"], BadCharMismatch);
+	        this.suspectedHex = source["suspectedHex"];
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class BleDeviceEntry {
 	    address: string;
 	    name: string;

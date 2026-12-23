@@ -72,6 +72,7 @@ func (r *Runner) registerCancel(executionID string, cancel context.CancelFunc) f
 //   - Repeaters: `A*32`, `0x90*16`, `\x41*10`
 //   - Endian packers: `u32le(0xdeadbeef)`, `u32be(0xdeadbeef)`, `u64le(0x...)`, `u64be(0x...)`
 //   - Cyclic De Bruijn pattern: `cyclic(128)`
+//   - Bad-character byte array (0x00..0xFF minus exclusions): `badchars(\x00\x0a\x0d)` or `bytearray(00, 0a)`
 //   - Comments starting with `#` or `//` to end of line
 func CompilePayload(expr string) ([]byte, error) {
 	lines := strings.Split(strings.ReplaceAll(expr, "\r\n", "\n"), "\n")
@@ -132,6 +133,7 @@ func tokenizeLine(line string) ([]string, error) {
 	var cur strings.Builder
 	inQuotes := false
 	escaped := false
+	parenDepth := 0
 
 	for i := 0; i < len(line); i++ {
 		ch := line[i]
@@ -155,7 +157,17 @@ func tokenizeLine(line string) ([]string, error) {
 			cur.WriteByte(ch)
 			continue
 		}
-		if unicode.IsSpace(rune(ch)) || ch == ',' {
+		if ch == '(' {
+			parenDepth++
+			cur.WriteByte(ch)
+			continue
+		}
+		if ch == ')' && parenDepth > 0 {
+			parenDepth--
+			cur.WriteByte(ch)
+			continue
+		}
+		if parenDepth == 0 && (unicode.IsSpace(rune(ch)) || ch == ',') {
 			if cur.Len() > 0 {
 				tokens = append(tokens, cur.String())
 				cur.Reset()
@@ -166,6 +178,9 @@ func tokenizeLine(line string) ([]string, error) {
 	}
 	if inQuotes {
 		return nil, errors.New("unterminated string literal")
+	}
+	if parenDepth > 0 {
+		return nil, errors.New("unterminated '(' in expression")
 	}
 	if cur.Len() > 0 {
 		tokens = append(tokens, cur.String())
@@ -210,6 +225,18 @@ func evalAtom(tok string) ([]byte, error) {
 			return nil, fmt.Errorf("cyclic length must be 1..%d", maxCyclicLength)
 		}
 		return CyclicPattern(n), nil
+	}
+
+	// badchars(...) / bytearray(...)
+	for _, prefix := range []string{"badchars(", "bytearray("} {
+		if strings.HasPrefix(lower, prefix) && strings.HasSuffix(lower, ")") {
+			inner := tok[len(prefix) : len(tok)-1]
+			res, err := GenerateBadCharArray(inner)
+			if err != nil {
+				return nil, fmt.Errorf("invalid badchars exclusion list: %w", err)
+			}
+			return hex.DecodeString(res.RawHex)
+		}
 	}
 
 	// Endian integer packers: u32le / u32be / u64le / u64be
@@ -278,7 +305,7 @@ func evalAtom(tok string) ([]byte, error) {
 	if len(tok) == 1 {
 		return []byte{tok[0]}, nil
 	}
-	return nil, errors.New("unrecognized token; use hex bytes (41 00 ff), \\x41, \"str\", A*16, u32le(0x...), or cyclic(N)")
+	return nil, errors.New("unrecognized token; use hex bytes (41 00 ff), \\x41, \"str\", A*16, u32le(0x...), cyclic(N), or badchars(\\x00)")
 }
 
 func isHexChar(c byte) bool {

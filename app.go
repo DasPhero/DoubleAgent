@@ -8127,6 +8127,16 @@ func (a *App) FindCyclicOffset(query string) (int, error) {
 	return hexrunner.CyclicOffset(query)
 }
 
+// GenerateBadCharArray builds the 0x00..0xFF byte sequence excluding bytes parsed from excludedExpr (F-43).
+func (a *App) GenerateBadCharArray(excludedExpr string) (*core.BadCharArrayResult, error) {
+	return hexrunner.GenerateBadCharArray(excludedExpr)
+}
+
+// CompareBadCharOutput compares an observed hex/memory dump against the expected 0x00..0xFF sequence minus excludedExpr (F-43).
+func (a *App) CompareBadCharOutput(excludedExpr string, observedDump string) (*core.BadCharCompareResult, error) {
+	return hexrunner.CompareBadCharOutput(excludedExpr, observedDump)
+}
+
 // ExecuteHexLocal launches a local binary directly (no shell, no PTY) and feeds exact binary stdin chunks (F-43).
 func (a *App) ExecuteHexLocal(req core.HexRunRequest) (*core.HexRunResult, error) {
 	if a.vaultStore != nil {
