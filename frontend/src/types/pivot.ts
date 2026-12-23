@@ -82,3 +82,17 @@ export interface PivotCommandSet {
   proxychainsLine?: string;
   opsecWarnings?: string[];
 }
+
+export interface LigoloListenerSpec {
+  network: 'tcp' | 'udp' | string;
+  listenAddr: string;
+  targetAddr: string;
+}
+
+export interface LocalRelayTargetOption {
+  id: string;
+  label: string;
+  targetAddr: string;
+  suggestedPort: number;
+  network: 'tcp' | 'udp';
+}

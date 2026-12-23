@@ -18,7 +18,15 @@ export type WebSpiderBucket =
   | 'emails'
   | 'params'
   | 'subdomains'
-  | 'endpoints';
+  | 'endpoints'
+  | 'secrets';
+
+export interface WebSpiderSecretFinding {
+  kind: 'secret' | 'internal_url' | 'hidden_input' | 'comment' | string;
+  rule: string;
+  value: string;
+  sourceUrl: string;
+}
 
 export interface WebSpiderConfig {
   crawlId?: string;
@@ -69,6 +77,7 @@ export interface WebSpiderHarvest {
   params: string[];
   subdomains: string[];
   endpoints: string[];
+  secrets?: WebSpiderSecretFinding[];
 }
 
 export interface WebSpiderStatus {
@@ -89,6 +98,7 @@ export interface WebSpiderStatus {
   paramsCount: number;
   subdomainsCount: number;
   endpointsCount: number;
+  secretsCount?: number;
   startedAt?: string;
   updatedAt?: string;
   finishedAt?: string;

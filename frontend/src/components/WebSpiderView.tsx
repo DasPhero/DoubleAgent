@@ -38,10 +38,12 @@ const EMPTY_HARVEST: WebSpiderHarvest = {
   params: [],
   subdomains: [],
   endpoints: [],
+  secrets: [],
 };
 
 const BUCKET_META: Array<{ id: WebSpiderBucket; label: string; categoryHint: string; desc: string }> = [
   { id: 'paths', label: 'PATHS', categoryHint: 'subdir', desc: 'Crawled paths, robots.txt entries, and JS endpoints.' },
+  { id: 'secrets', label: 'SECRETS & NOTES', categoryHint: 'custom', desc: 'Leaked keys/tokens, HTML comments, hidden form inputs, and internal URLs.' },
   { id: 'words', label: 'WORDS', categoryHint: 'custom', desc: 'Frequency-sorted visible page words (CeWL-style).' },
   { id: 'usernames', label: 'USERNAMES', categoryHint: 'usernames', desc: 'Username candidates derived from emails for user enum.' },
   { id: 'emails', label: 'EMAILS', categoryHint: 'usernames', desc: 'Email addresses extracted from HTML, mailto links, and JS.' },
@@ -310,6 +312,8 @@ export const WebSpiderView: React.FC<WebSpiderViewProps> = ({
         return harvest.params || [];
       case 'subdomains':
         return harvest.subdomains || [];
+      case 'secrets':
+        return (harvest.secrets || []).map((s) => s.value);
     }
   }, [harvest, saveBucket]);
 
@@ -400,6 +404,8 @@ export const WebSpiderView: React.FC<WebSpiderViewProps> = ({
           return activeCrawl?.subdomainsCount ?? harvest.subdomains.length;
         case 'endpoints':
           return activeCrawl?.endpointsCount ?? harvest.endpoints.length;
+        case 'secrets':
+          return activeCrawl?.secretsCount ?? (harvest.secrets || []).length;
       }
     },
     [activeCrawl, harvest]
@@ -421,6 +427,14 @@ export const WebSpiderView: React.FC<WebSpiderViewProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return q ? harvest.words.filter((w) => w.word.toLowerCase().includes(q)) : harvest.words;
   }, [harvest.words, searchQuery]);
+
+  const filteredSecrets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const src = harvest.secrets || [];
+    return q
+      ? src.filter((s) => `${s.kind} ${s.rule} ${s.value} ${s.sourceUrl}`.toLowerCase().includes(q))
+      : src;
+  }, [harvest.secrets, searchQuery]);
 
   const filteredPages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -938,6 +952,82 @@ export const WebSpiderView: React.FC<WebSpiderViewProps> = ({
                         <td className="wr-num-col">{pg.linksFound}</td>
                       </tr>
                     ))}
+                  </tbody>
+                </table>
+              )
+            ) : activeTab === 'secrets' ? (
+              filteredSecrets.length === 0 ? (
+                <div className="webrecon-empty-state">
+                  <CyberIcon name="shield" size={30} />
+                  <div className="webrecon-empty-title">NO SECRETS OR COMMENTS FOUND YET</div>
+                  <p className="webrecon-empty-hint">
+                    HTML comments, hidden form inputs, internal URLs, and suspected API keys/tokens extracted from crawled HTML and JS appear here.
+                  </p>
+                </div>
+              ) : (
+                <table className="webrecon-table">
+                  <thead>
+                    <tr>
+                      <th>KIND</th>
+                      <th>RULE</th>
+                      <th>VALUE</th>
+                      <th>SOURCE</th>
+                      {onSaveToEvidence && <th className="wr-num-col">LOG</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredSecrets.slice(0, 500).map((item, idx) => {
+                      const kindCls =
+                        item.kind === 'secret'
+                          ? 'kind-secret'
+                          : item.kind === 'internal_url'
+                            ? 'kind-internal'
+                            : item.kind === 'hidden_input'
+                              ? 'kind-hidden'
+                              : 'kind-comment';
+                      const kindLbl =
+                        item.kind === 'internal_url'
+                          ? 'INTERNAL'
+                          : item.kind === 'hidden_input'
+                            ? 'HIDDEN'
+                            : item.kind.toUpperCase();
+                      return (
+                        <tr key={`${item.kind}-${item.rule}-${item.sourceUrl}-${idx}`}>
+                          <td>
+                            <span className={`webspider-secret-badge ${kindCls}`}>{kindLbl}</span>
+                          </td>
+                          <td className="wr-info-cell">{item.rule}</td>
+                          <td className="wr-target-cell" title={item.value}>
+                            <code>{item.value}</code>
+                          </td>
+                          <td className="wr-info-cell" title={item.sourceUrl}>
+                            {item.sourceUrl}
+                          </td>
+                          {onSaveToEvidence && (
+                            <td className="wr-num-col">
+                              <button
+                                type="button"
+                                className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                                aria-label={`Save ${item.rule} as evidence`}
+                                onClick={() => {
+                                  const host = extractHostForLabel(item.sourceUrl || activeCrawl?.startUrl || startUrl);
+                                  const body = [
+                                    `Rule: ${item.rule} (${kindLbl})`,
+                                    `Source: ${item.sourceUrl}`,
+                                    '',
+                                    item.value,
+                                  ].join('\n');
+                                  void onSaveToEvidence(`[Spider ${item.rule}] ${host}`, 'Web Applications', body);
+                                  showNotice('success', `Saved "${item.rule}" to Evidence Vault.`);
+                                }}
+                              >
+                                <CyberIcon name="shield" size={11} />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )

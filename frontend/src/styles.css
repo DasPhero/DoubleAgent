@@ -17792,3 +17792,111 @@ body.perf-low-latency .webspider-header {
   }
 }
 
+/* WebSpider Secret / Comment / Hidden Input Badges (F-52) */
+.webspider-secret-badge {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  font-family: var(--font-mono, monospace);
+  border: 1px solid var(--border-subtle);
+}
+
+.webspider-secret-badge.kind-secret {
+  color: var(--status-err, #f87171);
+  border-color: color-mix(in srgb, var(--status-err, #f87171) 50%, transparent);
+  background: color-mix(in srgb, var(--status-err, #f87171) 14%, transparent);
+}
+
+.webspider-secret-badge.kind-internal {
+  color: var(--status-warn, #fbbf24);
+  border-color: color-mix(in srgb, var(--status-warn, #fbbf24) 50%, transparent);
+  background: color-mix(in srgb, var(--status-warn, #fbbf24) 14%, transparent);
+}
+
+.webspider-secret-badge.kind-hidden {
+  color: var(--accent-bright);
+  border-color: color-mix(in srgb, var(--accent-bright) 45%, transparent);
+  background: color-mix(in srgb, var(--accent-bright) 12%, transparent);
+}
+
+.webspider-secret-badge.kind-comment {
+  color: var(--text-secondary);
+  border-color: var(--border-subtle);
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+}
+
+/* Ligolo-ng Reverse Relay (listener_add) Controls (F-24) */
+.ligolo-relay-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  background: color-mix(in srgb, var(--accent-bright) 5%, var(--bg-base));
+  border: 1px solid color-mix(in srgb, var(--accent-bright) 28%, transparent);
+  border-radius: 4px;
+}
+
+.ligolo-relay-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent-bright);
+}
+
+.ligolo-relay-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ligolo-relay-hint {
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-family: var(--font-mono, monospace);
+}
+
+.ligolo-relay-grid {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.3fr) minmax(120px, 1fr) minmax(120px, 1fr) 74px auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.ligolo-relay-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ligolo-relay-preview {
+  flex: 1;
+  min-width: 220px;
+  padding: 0.28rem 0.5rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.72rem;
+  font-family: var(--font-mono, monospace);
+  color: var(--text-primary);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.ligolo-relay-id-input {
+  width: 64px;
+}
+
+@media (max-width: 860px) {
+  .ligolo-relay-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+

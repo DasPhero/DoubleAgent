@@ -6,6 +6,10 @@ export function AddEvidenceCategory(arg1, arg2) {
   return window['go']['main']['App']['AddEvidenceCategory'](arg1, arg2);
 }
 
+export function AddLigoloListener(arg1, arg2) {
+  return window['go']['main']['App']['AddLigoloListener'](arg1, arg2);
+}
+
 export function AnalyzeCyberdeckLogicChannels(arg1) {
   return window['go']['main']['App']['AnalyzeCyberdeckLogicChannels'](arg1);
 }
@@ -1636,6 +1640,10 @@ export function StopFileTransferServer(arg1) {
 
 export function StopForwardTunnel(arg1) {
   return window['go']['main']['App']['StopForwardTunnel'](arg1);
+}
+
+export function StopLigoloListener(arg1, arg2) {
+  return window['go']['main']['App']['StopLigoloListener'](arg1, arg2);
 }
 
 export function StopManagedListener(arg1) {

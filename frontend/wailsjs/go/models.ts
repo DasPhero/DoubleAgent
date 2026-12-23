@@ -4319,6 +4319,22 @@ export namespace core {
 	}
 	
 	
+	export class LigoloListenerSpec {
+	    network: string;
+	    listenAddr: string;
+	    targetAddr: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LigoloListenerSpec(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.network = source["network"];
+	        this.listenAddr = source["listenAddr"];
+	        this.targetAddr = source["targetAddr"];
+	    }
+	}
 	export class ListenerProfile {
 	    id: string;
 	    name: string;
@@ -8584,6 +8600,24 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class WebSpiderSecretFinding {
+	    kind: string;
+	    rule: string;
+	    value: string;
+	    sourceUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebSpiderSecretFinding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.rule = source["rule"];
+	        this.value = source["value"];
+	        this.sourceUrl = source["sourceUrl"];
+	    }
+	}
 	export class WebSpiderWordStat {
 	    word: string;
 	    count: number;
@@ -8606,6 +8640,7 @@ export namespace core {
 	    params: string[];
 	    subdomains: string[];
 	    endpoints: string[];
+	    secrets?: WebSpiderSecretFinding[];
 	
 	    static createFrom(source: any = {}) {
 	        return new WebSpiderHarvest(source);
@@ -8620,6 +8655,7 @@ export namespace core {
 	        this.params = source["params"];
 	        this.subdomains = source["subdomains"];
 	        this.endpoints = source["endpoints"];
+	        this.secrets = this.convertValues(source["secrets"], WebSpiderSecretFinding);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -8668,6 +8704,7 @@ export namespace core {
 	        this.crawledAt = source["crawledAt"];
 	    }
 	}
+	
 	export class WebSpiderStatus {
 	    crawlId: string;
 	    startUrl: string;
@@ -8686,6 +8723,7 @@ export namespace core {
 	    paramsCount: number;
 	    subdomainsCount: number;
 	    endpointsCount: number;
+	    secretsCount: number;
 	    startedAt?: string;
 	    updatedAt?: string;
 	    finishedAt?: string;
@@ -8714,6 +8752,7 @@ export namespace core {
 	        this.paramsCount = source["paramsCount"];
 	        this.subdomainsCount = source["subdomainsCount"];
 	        this.endpointsCount = source["endpointsCount"];
+	        this.secretsCount = source["secretsCount"];
 	        this.startedAt = source["startedAt"];
 	        this.updatedAt = source["updatedAt"];
 	        this.finishedAt = source["finishedAt"];

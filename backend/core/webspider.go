@@ -43,6 +43,7 @@ const (
 	WebSpiderDefaultTimeoutSec  = 10
 	WebSpiderMaxTimeoutSec      = 60
 	WebSpiderDefaultMinWordLen  = 4
+	WebSpiderMaxSecretFindings  = 500
 	WebSpiderDefaultMaxWordLen  = 32
 	WebSpiderDefaultUserAgent   = "DoubleAgent-WebSpider/1.0"
 	WebSpiderMaxJSFilesPerCrawl = 60
@@ -93,15 +94,24 @@ type WebSpiderWordStat struct {
 	Count int    `json:"count"`
 }
 
+// WebSpiderSecretFinding captures a potential secret, internal URL, hidden input, or HTML comment discovered during crawling (F-52).
+type WebSpiderSecretFinding struct {
+	Kind      string `json:"kind"`      // "secret" | "internal_url" | "hidden_input" | "comment"
+	Rule      string `json:"rule"`      // e.g. "AWS Access Key", "JWT Token", "HTML Comment", "Hidden Input"
+	Value     string `json:"value"`     // Trimmed snippet/value (capped at 240 chars)
+	SourceURL string `json:"sourceUrl"` // Page or JS bundle URL
+}
+
 // WebSpiderHarvest aggregates deduplicated wordlist candidates extracted during a crawl (F-52).
 type WebSpiderHarvest struct {
-	Paths      []string            `json:"paths"`
-	Words      []WebSpiderWordStat `json:"words"`
-	Emails     []string            `json:"emails"`
-	Usernames  []string            `json:"usernames"`
-	Params     []string            `json:"params"`
-	Subdomains []string            `json:"subdomains"`
-	Endpoints  []string            `json:"endpoints"`
+	Paths      []string                 `json:"paths"`
+	Words      []WebSpiderWordStat      `json:"words"`
+	Emails     []string                 `json:"emails"`
+	Usernames  []string                 `json:"usernames"`
+	Params     []string                 `json:"params"`
+	Subdomains []string                 `json:"subdomains"`
+	Endpoints  []string                 `json:"endpoints"`
+	Secrets    []WebSpiderSecretFinding `json:"secrets,omitempty"`
 }
 
 // WebSpiderStatus reports live progress and harvested bucket counts for a crawl (F-52).
@@ -123,6 +133,7 @@ type WebSpiderStatus struct {
 	ParamsCount     int            `json:"paramsCount"`
 	SubdomainsCount int            `json:"subdomainsCount"`
 	EndpointsCount  int            `json:"endpointsCount"`
+	SecretsCount    int            `json:"secretsCount"`
 	StartedAt       string         `json:"startedAt,omitempty"`
 	UpdatedAt       string         `json:"updatedAt,omitempty"`
 	FinishedAt      string         `json:"finishedAt,omitempty"`
@@ -145,6 +156,7 @@ type WebSpiderHTMLResult struct {
 	Params     []string
 	Emails     []string
 	Words      map[string]int
+	Secrets    []WebSpiderSecretFinding
 }
 
 // WebSpiderJSResult holds artifacts parsed from a JavaScript file (F-52).
@@ -152,6 +164,7 @@ type WebSpiderJSResult struct {
 	Endpoints []string
 	Emails    []string
 	Params    []string
+	Secrets   []WebSpiderSecretFinding
 }
 
 var (
@@ -163,9 +176,27 @@ var (
 	spiderAttrURLRe  = regexp.MustCompile(`(?i)\b(?:href|src|action)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>` + "`" + `]+))`)
 	spiderScriptSrc  = regexp.MustCompile(`(?is)<script[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>` + "`" + `]+))`)
 	spiderFormNameRe = regexp.MustCompile(`(?is)<(?:input|select|textarea)[^>]*\bname\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>` + "`" + `]+))`)
+	spiderInputTagRe = regexp.MustCompile(`(?is)<input\b[^>]*>`)
+	spiderTypeAttrRe = regexp.MustCompile(`(?i)\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>` + "`" + `]+))`)
+	spiderNameAttrRe = regexp.MustCompile(`(?i)\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>` + "`" + `]+))`)
+	spiderValAttrRe  = regexp.MustCompile(`(?i)\bvalue\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>` + "`" + `]+))`)
 	spiderEmailRe    = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,18}`)
 	spiderJSEndptRe  = regexp.MustCompile(`["']((?:https?://[^\s"'<>\\]+)|(?:/[A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%\-]{2,160}))["']`)
 	spiderLocXMLRe   = regexp.MustCompile(`(?is)<loc>\s*([^<\s]+)\s*</loc>`)
+
+	spiderSecretPatterns = []struct {
+		rule string
+		re   *regexp.Regexp
+	}{
+		{"AWS Access Key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`)},
+		{"GitHub Token", regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b`)},
+		{"GitLab Token", regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}\b`)},
+		{"JWT Token", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b`)},
+		{"Private Key Header", regexp.MustCompile(`-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----`)},
+		{"API / Slack Secret Key", regexp.MustCompile(`\b(?:sk-(?:live|test|proj)?-?[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b`)},
+	}
+	spiderSecretAssignRe = regexp.MustCompile(`(?i)\b(api[_-]?key|secret[_-]?key|client[_-]?secret|access[_-]?token|auth[_-]?token|db[_-]?pass(?:word)?|password)\s*[:=]\s*["']([^"'\r\n]{6,120})["']`)
+	spiderInternalURLRe  = regexp.MustCompile(`https?://(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|localhost|127\.0\.0\.1)(?::\d{1,5})?(?:/[^\s"'<>]*)?`)
 )
 
 var nonCrawlableExtensions = map[string]struct{}{
@@ -458,6 +489,64 @@ func ExtractHTMLArtifacts(baseURL *url.URL, body string, minWordLen, maxWordLen 
 		addEmail(m)
 	}
 
+	// Capture HTML comments, hidden form inputs, secrets, and internal URLs before stripping comments/scripts.
+	sourceURL := ""
+	if baseURL != nil {
+		sourceURL = baseURL.String()
+	}
+	secretSeen := make(map[string]struct{})
+	addSecret := func(item WebSpiderSecretFinding) {
+		if len(res.Secrets) >= WebSpiderMaxSecretFindings {
+			return
+		}
+		item.Value = capSpiderSnippet(item.Value, 240)
+		if item.Value == "" {
+			return
+		}
+		item.SourceURL = sourceURL
+		key := item.Kind + "|" + item.Rule + "|" + item.Value
+		if _, dup := secretSeen[key]; dup {
+			return
+		}
+		secretSeen[key] = struct{}{}
+		res.Secrets = append(res.Secrets, item)
+	}
+
+	for _, rawComment := range spiderCommentRe.FindAllString(body, -1) {
+		inner := strings.TrimPrefix(rawComment, "<!--")
+		inner = strings.TrimSuffix(inner, "-->")
+		inner = strings.Join(strings.Fields(strings.TrimSpace(inner)), " ")
+		if isNoisyHTMLComment(inner) {
+			continue
+		}
+		addSecret(WebSpiderSecretFinding{Kind: "comment", Rule: "HTML Comment", Value: inner})
+	}
+
+	for _, tag := range spiderInputTagRe.FindAllString(body, -1) {
+		tm := spiderTypeAttrRe.FindStringSubmatch(tag)
+		if !strings.EqualFold(strings.TrimSpace(firstNonEmptyGroup(tm)), "hidden") {
+			continue
+		}
+		nm := strings.TrimSpace(firstNonEmptyGroup(spiderNameAttrRe.FindStringSubmatch(tag)))
+		vm := strings.TrimSpace(html.UnescapeString(firstNonEmptyGroup(spiderValAttrRe.FindStringSubmatch(tag))))
+		if nm == "" && vm == "" {
+			continue
+		}
+		entry := nm
+		if vm != "" {
+			if nm != "" {
+				entry = nm + "=" + vm
+			} else {
+				entry = vm
+			}
+		}
+		addSecret(WebSpiderSecretFinding{Kind: "hidden_input", Rule: "Hidden Input", Value: entry})
+	}
+
+	for _, sf := range extractSpiderSecretsAndInternalURLs(baseURL, body) {
+		addSecret(sf)
+	}
+
 	// Strip comments, scripts, styles, and tags before word frequency tokenization
 	cleaned := spiderCommentRe.ReplaceAllString(body, " ")
 	cleaned = spiderScriptRe.ReplaceAllString(cleaned, " ")
@@ -525,7 +614,100 @@ func ExtractJSArtifacts(baseURL *url.URL, jsBody string) WebSpiderJSResult {
 		}
 	}
 
+	res.Secrets = extractSpiderSecretsAndInternalURLs(baseURL, jsBody)
 	return res
+}
+
+func capSpiderSnippet(s string, maxLen int) string {
+	trimmed := strings.TrimSpace(s)
+	if len(trimmed) <= maxLen {
+		return trimmed
+	}
+	return trimmed[:maxLen] + "..."
+}
+
+func isNoisyHTMLComment(inner string) bool {
+	if len(inner) < 4 {
+		return true
+	}
+	low := strings.ToLower(inner)
+	if strings.HasPrefix(low, "[if") || strings.HasPrefix(low, "<![") || strings.HasPrefix(low, "lit-part") || strings.HasPrefix(low, "/lit-part") {
+		return true
+	}
+	if inner == "[]" || inner == "-->" || strings.HasPrefix(low, "doctype") {
+		return true
+	}
+	return false
+}
+
+func isLikelyPlaceholderSecret(val string) bool {
+	low := strings.ToLower(strings.TrimSpace(val))
+	if low == "" {
+		return true
+	}
+	for _, needle := range []string{"changeme", "placeholder", "example", "your_", "your-", "dummy", "test_key", "xxxx", "****", "<", ">"} {
+		if strings.Contains(low, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func extractSpiderSecretsAndInternalURLs(baseURL *url.URL, body string) []WebSpiderSecretFinding {
+	sourceURL := ""
+	baseHost := ""
+	if baseURL != nil {
+		sourceURL = baseURL.String()
+		baseHost = strings.ToLower(baseURL.Host)
+	}
+	seen := make(map[string]struct{})
+	var out []WebSpiderSecretFinding
+	add := func(kind, rule, val string) {
+		if len(out) >= WebSpiderMaxSecretFindings {
+			return
+		}
+		v := capSpiderSnippet(val, 240)
+		if v == "" {
+			return
+		}
+		key := kind + "|" + rule + "|" + v
+		if _, dup := seen[key]; dup {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, WebSpiderSecretFinding{
+			Kind:      kind,
+			Rule:      rule,
+			Value:     v,
+			SourceURL: sourceURL,
+		})
+	}
+
+	for _, pat := range spiderSecretPatterns {
+		for _, match := range pat.re.FindAllString(body, -1) {
+			add("secret", pat.rule, match)
+		}
+	}
+
+	for _, m := range spiderSecretAssignRe.FindAllStringSubmatch(body, -1) {
+		if len(m) < 3 {
+			continue
+		}
+		if isLikelyPlaceholderSecret(m[2]) {
+			continue
+		}
+		add("secret", "JS Secret Assignment", m[1]+"="+m[2])
+	}
+
+	for _, rawURL := range spiderInternalURLRe.FindAllString(body, -1) {
+		cleaned := strings.TrimRight(rawURL, ".,;)")
+		if parsed, err := url.Parse(cleaned); err == nil && baseHost != "" && strings.ToLower(parsed.Host) == baseHost {
+			continue
+		}
+		add("internal_url", "Internal URL", cleaned)
+	}
+
+	return out
 }
 
 // ParseRobotsTxt extracts Allow/Disallow paths and Sitemap URLs from robots.txt (F-52).
@@ -685,6 +867,12 @@ func BuildSpiderWordlistEntries(harvest WebSpiderHarvest, bucket string, maxCoun
 	case "subdomains":
 		category = "subdomain"
 		raw = harvest.Subdomains
+	case "secrets":
+		category = "custom"
+		raw = make([]string, 0, len(harvest.Secrets))
+		for _, s := range harvest.Secrets {
+			raw = append(raw, s.Value)
+		}
 	default:
 		return nil, "", fmt.Errorf("unsupported spider harvest bucket %q", bucket)
 	}

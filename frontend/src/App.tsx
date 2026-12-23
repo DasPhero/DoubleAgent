@@ -124,6 +124,7 @@ import {
 } from './types/fileTransfer';
 import { PivotManagerModal } from './components/PivotManagerModal';
 import {
+  LigoloListenerSpec,
   NetworkRoute,
   PivotBinaryStatus,
   PivotCommandSet,
@@ -1145,6 +1146,8 @@ interface WailsAppBindings {
   StartPivotInstance?: (route: NetworkRoute) => Promise<PivotInstanceInfo>;
   StopPivotInstance?: (instanceId: string) => Promise<void>;
   SendPivotInput?: (instanceId: string, input: string) => Promise<void>;
+  AddLigoloListener?: (instanceId: string, spec: LigoloListenerSpec) => Promise<string>;
+  StopLigoloListener?: (instanceId: string, listenerId: number) => Promise<string>;
   ListActivePivotInstances?: () => Promise<PivotInstanceInfo[]>;
   BuildPivotCommands?: (route: NetworkRoute, lhost: string) => Promise<PivotCommandSet>;
   LaunchTwoStepSshPivot?: (req: TwoStepSshPivotRequest) => Promise<ForwardTunnelStatus>;
@@ -20138,6 +20141,59 @@ export function App({
           sendPivotInput={async (instanceId, input) => {
             const api = getWailsBindings();
             if (api?.SendPivotInput) await api.SendPivotInput(instanceId, input);
+          }}
+          addLigoloListener={async (instanceId, spec) => {
+            const api = getWailsBindings();
+            if (api?.AddLigoloListener) return api.AddLigoloListener(instanceId, spec);
+            throw new Error('AddLigoloListener API unavailable');
+          }}
+          stopLigoloListener={async (instanceId, listenerId) => {
+            const api = getWailsBindings();
+            if (api?.StopLigoloListener) return api.StopLigoloListener(instanceId, listenerId);
+            throw new Error('StopLigoloListener API unavailable');
+          }}
+          listLocalRelayTargets={async () => {
+            const api = getWailsBindings();
+            const targets: Array<{ id: string; label: string; targetAddr: string; suggestedPort: number; network: 'tcp' | 'udp' }> = [];
+            const [managed, raw, fileServers] = await Promise.all([
+              api?.ListActiveManagedListeners ? api.ListActiveManagedListeners().catch(() => []) : Promise.resolve([]),
+              api?.ListRawTcpListeners ? api.ListRawTcpListeners().catch(() => []) : Promise.resolve([]),
+              api?.ListFileTransferServers ? api.ListFileTransferServers().catch(() => []) : Promise.resolve([]),
+            ]);
+            for (const m of managed || []) {
+              if ((m.status === 'listening' || m.status === 'active') && m.bindPort > 0) {
+                targets.push({
+                  id: `ml-${m.id}`,
+                  label: `Listener: ${m.name}`,
+                  targetAddr: `127.0.0.1:${m.bindPort}`,
+                  suggestedPort: m.bindPort,
+                  network: 'tcp',
+                });
+              }
+            }
+            for (const r of raw || []) {
+              if (r.status === 'listening' && r.port > 0) {
+                targets.push({
+                  id: `raw-${r.id}`,
+                  label: `Raw TCP Catcher :${r.port}`,
+                  targetAddr: `127.0.0.1:${r.port}`,
+                  suggestedPort: r.port,
+                  network: 'tcp',
+                });
+              }
+            }
+            for (const fs of fileServers || []) {
+              if (fs.status === 'running' && fs.port > 0) {
+                targets.push({
+                  id: `fs-${fs.id}`,
+                  label: `Staging (${String(fs.kind).toUpperCase()}): ${fs.name}`,
+                  targetAddr: `127.0.0.1:${fs.port}`,
+                  suggestedPort: fs.port,
+                  network: 'tcp',
+                });
+              }
+            }
+            return targets;
           }}
           listActivePivots={async () => {
             const api = getWailsBindings();

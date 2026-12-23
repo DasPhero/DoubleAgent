@@ -142,3 +142,97 @@ func TestWebSpiderEmailToUsernameDerivationAndBuckets_F52(t *testing.T) {
 		t.Fatalf("unexpected usernames bucket export: words=%#v cat=%q err=%v", uWords, uCat, err)
 	}
 }
+
+func TestWebSpiderSecretsCommentsAndHiddenInputs_F52(t *testing.T) {
+	base, _ := url.Parse("https://portal.corp.local/")
+	sampleJWT := "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+	rawHTML := `
+		<html><body>
+			<!-- TODO: remove staging backup /backup.tar.gz -->
+			<!--[if IE 9]>skip me<![endif]-->
+			<!-- x -->
+			<form>
+				<input type="hidden" name="is_admin" value="0">
+				<input type="text" name="visible_field" value="abc">
+			</form>
+			<script>
+				const awsKey = "AKIAIOSFODNN7EXAMPLE";
+				const badPlaceholder = "changeme123";
+				const api_key = "prod_9f8e7d6c5b4a3210";
+				const password = "changeme_please";
+				const jwt = "` + sampleJWT + `";
+				const internalApi = "http://10.20.30.40:8080/internal/metrics";
+				const selfRef = "https://portal.corp.local/self";
+				const pem = "-----BEGIN RSA PRIVATE KEY-----";
+			</script>
+		</body></html>`
+
+	res := ExtractHTMLArtifacts(base, rawHTML, 4, 32)
+	hasFinding := func(kind, rule, needle string) bool {
+		for _, f := range res.Secrets {
+			if f.Kind == kind && f.Rule == rule && len(needle) > 0 && containsSub(f.Value, needle) {
+				return true
+			}
+		}
+		return false
+	}
+
+	if !hasFinding("comment", "HTML Comment", "TODO: remove staging backup") {
+		t.Fatalf("expected HTML comment captured, got %#v", res.Secrets)
+	}
+	for _, f := range res.Secrets {
+		if containsSub(f.Value, "skip me") {
+			t.Fatalf("expected IE conditional comment filtered out, got %#v", f)
+		}
+		if containsSub(f.Value, "changeme_please") {
+			t.Fatalf("expected placeholder secret filtered out, got %#v", f)
+		}
+		if containsSub(f.Value, "portal.corp.local/self") {
+			t.Fatalf("expected self URL skipped, got %#v", f)
+		}
+	}
+	if !hasFinding("hidden_input", "Hidden Input", "is_admin=0") {
+		t.Fatalf("expected hidden input captured, got %#v", res.Secrets)
+	}
+	if !hasFinding("secret", "AWS Access Key", "AKIAIOSFODNN7EXAMPLE") {
+		t.Fatalf("expected AWS key captured, got %#v", res.Secrets)
+	}
+	if !hasFinding("secret", "JWT Token", sampleJWT) {
+		t.Fatalf("expected JWT captured, got %#v", res.Secrets)
+	}
+	if !hasFinding("secret", "Private Key Header", "BEGIN RSA PRIVATE KEY") {
+		t.Fatalf("expected PEM header captured, got %#v", res.Secrets)
+	}
+	if !hasFinding("secret", "JS Secret Assignment", "api_key=prod_9f8e7d6c5b4a3210") {
+		t.Fatalf("expected JS secret assignment captured, got %#v", res.Secrets)
+	}
+	if !hasFinding("internal_url", "Internal URL", "http://10.20.30.40:8080/internal/metrics") {
+		t.Fatalf("expected internal URL captured, got %#v", res.Secrets)
+	}
+
+	// Self-host URL must be skipped even when baseURL itself is a local IP
+	localBase, _ := url.Parse("http://127.0.0.1:8080/")
+	jsRes := ExtractJSArtifacts(localBase, `const a="http://127.0.0.1:8080/self"; const b="http://10.9.8.7/secret";`)
+	if len(jsRes.Secrets) != 1 || jsRes.Secrets[0].Value != "http://10.9.8.7/secret" {
+		t.Fatalf("expected only non-self internal URL in JS, got %#v", jsRes.Secrets)
+	}
+
+	// Export bucket works
+	vals, cat, err := BuildSpiderWordlistEntries(WebSpiderHarvest{Secrets: res.Secrets}, "secrets", 50)
+	if err != nil || cat != "custom" || len(vals) == 0 {
+		t.Fatalf("expected secrets bucket export, got len=%d cat=%q err=%v", len(vals), cat, err)
+	}
+}
+
+func containsSub(s, sub string) bool {
+	return len(s) >= len(sub) && (s == sub || indexSub(s, sub) >= 0)
+}
+
+func indexSub(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}

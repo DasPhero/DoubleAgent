@@ -23,7 +23,9 @@ func TestWebSpiderEngine_MultiPageJSAndUsernameHarvest_F52(t *testing.T) {
 			_, _ = w.Write([]byte(`
 				<html><head><title>Home</title><script src="/app.js"></script></head>
 				<body>
+					<!-- internal debug route: /diag/health -->
 					<p>Internal KnowledgeBase Portal</p>
+					<form><input type="hidden" name="debug_mode" value="false"></form>
 					<a href="/team">Team Directory</a>
 					<a href="https://evil.invalid/out">External Link</a>
 				</body></html>`))
@@ -49,7 +51,7 @@ func TestWebSpiderEngine_MultiPageJSAndUsernameHarvest_F52(t *testing.T) {
 			_, _ = w.Write([]byte(`<html><title>Docs</title><body>Documentation Reference</body></html>`))
 		case "/app.js":
 			w.Header().Set("Content-Type", "application/javascript")
-			_, _ = w.Write([]byte(`const ep = "/api/v2/secret-export?format=json";`))
+			_, _ = w.Write([]byte(`const ep = "/api/v2/secret-export?format=json"; const api_key = "live_token_abcdef123456";`))
 		case "/out":
 			mu.Lock()
 			externalHit = true
@@ -116,6 +118,20 @@ func TestWebSpiderEngine_MultiPageJSAndUsernameHarvest_F52(t *testing.T) {
 	}
 	if !slices.Contains(snap.Harvest.Params, "emp_id") || !slices.Contains(snap.Harvest.Params, "format") {
 		t.Fatalf("expected form and JS query params, got %#v", snap.Harvest.Params)
+	}
+	if snap.Status.SecretsCount < 3 || len(snap.Harvest.Secrets) < 3 {
+		t.Fatalf("expected HTML comment, hidden input, and JS secret harvested, got count=%d items=%#v", snap.Status.SecretsCount, snap.Harvest.Secrets)
+	}
+	hasKind := func(k string) bool {
+		for _, sf := range snap.Harvest.Secrets {
+			if sf.Kind == k {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasKind("comment") || !hasKind("hidden_input") || !hasKind("secret") {
+		t.Fatalf("expected comment, hidden_input, and secret findings, got %#v", snap.Harvest.Secrets)
 	}
 
 	evMu.Lock()

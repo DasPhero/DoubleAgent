@@ -144,4 +144,40 @@ describe('PivotManagerModal (F-24)', () => {
       expect(props.stopPivot).toHaveBeenCalledWith('piv-1');
     });
   });
+
+  it('sends Ligolo listener_add, listener_list, and listener_stop reverse relay commands using local target presets (F-24)', async () => {
+    const props = {
+      ...defaultProps(),
+      addLigoloListener: vi.fn().mockResolvedValue('listener_add --addr 0.0.0.0:8000 --to 127.0.0.1:8000 --tcp'),
+      stopLigoloListener: vi.fn().mockResolvedValue('listener_stop --id 1'),
+      listLocalRelayTargets: vi.fn().mockResolvedValue([
+        { id: 'fs-1', label: 'Staging (HTTP): Tools', targetAddr: '127.0.0.1:8000', suggestedPort: 8000, network: 'tcp' as const },
+      ]),
+    };
+
+    render(<PivotManagerModal {...props} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Launch Pivot/i }));
+
+    const presetSelect = await screen.findByLabelText(/Local Listener or Staging Preset/i);
+    fireEvent.change(presetSelect, { target: { value: 'fs-1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add Relay/i }));
+    await waitFor(() => {
+      expect(props.addLigoloListener).toHaveBeenCalledWith('piv-1', {
+        network: 'tcp',
+        listenAddr: '0.0.0.0:8000',
+        targetAddr: '127.0.0.1:8000',
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /List Relays/i }));
+    await waitFor(() => {
+      expect(props.sendPivotInput).toHaveBeenCalledWith('piv-1', 'listener_list');
+    });
+
+    fireEvent.change(screen.getByLabelText(/Ligolo Listener ID to Stop/i), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: /Stop Relay/i }));
+    await waitFor(() => {
+      expect(props.stopLigoloListener).toHaveBeenCalledWith('piv-1', 1);
+    });
+  });
 });

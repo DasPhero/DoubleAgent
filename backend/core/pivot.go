@@ -101,6 +101,66 @@ type PivotCommandSet struct {
 	OpsecWarnings    []string `json:"opsecWarnings,omitempty"`
 }
 
+// LigoloListenerSpec defines a Ligolo-ng reverse port relay (listener_add) forwarded through an active agent (F-24).
+type LigoloListenerSpec struct {
+	Network    string `json:"network"`    // "tcp" | "udp" (default "tcp")
+	ListenAddr string `json:"listenAddr"` // Address bound on the pivot agent, e.g. "0.0.0.0:4444"
+	TargetAddr string `json:"targetAddr"` // Operator local destination, e.g. "127.0.0.1:4444"
+}
+
+func validateLigoloEndpoint(raw string, label string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", fmt.Errorf("%s address cannot be empty", label)
+	}
+	if shellMetaRe.MatchString(trimmed) || strings.ContainsAny(trimmed, " \t\r\n") {
+		return "", fmt.Errorf("%s address contains disallowed characters", label)
+	}
+	host, portStr, err := net.SplitHostPort(trimmed)
+	if err != nil {
+		return "", fmt.Errorf("invalid %s address %q (expected host:port): %w", label, raw, err)
+	}
+	if strings.HasPrefix(host, "-") {
+		return "", fmt.Errorf("invalid %s host %q", label, host)
+	}
+	if host != "" && !strings.EqualFold(host, "localhost") && net.ParseIP(host) == nil {
+		return "", fmt.Errorf("invalid %s IP %q (use IP or localhost)", label, host)
+	}
+	portNum, err := strconv.Atoi(portStr)
+	if err != nil || portNum < 1 || portNum > 65535 {
+		return "", fmt.Errorf("invalid %s port %q (expected 1-65535)", label, portStr)
+	}
+	return net.JoinHostPort(host, strconv.Itoa(portNum)), nil
+}
+
+// BuildLigoloListenerAddCommand validates inputs and formats a safe ligolo-proxy listener_add command (F-24).
+func BuildLigoloListenerAddCommand(spec LigoloListenerSpec) (string, error) {
+	network := strings.ToLower(strings.TrimSpace(spec.Network))
+	if network == "" {
+		network = "tcp"
+	}
+	if network != "tcp" && network != "udp" {
+		return "", fmt.Errorf("unsupported listener protocol %q (expected tcp or udp)", spec.Network)
+	}
+	listenAddr, err := validateLigoloEndpoint(spec.ListenAddr, "pivot listen")
+	if err != nil {
+		return "", err
+	}
+	targetAddr, err := validateLigoloEndpoint(spec.TargetAddr, "local target")
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("listener_add --addr %s --to %s --%s", listenAddr, targetAddr, network), nil
+}
+
+// BuildLigoloListenerStopCommand validates listenerID and formats a safe ligolo-proxy listener_stop command (F-24).
+func BuildLigoloListenerStopCommand(listenerID int) (string, error) {
+	if listenerID < 0 || listenerID > 65535 {
+		return "", fmt.Errorf("invalid listener ID %d (expected 0-65535)", listenerID)
+	}
+	return fmt.Sprintf("listener_stop --id %d", listenerID), nil
+}
+
 // NormalizePivotTool maps aliases like "ligolo" to canonical tool names.
 func NormalizePivotTool(tool string) string {
 	t := strings.ToLower(strings.TrimSpace(tool))
@@ -508,6 +568,8 @@ func BuildPivotCommandSet(route NetworkRoute, lhost string) PivotCommandSet {
 		"session",
 		"ifconfig",
 		fmt.Sprintf("start --tun %s", iface),
+		"listener_list",
+		"listener_add --addr 0.0.0.0:4444 --to 127.0.0.1:4444 --tcp",
 	}
 
 	targetEndpoint := net.JoinHostPort(host, strconv.Itoa(int(port)))

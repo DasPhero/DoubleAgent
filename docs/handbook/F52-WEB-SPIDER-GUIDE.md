@@ -41,11 +41,12 @@ Non-HTML binary, media, font, archive, and stylesheet assets (`.png`, `.jpg`, `.
 
 ## Harvest Buckets & Direct Vault Persistence
 
-Inspect harvested data live across 8 tabs in the left pane (searchable plain-text view, never rendered as HTML):
+Inspect harvested data live across 9 tabs in the left pane (searchable plain-text view, never rendered as HTML):
 
 | Tab | Target `F-51` Category | Contents |
 | --- | --- | --- |
 | **`PATHS`** | `subdir` | Crawled paths, `robots.txt` entries, and JS endpoints (leading `/` trimmed when saved) |
+| **`SECRETS & NOTES`** | `custom` | Suspected leaked keys/tokens (AWS, GitHub, GitLab, JWT, Private Key headers, Slack/API keys, JS secret assignments), HTML comments, hidden `<input type="hidden">` fields, and non-self internal URLs — each row has a 1-click **Save as Evidence (`F-18`)** button |
 | **`WORDS`** | `custom` | Frequency-sorted visible page words (CeWL-style) |
 | **`USERNAMES`** | `usernames` | Username candidates derived from discovered email addresses |
 | **`EMAILS`** | `usernames` | Deduplicated email addresses from HTML, `mailto:` links, and JS bundles |

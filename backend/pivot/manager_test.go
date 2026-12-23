@@ -137,3 +137,49 @@ func TestManager_StartInputAndStopLifecycle_F24(t *testing.T) {
 		t.Fatalf("expected stopped status after Stop, got: %+v", items)
 	}
 }
+
+func TestLigoloListenerCommandBuildersAndValidation_F24(t *testing.T) {
+	tcpCmd, err := core.BuildLigoloListenerAddCommand(core.LigoloListenerSpec{
+		Network:    "tcp",
+		ListenAddr: "0.0.0.0:4444",
+		TargetAddr: "127.0.0.1:4444",
+	})
+	if err != nil || tcpCmd != "listener_add --addr 0.0.0.0:4444 --to 127.0.0.1:4444 --tcp" {
+		t.Fatalf("unexpected TCP listener_add command: %q (err=%v)", tcpCmd, err)
+	}
+
+	udpCmd, err := core.BuildLigoloListenerAddCommand(core.LigoloListenerSpec{
+		Network:    "UDP",
+		ListenAddr: "0.0.0.0:5353",
+		TargetAddr: "localhost:5353",
+	})
+	if err != nil || udpCmd != "listener_add --addr 0.0.0.0:5353 --to localhost:5353 --udp" {
+		t.Fatalf("unexpected UDP listener_add command: %q (err=%v)", udpCmd, err)
+	}
+
+	for _, bad := range []core.LigoloListenerSpec{
+		{Network: "icmp", ListenAddr: "0.0.0.0:4444", TargetAddr: "127.0.0.1:4444"},
+		{Network: "tcp", ListenAddr: "0.0.0.0:0", TargetAddr: "127.0.0.1:4444"},
+		{Network: "tcp", ListenAddr: "0.0.0.0:4444;id", TargetAddr: "127.0.0.1:4444"},
+		{Network: "tcp", ListenAddr: "-bad:4444", TargetAddr: "127.0.0.1:4444"},
+		{Network: "tcp", ListenAddr: "0.0.0.0:4444", TargetAddr: "evil.example.com:4444"},
+	} {
+		if _, err := core.BuildLigoloListenerAddCommand(bad); err == nil {
+			t.Fatalf("expected invalid Ligolo listener spec %+v to fail", bad)
+		}
+	}
+
+	stopCmd, err := core.BuildLigoloListenerStopCommand(2)
+	if err != nil || stopCmd != "listener_stop --id 2" {
+		t.Fatalf("unexpected listener_stop command: %q (err=%v)", stopCmd, err)
+	}
+	if _, err := core.BuildLigoloListenerStopCommand(-1); err == nil {
+		t.Fatal("expected negative listener ID to fail")
+	}
+
+	cmds := core.BuildPivotCommandSet(core.NetworkRoute{Tool: "ligolo-ng", ListenPort: 11601, InterfaceName: "ligolo"}, "10.10.14.5")
+	joined := strings.Join(cmds.ConsoleCommands, "\n")
+	if !strings.Contains(joined, "listener_list") || !strings.Contains(joined, "listener_add") {
+		t.Fatalf("expected ligolo console commands to include listener_list/listener_add, got %v", cmds.ConsoleCommands)
+	}
+}

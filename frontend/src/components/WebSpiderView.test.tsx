@@ -44,6 +44,7 @@ describe('WebSpiderView (F-52)', () => {
       paramsCount: 1,
       subdomainsCount: 1,
       endpointsCount: 1,
+      secretsCount: 2,
     },
     config: {
       startUrl: 'https://corp.local',
@@ -68,6 +69,20 @@ describe('WebSpiderView (F-52)', () => {
       params: ['user_id'],
       subdomains: ['corp.local'],
       endpoints: ['/api/v2/export'],
+      secrets: [
+        {
+          kind: 'secret',
+          rule: 'JS Secret Assignment',
+          value: 'api_key=live_9f8e7d6c5b4a',
+          sourceUrl: 'https://corp.local/app.js',
+        },
+        {
+          kind: 'comment',
+          rule: 'HTML Comment',
+          value: 'TODO: disable debug panel',
+          sourceUrl: 'https://corp.local/',
+        },
+      ],
     },
   };
 
@@ -130,6 +145,12 @@ describe('WebSpiderView (F-52)', () => {
 
     await waitFor(() => expect(getCrawlMock).toHaveBeenCalledWith('ws-1'));
 
+    // Check SECRETS & NOTES tab + 1-click row Evidence button
+    fireEvent.click(screen.getByRole('tab', { name: /SECRETS & NOTES/i }));
+    expect(await screen.findByText('api_key=live_9f8e7d6c5b4a')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Save JS Secret Assignment as evidence/i }));
+    await waitFor(() => expect(onSaveToEvidence).toHaveBeenCalledTimes(1));
+
     // Switch to USERNAMES tab
     fireEvent.click(screen.getByRole('tab', { name: /USERNAMES/i }));
     expect(await screen.findByText('jdoe')).toBeTruthy();
@@ -141,8 +162,8 @@ describe('WebSpiderView (F-52)', () => {
     );
 
     // Save Evidence & jump to Web Recon
-    fireEvent.click(screen.getByRole('button', { name: /EVIDENCE/i }));
-    await waitFor(() => expect(onSaveToEvidence).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: /^EVIDENCE$/i }));
+    await waitFor(() => expect(onSaveToEvidence).toHaveBeenCalledTimes(2));
 
     fireEvent.click(screen.getByRole('button', { name: /WEB RECON/i }));
     expect(onOpenWebRecon).toHaveBeenCalledTimes(1);

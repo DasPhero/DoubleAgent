@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
+  LigoloListenerSpec,
+  LocalRelayTargetOption,
   NetworkRoute,
   PivotBinaryStatus,
   PivotCommandSet,
@@ -38,6 +40,9 @@ export interface PivotManagerModalProps {
   startPivot: (route: NetworkRoute) => Promise<PivotInstanceInfo>;
   stopPivot: (instanceId: string) => Promise<void>;
   sendPivotInput: (instanceId: string, input: string) => Promise<void>;
+  addLigoloListener?: (instanceId: string, spec: LigoloListenerSpec) => Promise<string>;
+  stopLigoloListener?: (instanceId: string, listenerId: number) => Promise<string>;
+  listLocalRelayTargets?: () => Promise<LocalRelayTargetOption[]>;
   listActivePivots: () => Promise<PivotInstanceInfo[]>;
   buildCommands: (route: NetworkRoute, lhost: string) => Promise<PivotCommandSet>;
   getLocalIPs: () => Promise<NetworkInterfaceIP[]>;
@@ -70,6 +75,9 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
   startPivot,
   stopPivot,
   sendPivotInput,
+  addLigoloListener,
+  stopLigoloListener,
+  listLocalRelayTargets,
   listActivePivots,
   buildCommands,
   getLocalIPs,
@@ -112,6 +120,11 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
   // Generated commands & console interaction
   const [commandSet, setCommandSet] = useState<PivotCommandSet | null>(null);
   const [consoleInputs, setConsoleInputs] = useState<Record<string, string>>({});
+  const [localRelayTargets, setLocalRelayTargets] = useState<LocalRelayTargetOption[]>([]);
+  const [relayListenAddr, setRelayListenAddr] = useState<string>('0.0.0.0:4444');
+  const [relayTargetAddr, setRelayTargetAddr] = useState<string>('127.0.0.1:4444');
+  const [relayNetwork, setRelayNetwork] = useState<'tcp' | 'udp'>('tcp');
+  const [relayStopId, setRelayStopId] = useState<string>('0');
   const [routesFilter, setRoutesFilter] = useState<'all' | 'scoped' | 'global'>('all');
 
   // Status / Feedback
@@ -133,6 +146,7 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
     listActivePivots,
     detectBinaries,
     getLocalIPs,
+    listLocalRelayTargets,
   });
   callbacksRef.current = {
     getDefaultRoutes,
@@ -140,22 +154,27 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
     listActivePivots,
     detectBinaries,
     getLocalIPs,
+    listLocalRelayTargets,
   };
 
   const refreshAll = useCallback(async () => {
     try {
-      const [defs, saved, actives, bins, ips] = await Promise.all([
+      const [defs, saved, actives, bins, ips, relayTargets] = await Promise.all([
         callbacksRef.current.getDefaultRoutes().catch(() => []),
         callbacksRef.current.listRoutes().catch(() => []),
         callbacksRef.current.listActivePivots().catch(() => []),
         callbacksRef.current.detectBinaries().catch(() => []),
         callbacksRef.current.getLocalIPs().catch(() => []),
+        callbacksRef.current.listLocalRelayTargets
+          ? callbacksRef.current.listLocalRelayTargets().catch(() => [])
+          : Promise.resolve([]),
       ]);
       setPresetRoutes(defs || []);
       setSavedRoutes(saved || []);
       setActivePivots(actives || []);
       setBinaries(bins || []);
       setLocalIPs(ips || []);
+      setLocalRelayTargets(relayTargets || []);
       if (ips && ips.length > 0) {
         const preferred =
           ips.find((i) => i.isVpn) ||
@@ -412,6 +431,61 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
       setConsoleInputs((prev) => ({ ...prev, [instanceId]: '' }));
       const list = await listActivePivots().catch(() => []);
       setActivePivots(list || []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleAddLigoloRelay = async (instanceId: string) => {
+    setError('');
+    const spec: LigoloListenerSpec = {
+      network: relayNetwork,
+      listenAddr: relayListenAddr.trim(),
+      targetAddr: relayTargetAddr.trim(),
+    };
+    try {
+      const cmd = addLigoloListener
+        ? await addLigoloListener(instanceId, spec)
+        : `listener_add --addr ${spec.listenAddr} --to ${spec.targetAddr} --${spec.network}`;
+      if (!addLigoloListener) {
+        await sendPivotInput(instanceId, cmd);
+      }
+      const list = await listActivePivots().catch(() => []);
+      setActivePivots(list || []);
+      flashInfo(`Sent Ligolo reverse relay: ${cmd}`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleListLigoloRelays = async (instanceId: string) => {
+    setError('');
+    try {
+      await sendPivotInput(instanceId, 'listener_list');
+      const list = await listActivePivots().catch(() => []);
+      setActivePivots(list || []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleStopLigoloRelay = async (instanceId: string) => {
+    setError('');
+    const parsedId = Number.parseInt(relayStopId, 10);
+    if (Number.isNaN(parsedId) || parsedId < 0) {
+      setError('Enter a valid numeric Ligolo listener ID (>= 0).');
+      return;
+    }
+    try {
+      const cmd = stopLigoloListener
+        ? await stopLigoloListener(instanceId, parsedId)
+        : `listener_stop --id ${parsedId}`;
+      if (!stopLigoloListener) {
+        await sendPivotInput(instanceId, cmd);
+      }
+      const list = await listActivePivots().catch(() => []);
+      setActivePivots(list || []);
+      flashInfo(`Sent Ligolo stop command: ${cmd}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -1134,6 +1208,19 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
                         );
                       })()}
 
+                      {commandSet.consoleCommands && commandSet.consoleCommands.length > 0 && (() => {
+                        const consoleText = commandSet.consoleCommands.join('\n');
+                        return (
+                          <CommandSnippetBox
+                            title="Ligolo Console Commands (Session, Start & Reverse Relays)"
+                            badge="CONSOLE"
+                            command={consoleText}
+                            copied={copiedKey === 'console-cmds'}
+                            onCopy={() => handleCopy('console-cmds', consoleText)}
+                          />
+                        );
+                      })()}
+
                       {commandSet.proxychainsLine && (() => {
                         const pcLine = commandSet.proxychainsLine;
                         return (
@@ -1306,6 +1393,103 @@ export const PivotManagerModal: React.FC<PivotManagerModalProps> = ({
                         ? inst.recentLogs.join('\n')
                         : inst.commandPreview}
                     </pre>
+
+                    {/* Ligolo-ng Reverse Relay (listener_add) Panel when Running */}
+                    {inst.status === 'running' && inst.tool === 'ligolo-ng' && (
+                      <div className="ligolo-relay-panel">
+                        <div className="ligolo-relay-head">
+                          <span>
+                            <CyberIcon name="arrow-left-right" size={12} /> LIGOLO REVERSE RELAY (listener_add)
+                          </span>
+                          <span className="ligolo-relay-hint">
+                            Target connects to &lt;Pivot-Internal-IP&gt;:{relayListenAddr.split(':').pop() || '4444'} &rarr; {relayTargetAddr}
+                          </span>
+                        </div>
+                        <div className="ligolo-relay-grid">
+                          {localRelayTargets.length > 0 && (
+                            <select
+                              aria-label="Local Listener or Staging Preset"
+                              className="cyber-hud-select"
+                              defaultValue=""
+                              onChange={(e) => {
+                                const hit = localRelayTargets.find((t) => t.id === e.target.value);
+                                if (!hit) return;
+                                setRelayTargetAddr(hit.targetAddr);
+                                setRelayListenAddr(`0.0.0.0:${hit.suggestedPort}`);
+                                setRelayNetwork(hit.network);
+                              }}
+                            >
+                              <option value="">Pick active Listener / Staging...</option>
+                              {localRelayTargets.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.label} ({t.targetAddr})
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <input
+                            type="text"
+                            aria-label="Pivot Listen Address"
+                            className="cyber-hud-input font-mono"
+                            value={relayListenAddr}
+                            onChange={(e) => setRelayListenAddr(e.target.value)}
+                            placeholder="0.0.0.0:4444"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Local Target Address"
+                            className="cyber-hud-input font-mono"
+                            value={relayTargetAddr}
+                            onChange={(e) => setRelayTargetAddr(e.target.value)}
+                            placeholder="127.0.0.1:4444"
+                          />
+                          <select
+                            aria-label="Relay Protocol"
+                            className="cyber-hud-select"
+                            value={relayNetwork}
+                            onChange={(e) => setRelayNetwork(e.target.value === 'udp' ? 'udp' : 'tcp')}
+                          >
+                            <option value="tcp">TCP</option>
+                            <option value="udp">UDP</option>
+                          </select>
+                          <button
+                            type="button"
+                            className="cyber-btn cyber-btn-primary cyber-btn-sm"
+                            onClick={() => void handleAddLigoloRelay(inst.id)}
+                          >
+                            <CyberIcon name="plus" size={11} /> Add Relay
+                          </button>
+                        </div>
+                        <div className="ligolo-relay-actions">
+                          <code className="ligolo-relay-preview">
+                            listener_add --addr {relayListenAddr || '0.0.0.0:4444'} --to {relayTargetAddr || '127.0.0.1:4444'} --{relayNetwork}
+                          </code>
+                          <button
+                            type="button"
+                            className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                            onClick={() => void handleListLigoloRelays(inst.id)}
+                          >
+                            <CyberIcon name="refresh" size={11} /> List Relays
+                          </button>
+                          <input
+                            type="number"
+                            min={0}
+                            aria-label="Ligolo Listener ID to Stop"
+                            className="cyber-hud-input ligolo-relay-id-input font-mono"
+                            value={relayStopId}
+                            onChange={(e) => setRelayStopId(e.target.value)}
+                            placeholder="ID"
+                          />
+                          <button
+                            type="button"
+                            className="cyber-btn cyber-btn-secondary cyber-btn-sm"
+                            onClick={() => void handleStopLigoloRelay(inst.id)}
+                          >
+                            <CyberIcon name="stop" size={11} /> Stop Relay
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Interactive Stdin Bar when Running */}
                     {inst.status === 'running' && (

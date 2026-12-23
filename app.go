@@ -7167,6 +7167,38 @@ func (a *App) SendPivotInput(instanceID string, input string) error {
 	return err
 }
 
+// AddLigoloListener validates a reverse relay spec and sends listener_add to a running ligolo-proxy instance (F-24, F-49).
+func (a *App) AddLigoloListener(instanceID string, spec core.LigoloListenerSpec) (string, error) {
+	if a.pivotMgr == nil {
+		return "", errors.New("pivot manager not initialized")
+	}
+	cmd, err := core.BuildLigoloListenerAddCommand(spec)
+	if err != nil {
+		return "", err
+	}
+	if err := a.pivotMgr.SendInput(instanceID, cmd); err != nil {
+		return "", err
+	}
+	a.emit(a.ctx, "pivot:updated", true)
+	return cmd, nil
+}
+
+// StopLigoloListener validates listenerID and sends listener_stop to a running ligolo-proxy instance (F-24, F-49).
+func (a *App) StopLigoloListener(instanceID string, listenerID int) (string, error) {
+	if a.pivotMgr == nil {
+		return "", errors.New("pivot manager not initialized")
+	}
+	cmd, err := core.BuildLigoloListenerStopCommand(listenerID)
+	if err != nil {
+		return "", err
+	}
+	if err := a.pivotMgr.SendInput(instanceID, cmd); err != nil {
+		return "", err
+	}
+	a.emit(a.ctx, "pivot:updated", true)
+	return cmd, nil
+}
+
 // ListActivePivotInstances returns all active and recently stopped/errored pivot processes (F-24).
 func (a *App) ListActivePivotInstances() []core.PivotInstanceInfo {
 	if a.pivotMgr == nil {

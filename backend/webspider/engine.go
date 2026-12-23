@@ -72,6 +72,7 @@ type activeCrawl struct {
 	paramsSet    map[string]struct{}
 	subdomsSet   map[string]struct{}
 	endpointsSet map[string]struct{}
+	secretsSet   map[string]core.WebSpiderSecretFinding
 	startedAt    time.Time
 	cancel       context.CancelFunc
 	pauseMu      sync.Mutex
@@ -154,6 +155,7 @@ func (e *Engine) StartCrawl(parentCtx context.Context, rawCfg core.WebSpiderConf
 		paramsSet:    make(map[string]struct{}),
 		subdomsSet:   make(map[string]struct{}),
 		endpointsSet: make(map[string]struct{}),
+		secretsSet:   make(map[string]core.WebSpiderSecretFinding),
 		status: core.WebSpiderStatus{
 			CrawlID:   crawlID,
 			StartURL:  cfg.StartURL,
@@ -394,6 +396,36 @@ func (c *activeCrawl) snapshot() *core.WebSpiderSnapshot {
 		return words[i].Word < words[j].Word
 	})
 
+	secretKindRank := func(kind string) int {
+		switch kind {
+		case "secret":
+			return 0
+		case "internal_url":
+			return 1
+		case "hidden_input":
+			return 2
+		default:
+			return 3
+		}
+	}
+	secrets := make([]core.WebSpiderSecretFinding, 0, len(c.secretsSet))
+	for _, s := range c.secretsSet {
+		secrets = append(secrets, s)
+	}
+	sort.Slice(secrets, func(i, j int) bool {
+		ri, rj := secretKindRank(secrets[i].Kind), secretKindRank(secrets[j].Kind)
+		if ri != rj {
+			return ri < rj
+		}
+		if secrets[i].Rule != secrets[j].Rule {
+			return secrets[i].Rule < secrets[j].Rule
+		}
+		if secrets[i].SourceURL != secrets[j].SourceURL {
+			return secrets[i].SourceURL < secrets[j].SourceURL
+		}
+		return secrets[i].Value < secrets[j].Value
+	})
+
 	return &core.WebSpiderSnapshot{
 		Status: c.status,
 		Config: c.config,
@@ -406,7 +438,20 @@ func (c *activeCrawl) snapshot() *core.WebSpiderSnapshot {
 			Params:     sortedSetKeys(c.paramsSet),
 			Subdomains: sortedSetKeys(c.subdomsSet),
 			Endpoints:  sortedSetKeys(c.endpointsSet),
+			Secrets:    secrets,
 		},
+	}
+}
+
+func (c *activeCrawl) addSecretsLocked(items []core.WebSpiderSecretFinding) {
+	for _, item := range items {
+		if len(c.secretsSet) >= core.WebSpiderMaxSecretFindings {
+			return
+		}
+		key := item.Kind + "|" + item.Rule + "|" + item.Value + "|" + item.SourceURL
+		if _, exists := c.secretsSet[key]; !exists {
+			c.secretsSet[key] = item
+		}
 	}
 }
 
@@ -418,6 +463,7 @@ func (c *activeCrawl) syncCountsLocked() {
 	c.status.ParamsCount = len(c.paramsSet)
 	c.status.SubdomainsCount = len(c.subdomsSet)
 	c.status.EndpointsCount = len(c.endpointsSet)
+	c.status.SecretsCount = len(c.secretsSet)
 }
 
 func sortedSetKeys(m map[string]struct{}) []string {
@@ -680,6 +726,7 @@ func (e *Engine) runCrawl(
 								crawl.wordCounts[w] += cnt
 							}
 						}
+						crawl.addSecretsLocked(res.Secrets)
 						crawl.mu.Unlock()
 
 						for _, sURL := range res.ScriptURLs {
@@ -706,6 +753,7 @@ func (e *Engine) runCrawl(
 								crawl.usernamesSet[u] = struct{}{}
 							}
 						}
+						crawl.addSecretsLocked(jsRes.Secrets)
 						crawl.mu.Unlock()
 					}
 
@@ -775,6 +823,7 @@ func (e *Engine) runCrawl(
 						crawl.usernamesSet[u] = struct{}{}
 					}
 				}
+				crawl.addSecretsLocked(jsRes.Secrets)
 				crawl.syncCountsLocked()
 				crawl.mu.Unlock()
 			}

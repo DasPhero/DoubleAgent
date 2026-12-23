@@ -5,6 +5,8 @@ import {data} from '../models';
 
 export function AddEvidenceCategory(arg1:string,arg2:string):Promise<void>;
 
+export function AddLigoloListener(arg1:string,arg2:core.LigoloListenerSpec):Promise<string>;
+
 export function AnalyzeCyberdeckLogicChannels(arg1:core.LogicCaptureResult):Promise<Array<core.LogicChannelFingerprint>>;
 
 export function AnalyzeCyberdeckSignalStats(arg1:core.SignalCapture):Promise<core.SignalTimingStats>;
@@ -820,6 +822,8 @@ export function StopCyberdeckCollector():Promise<core.CollectorStatus>;
 export function StopFileTransferServer(arg1:string):Promise<void>;
 
 export function StopForwardTunnel(arg1:string):Promise<void>;
+
+export function StopLigoloListener(arg1:string,arg2:number):Promise<string>;
 
 export function StopManagedListener(arg1:string):Promise<void>;
 
