@@ -26,25 +26,35 @@ type ResolvedHost struct {
 	Auth           SshAuthConfig `json:"-"`
 }
 
-// HostSummary is a non-secret view of a saved host exposed to the frontend UI (Golden Rule 2, F-14, F-21).
+// HostSummary is a non-secret view of a saved host exposed to the frontend UI (Golden Rule 2, F-14, F-21, F-37).
 type HostSummary struct {
-	ID             string   `json:"id"`
-	Label          string   `json:"label"`
-	Address        string   `json:"address"`
-	EffectivePort  uint16   `json:"effectivePort"`
-	EffectiveUser  string   `json:"effectiveUser"`
-	InitialDir     string   `json:"initialDir,omitempty"`
-	KeepaliveSecs  uint16   `json:"keepaliveSecs"`
-	GroupID        string   `json:"groupId"`
-	IdentityID     string   `json:"identityId"`
-	Tags           []string `json:"tags"`
-	JumpChain      []string `json:"jumpChain"`
-	ProxyProfileID string   `json:"proxyProfileId,omitempty"`
-	ProxyCommand   string   `json:"proxyCommand,omitempty"`
-	Color          string   `json:"color"`
-	Favorite       bool     `json:"favorite"`
-	SessionLogging bool     `json:"sessionLogging"`
-	EngagementID   string   `json:"engagementId,omitempty"`
+	ID               string   `json:"id"`
+	Label            string   `json:"label"`
+	Address          string   `json:"address"`
+	EffectivePort    uint16   `json:"effectivePort"`
+	EffectiveUser    string   `json:"effectiveUser"`
+	InitialDir       string   `json:"initialDir,omitempty"`
+	KeepaliveSecs    uint16   `json:"keepaliveSecs"`
+	GroupID          string   `json:"groupId"`
+	IdentityID       string   `json:"identityId"`
+	Tags             []string `json:"tags"`
+	JumpChain        []string `json:"jumpChain"`
+	ProxyProfileID   string   `json:"proxyProfileId,omitempty"`
+	ProxyCommand     string   `json:"proxyCommand,omitempty"`
+	Color            string   `json:"color"`
+	Favorite         bool     `json:"favorite"`
+	SessionLogging   bool     `json:"sessionLogging"`
+	EngagementID     string   `json:"engagementId,omitempty"`
+	FQDN             string   `json:"fqdn,omitempty"`
+	Domain           string   `json:"domain,omitempty"`
+	SecondaryIPs     []string `json:"secondaryIps,omitempty"`
+	OS               string   `json:"os,omitempty"`
+	Role             string   `json:"role,omitempty"`
+	Roles            []string `json:"roles,omitempty"`
+	CompromiseStatus string   `json:"compromiseStatus,omitempty"`
+	ZoneID           string   `json:"zoneId,omitempty"`
+	SummaryNote      string   `json:"summaryNote,omitempty"`
+	AssetOnly        bool     `json:"assetOnly,omitempty"`
 }
 
 // IdentitySummary is a non-secret view of a saved identity exposed to the frontend UI (Golden Rule 2).
@@ -298,24 +308,50 @@ func BuildVaultSummary(payload VaultPayload) VaultSummary {
 		if jumpChain == nil {
 			jumpChain = []string{}
 		}
+		var secondaryIPs []string
+		if len(h.SecondaryIPs) > 0 {
+			secondaryIPs = make([]string, len(h.SecondaryIPs))
+			copy(secondaryIPs, h.SecondaryIPs)
+		}
+		var roles []string
+		if len(h.Roles) > 0 {
+			roles = make([]string, len(h.Roles))
+			copy(roles, h.Roles)
+		} else if h.Role != "" {
+			roles = []string{h.Role}
+		}
+		primaryRole := h.Role
+		if primaryRole == "" && len(roles) > 0 {
+			primaryRole = roles[0]
+		}
 		hosts = append(hosts, HostSummary{
-			ID:             h.ID,
-			Label:          h.Label,
-			Address:        h.Address,
-			EffectivePort:  port,
-			EffectiveUser:  user,
-			InitialDir:     initialDir,
-			KeepaliveSecs:  keepalive,
-			GroupID:        h.GroupID,
-			IdentityID:     effIdentity,
-			Tags:           tags,
-			JumpChain:      jumpChain,
-			ProxyProfileID: proxyProfileID,
-			ProxyCommand:   proxyCommand,
-			Color:          h.Color,
-			Favorite:       h.Favorite,
-			SessionLogging: sessionLogging,
-			EngagementID:   h.EngagementID,
+			ID:               h.ID,
+			Label:            h.Label,
+			Address:          h.Address,
+			EffectivePort:    port,
+			EffectiveUser:    user,
+			InitialDir:       initialDir,
+			KeepaliveSecs:    keepalive,
+			GroupID:          h.GroupID,
+			IdentityID:       effIdentity,
+			Tags:             tags,
+			JumpChain:        jumpChain,
+			ProxyProfileID:   proxyProfileID,
+			ProxyCommand:     proxyCommand,
+			Color:            h.Color,
+			Favorite:         h.Favorite,
+			SessionLogging:   sessionLogging,
+			EngagementID:     h.EngagementID,
+			FQDN:             h.FQDN,
+			Domain:           h.Domain,
+			SecondaryIPs:     secondaryIPs,
+			OS:               h.OS,
+			Role:             primaryRole,
+			Roles:            roles,
+			CompromiseStatus: h.CompromiseStatus,
+			ZoneID:           h.ZoneID,
+			SummaryNote:      h.SummaryNote,
+			AssetOnly:        h.AssetOnly,
 		})
 	}
 

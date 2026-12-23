@@ -230,6 +230,10 @@ export function DeletePayloadTemplate(arg1) {
   return window['go']['main']['App']['DeletePayloadTemplate'](arg1);
 }
 
+export function DeletePortFinding(arg1) {
+  return window['go']['main']['App']['DeletePortFinding'](arg1);
+}
+
 export function DeleteProxyProfile(arg1) {
   return window['go']['main']['App']['DeleteProxyProfile'](arg1);
 }
@@ -268,6 +272,14 @@ export function DeleteSnippetChainFromFile(arg1) {
 
 export function DeleteSnippetFromFile(arg1) {
   return window['go']['main']['App']['DeleteSnippetFromFile'](arg1);
+}
+
+export function DeleteTopologyEdge(arg1) {
+  return window['go']['main']['App']['DeleteTopologyEdge'](arg1);
+}
+
+export function DeleteTopologyZone(arg1) {
+  return window['go']['main']['App']['DeleteTopologyZone'](arg1);
 }
 
 export function DeleteTotpRecord(arg1) {
@@ -430,6 +442,10 @@ export function ExportSprayList(arg1) {
   return window['go']['main']['App']['ExportSprayList'](arg1);
 }
 
+export function ExportTopologyMermaid(arg1) {
+  return window['go']['main']['App']['ExportTopologyMermaid'](arg1);
+}
+
 export function ExportTotpTokens(arg1) {
   return window['go']['main']['App']['ExportTotpTokens'](arg1);
 }
@@ -504,6 +520,10 @@ export function GenerateProxychainsConfig(arg1) {
 
 export function GenerateSSHKey(arg1, arg2, arg3) {
   return window['go']['main']['App']['GenerateSSHKey'](arg1, arg2, arg3);
+}
+
+export function GenerateTopologyZonesFromScope(arg1) {
+  return window['go']['main']['App']['GenerateTopologyZonesFromScope'](arg1);
 }
 
 export function GetActiveEngagement() {
@@ -644,6 +664,10 @@ export function GetTemplatesDirectory() {
 
 export function GetTerminalScrollback(arg1) {
   return window['go']['main']['App']['GetTerminalScrollback'](arg1);
+}
+
+export function GetTopologySnapshot(arg1) {
+  return window['go']['main']['App']['GetTopologySnapshot'](arg1);
 }
 
 export function GetTotpCode(arg1) {
@@ -1254,6 +1278,10 @@ export function SavePayloadTemplate(arg1) {
   return window['go']['main']['App']['SavePayloadTemplate'](arg1);
 }
 
+export function SavePortFinding(arg1) {
+  return window['go']['main']['App']['SavePortFinding'](arg1);
+}
+
 export function SaveProxyProfile(arg1) {
   return window['go']['main']['App']['SaveProxyProfile'](arg1);
 }
@@ -1300,6 +1328,22 @@ export function SaveSnippetToFile(arg1) {
 
 export function SaveSpiderHarvestAsWordlist(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['SaveSpiderHarvestAsWordlist'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function SaveTopologyEdge(arg1) {
+  return window['go']['main']['App']['SaveTopologyEdge'](arg1);
+}
+
+export function SaveTopologyHost(arg1) {
+  return window['go']['main']['App']['SaveTopologyHost'](arg1);
+}
+
+export function SaveTopologyLayout(arg1) {
+  return window['go']['main']['App']['SaveTopologyLayout'](arg1);
+}
+
+export function SaveTopologyZone(arg1) {
+  return window['go']['main']['App']['SaveTopologyZone'](arg1);
 }
 
 export function SaveTotpRecord(arg1) {

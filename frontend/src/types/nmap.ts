@@ -30,6 +30,11 @@ export interface ParsedNmapHost {
   closedCount: number;
   filteredCount: number;
   isAliveOnly: boolean;
+  suggestedRole?: string;
+  suggestedRoles?: string[];
+  suggestedOs?: string;
+  suggestedDomain?: string;
+  suggestedSubnet?: string;
 }
 
 export interface NmapScanResult {
@@ -56,6 +61,13 @@ export interface NmapImportOptions {
   createPortFindings: boolean;
   onlyUpHosts: boolean;
   tagPrefix?: string;
+  targetZoneId?: string;
+  autoCreateZone?: boolean;
+  newZoneName?: string;
+  newZoneKind?: string;
+  pivotHostId?: string;
+  pivotEdgeLabel?: string;
+  autoDetectRoles?: boolean;
 }
 
 export interface NmapImportRequest {
@@ -69,6 +81,9 @@ export interface NmapImportSummary {
   createdNotes: number;
   createdPortNotes: number;
   createdPortFindings: number;
+  updatedPortFindings?: number;
+  createdZones?: number;
+  createdEdges?: number;
   hostIds: string[];
   scanKind: string;
   message: string;

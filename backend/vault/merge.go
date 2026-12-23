@@ -696,6 +696,44 @@ func MergeVaultPayloads(local, remote core.VaultPayload) (core.VaultPayload, cor
 		&report,
 	)
 
+	// 20. PortFindings & Topology entities (F-37, F-39)
+	merged.PortFindings = mergeSliceByID(
+		local.PortFindings,
+		remote.PortFindings,
+		func(v core.PortFinding) string { return v.ID },
+		func(v core.PortFinding) string { return fmt.Sprintf("%s %d/%s", v.HostID, v.Port, v.Protocol) },
+		func(v core.PortFinding) string { return fmt.Sprintf("%d/%s %s", v.Port, v.Protocol, v.Service) },
+		"port_finding",
+		&report,
+	)
+	merged.TopologyZones = mergeSliceByID(
+		local.TopologyZones,
+		remote.TopologyZones,
+		func(v core.TopologyZone) string { return v.ID },
+		func(v core.TopologyZone) string { return v.Name },
+		func(v core.TopologyZone) string { return fmt.Sprintf("%s (%s)", v.Kind, v.CIDR) },
+		"topology_zone",
+		&report,
+	)
+	merged.TopologyEdges = mergeSliceByID(
+		local.TopologyEdges,
+		remote.TopologyEdges,
+		func(v core.TopologyEdge) string { return v.ID },
+		func(v core.TopologyEdge) string { return fmt.Sprintf("%s -> %s", v.SourceID, v.TargetID) },
+		func(v core.TopologyEdge) string { return fmt.Sprintf("%s %s", v.Kind, v.Label) },
+		"topology_edge",
+		&report,
+	)
+	merged.TopologyLayouts = mergeSliceByID(
+		local.TopologyLayouts,
+		remote.TopologyLayouts,
+		func(v core.TopologyLayout) string { return v.ID },
+		func(v core.TopologyLayout) string { return fmt.Sprintf("Layout %s", v.EngagementID) },
+		func(v core.TopologyLayout) string { return fmt.Sprintf("%d position(s)", len(v.Positions)) },
+		"topology_layout",
+		&report,
+	)
+
 	return ensureNonNilSlices(merged), report
 }
 
@@ -1226,6 +1264,47 @@ func ResolveVaultConflicts(local, remote core.VaultPayload, resolutions map[stri
 		func(v core.WebReconWordlistRecord) core.WebReconWordlistRecord {
 			v.ID = fmt.Sprintf("%s-synced", v.ID)
 			v.Name = fmt.Sprintf("%s (Synced)", v.Name)
+			return v
+		},
+	)
+	resolved.PortFindings = resolveSliceConflictsByID(
+		resolved.PortFindings,
+		remote.PortFindings,
+		resolutions,
+		func(v core.PortFinding) string { return v.ID },
+		func(v core.PortFinding) core.PortFinding {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			return v
+		},
+	)
+	resolved.TopologyZones = resolveSliceConflictsByID(
+		resolved.TopologyZones,
+		remote.TopologyZones,
+		resolutions,
+		func(v core.TopologyZone) string { return v.ID },
+		func(v core.TopologyZone) core.TopologyZone {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			v.Name = fmt.Sprintf("%s (Synced)", v.Name)
+			return v
+		},
+	)
+	resolved.TopologyEdges = resolveSliceConflictsByID(
+		resolved.TopologyEdges,
+		remote.TopologyEdges,
+		resolutions,
+		func(v core.TopologyEdge) string { return v.ID },
+		func(v core.TopologyEdge) core.TopologyEdge {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
+			return v
+		},
+	)
+	resolved.TopologyLayouts = resolveSliceConflictsByID(
+		resolved.TopologyLayouts,
+		remote.TopologyLayouts,
+		resolutions,
+		func(v core.TopologyLayout) string { return v.ID },
+		func(v core.TopologyLayout) core.TopologyLayout {
+			v.ID = fmt.Sprintf("%s-synced", v.ID)
 			return v
 		},
 	)

@@ -117,6 +117,8 @@ export function DeleteNote(arg1:string):Promise<void>;
 
 export function DeletePayloadTemplate(arg1:string):Promise<void>;
 
+export function DeletePortFinding(arg1:string):Promise<void>;
+
 export function DeleteProxyProfile(arg1:string):Promise<void>;
 
 export function DeleteQuickhack(arg1:string):Promise<void>;
@@ -136,6 +138,10 @@ export function DeleteSnippetChain(arg1:string):Promise<void>;
 export function DeleteSnippetChainFromFile(arg1:string):Promise<void>;
 
 export function DeleteSnippetFromFile(arg1:string):Promise<void>;
+
+export function DeleteTopologyEdge(arg1:string):Promise<void>;
+
+export function DeleteTopologyZone(arg1:string):Promise<void>;
 
 export function DeleteTotpRecord(arg1:string):Promise<void>;
 
@@ -217,6 +223,8 @@ export function ExportSessionLog(arg1:string,arg2:string):Promise<void>;
 
 export function ExportSprayList(arg1:core.SprayExportOptions):Promise<core.SprayExportResult>;
 
+export function ExportTopologyMermaid(arg1:string):Promise<string>;
+
 export function ExportTotpTokens(arg1:string):Promise<string>;
 
 export function ExportWebReconCommand(arg1:core.WebReconScanConfig,arg2:string):Promise<string>;
@@ -254,6 +262,8 @@ export function GenerateListenerCommand(arg1:core.ListenerProfile):Promise<strin
 export function GenerateProxychainsConfig(arg1:core.ProxychainsExportOptions):Promise<string>;
 
 export function GenerateSSHKey(arg1:string,arg2:string,arg3:string):Promise<core.SshKeySummary>;
+
+export function GenerateTopologyZonesFromScope(arg1:string):Promise<Array<core.TopologyZone>>;
 
 export function GetActiveEngagement():Promise<core.Engagement>;
 
@@ -324,6 +334,8 @@ export function GetSnippetsConfig():Promise<core.SnippetsFileConfig>;
 export function GetTemplatesDirectory():Promise<string>;
 
 export function GetTerminalScrollback(arg1:string):Promise<string>;
+
+export function GetTopologySnapshot(arg1:string):Promise<core.TopologySnapshot>;
 
 export function GetTotpCode(arg1:string):Promise<core.TotpCodeResponse>;
 
@@ -629,6 +641,8 @@ export function SavePayloadAsSnippet(arg1:core.PayloadRenderOptions,arg2:string)
 
 export function SavePayloadTemplate(arg1:core.PayloadTemplate):Promise<void>;
 
+export function SavePortFinding(arg1:core.PortFinding):Promise<core.PortFinding>;
+
 export function SaveProxyProfile(arg1:core.ProxyProfile):Promise<void>;
 
 export function SaveProxychainsFile(arg1:string,arg2:string):Promise<void>;
@@ -652,6 +666,14 @@ export function SaveSnippetChainToFile(arg1:core.SnippetChain):Promise<void>;
 export function SaveSnippetToFile(arg1:core.Snippet):Promise<void>;
 
 export function SaveSpiderHarvestAsWordlist(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<core.WebReconWordlistRecord>;
+
+export function SaveTopologyEdge(arg1:core.TopologyEdge):Promise<core.TopologyEdge>;
+
+export function SaveTopologyHost(arg1:core.HostRecord):Promise<core.HostSummary>;
+
+export function SaveTopologyLayout(arg1:core.TopologyLayout):Promise<void>;
+
+export function SaveTopologyZone(arg1:core.TopologyZone):Promise<core.TopologyZone>;
 
 export function SaveTotpRecord(arg1:core.TotpRecord):Promise<void>;
 

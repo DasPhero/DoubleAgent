@@ -1398,6 +1398,16 @@ export namespace core {
 	    favorite: boolean;
 	    sessionLogging: boolean;
 	    engagementId?: string;
+	    fqdn?: string;
+	    domain?: string;
+	    secondaryIps?: string[];
+	    os?: string;
+	    role?: string;
+	    roles?: string[];
+	    compromiseStatus?: string;
+	    zoneId?: string;
+	    summaryNote?: string;
+	    assetOnly?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new HostSummary(source);
@@ -1422,6 +1432,16 @@ export namespace core {
 	        this.favorite = source["favorite"];
 	        this.sessionLogging = source["sessionLogging"];
 	        this.engagementId = source["engagementId"];
+	        this.fqdn = source["fqdn"];
+	        this.domain = source["domain"];
+	        this.secondaryIps = source["secondaryIps"];
+	        this.os = source["os"];
+	        this.role = source["role"];
+	        this.roles = source["roles"];
+	        this.compromiseStatus = source["compromiseStatus"];
+	        this.zoneId = source["zoneId"];
+	        this.summaryNote = source["summaryNote"];
+	        this.assetOnly = source["assetOnly"];
 	    }
 	}
 	export class HostSearchResult {
@@ -1983,6 +2003,195 @@ export namespace core {
 		}
 	}
 	
+	export class TopologyNodePosition {
+	    x: number;
+	    y: number;
+	    width?: number;
+	    height?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TopologyNodePosition(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.x = source["x"];
+	        this.y = source["y"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	    }
+	}
+	export class TopologyLayout {
+	    id: string;
+	    engagementId?: string;
+	    positions: Record<string, TopologyNodePosition>;
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TopologyLayout(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.engagementId = source["engagementId"];
+	        this.positions = this.convertValues(source["positions"], TopologyNodePosition, true);
+	        this.updatedAt = source["updatedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class TopologyEdge {
+	    id: string;
+	    engagementId?: string;
+	    sourceId: string;
+	    targetId: string;
+	    kind: string;
+	    label?: string;
+	    port?: string;
+	    protocol?: string;
+	    bidirectional?: boolean;
+	    notes?: string;
+	    source?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TopologyEdge(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.engagementId = source["engagementId"];
+	        this.sourceId = source["sourceId"];
+	        this.targetId = source["targetId"];
+	        this.kind = source["kind"];
+	        this.label = source["label"];
+	        this.port = source["port"];
+	        this.protocol = source["protocol"];
+	        this.bidirectional = source["bidirectional"];
+	        this.notes = source["notes"];
+	        this.source = source["source"];
+	    }
+	}
+	export class TopologyZone {
+	    id: string;
+	    engagementId?: string;
+	    name: string;
+	    kind: string;
+	    cidr?: string;
+	    domain?: string;
+	    vlan?: string;
+	    color?: string;
+	    notes?: string;
+	    x: number;
+	    y: number;
+	    width: number;
+	    height: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new TopologyZone(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.engagementId = source["engagementId"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.cidr = source["cidr"];
+	        this.domain = source["domain"];
+	        this.vlan = source["vlan"];
+	        this.color = source["color"];
+	        this.notes = source["notes"];
+	        this.x = source["x"];
+	        this.y = source["y"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	    }
+	}
+	export class ScriptResult {
+	    id: string;
+	    output: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScriptResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.output = source["output"];
+	    }
+	}
+	export class PortFinding {
+	    id: string;
+	    hostId: string;
+	    engagementId?: string;
+	    port: number;
+	    protocol: string;
+	    service: string;
+	    product?: string;
+	    version?: string;
+	    state: string;
+	    scriptResults?: ScriptResult[];
+	    source: string;
+	    // Go type: time
+	    createdAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new PortFinding(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.hostId = source["hostId"];
+	        this.engagementId = source["engagementId"];
+	        this.port = source["port"];
+	        this.protocol = source["protocol"];
+	        this.service = source["service"];
+	        this.product = source["product"];
+	        this.version = source["version"];
+	        this.state = source["state"];
+	        this.scriptResults = this.convertValues(source["scriptResults"], ScriptResult);
+	        this.source = source["source"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class WebReconWordlistRecord {
 	    id: string;
 	    engagementId?: string;
@@ -2509,6 +2718,16 @@ export namespace core {
 	    proxyCommand?: string;
 	    sessionLogging?: boolean;
 	    engagementId?: string;
+	    fqdn?: string;
+	    domain?: string;
+	    secondaryIps?: string[];
+	    os?: string;
+	    role?: string;
+	    roles?: string[];
+	    compromiseStatus?: string;
+	    zoneId?: string;
+	    summaryNote?: string;
+	    assetOnly?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new HostRecord(source);
@@ -2532,6 +2751,16 @@ export namespace core {
 	        this.proxyCommand = source["proxyCommand"];
 	        this.sessionLogging = source["sessionLogging"];
 	        this.engagementId = source["engagementId"];
+	        this.fqdn = source["fqdn"];
+	        this.domain = source["domain"];
+	        this.secondaryIps = source["secondaryIps"];
+	        this.os = source["os"];
+	        this.role = source["role"];
+	        this.roles = source["roles"];
+	        this.compromiseStatus = source["compromiseStatus"];
+	        this.zoneId = source["zoneId"];
+	        this.summaryNote = source["summaryNote"];
+	        this.assetOnly = source["assetOnly"];
 	    }
 	}
 	export class EngagementPackage {
@@ -2556,6 +2785,10 @@ export namespace core {
 	    snippetChains?: SnippetChain[];
 	    wordlists?: string[];
 	    customWordlists?: WebReconWordlistRecord[];
+	    portFindings?: PortFinding[];
+	    topologyZones?: TopologyZone[];
+	    topologyEdges?: TopologyEdge[];
+	    topologyLayouts?: TopologyLayout[];
 	
 	    static createFrom(source: any = {}) {
 	        return new EngagementPackage(source);
@@ -2584,6 +2817,10 @@ export namespace core {
 	        this.snippetChains = this.convertValues(source["snippetChains"], SnippetChain);
 	        this.wordlists = source["wordlists"];
 	        this.customWordlists = this.convertValues(source["customWordlists"], WebReconWordlistRecord);
+	        this.portFindings = this.convertValues(source["portFindings"], PortFinding);
+	        this.topologyZones = this.convertValues(source["topologyZones"], TopologyZone);
+	        this.topologyEdges = this.convertValues(source["topologyEdges"], TopologyEdge);
+	        this.topologyLayouts = this.convertValues(source["topologyLayouts"], TopologyLayout);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -4241,6 +4478,13 @@ export namespace core {
 	    createPortFindings: boolean;
 	    onlyUpHosts: boolean;
 	    tagPrefix?: string;
+	    targetZoneId?: string;
+	    autoCreateZone?: boolean;
+	    newZoneName?: string;
+	    newZoneKind?: string;
+	    pivotHostId?: string;
+	    pivotEdgeLabel?: string;
+	    autoDetectRoles?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new NmapImportOptions(source);
@@ -4256,6 +4500,13 @@ export namespace core {
 	        this.createPortFindings = source["createPortFindings"];
 	        this.onlyUpHosts = source["onlyUpHosts"];
 	        this.tagPrefix = source["tagPrefix"];
+	        this.targetZoneId = source["targetZoneId"];
+	        this.autoCreateZone = source["autoCreateZone"];
+	        this.newZoneName = source["newZoneName"];
+	        this.newZoneKind = source["newZoneKind"];
+	        this.pivotHostId = source["pivotHostId"];
+	        this.pivotEdgeLabel = source["pivotEdgeLabel"];
+	        this.autoDetectRoles = source["autoDetectRoles"];
 	    }
 	}
 	export class NmapImportRequest {
@@ -4296,6 +4547,9 @@ export namespace core {
 	    createdNotes: number;
 	    createdPortNotes: number;
 	    createdPortFindings: number;
+	    updatedPortFindings?: number;
+	    createdZones?: number;
+	    createdEdges?: number;
 	    hostIds: string[];
 	    scanKind: string;
 	    message: string;
@@ -4311,6 +4565,9 @@ export namespace core {
 	        this.createdNotes = source["createdNotes"];
 	        this.createdPortNotes = source["createdPortNotes"];
 	        this.createdPortFindings = source["createdPortFindings"];
+	        this.updatedPortFindings = source["updatedPortFindings"];
+	        this.createdZones = source["createdZones"];
+	        this.createdEdges = source["createdEdges"];
 	        this.hostIds = source["hostIds"];
 	        this.scanKind = source["scanKind"];
 	        this.message = source["message"];
@@ -4364,6 +4621,11 @@ export namespace core {
 	    closedCount: number;
 	    filteredCount: number;
 	    isAliveOnly: boolean;
+	    suggestedRole?: string;
+	    suggestedRoles?: string[];
+	    suggestedOs?: string;
+	    suggestedDomain?: string;
+	    suggestedSubnet?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ParsedNmapHost(source);
@@ -4386,6 +4648,11 @@ export namespace core {
 	        this.closedCount = source["closedCount"];
 	        this.filteredCount = source["filteredCount"];
 	        this.isAliveOnly = source["isAliveOnly"];
+	        this.suggestedRole = source["suggestedRole"];
+	        this.suggestedRoles = source["suggestedRoles"];
+	        this.suggestedOs = source["suggestedOs"];
+	        this.suggestedDomain = source["suggestedDomain"];
+	        this.suggestedSubnet = source["suggestedSubnet"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -4938,6 +5205,7 @@ export namespace core {
 	        this.opsecWarnings = source["opsecWarnings"];
 	    }
 	}
+	
 	
 	export class ProbeTargetResult {
 	    routeId?: string;
@@ -5982,6 +6250,7 @@ export namespace core {
 		    return a;
 		}
 	}
+	
 	export class SdrDecodedPacket {
 	    id: string;
 	    timestamp: string;
@@ -7114,6 +7383,50 @@ export namespace core {
 		    return a;
 		}
 	}
+	
+	
+	
+	export class TopologySnapshot {
+	    engagementId?: string;
+	    zones: TopologyZone[];
+	    edges: TopologyEdge[];
+	    layout: TopologyLayout;
+	    portFindings: PortFinding[];
+	    routes: NetworkRoute[];
+	
+	    static createFrom(source: any = {}) {
+	        return new TopologySnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.engagementId = source["engagementId"];
+	        this.zones = this.convertValues(source["zones"], TopologyZone);
+	        this.edges = this.convertValues(source["edges"], TopologyEdge);
+	        this.layout = this.convertValues(source["layout"], TopologyLayout);
+	        this.portFindings = this.convertValues(source["portFindings"], PortFinding);
+	        this.routes = this.convertValues(source["routes"], NetworkRoute);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class TotpCodeResponse {
 	    id: string;
 	    code: string;

@@ -68,7 +68,15 @@ import { WebReconView } from './components/WebReconView';
 import { WebSpiderView } from './components/WebSpiderView';
 import { HexRunnerView } from './components/HexRunnerView';
 import { CyberdeckView } from './components/CyberdeckView';
-import type { TopologyAttachedAgent, TopologyServiceChip } from './types/networkMap';
+import type {
+  HostCompromiseStatus,
+  HostOS,
+  HostRole,
+  TopologyAttachedAgent,
+  TopologyServiceChip,
+  TopologySnapshot,
+  TopologyZone,
+} from './types/networkMap';
 import { RemoteSocketsModal } from './components/RemoteSocketsModal';
 import type { ApiRequestItem } from './types/apitester';
 import { RemoteEditorView } from './components/RemoteEditorView';
@@ -235,6 +243,16 @@ interface HostSummary {
   jumpChain?: string[];
   sessionLogging?: boolean;
   engagementId?: string;
+  fqdn?: string;
+  domain?: string;
+  secondaryIps?: string[];
+  os?: HostOS;
+  role?: HostRole;
+  roles?: HostRole[];
+  compromiseStatus?: HostCompromiseStatus;
+  zoneId?: string;
+  summaryNote?: string;
+  assetOnly?: boolean;
 }
 
 interface IdentitySummary {
@@ -1081,6 +1099,7 @@ interface WailsAppBindings {
   GetFindingTemplates?: () => Promise<FindingItem[]>;
   ScanNmapXML?: (xmlContent: string) => Promise<NmapScanResult>;
   ImportNmapXML?: (req: NmapImportRequest) => Promise<NmapImportSummary>;
+  GetTopologySnapshot?: (engagementId: string) => Promise<TopologySnapshot>;
   GetPayloadTemplatesConfig?: () => Promise<PayloadFileConfig>;
   SetPayloadTemplatesPath?: (customPath: string) => Promise<PayloadFileConfig>;
   ListPayloadTemplates?: () => Promise<PayloadTemplate[]>;
@@ -1688,6 +1707,7 @@ export function App({
   const [showEvidenceModal, setShowEvidenceModal] = useState<boolean>(false);
   // Nmap XML Recon Ingest state (F-39)
   const [showNmapImportModal, setShowNmapImportModal] = useState<boolean>(false);
+  const [nmapTopologyZones, setNmapTopologyZones] = useState<TopologyZone[]>([]);
   // Payload Generator state (F-33)
   const [showPayloadGeneratorModal, setShowPayloadGeneratorModal] = useState<boolean>(false);
   const [payloadInitialPort, setPayloadInitialPort] = useState<number | null>(null);
@@ -1883,6 +1903,22 @@ export function App({
   // Pentest Engagement Hub state (F-36)
   const [showEngagementHubModal, setShowEngagementHubModal] = useState<boolean>(false);
   const [activeEngagement, setActiveEngagement] = useState<Engagement | null>(null);
+
+  useEffect(() => {
+    if (!showNmapImportModal) return;
+    const api = getWailsBindings();
+    if (!api?.GetTopologySnapshot) return;
+    let active = true;
+    void api
+      .GetTopologySnapshot(activeEngagement?.id || '')
+      .then((snap) => {
+        if (active && snap?.zones) setNmapTopologyZones(snap.zones);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [showNmapImportModal, activeEngagement?.id]);
   const [engagementsList, setEngagementsList] = useState<Engagement[]>([]);
   const [showNewEngagementModal, setShowNewEngagementModal] = useState<boolean>(false);
   const [newEngagementInitialMode, setNewEngagementInitialMode] = useState<EngagementMode>('multi');
@@ -9371,6 +9407,10 @@ export function App({
                 activeSessionHostIds={getActiveSessionHostIds()}
                 activeTunnels={activeTunnels}
                 forwardRules={forwardRules}
+                activeEngagementId={activeEngagement?.id}
+                activeEngagementName={activeEngagement?.name}
+                credentials={drawerCreds}
+                eventsOn={getWailsRuntime()?.EventsOn}
                 onConnectHost={(hostId) => {
                   const h = vaultSummary.hosts.find((x) => x.id === hostId);
                   if (h) void handleConnectSavedHost(h);
@@ -9384,6 +9424,24 @@ export function App({
                   if (h) void handleOpenHostSftp(h);
                 }}
                 onOpenNotes={(hostId) => openNotesTab(hostId)}
+                onOpenNmapImport={() => setShowNmapImportModal(true)}
+                onOpenWebRecon={() => openWebReconTab()}
+                onOpenApiTester={() => openApiTesterTab()}
+                onSaveToEvidence={async (title, category, content) => {
+                  await handleSaveSelectionEvidence({
+                    id: `ev-topo-${Date.now()}`,
+                    engagementId: activeEngagement?.id || '',
+                    category,
+                    title,
+                    type: 'text',
+                    content,
+                    source: 'network-map',
+                    inReport: true,
+                    severity: 'info',
+                    capturedAt: new Date().toISOString(),
+                  });
+                }}
+                onRefreshVault={refreshVaultState}
                 onStartTunnel={handleStartTunnelWithHost}
                 onStopTunnel={handleStopForwardTunnel}
                 onOpenForwardingManager={(hostId) => {
@@ -16106,6 +16164,10 @@ export function App({
                         localServices={liveTopologyServices.localServices}
                         agentServices={liveTopologyServices.agentServices}
                         attachedAgents={liveTopologyServices.attachedAgents}
+                        activeEngagementId={activeEngagement?.id}
+                        activeEngagementName={activeEngagement?.name}
+                        credentials={drawerCreds}
+                        eventsOn={getWailsRuntime()?.EventsOn}
                         onConnectHost={(hostId) => {
                           const h = vaultSummary.hosts.find((x) => x.id === hostId);
                           if (h) void handleConnectSavedHost(h);
@@ -16119,6 +16181,24 @@ export function App({
                           if (h) void handleOpenHostSftp(h);
                         }}
                         onOpenNotes={(hostId) => openNotesTab(hostId)}
+                        onOpenNmapImport={() => setShowNmapImportModal(true)}
+                        onOpenWebRecon={() => openWebReconTab()}
+                        onOpenApiTester={() => openApiTesterTab()}
+                        onSaveToEvidence={async (title, category, content) => {
+                          await handleSaveSelectionEvidence({
+                            id: `ev-topo-${Date.now()}`,
+                            engagementId: activeEngagement?.id || '',
+                            category,
+                            title,
+                            type: 'text',
+                            content,
+                            source: 'network-map',
+                            inReport: true,
+                            severity: 'info',
+                            capturedAt: new Date().toISOString(),
+                          });
+                        }}
+                        onRefreshVault={refreshVaultState}
                         onStartTunnel={handleStartTunnelWithHost}
                         onStopTunnel={handleStopForwardTunnel}
                         onOpenForwardingManager={(hostId) => {
@@ -19609,9 +19689,12 @@ export function App({
           isOpen={showNmapImportModal}
           engagements={engagementsList.map((e) => ({ id: e.id, name: e.name }))}
           groups={vaultSummary.groups.map((g) => ({ id: g.id, name: g.name }))}
+          zones={nmapTopologyZones}
+          hosts={vaultSummary.hosts.map((h) => ({ id: h.id, label: h.label, address: h.address }))}
           activeEngagementId={activeEngagement?.id}
           onScanXML={handleScanNmapXML}
           onImportXML={handleImportNmapXML}
+          onOpenNetworkMap={() => openNetworkMapTab()}
           onClose={() => setShowNmapImportModal(false)}
         />
       )}

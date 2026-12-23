@@ -70,7 +70,16 @@ export type CyberIconName =
   | 'arrow-left-right'
   | 'return'
   | 'pivot-hop'
-  | 'user';
+  | 'user'
+  | 'server'
+  | 'database'
+  | 'firewall'
+  | 'crown'
+  | 'certificate'
+  | 'mail'
+  | 'cloud'
+  | 'layers'
+  | 'route';
 
 export interface CyberIconProps {
   name: CyberIconName;
@@ -648,6 +657,79 @@ export const CyberIcon: React.FC<CyberIconProps> = ({
         <svg {...commonProps}>
           <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
           <circle cx="12" cy="7" r="4" />
+        </svg>
+      );
+    case 'server':
+      return (
+        <svg {...commonProps}>
+          <rect x="2" y="3" width="20" height="7" rx="1.5" />
+          <rect x="2" y="14" width="20" height="7" rx="1.5" />
+          <line x1="6" y1="6.5" x2="6.01" y2="6.5" />
+          <line x1="6" y1="17.5" x2="6.01" y2="17.5" />
+          <line x1="11" y1="6.5" x2="18" y2="6.5" />
+          <line x1="11" y1="17.5" x2="18" y2="17.5" />
+        </svg>
+      );
+    case 'database':
+      return (
+        <svg {...commonProps}>
+          <ellipse cx="12" cy="5" rx="9" ry="3" />
+          <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+          <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+        </svg>
+      );
+    case 'firewall':
+      return (
+        <svg {...commonProps}>
+          <rect x="2" y="4" width="20" height="16" rx="1.5" />
+          <line x1="2" y1="9.3" x2="22" y2="9.3" />
+          <line x1="2" y1="14.7" x2="22" y2="14.7" />
+          <line x1="9" y1="4" x2="9" y2="9.3" />
+          <line x1="15" y1="9.3" x2="15" y2="14.7" />
+          <line x1="9" y1="14.7" x2="9" y2="20" />
+        </svg>
+      );
+    case 'crown':
+      return (
+        <svg {...commonProps}>
+          <path d="m2 18 2-11 5 4 3-6 3 6 5-4 2 11Z" />
+          <line x1="4" y1="21" x2="20" y2="21" />
+        </svg>
+      );
+    case 'certificate':
+      return (
+        <svg {...commonProps}>
+          <circle cx="12" cy="9" r="5" />
+          <path d="M9.5 13.5 8 21l4-2 4 2-1.5-7.5" />
+        </svg>
+      );
+    case 'mail':
+      return (
+        <svg {...commonProps}>
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <polyline points="22 6 12 13 2 6" />
+        </svg>
+      );
+    case 'cloud':
+      return (
+        <svg {...commonProps}>
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+        </svg>
+      );
+    case 'layers':
+      return (
+        <svg {...commonProps}>
+          <polygon points="12 2 2 7 12 12 22 7 12 2" />
+          <polyline points="2 17 12 22 22 17" />
+          <polyline points="2 12 12 17 22 12" />
+        </svg>
+      );
+    case 'route':
+      return (
+        <svg {...commonProps}>
+          <circle cx="6" cy="18" r="2.5" />
+          <circle cx="18" cy="6" r="2.5" />
+          <path d="M8.5 18H13a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h4.5" />
         </svg>
       );
   }
