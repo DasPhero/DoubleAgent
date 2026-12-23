@@ -10635,6 +10635,13 @@ export function App({
           openSftpTab(activePane.sessionId, activePane.title, activeTab?.hostId);
         }
         break;
+      case 'quick_capture_evidence':
+        setSaveSelectionEvidenceModal({
+          isOpen: true,
+          selectedText: '',
+          hostId: activeTab?.hostId,
+        });
+        break;
       case 'open_keychain':
         setShowKeychainModal(true);
         break;
@@ -11862,6 +11869,7 @@ export function App({
                   {renderDropdownRow('eng-scope', 'Target Scope & Hub', undefined, () => setShowEngagementHubModal(true))}
                   {renderDropdownRow('cred-store', 'Credential Pool & Spray Lists', undefined, () => setShowCredStoreModal(true))}
                   {renderDropdownRow('evidence-vault', 'Evidence Vault & Findings', undefined, () => setShowEvidenceModal(true), false, false, 'JSON')}
+                  {renderDropdownRow('quick-capture-evidence', 'Quick Capture Evidence', undefined, () => setSaveSelectionEvidenceModal({ isOpen: true, selectedText: '', hostId: activeTab?.hostId }), false, false, 'CTRL+SHIFT+E')}
                   {renderDropdownRow('report-studio', 'Report Studio (Full Workspace)', undefined, () => openReportStudioTab(), false, false, 'REPORT')}
                   <div className="nav-dropdown-divider" />
                   <div className="tools-sub-header">Engagement Archive (.daeng)</div>
@@ -17131,10 +17139,49 @@ export function App({
                           <CyberIcon name="file" size={14} />
                           <span>Report Studio</span>
                         </strong>
-                        <span>Findings, CVSS v3.1/v4.0, screenshot paste &amp; redaction, auto-draft narrative, timeline, cleanup ledger &amp; DOCX/HTML/MD export</span>
+                        <span>Evidence inbox, findings builder, CVSS v3.1/v4.0, screenshot paste &amp; redaction, auto-draft narrative, timeline, cleanup ledger &amp; DOCX/HTML/MD export</span>
                       </div>
                       <div className="palette-tags">
                         <span className="kbd-badge">Open View <CyberIcon name="return" size={14} /></span>
+                      </div>
+                    </button>
+                  );
+                })()}
+
+                {(() => {
+                  const q = paletteQuery.toLowerCase();
+                  const showQuickCapture =
+                    !q ||
+                    'evidence'.includes(q) ||
+                    'capture'.includes(q) ||
+                    'screenshot'.includes(q) ||
+                    'quick'.includes(q) ||
+                    'proof'.includes(q) ||
+                    'log'.includes(q);
+                  if (!showQuickCapture) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="palette-item"
+                      onClick={() => {
+                        setShowCommandPalette(false);
+                        setPaletteQuery('');
+                        setSaveSelectionEvidenceModal({
+                          isOpen: true,
+                          selectedText: '',
+                          hostId: activeTab?.hostId,
+                        });
+                      }}
+                    >
+                      <div className="palette-item-main">
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <CyberIcon name="shield" size={14} />
+                          <span>Quick Capture Evidence</span>
+                        </strong>
+                        <span>Capture command, code output or free-text observation, timestamp, and Ctrl+V screenshot with redaction into the Evidence Inbox</span>
+                      </div>
+                      <div className="palette-tags">
+                        <span className="kbd-badge">Ctrl+Shift+E</span>
                       </div>
                     </button>
                   );

@@ -606,3 +606,165 @@ func TestExporter_ScreenshotsDraftCvss4TimelineCleanup_F18_F30(t *testing.T) {
 		t.Fatalf("markdown missing raw screenshot SHA-256 provenance digest")
 	}
 }
+
+func TestExporter_CommandCodeVsProseCombinedImageAndOrder_F18_F30(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 32, 20))
+	img.Set(2, 2, color.RGBA{255, 100, 0, 255})
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	pngBytes := pngBuf.Bytes()
+	pngB64 := base64.StdEncoding.EncodeToString(pngBytes)
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+
+	payload := core.VaultPayload{
+		Engagements: []core.Engagement{{ID: "eng-e1", Name: "Evidence-First Lab"}},
+		Hosts:       []core.HostRecord{{ID: "h-1", Label: "APP01", Address: "10.0.0.10"}},
+		Evidence: []core.EvidenceItem{
+			{
+				ID:            "ev-prose",
+				EngagementID:  "eng-e1",
+				FindingID:     "f-1",
+				HostID:        "h-1",
+				Category:      "Web",
+				Title:         "Observation Note",
+				Type:          core.EvidenceTypeText,
+				ContentFormat: core.EvidenceContentFormatProse,
+				Content:       "The password reset endpoint exposes user emails in HTTP 404 responses.",
+				CapturedAt:    now,
+				InReport:      true,
+			},
+			{
+				ID:              "ev-combo",
+				EngagementID:    "eng-e1",
+				FindingID:       "f-1",
+				HostID:          "h-1",
+				Category:        "Web",
+				Title:           "Command Proof With Screenshot",
+				Type:            core.EvidenceTypeText,
+				Command:         "curl -s https://app.local/admin",
+				ContentFormat:   core.EvidenceContentFormatCode,
+				CodeLanguage:    "bash",
+				Content:         "HTTP/1.1 200 OK\nAdmin Dashboard",
+				ImageDataBase64: pngB64,
+				ImageMimeType:   "image/png",
+				ImageWidth:      32,
+				ImageHeight:     20,
+				Caption:         "Admin screen reached unauthenticated",
+				CapturedAt:      now.Add(time.Minute),
+				InReport:        true,
+			},
+		},
+		Findings: []core.FindingItem{
+			{
+				ID:           "f-1",
+				EngagementID: "eng-e1",
+				HostID:       "h-1",
+				Title:        "Unauthenticated Admin Panel",
+				Category:     "Web",
+				Severity:     "high",
+				Status:       core.FindingStatusConfirmed,
+				Description:  "Admin panel lacks auth.",
+				// Deliberately put ev-combo BEFORE ev-prose even though ev-prose was captured earlier.
+				EvidenceIDs: []string{"ev-combo", "ev-prose"},
+				CreatedAt:   now,
+				UpdatedAt:   now,
+			},
+		},
+	}
+
+	// 1. Markdown: order + command + bash fence + prose without fence + combined asset file
+	mdDir := t.TempDir()
+	mdRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-e1",
+		Format:       core.ReportFormatMarkdown,
+		OutputDir:    mdDir,
+	}, payload)
+	if err != nil {
+		t.Fatalf("markdown export: %v", err)
+	}
+	idxCombo := strings.Index(mdRes.Content, "Command Proof With Screenshot")
+	idxProse := strings.Index(mdRes.Content, "Observation Note")
+	if idxCombo < 0 || idxProse < 0 || idxCombo > idxProse {
+		t.Fatalf("expected ev-combo before ev-prose in markdown (combo=%d prose=%d)", idxCombo, idxProse)
+	}
+	for _, want := range []string{
+		"- **Command:** `curl -s https://app.local/admin`",
+		"```bash\nHTTP/1.1 200 OK",
+		"The password reset endpoint exposes user emails in HTTP 404 responses.",
+		"![Admin screen reached unauthenticated](assets/ev-combo.png)",
+	} {
+		if !strings.Contains(mdRes.Content, want) {
+			t.Fatalf("markdown missing %q:\n%s", want, mdRes.Content)
+		}
+	}
+	if strings.Contains(mdRes.Content, "```text\nThe password reset endpoint") {
+		t.Fatalf("prose evidence must not be wrapped in code fence")
+	}
+	if assetBytes, err := os.ReadFile(filepath.Join(mdDir, "assets", "ev-combo.png")); err != nil || !bytes.Equal(assetBytes, pngBytes) {
+		t.Fatalf("expected sibling assets/ev-combo.png for combined text+image evidence, err=%v", err)
+	}
+
+	// 2. HTML5: command bar, bash pill, prose div (no <pre>), embedded PNG
+	htmlRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-e1",
+		Format:       core.ReportFormatHTML,
+	}, payload)
+	if err != nil {
+		t.Fatalf("html export: %v", err)
+	}
+	for _, want := range []string{
+		`<div class="evidence-cmd">`,
+		`curl -s https://app.local/admin`,
+		`<span class="evidence-lang">BASH</span>`,
+		`<div class="evidence-prose">The password reset endpoint exposes user emails in HTTP 404 responses.</div>`,
+		`src="data:image/png;base64,` + pngB64 + `"`,
+	} {
+		if !strings.Contains(htmlRes.Content, want) {
+			t.Fatalf("html missing %q", want)
+		}
+	}
+	if strings.Contains(htmlRes.Content, `<pre>The password reset endpoint`) {
+		t.Fatalf("prose evidence must not render inside <pre> in HTML")
+	}
+
+	// 3. DOCX: command box, Consolas code, normal prose paragraph, DrawingML image for combined item
+	docxRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-e1",
+		Format:       core.ReportFormatDOCX,
+	}, payload)
+	if err != nil {
+		t.Fatalf("docx export: %v", err)
+	}
+	rawZip, err := base64.StdEncoding.DecodeString(docxRes.ContentBase64)
+	if err != nil {
+		t.Fatalf("decode docx: %v", err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(rawZip), int64(len(rawZip)))
+	if err != nil {
+		t.Fatalf("zip reader: %v", err)
+	}
+	var docXML string
+	var gotMedia []byte
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		if f.Name == "word/document.xml" {
+			docXML = string(b)
+		}
+		if f.Name == "word/media/image1.png" {
+			gotMedia = b
+		}
+	}
+	if !bytes.Equal(gotMedia, pngBytes) {
+		t.Fatalf("expected word/media/image1.png for combined text+image evidence")
+	}
+	if !strings.Contains(docXML, "$ curl -s https://app.local/admin") || !strings.Contains(docXML, "<w:drawing>") {
+		t.Fatalf("docx missing command header or embedded drawing")
+	}
+	if strings.Index(docXML, "Command Proof With Screenshot") > strings.Index(docXML, "Observation Note") {
+		t.Fatalf("docx did not preserve Finding.EvidenceIDs order")
+	}
+}

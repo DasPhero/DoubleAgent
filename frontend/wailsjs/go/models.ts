@@ -2832,6 +2832,9 @@ export namespace core {
 	    category: string;
 	    title: string;
 	    type: string;
+	    command?: string;
+	    contentFormat?: string;
+	    codeLanguage?: string;
 	    content: string;
 	    imageDataBase64?: string;
 	    imageMimeType?: string;
@@ -2844,6 +2847,7 @@ export namespace core {
 	    capturedAt: any;
 	    source?: string;
 	    inReport: boolean;
+	    pinToTimeline?: boolean;
 	    tags?: string[];
 	
 	    static createFrom(source: any = {}) {
@@ -2858,6 +2862,9 @@ export namespace core {
 	        this.category = source["category"];
 	        this.title = source["title"];
 	        this.type = source["type"];
+	        this.command = source["command"];
+	        this.contentFormat = source["contentFormat"];
+	        this.codeLanguage = source["codeLanguage"];
 	        this.content = source["content"];
 	        this.imageDataBase64 = source["imageDataBase64"];
 	        this.imageMimeType = source["imageMimeType"];
@@ -2869,6 +2876,7 @@ export namespace core {
 	        this.capturedAt = this.convertValues(source["capturedAt"], null);
 	        this.source = source["source"];
 	        this.inReport = source["inReport"];
+	        this.pinToTimeline = source["pinToTimeline"];
 	        this.tags = source["tags"];
 	    }
 	

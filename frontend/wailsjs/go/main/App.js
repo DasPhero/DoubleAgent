@@ -30,6 +30,10 @@ export function AssignHostToEngagement(arg1, arg2) {
   return window['go']['main']['App']['AssignHostToEngagement'](arg1, arg2);
 }
 
+export function AttachEvidencesToFinding(arg1, arg2) {
+  return window['go']['main']['App']['AttachEvidencesToFinding'](arg1, arg2);
+}
+
 export function AttachRemoteDaemonSSH(arg1) {
   return window['go']['main']['App']['AttachRemoteDaemonSSH'](arg1);
 }
@@ -1108,6 +1112,10 @@ export function PromoteEngagementToMultiTarget(arg1) {
 
 export function PromoteEvidenceToFinding(arg1, arg2) {
   return window['go']['main']['App']['PromoteEvidenceToFinding'](arg1, arg2);
+}
+
+export function PromoteEvidencesToFinding(arg1, arg2) {
+  return window['go']['main']['App']['PromoteEvidencesToFinding'](arg1, arg2);
 }
 
 export function QuickStartLocalForward(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {

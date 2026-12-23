@@ -35,6 +35,16 @@ DoubleAgent already stored findings, evidence artifacts, and report narrative te
    - Include a zero-dependency HTML5 `<canvas>` `ScreenshotRedactorModal` that permanently flattens black redaction boxes and highlight callouts into a clean PNG before saving.
    - Retain `EvidenceVaultModal` with full backward compatibility (re-exporting `computeCvssV31` and `COMMON_MITRE_TECHNIQUES`).
 
+## Addendum: Evidence-First Capture & Triage Workflow (2026-12-23)
+
+After initial review, the workflow was inverted to match real pentesting practice—**collect low-friction Evidence items first during testing, then bundle them into Findings afterward**:
+
+- **Structured `EvidenceItem`:** added optional `Command`, `ContentFormat` (`"code"` vs `"prose"`), `CodeLanguage`, and `PinToTimeline` fields (`omitempty`, 100% backward compatible). Any evidence type may now carry an attached raster screenshot (`ImageDataBase64`, still strictly validated against magic bytes and SVG rejection) alongside its command and output/prose body.
+- **Explicit Code vs. Free Text Rendering:** `prose` items render as clean body paragraphs (never `<pre>` or fenced code blocks) across Markdown, HTML5, and `.docx`, while `code` items render with a distinct `$ <command>` bar, optional language pill/fence, and monospace box.
+- **Explicit Steps-to-Reproduce Order:** `BuildCompiledReport` preserves `FindingItem.EvidenceIDs` order first (deduplicated) before appending remaining linked artifacts.
+- **Quick-Capture & Shortcut (`Ctrl+Shift+E`):** upgraded `SaveSelectionEvidenceModal` with shell-prompt extraction (`parseEvidenceSelection`), editable captured timestamp, `Code / Output` vs `Free Text (Prose)` switch, language selector, inline text `[REDACTED]` & ANSI stripping, integrated `Ctrl+V` screenshot paste + `ScreenshotRedactorModal`, and `Pin to Engagement Timeline`.
+- **Evidence-First `ReportStudioView`:** reordered stages to `1 · EVIDENCE INBOX`, `2 · FINDINGS`, `3 · TIMELINE & CLEANUP`, `4 · OVERVIEW & NARRATIVE`, `5 · PREVIEW & EXPORT`, added multi-select bulk bundling (`PromoteEvidencesToFinding`, `AttachEvidencesToFinding`), step reordering (`Move Up`/`Down`), and a Timeline toggle mirroring unpinned evidence captures.
+
 ## Consequences
 
 - Zero new Go or npm dependencies; pure-Go static `F-49` daemon builds stay intact.

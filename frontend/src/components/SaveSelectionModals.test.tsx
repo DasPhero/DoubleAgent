@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import {
   parseCredentialSelection,
+  parseEvidenceSelection,
   SaveSelectionCredModal,
   SaveSelectionEvidenceModal,
   SaveSelectionNoteModal,
@@ -211,6 +212,80 @@ describe('F-19 Terminal Selection & Quick Save to Vault', () => {
       expect(ev.findingId).toBe('find-100');
       expect(ev.inReport).toBe(true);
       expect(ev.source).toBe('terminal_selection');
+      expect(ev.contentFormat).toBe('code');
+      expect(ev.command).toBeUndefined();
+      expect(ev.capturedAt).toBeTruthy();
+    });
+
+    it('extracts shell prompts via parseEvidenceSelection without stripping non-prompt output', () => {
+      const unix = parseEvidenceSelection('root@dc01:~# whoami\nnt authority\\system');
+      expect(unix.command).toBe('whoami');
+      expect(unix.output).toBe('nt authority\\system');
+
+      const ps = parseEvidenceSelection('PS C:\\Users\\admin> whoami /priv\nPRIVILEGES INFORMATION');
+      expect(ps.command).toBe('whoami /priv');
+      expect(ps.output).toBe('PRIVILEGES INFORMATION');
+
+      const bare = parseEvidenceSelection('uid=0(root) gid=0(root) groups=0(root)');
+      expect(bare.command).toBe('');
+      expect(bare.output).toBe('uid=0(root) gid=0(root) groups=0(root)');
+
+      const singleCmd = parseEvidenceSelection('$ id');
+      expect(singleCmd.command).toBe('id');
+      expect(singleCmd.output).toBe('$ id');
+    });
+
+    it('supports quick-capture prose mode, command, timestamp, pinToTimeline, and inline [REDACTED]', async () => {
+      let savedResult: EvidenceItem | undefined;
+      const onSave = vi.fn().mockImplementation(async (e: EvidenceItem) => {
+        savedResult = e;
+      });
+      const onClose = vi.fn();
+
+      render(
+        <SaveSelectionEvidenceModal
+          isOpen={true}
+          selectedText=""
+          initialHostId="host-target-1"
+          hosts={[{ id: 'host-target-1', label: 'APP01', address: '10.0.0.10' }]}
+          initialEngagementId="eng-test-1"
+          engagements={[{ id: 'eng-test-1', name: 'Internal Red Team' }]}
+          onSave={onSave}
+          onClose={onClose}
+        />
+      );
+
+      // Empty selection defaults to Quick Capture + Free Text (Prose)
+      expect(screen.getByText(/Quick Capture Evidence/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Free Text \(Prose\)/i })).toHaveAttribute('aria-pressed', 'true');
+
+      // Switch to Code / Output, enter command & secret token, then redact selected range
+      fireEvent.click(screen.getByRole('button', { name: /Code \/ Output/i }));
+      fireEvent.change(screen.getByLabelText(/Evidence Artifact Title/i), { target: { value: 'API Token Leak' } });
+      fireEvent.change(screen.getByLabelText(/Command That Generated Output/i), { target: { value: 'curl -i https://app/me' } });
+      const contentArea = screen.getByLabelText(/Captured Output \/ Code Snippet/i) as HTMLTextAreaElement;
+      fireEvent.change(contentArea, { target: { value: 'Authorization: Bearer SECRET123' } });
+      contentArea.setSelectionRange(22, 31);
+      fireEvent.click(screen.getByRole('button', { name: /Redact Selection/i }));
+      expect(contentArea.value).toBe('Authorization: Bearer [REDACTED]');
+
+      // Toggle Pin to Timeline & switch back to Free Text (Prose)
+      fireEvent.click(screen.getByLabelText(/Pin to Engagement Timeline/i));
+      fireEvent.click(screen.getByRole('button', { name: /Free Text \(Prose\)/i }));
+
+      fireEvent.click(screen.getByRole('button', { name: /Save to Evidence Vault/i }));
+
+      await waitFor(() => {
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalled();
+      });
+      expect(savedResult).toBeDefined();
+      const ev = savedResult as unknown as EvidenceItem;
+      expect(ev.command).toBe('curl -i https://app/me');
+      expect(ev.content).toBe('Authorization: Bearer [REDACTED]');
+      expect(ev.contentFormat).toBe('prose');
+      expect(ev.pinToTimeline).toBe(true);
+      expect(ev.source).toBe('quick_capture');
     });
   });
 

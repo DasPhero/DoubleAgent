@@ -17,6 +17,8 @@ export function ApplyCyberdeckPinout(arg1:Record<string, number>):Promise<core.D
 
 export function AssignHostToEngagement(arg1:string,arg2:string):Promise<void>;
 
+export function AttachEvidencesToFinding(arg1:string,arg2:Array<string>):Promise<core.FindingItem>;
+
 export function AttachRemoteDaemonSSH(arg1:core.RemoteDaemonSSHRequest):Promise<core.RemoteDaemonStatus>;
 
 export function AttachRemoteDaemonTLS(arg1:core.RemoteDaemonTLSRequest):Promise<core.RemoteDaemonStatus>;
@@ -556,6 +558,8 @@ export function PreviewHexPayload(arg1:string):Promise<core.HexParsePreview>;
 export function PromoteEngagementToMultiTarget(arg1:string):Promise<core.Engagement>;
 
 export function PromoteEvidenceToFinding(arg1:string,arg2:string):Promise<core.FindingItem>;
+
+export function PromoteEvidencesToFinding(arg1:Array<string>,arg2:string):Promise<core.FindingItem>;
 
 export function QuickStartLocalForward(arg1:string,arg2:string,arg3:number,arg4:number,arg5:boolean,arg6:string,arg7:string):Promise<core.QuickForwardResult>;
 

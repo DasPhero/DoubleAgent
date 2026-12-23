@@ -2,44 +2,46 @@
 
 Report Studio is DoubleAgent's full-workspace tab for turning raw pentest evidence into polished, customer-ready deliverables with minimal friction.
 
-## Opening Report Studio
+## Opening Report Studio & Quick Capture
 
-- **Top bar:** `Engagement ▾ → Report Studio (Full Workspace)`
-- **Command Palette (`Ctrl+K`):** search for `report`, `studio`, `screenshot`, `timeline`, `cleanup`, `cvss`, or `docx`
+- **Quick Capture anywhere (`Ctrl+Shift+E` or Command Palette):** opens the slim evidence capture modal even without selecting terminal text—paste a `Ctrl+V` screenshot, type a command/observation, adjust the timestamp, redact sensitive text or pixels, and hit Save.
+- **Terminal right-click (`Save as Evidence`):** auto-fills the selected text, session host, timestamp, and extracts shell commands from Unix/PowerShell/CMD prompts into the **Command** field.
+- **Top bar:** `Engagement ▾ → Quick Capture Evidence` or `Engagement ▾ → Report Studio (Full Workspace)`
+- **Command Palette (`Ctrl+K`):** search for `evidence`, `capture`, `report`, `studio`, `screenshot`, `timeline`, `cleanup`, `cvss`, or `docx`
 - **From Evidence Vault modal:** click **Open Report Studio** in the tab bar
 
-## Workflow (5 Stages)
+## Evidence-First Workflow (5 Stages)
 
-### 1 · Overview & Preflight Readiness
+Collect raw proofs quickly while testing; promote and write Findings afterward.
 
-- **Preflight Readiness Audit:** continuously calculates a `0–100` score and lists actionable gaps:
-  - **Errors (blocking hygiene):** un-reverted items in the **Cleanup Ledger**
-  - **Warnings:** findings still in `Draft`, missing Description / Impact / Remediation / CVSS, unresolved `[TODO]` or `[AUTHOR NOTE` markers, findings without reportable proof attached, or missing Executive Summary / Scope
-  - **Info:** reportable evidence not yet linked to a finding
-- Click any issue row to jump straight to the matching item and fix it.
-- **Auto-Draft Narrative:** click **Auto-Draft** to generate a deterministic, offline executive summary, business impact narrative, in-scope / out-of-scope split (from `Engagement.ScopeRanges`), and prioritized remediation roadmap straight from your findings—no external AI call required.
-- Edit any field freely and click **Save Draft** to store it encrypted inside the Vault (included in `.daeng` exports and synced across vaults).
+### 1 · Evidence Inbox & Quick Capture
 
-### 2 · Findings (Master-Detail Editor)
+- **Unified capture bar:** log a **Title**, optional **Command**, switch between **Code / Output** (with language tag `bash`, `powershell`, `http`, `sql`, `json`, `python`, or `raw`) and **Free Text** (rendered as normal paragraphs in reports, never code boxes), edit the **Captured Timestamp**, toggle **In Report** / **Pin Timeline**, and optionally paste (`Ctrl+V`), drop, or attach a PNG/JPEG/GIF/WebP **screenshot in the same item**.
+- **Two-way redaction:** highlight sensitive text and click **Redact Text** (`[REDACTED]`), or click **Redact Image** to permanently flatten black boxes and crimson highlights into a clean PNG.
+- **Inbox-Zero filters:** `ALL`, `INBOX` (unlinked), `LINKED`, `CODE`, `FREE TEXT`, `SCREENSHOTS`, `INTERNAL`.
+- **Multi-Select Finding Builder:** check 1 or more evidence cards (or click **Select All Inbox**) to reveal the bulk bar:
+  - **Build Finding from Selected:** creates one Finding referencing all selected items in order, merges distinct target hosts into `AffectedHosts`, picks the highest severity hint, and jumps straight to Stage 2.
+  - **+ Attach:** attaches selected items directly to an existing Finding.
+- Single items also have **Promote to Finding**, **Edit**, **Redact**, **In Report / Internal**, and **Delete**.
 
-- Ordered **Critical → High → Medium → Low → Info** with severity badges, status, CVSS, and proof/screenshot counts.
-- Supports **CVE**, **CWE** (with quick-pick presets), **MITRE ATT&CK** (with quick-pick presets), **Remediation Effort**, **Verification Step**, and newline-separated **References**.
+### 2 · Findings (Master-Detail Editor & Steps-to-Reproduce)
+
+- Ordered **Critical → High → Medium → Low → Info** with severity badges, status, CVSS, and proof counts.
+- Supports **CVE**, **CWE** (presets), **MITRE ATT&CK** (presets), **Remediation Effort**, **Verification Step**, and newline-separated **References**.
 - Toggle the interactive **CVSS calculator** between **CVSS v4.0** (11 base metrics, official FIRST.org MacroVector scorer) and **CVSS v3.1** (8 base metrics).
+- **Attached Proof & Steps to Reproduce:** reorder attached evidences with **Move Up / Down** (`#1`, `#2`, `#3`...)—exported Markdown, HTML5, and `.docx` reports preserve this exact order! Unlinked Inbox proofs appear first in the **Attach Vault Proof...** dropdown.
 - **Paste (`Ctrl+V`) or drop screenshots** directly onto the finding editor to store them encrypted in the Vault and attach them immediately.
 
-### 3 · Evidence & Screenshots
+### 3 · Timeline & Cleanup Ledger
 
-- Use the **Quick Screenshot Capture** bar at the top to paste (`Ctrl+V`), drag-and-drop, or browse PNG/JPEG/GIF/WebP screenshots.
-- Click **Redact** to open the built-in canvas editor:
-  - **Redact Box:** permanently masks passwords, tokens, or PII with solid black rectangles.
-  - **Highlight:** draws crisp crimson callout boxes around proof (`whoami`, flags, admin panels).
-  - Changes are **flattened into a clean PNG** before saving—hidden pixels beneath black boxes are permanently destroyed.
-- Click **Promote to Finding** on any evidence card to create a linked reportable finding (and auto-log a Timeline entry) in one click.
-
-### 4 · Timeline & Cleanup Ledger
-
-- **Engagement Timeline:** new findings are logged automatically (`AUTO`). Add manual milestones (`RECON`, `ACCESS`, `PRIVESC`, `LATERAL`, `CLEANUP`, `NOTE`) in seconds.
+- **Engagement Timeline:** new findings and pinned evidence captures are logged automatically (`AUTO`). Toggle **Include Evidence Captures** to view unpinned evidence inline chronologically and click **Pin** to persist any entry into exported report timelines.
 - **Cleanup & State-Change Ledger:** record every uploaded file, created user, modified ACL/SPN, firewall rule, or listener with its **Revert Command**. Copy the command in one click, then click **Mark Reverted** when cleaned up (or **Accept** if intentionally left).
+
+### 4 · Overview & Preflight Readiness
+
+- **Preflight Readiness Audit:** continuously calculates a `0–100` score and lists actionable gaps (blocking errors for open cleanup items; warnings for draft/incomplete findings, missing evidence, unresolved `[TODO]`/`[AUTHOR NOTE` markers, or missing narrative; info for unlinked inbox items). Click any row to jump directly to it.
+- **Auto-Draft Narrative:** click **Auto-Draft** once your findings are assembled to generate a deterministic, offline executive summary, business impact narrative, in-scope / out-of-scope split, and prioritized remediation roadmap.
+- Edit any field freely and click **Save Draft** to store it encrypted inside the Vault (`.daeng` compatible).
 
 ### 5 · Preview & Export
 

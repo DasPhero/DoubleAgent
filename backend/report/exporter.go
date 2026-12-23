@@ -112,8 +112,8 @@ func safeImageSrcAttr(mime string, b64 string) template.HTMLAttr {
 }
 
 func decodeEvidenceImageBytes(ev core.ReportEvidenceArtifact) ([]byte, string, error) {
-	if ev.Type != core.EvidenceTypeImage || strings.TrimSpace(ev.ImageDataBase64) == "" {
-		return nil, "", errors.New("not an image artifact")
+	if strings.TrimSpace(ev.ImageDataBase64) == "" {
+		return nil, "", errors.New("no image payload attached")
 	}
 	_, mime, _, _, raw, err := core.ValidateAndNormalizeEvidenceImage(ev.ImageDataBase64, ev.ImageMimeType)
 	if err != nil {
@@ -133,11 +133,28 @@ func populateArtifactHashes(doc *core.CompiledReport) {
 		return
 	}
 	hashOne := func(ev *core.ReportEvidenceArtifact) {
-		if ev.Type == core.EvidenceTypeImage && strings.TrimSpace(ev.ImageDataBase64) != "" {
+		hasImage := strings.TrimSpace(ev.ImageDataBase64) != ""
+		hasCmd := strings.TrimSpace(ev.Command) != ""
+		hasContent := strings.TrimSpace(ev.Content) != ""
+		if hasImage {
 			if raw, _, err := decodeEvidenceImageBytes(*ev); err == nil {
-				ev.ContentSHA256 = sha256Hex(raw)
+				if ev.Type == core.EvidenceTypeImage && !hasCmd && !hasContent {
+					ev.ContentSHA256 = sha256Hex(raw)
+					return
+				}
+				var buf bytes.Buffer
+				buf.Write(raw)
+				buf.WriteString("\nCMD:")
+				buf.WriteString(ev.Command)
+				buf.WriteString("\nBODY:")
+				buf.WriteString(ev.Content)
+				ev.ContentSHA256 = sha256Hex(buf.Bytes())
 				return
 			}
+		}
+		if hasCmd {
+			ev.ContentSHA256 = sha256Hex([]byte(ev.Command + "\n" + ev.Content))
+			return
 		}
 		ev.ContentSHA256 = sha256Hex([]byte(ev.Content))
 	}
@@ -194,7 +211,7 @@ func writeMarkdownEvidence(b *strings.Builder, idx int, ev core.ReportEvidenceAr
 	if ev.CapturedAt != "" {
 		b.WriteString(fmt.Sprintf("- **Captured At (UTC):** %s\n", ev.CapturedAt))
 	}
-	if ev.Type == core.EvidenceTypeImage && ev.ImageWidth > 0 && ev.ImageHeight > 0 {
+	if strings.TrimSpace(ev.ImageDataBase64) != "" && ev.ImageWidth > 0 && ev.ImageHeight > 0 {
 		b.WriteString(fmt.Sprintf("- **Image:** `%s` (%dx%d px)\n", ev.ImageMimeType, ev.ImageWidth, ev.ImageHeight))
 	}
 	if ev.ContentSHA256 != "" {
@@ -203,22 +220,17 @@ func writeMarkdownEvidence(b *strings.Builder, idx int, ev core.ReportEvidenceAr
 	if len(ev.Tags) > 0 {
 		b.WriteString(fmt.Sprintf("- **Tags:** `%s`\n", strings.Join(ev.Tags, "`, `")))
 	}
-	b.WriteString("\n")
-
-	if ev.Type == core.EvidenceTypeImage && strings.TrimSpace(ev.ImageDataBase64) != "" {
-		alt := strings.TrimSpace(ev.Caption)
-		if alt == "" {
-			alt = ev.Title
+	if cmd := strings.TrimSpace(ev.Command); cmd != "" {
+		if strings.Contains(cmd, "\n") {
+			cmdFence := safeFenceFor(cmd)
+			b.WriteString("- **Command:**\n\n" + cmdFence + "sh\n" + cmd + "\n" + cmdFence + "\n")
+		} else if strings.Contains(cmd, "`") {
+			b.WriteString(fmt.Sprintf("- **Command:** `` %s ``\n", cmd))
+		} else {
+			b.WriteString(fmt.Sprintf("- **Command:** `%s`\n", cmd))
 		}
-		b.WriteString(fmt.Sprintf("![%s](assets/%s)\n\n", escapeMarkdownCell(alt), evidenceAssetFilename(ev)))
-		if strings.TrimSpace(ev.Caption) != "" {
-			b.WriteString(fmt.Sprintf("_Figure: %s_\n\n", strings.TrimSpace(ev.Caption)))
-		}
-		if strings.TrimSpace(ev.Content) != "" {
-			b.WriteString(strings.TrimSpace(ev.Content) + "\n\n")
-		}
-		return
 	}
+	b.WriteString("\n")
 
 	if ev.Table != nil && len(ev.Table.Headers) > 0 {
 		headers := make([]string, len(ev.Table.Headers))
@@ -239,16 +251,35 @@ func writeMarkdownEvidence(b *strings.Builder, idx int, ev core.ReportEvidenceAr
 			b.WriteString("| " + strings.Join(cells, " | ") + " |\n")
 		}
 		b.WriteString("\n")
-		return
+	} else if trimmedContent := strings.TrimSpace(ev.Content); trimmedContent != "" {
+		format := core.NormalizeEvidenceContentFormat(ev.ContentFormat, ev.Type)
+		if format == core.EvidenceContentFormatProse {
+			b.WriteString(trimmedContent + "\n\n")
+		} else {
+			fence := safeFenceFor(ev.Content)
+			lang := core.SanitizeCodeLanguage(ev.CodeLanguage)
+			if lang == "" {
+				lang = "text"
+			}
+			b.WriteString(fence + lang + "\n")
+			b.WriteString(ev.Content)
+			if !strings.HasSuffix(ev.Content, "\n") {
+				b.WriteString("\n")
+			}
+			b.WriteString(fence + "\n\n")
+		}
 	}
 
-	fence := safeFenceFor(ev.Content)
-	b.WriteString(fence + "text\n")
-	b.WriteString(ev.Content)
-	if !strings.HasSuffix(ev.Content, "\n") {
-		b.WriteString("\n")
+	if strings.TrimSpace(ev.ImageDataBase64) != "" {
+		alt := strings.TrimSpace(ev.Caption)
+		if alt == "" {
+			alt = ev.Title
+		}
+		b.WriteString(fmt.Sprintf("![%s](assets/%s)\n\n", escapeMarkdownCell(alt), evidenceAssetFilename(ev)))
+		if strings.TrimSpace(ev.Caption) != "" {
+			b.WriteString(fmt.Sprintf("_Figure: %s_\n\n", strings.TrimSpace(ev.Caption)))
+		}
 	}
-	b.WriteString(fence + "\n\n")
 }
 
 // RenderMarkdown renders a compiled per-host report into deterministic GitHub-Flavored Markdown and returns its SHA-256 digest (F-30).
@@ -673,6 +704,53 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     margin-bottom: 0.45rem;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
+  .evidence-cmd {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    margin: 0.35rem 0 0.45rem;
+    padding: 0.4rem 0.65rem;
+    background: rgba(2, 132, 199, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #f8fafc;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .evidence-cmd-prompt {
+    color: var(--accent);
+    font-weight: 700;
+    user-select: none;
+  }
+  .evidence-prose {
+    margin: 0.35rem 0;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre-line;
+  }
+  .evidence-code-wrap {
+    position: relative;
+    margin: 0.35rem 0;
+  }
+  .evidence-lang {
+    display: inline-block;
+    margin-bottom: 0.25rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    background: rgba(56, 189, 248, 0.08);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
   pre {
     margin: 0;
     padding: 0.65rem;
@@ -704,6 +782,9 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     h1, h2, h3, h4 { color: #0f172a; }
     .host-card, .finding-card, .kpi { background: #ffffff; border-color: #cbd5e1; }
     .evidence-card, pre { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+    .evidence-cmd { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; border-left-color: #0284c7; }
+    .evidence-cmd-prompt, .evidence-lang { color: #0369a1; border-color: #94a3b8; background: #e0f2fe; }
+    .evidence-prose { color: #1e293b; }
     .evidence-figure img { border-color: #94a3b8; }
     th { background: #f1f5f9; color: #0f172a; }
     .meta-grid, .evidence-meta, .kpi .lbl, .evidence-figure figcaption { color: #475569; }
@@ -857,24 +938,34 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
           <div class="evidence-meta">
             ID: {{.ID}} · Category: {{.Category}}{{if .Source}} · Source: {{.Source}}{{end}}{{if .CapturedAt}} · Captured (UTC): {{.CapturedAt}}{{end}}{{if and (gt .ImageWidth 0) (gt .ImageHeight 0)}} · {{.ImageWidth}}x{{.ImageHeight}} px{{end}}{{if .ContentSHA256}} · SHA-256: {{.ContentSHA256}}{{end}}
           </div>
-          {{if eq (printf "%s" .Type) "image"}}
+          {{if .Command}}
+          <div class="evidence-cmd"><span class="evidence-cmd-prompt">$</span> <code>{{.Command}}</code></div>
+          {{end}}
+          {{if .Table}}
+          <table>
+            <thead><tr>{{range .Table.Headers}}<th>{{.}}</th>{{end}}</tr></thead>
+            <tbody>{{range .Table.Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
+          </table>
+          {{else if .Content}}
+          {{if eq (printf "%s" .ContentFormat) "prose"}}
+          <div class="evidence-prose">{{.Content}}</div>
+          {{else}}
+          <div class="evidence-code-wrap">
+            {{if .CodeLanguage}}<span class="evidence-lang">{{upper .CodeLanguage}}</span>{{end}}
+            <pre>{{.Content}}</pre>
+          </div>
+          {{end}}
+          {{end}}
+          {{if .ImageDataBase64}}
           {{$srcAttr := safeImageSrcAttr .ImageMimeType .ImageDataBase64}}
           {{if $srcAttr}}
           <figure class="evidence-figure">
             <img {{$srcAttr}} alt="{{.Title}}" />
             {{if .Caption}}<figcaption>{{.Caption}}</figcaption>{{end}}
           </figure>
-          {{else}}
+          {{else if eq (printf "%s" .Type) "image"}}
           <p class="evidence-meta">[Image omitted: unsupported MIME type or invalid encoding]</p>
           {{end}}
-          {{if .Content}}<pre style="margin-top:0.5rem;">{{.Content}}</pre>{{end}}
-          {{else if .Table}}
-          <table>
-            <thead><tr>{{range .Table.Headers}}<th>{{.}}</th>{{end}}</tr></thead>
-            <tbody>{{range .Table.Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
-          </table>
-          {{else}}
-          <pre>{{.Content}}</pre>
           {{end}}
         </div>
         {{end}}
@@ -900,22 +991,34 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
         <div class="evidence-meta">
           ID: {{.ID}} · Category: {{.Category}}{{if .Source}} · Source: {{.Source}}{{end}}{{if .CapturedAt}} · Captured (UTC): {{.CapturedAt}}{{end}}{{if and (gt .ImageWidth 0) (gt .ImageHeight 0)}} · {{.ImageWidth}}x{{.ImageHeight}} px{{end}}{{if .ContentSHA256}} · SHA-256: {{.ContentSHA256}}{{end}}
         </div>
-        {{if eq (printf "%s" .Type) "image"}}
+        {{if .Command}}
+        <div class="evidence-cmd"><span class="evidence-cmd-prompt">$</span> <code>{{.Command}}</code></div>
+        {{end}}
+        {{if .Table}}
+        <table>
+          <thead><tr>{{range .Table.Headers}}<th>{{.}}</th>{{end}}</tr></thead>
+          <tbody>{{range .Table.Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
+        </table>
+        {{else if .Content}}
+        {{if eq (printf "%s" .ContentFormat) "prose"}}
+        <div class="evidence-prose">{{.Content}}</div>
+        {{else}}
+        <div class="evidence-code-wrap">
+          {{if .CodeLanguage}}<span class="evidence-lang">{{upper .CodeLanguage}}</span>{{end}}
+          <pre>{{.Content}}</pre>
+        </div>
+        {{end}}
+        {{end}}
+        {{if .ImageDataBase64}}
         {{$srcAttr := safeImageSrcAttr .ImageMimeType .ImageDataBase64}}
         {{if $srcAttr}}
         <figure class="evidence-figure">
           <img {{$srcAttr}} alt="{{.Title}}" />
           {{if .Caption}}<figcaption>{{.Caption}}</figcaption>{{end}}
         </figure>
+        {{else if eq (printf "%s" .Type) "image"}}
+        <p class="evidence-meta">[Image omitted: unsupported MIME type or invalid encoding]</p>
         {{end}}
-        {{if .Content}}<pre style="margin-top:0.5rem;">{{.Content}}</pre>{{end}}
-        {{else if .Table}}
-        <table>
-          <thead><tr>{{range .Table.Headers}}<th>{{.}}</th>{{end}}</tr></thead>
-          <tbody>{{range .Table.Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
-        </table>
-        {{else}}
-        <pre>{{.Content}}</pre>
         {{end}}
       </div>
       {{end}}
@@ -1039,7 +1142,7 @@ func writeImageAssetsToDir(outDir string, doc *core.CompiledReport) ([]core.Repo
 	assetsDir := filepath.Join(outDir, "assets")
 
 	emit := func(ev core.ReportEvidenceArtifact) error {
-		if ev.Type != core.EvidenceTypeImage || strings.TrimSpace(ev.ImageDataBase64) == "" {
+		if strings.TrimSpace(ev.ImageDataBase64) == "" {
 			return nil
 		}
 		fname := evidenceAssetFilename(ev)

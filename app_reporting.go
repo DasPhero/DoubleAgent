@@ -171,49 +171,132 @@ func (a *App) EvaluateReportReadiness(engagementID string) (*core.ReportReadines
 	return &rep, nil
 }
 
-// PromoteEvidenceToFinding creates a new Finding linked to an existing EvidenceItem (and marks it reportable) in one click (F-18, F-30).
-func (a *App) PromoteEvidenceToFinding(evidenceID string, templateID string) (*core.FindingItem, error) {
+func evidenceSeverityRank(sev string) int {
+	switch strings.ToLower(strings.TrimSpace(sev)) {
+	case "critical":
+		return 0
+	case "high":
+		return 1
+	case "medium":
+		return 2
+	case "low":
+		return 3
+	default:
+		return 4
+	}
+}
+
+// PromoteEvidencesToFinding bundles one or more ordered EvidenceItems into a single new Finding,
+// deriving AffectedHosts, highest severity, deduplicated tags, and auto-marking proofs reportable (F-18, F-30).
+func (a *App) PromoteEvidencesToFinding(evidenceIDs []string, templateID string) (*core.FindingItem, error) {
+	if len(evidenceIDs) == 0 {
+		return nil, errors.New("at least one evidence ID is required")
+	}
 	a.vaultStore.Touch()
 	payload, err := a.vaultStore.GetPayload()
 	if err != nil {
 		return nil, err
 	}
-	evIdx := -1
-	for i := range payload.Evidence {
-		if payload.Evidence[i].ID == evidenceID {
-			evIdx = i
-			break
+
+	seenEv := make(map[string]bool)
+	orderedIdx := make([]int, 0, len(evidenceIDs))
+	for _, rawID := range evidenceIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" || seenEv[id] {
+			continue
+		}
+		idx := -1
+		for i := range payload.Evidence {
+			if payload.Evidence[i].ID == id {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return nil, fmt.Errorf("evidence item %q not found", id)
+		}
+		seenEv[id] = true
+		orderedIdx = append(orderedIdx, idx)
+	}
+	if len(orderedIdx) == 0 {
+		return nil, errors.New("at least one valid evidence ID is required")
+	}
+
+	firstEv := payload.Evidence[orderedIdx[0]]
+	now := time.Now().UTC()
+
+	bestSev := "medium"
+	bestRank := 99
+	hasExplicitSev := false
+	seenHosts := make(map[string]bool)
+	var affectedHosts []string
+	var primaryHost string
+	seenTags := make(map[string]bool)
+	var tags []string
+	orderedEvIDs := make([]string, 0, len(orderedIdx))
+	var descParts []string
+
+	for _, idx := range orderedIdx {
+		ev := payload.Evidence[idx]
+		orderedEvIDs = append(orderedEvIDs, ev.ID)
+		if s := strings.ToLower(strings.TrimSpace(ev.Severity)); s != "" {
+			if r := evidenceSeverityRank(s); !hasExplicitSev || r < bestRank {
+				hasExplicitSev = true
+				bestRank = r
+				bestSev = s
+			}
+		}
+		if hid := strings.TrimSpace(ev.HostID); hid != "" && !seenHosts[hid] {
+			seenHosts[hid] = true
+			if primaryHost == "" {
+				primaryHost = hid
+			}
+			affectedHosts = append(affectedHosts, hid)
+		}
+		for _, tag := range ev.Tags {
+			if t := strings.TrimSpace(tag); t != "" && !seenTags[t] {
+				seenTags[t] = true
+				tags = append(tags, t)
+			}
+		}
+		if ev.ContentFormat == core.EvidenceContentFormatProse && strings.TrimSpace(ev.Content) != "" {
+			descParts = append(descParts, strings.TrimSpace(ev.Content))
+		} else if capTxt := strings.TrimSpace(ev.Caption); capTxt != "" {
+			descParts = append(descParts, capTxt)
 		}
 	}
-	if evIdx < 0 {
-		return nil, errors.New("evidence item not found")
+
+	engID := firstEv.EngagementID
+	if strings.TrimSpace(engID) == "" {
+		engID = a.resolveActiveEngagementID("", payload)
 	}
-	ev := payload.Evidence[evIdx]
-	now := time.Now().UTC()
-	sev := strings.ToLower(strings.TrimSpace(ev.Severity))
-	if sev == "" {
-		sev = "medium"
+	findingTitle := firstEv.Title
+	if len(orderedIdx) > 1 {
+		findingTitle = fmt.Sprintf("%s (+%d evidence)", firstEv.Title, len(orderedIdx)-1)
 	}
 
 	finding := core.FindingItem{
-		ID:           fmt.Sprintf("find-%d", now.UnixNano()),
-		EngagementID: ev.EngagementID,
-		Title:        ev.Title,
-		Category:     ev.Category,
-		Severity:     sev,
-		Status:       core.FindingStatusDraft,
-		HostID:       ev.HostID,
-		Description:  strings.TrimSpace(ev.Caption),
-		EvidenceIDs:  []string{ev.ID},
-		CreatedAt:    now,
-		UpdatedAt:    now,
-		Tags:         append([]string(nil), ev.Tags...),
+		ID:            fmt.Sprintf("find-%d", now.UnixNano()),
+		EngagementID:  engID,
+		Title:         findingTitle,
+		Category:      firstEv.Category,
+		Severity:      bestSev,
+		Status:        core.FindingStatusDraft,
+		HostID:        primaryHost,
+		AffectedHosts: affectedHosts,
+		Description:   strings.Join(descParts, "\n\n"),
+		EvidenceIDs:   orderedEvIDs,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+		Tags:          tags,
 	}
 	if finding.Description == "" {
-		if ev.Type == core.EvidenceTypeImage {
-			finding.Description = fmt.Sprintf("Observed via screenshot evidence \"%s\".", ev.Title)
+		if len(orderedIdx) == 1 && firstEv.Type == core.EvidenceTypeImage {
+			finding.Description = fmt.Sprintf("Observed via screenshot evidence \"%s\".", firstEv.Title)
+		} else if len(orderedIdx) == 1 {
+			finding.Description = fmt.Sprintf("Promoted from evidence artifact \"%s\".", firstEv.Title)
 		} else {
-			finding.Description = fmt.Sprintf("Promoted from evidence artifact \"%s\".", ev.Title)
+			finding.Description = fmt.Sprintf("Built from %d collected evidence artifact(s), starting with \"%s\".", len(orderedIdx), firstEv.Title)
 		}
 	}
 
@@ -240,8 +323,10 @@ func (a *App) PromoteEvidenceToFinding(evidenceID string, templateID string) (*c
 		}
 	}
 
-	payload.Evidence[evIdx].FindingID = finding.ID
-	payload.Evidence[evIdx].InReport = true
+	for _, idx := range orderedIdx {
+		payload.Evidence[idx].FindingID = finding.ID
+		payload.Evidence[idx].InReport = true
+	}
 	payload.Findings = append(payload.Findings, finding)
 
 	// Record auto-timeline milestone.
@@ -263,6 +348,94 @@ func (a *App) PromoteEvidenceToFinding(evidenceID string, templateID string) (*c
 	}
 	a.emit(a.ctx, "vault:updated", true)
 	return &finding, nil
+}
+
+// PromoteEvidenceToFinding creates a new Finding linked to a single existing EvidenceItem (F-18, F-30).
+func (a *App) PromoteEvidenceToFinding(evidenceID string, templateID string) (*core.FindingItem, error) {
+	return a.PromoteEvidencesToFinding([]string{evidenceID}, templateID)
+}
+
+// AttachEvidencesToFinding links one or more existing EvidenceItems to an existing Finding in order,
+// merging distinct target hosts into AffectedHosts and marking attached proofs reportable (F-18, F-30).
+func (a *App) AttachEvidencesToFinding(findingID string, evidenceIDs []string) (*core.FindingItem, error) {
+	fid := strings.TrimSpace(findingID)
+	if fid == "" {
+		return nil, errors.New("finding ID is required")
+	}
+	if len(evidenceIDs) == 0 {
+		return nil, errors.New("at least one evidence ID is required")
+	}
+	a.vaultStore.Touch()
+	payload, err := a.vaultStore.GetPayload()
+	if err != nil {
+		return nil, err
+	}
+
+	fIdx := -1
+	for i := range payload.Findings {
+		if payload.Findings[i].ID == fid {
+			fIdx = i
+			break
+		}
+	}
+	if fIdx < 0 {
+		return nil, fmt.Errorf("finding %q not found", fid)
+	}
+
+	finding := &payload.Findings[fIdx]
+	seenEv := make(map[string]bool, len(finding.EvidenceIDs))
+	for _, eid := range finding.EvidenceIDs {
+		seenEv[eid] = true
+	}
+	seenHosts := make(map[string]bool, len(finding.AffectedHosts)+1)
+	if strings.TrimSpace(finding.HostID) != "" {
+		seenHosts[finding.HostID] = true
+	}
+	for _, hid := range finding.AffectedHosts {
+		if strings.TrimSpace(hid) != "" {
+			seenHosts[hid] = true
+		}
+	}
+
+	for _, rawID := range evidenceIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		evIdx := -1
+		for i := range payload.Evidence {
+			if payload.Evidence[i].ID == id {
+				evIdx = i
+				break
+			}
+		}
+		if evIdx < 0 {
+			return nil, fmt.Errorf("evidence item %q not found", id)
+		}
+		if !seenEv[id] {
+			seenEv[id] = true
+			finding.EvidenceIDs = append(finding.EvidenceIDs, id)
+		}
+		payload.Evidence[evIdx].FindingID = finding.ID
+		payload.Evidence[evIdx].InReport = true
+		if hid := strings.TrimSpace(payload.Evidence[evIdx].HostID); hid != "" {
+			if strings.TrimSpace(finding.HostID) == "" {
+				finding.HostID = hid
+			}
+			if !seenHosts[hid] {
+				seenHosts[hid] = true
+				finding.AffectedHosts = append(finding.AffectedHosts, hid)
+			}
+		}
+	}
+	finding.UpdatedAt = time.Now().UTC()
+	out := *finding
+
+	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
+		return nil, err
+	}
+	a.emit(a.ctx, "vault:updated", true)
+	return &out, nil
 }
 
 // ListTimelineEntries returns chronological engagement timeline entries (F-30).

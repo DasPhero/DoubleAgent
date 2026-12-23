@@ -109,3 +109,83 @@ func TestValidateAndNormalizeEvidenceImage_F18_F30(t *testing.T) {
 		t.Fatalf("expected oversized image to be rejected")
 	}
 }
+
+func TestEvidenceContentFormatCommandCombinedImageAndOrder_F18_F30(t *testing.T) {
+	pngB64 := base64.StdEncoding.EncodeToString(makeTestPNG(10, 10))
+
+	// Combined text + valid PNG passes validation
+	if err := core.ValidateEvidenceItem(core.EvidenceItem{
+		ID:              "ev-combo",
+		Category:        "Web",
+		Title:           "Combined Proof",
+		Type:            core.EvidenceTypeText,
+		Command:         "id",
+		ContentFormat:   core.EvidenceContentFormatCode,
+		CodeLanguage:    "bash",
+		Content:         "uid=0(root)",
+		ImageDataBase64: pngB64,
+		ImageMimeType:   "image/png",
+	}); err != nil {
+		t.Fatalf("expected combined text + PNG evidence to validate, got: %v", err)
+	}
+
+	// Combined text + disguised SVG fails validation
+	svgB64 := base64.StdEncoding.EncodeToString([]byte(`<svg onload="alert(1)"></svg>`))
+	if err := core.ValidateEvidenceItem(core.EvidenceItem{
+		ID:              "ev-bad-combo",
+		Category:        "Web",
+		Title:           "Bad Combo",
+		Type:            core.EvidenceTypeText,
+		Content:         "note",
+		ImageDataBase64: svgB64,
+		ImageMimeType:   "image/png",
+	}); err == nil {
+		t.Fatalf("expected combined text + SVG evidence to be rejected")
+	}
+
+	// Default contentFormat normalization
+	if got := core.NormalizeEvidenceContentFormat("", core.EvidenceTypeText); got != core.EvidenceContentFormatCode {
+		t.Fatalf("expected legacy text default=code, got %q", got)
+	}
+	if got := core.NormalizeEvidenceContentFormat("", core.EvidenceTypeImage); got != core.EvidenceContentFormatProse {
+		t.Fatalf("expected image default=prose, got %q", got)
+	}
+	if got := core.NormalizeEvidenceContentFormat("PROSE", core.EvidenceTypeText); got != core.EvidenceContentFormatProse {
+		t.Fatalf("expected explicit prose, got %q", got)
+	}
+
+	// Code language sanitization
+	if got := core.SanitizeCodeLanguage("  PowerShell "); got != "powershell" {
+		t.Fatalf("expected powershell, got %q", got)
+	}
+	if got := core.SanitizeCodeLanguage("bash\n```evil"); got != "" {
+		t.Fatalf("expected injected language token to be cleared, got %q", got)
+	}
+
+	// BuildCompiledReport preserves explicit Finding.EvidenceIDs order
+	payload := core.VaultPayload{
+		Engagements: []core.Engagement{{ID: "eng-1", Name: "OrderTest"}},
+		Evidence: []core.EvidenceItem{
+			{ID: "ev-1", EngagementID: "eng-1", FindingID: "f-1", Category: "Web", Title: "First Captured", Type: core.EvidenceTypeText, Content: "step 1", InReport: true},
+			{ID: "ev-2", EngagementID: "eng-1", FindingID: "f-1", Category: "Web", Title: "Second Captured", Type: core.EvidenceTypeText, Command: "whoami", CodeLanguage: "bash", Content: "root", InReport: true},
+			{ID: "ev-3", EngagementID: "eng-1", FindingID: "f-1", Category: "Web", Title: "Third Extra", Type: core.EvidenceTypeText, ContentFormat: core.EvidenceContentFormatProse, Content: "Prose note.", InReport: true},
+		},
+		Findings: []core.FindingItem{
+			{ID: "f-1", EngagementID: "eng-1", Title: "Finding", Category: "Web", Severity: "high", Status: core.FindingStatusConfirmed, Description: "Desc", EvidenceIDs: []string{"ev-2", "ev-1"}},
+		},
+	}
+	doc, err := core.BuildCompiledReport(core.ReportExportRequest{EngagementID: "eng-1", Format: core.ReportFormatMarkdown}, payload)
+	if err != nil {
+		t.Fatalf("BuildCompiledReport: %v", err)
+	}
+	evs := doc.HostSections[0].Findings[0].Evidence
+	if len(evs) != 3 || evs[0].ID != "ev-2" || evs[1].ID != "ev-1" || evs[2].ID != "ev-3" {
+		t.Fatalf("unexpected evidence ordering: got [%s, %s, %s]", evs[0].ID, evs[1].ID, evs[2].ID)
+	}
+	if evs[0].Command != "whoami" || evs[0].CodeLanguage != "bash" || evs[0].ContentFormat != core.EvidenceContentFormatCode {
+		t.Fatalf("unexpected ev-2 metadata: %+v", evs[0])
+	}
+	if evs[2].ContentFormat != core.EvidenceContentFormatProse {
+		t.Fatalf("expected ev-3 prose format, got %q", evs[2].ContentFormat)
+	}
+}

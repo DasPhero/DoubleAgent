@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CyberIcon } from './CyberIcon';
 import {
   CredentialCategory,
   CredentialEntry,
+  EvidenceContentFormat,
   EvidenceItem,
   EvidenceSeverity,
   FindingItem,
 } from '../types/pentest';
 import { NotePage } from '../types/note';
+import { prepareImageFileForVault } from '../utils/cvss';
+import { ScreenshotRedactorModal } from './ScreenshotRedactorModal';
 
 export interface HostSummaryOption {
   id: string;
@@ -487,6 +490,75 @@ const DEFAULT_CATEGORIES = [
   'Network Discovery',
 ];
 
+const EVIDENCE_CODE_LANGUAGES = [
+  { value: '', label: 'Auto / Raw' },
+  { value: 'bash', label: 'Bash / Shell' },
+  { value: 'powershell', label: 'PowerShell' },
+  { value: 'http', label: 'HTTP' },
+  { value: 'sql', label: 'SQL' },
+  { value: 'json', label: 'JSON' },
+  { value: 'xml', label: 'XML / HTML' },
+  { value: 'python', label: 'Python' },
+  { value: 'text', label: 'Plain Text' },
+];
+
+const SHELL_PROMPT_CMD_RE =
+  /^(?:[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:[^$#>\r\n]*[$#]|\[[^\]\r\n]+@[^\]\r\n]+\][$#]|PS\s+[A-Za-z]:\\[^>\r\n]*>|[A-Za-z]:\\[^>\r\n]*>|[$#])\s+(.+)$/;
+
+function toLocalDateTimeInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function fromLocalDateTimeInput(value: string): string {
+  if (!value.trim()) return new Date().toISOString();
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return new Date().toISOString();
+  return parsed.toISOString();
+}
+
+function stripAnsiCodes(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
+}
+
+/**
+ * Extracts an optional shell command from the first line of a terminal capture when it matches
+ * common Unix/PowerShell/CMD prompts, leaving non-prompt output untouched (F-18, F-19).
+ */
+export function parseEvidenceSelection(raw: string): {
+  command: string;
+  output: string;
+  suggestedTitle: string;
+} {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { command: '', output: '', suggestedTitle: '' };
+  }
+  const lines = trimmed.split(/\r?\n/);
+  const firstLine = (lines[0] || '').trim();
+  const promptMatch = firstLine.match(SHELL_PROMPT_CMD_RE);
+  if (promptMatch && promptMatch[1]) {
+    const cmd = promptMatch[1].trim();
+    const rest = lines.slice(1).join('\n').trim();
+    const shortCmd = cmd.length > 48 ? `${cmd.slice(0, 45)}...` : cmd;
+    return {
+      command: cmd,
+      output: rest || trimmed,
+      suggestedTitle: shortCmd ? `Command: ${shortCmd}` : 'Terminal Evidence Proof',
+    };
+  }
+  const summaryTitle =
+    firstLine.length > 0 && firstLine.length <= 48
+      ? `Evidence Proof: ${firstLine}`
+      : 'Terminal Evidence Proof';
+  return {
+    command: '',
+    output: trimmed,
+    suggestedTitle: summaryTitle,
+  };
+}
+
 export function SaveSelectionEvidenceModal({
   isOpen,
   selectedText,
@@ -502,60 +574,127 @@ export function SaveSelectionEvidenceModal({
   const [title, setTitle] = useState<string>('');
   const [category, setCategory] = useState<string>('Sensitive Data');
   const [severity, setSeverity] = useState<EvidenceSeverity>('medium');
+  const [command, setCommand] = useState<string>('');
+  const [contentFormat, setContentFormat] = useState<EvidenceContentFormat>('code');
+  const [codeLanguage, setCodeLanguage] = useState<string>('');
   const [content, setContent] = useState<string>('');
+  const [capturedAtLocal, setCapturedAtLocal] = useState<string>(() => toLocalDateTimeInput(new Date()));
   const [hostId, setHostId] = useState<string>(initialHostId || '');
   const [engagementId, setEngagementId] = useState<string>(initialEngagementId || '');
   const [findingId, setFindingId] = useState<string>('');
   const [inReport, setInReport] = useState<boolean>(true);
+  const [pinToTimeline, setPinToTimeline] = useState<boolean>(false);
   const [tagsInput, setTagsInput] = useState<string>('terminal, evidence');
+  const [stagedImage, setStagedImage] = useState<{
+    base64: string;
+    mimeType: string;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [caption, setCaption] = useState<string>('');
+  const [redactorOpen, setRedactorOpen] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const contentRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (isOpen && selectedText) {
-      const firstLine = selectedText.trim().split('\n')[0] || '';
-      const summaryTitle =
-        firstLine.length > 0 && firstLine.length <= 48
-          ? `Evidence Proof: ${firstLine}`
-          : 'Terminal Evidence Proof';
-
-      setTitle(summaryTitle);
-      setContent(selectedText.trim());
-      setCategory('Sensitive Data');
-      setSeverity('medium');
-      setHostId(initialHostId || '');
-      setEngagementId(initialEngagementId || '');
-      setFindingId('');
-      setInReport(true);
-      setErrorMsg('');
-    }
+    if (!isOpen) return;
+    const hasSelection = selectedText.trim().length > 0;
+    const parsed = parseEvidenceSelection(selectedText);
+    setTitle(parsed.suggestedTitle);
+    setCommand(parsed.command);
+    setContent(parsed.output);
+    setContentFormat(hasSelection ? 'code' : 'prose');
+    setCodeLanguage(hasSelection ? 'bash' : '');
+    setCapturedAtLocal(toLocalDateTimeInput(new Date()));
+    setCategory('Sensitive Data');
+    setSeverity('medium');
+    setHostId(initialHostId || '');
+    setEngagementId(initialEngagementId || '');
+    setFindingId('');
+    setInReport(true);
+    setPinToTimeline(false);
+    setTagsInput(hasSelection ? 'terminal, evidence' : 'evidence');
+    setStagedImage(null);
+    setCaption('');
+    setRedactorOpen(false);
+    setErrorMsg('');
   }, [isOpen, selectedText, initialHostId, initialEngagementId]);
 
   if (!isOpen) return null;
 
+  const hasSelection = selectedText.trim().length > 0;
+
+  const handleAttachImageBlob = async (blob: Blob) => {
+    try {
+      setErrorMsg('');
+      const prepared = await prepareImageFileForVault(blob);
+      setStagedImage({
+        base64: prepared.base64,
+        mimeType: prepared.mimeType,
+        width: prepared.width,
+        height: prepared.height,
+      });
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleRedactTextSelection = () => {
+    const el = contentRef.current;
+    if (!el) return;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    if (start === end) {
+      setErrorMsg('Select the sensitive text inside Content before clicking Redact Selection.');
+      return;
+    }
+    setErrorMsg('');
+    const next = `${content.slice(0, start)}[REDACTED]${content.slice(end)}`;
+    setContent(next);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !content.trim()) {
-      setErrorMsg('Please specify both a title and evidence content.');
+    const trimmedTitle = title.trim();
+    const trimmedContent = content.trim();
+    const trimmedCmd = command.trim();
+    if (!trimmedTitle) {
+      setErrorMsg('Please specify an evidence title.');
+      return;
+    }
+    if (!trimmedContent && !trimmedCmd && !stagedImage) {
+      setErrorMsg('Provide output/notes, a command, or paste a screenshot before saving.');
       return;
     }
 
     setIsSaving(true);
     setErrorMsg('');
     try {
+      const isImageOnly = Boolean(stagedImage) && !trimmedContent && !trimmedCmd;
       const item: EvidenceItem = {
         id: `ev-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
         engagementId: engagementId || '',
         findingId: findingId || undefined,
         category,
-        title: title.trim(),
-        type: 'text',
-        content: content.trim(),
+        title: trimmedTitle,
+        type: isImageOnly ? 'image' : 'text',
+        command: trimmedCmd || undefined,
+        contentFormat,
+        codeLanguage: contentFormat === 'code' ? (codeLanguage || undefined) : undefined,
+        content: trimmedContent,
+        imageDataBase64: stagedImage?.base64 || undefined,
+        imageMimeType: stagedImage?.mimeType || undefined,
+        imageWidth: stagedImage?.width || undefined,
+        imageHeight: stagedImage?.height || undefined,
+        caption: caption.trim() || undefined,
         hostId: hostId || undefined,
         severity,
-        capturedAt: new Date().toISOString(),
-        source: 'terminal_selection',
+        capturedAt: fromLocalDateTimeInput(capturedAtLocal),
+        source: hasSelection ? 'terminal_selection' : (isImageOnly ? 'screenshot_paste' : 'quick_capture'),
         inReport,
+        pinToTimeline,
         tags: tagsInput
           .split(',')
           .map((t) => t.trim())
@@ -574,278 +713,482 @@ export function SaveSelectionEvidenceModal({
   const matchedHost = hosts.find((h) => h.id === hostId);
 
   return (
-    <div
-      className="modal-backdrop cyber-modal-overlay"
-      role="dialog"
-      aria-label="Save Terminal Selection as Evidence Finding"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <>
       <div
-        className="cyber-dialog-card"
-        style={{
-          maxWidth: '660px',
-          width: '95vw',
-          maxHeight: '92vh',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          position: 'relative',
-          padding: 0,
+        className="modal-backdrop cyber-modal-overlay"
+        role="dialog"
+        aria-label="Save Terminal Selection as Evidence Finding"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        onPaste={(e) => {
+          const imgItem = Array.from(e.clipboardData?.items || []).find((i) => i.type.startsWith('image/'));
+          const blob = imgItem?.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            void handleAttachImageBlob(blob);
+          }
         }}
       >
-        {/* Reticles */}
-        <div className="cyber-corner-reticle cyber-corner-tl" />
-        <div className="cyber-corner-reticle cyber-corner-tr" />
-        <div className="cyber-corner-reticle cyber-corner-bl" />
-        <div className="cyber-corner-reticle cyber-corner-br" />
-
-        {/* Pinned Header */}
-        <div className="dialog-header" style={{ flexShrink: 0 }}>
-          <div className="dialog-title">
-            <span className="cyber-hazard-stripes">///</span>
-            <div>
-              <h3 style={{ margin: 0, fontSize: '0.98rem', color: 'var(--accent-bright)', letterSpacing: '0.06em' }}>
-                <CyberIcon name="shield" size={14} /> Save Terminal Selection as Evidence
-              </h3>
-              <div style={{ fontSize: '0.7rem', color: 'var(--accent-bright)', fontFamily: 'JetBrains Mono, Consolas, monospace', marginTop: '2px', letterSpacing: '0.04em' }}>
-                EVIDENCE-STORE // LOG PROOF &amp; ASSOCIATE WITH ENGAGEMENT TARGET
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="cyber-btn-close"
-            onClick={onClose}
-            aria-label="Close dialog"
-          >
-            ×
-          </button>
-        </div>
-
-        {/* Form Container (Wraps scrollable body and pinned footer) */}
-        <form
-          onSubmit={handleSubmit}
-          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+        <div
+          className="cyber-dialog-card"
+          style={{
+            maxWidth: '720px',
+            width: '95vw',
+            maxHeight: '92vh',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            position: 'relative',
+            padding: 0,
+          }}
         >
-          {/* Scrollable Form Body */}
-          <div
-            className="dialog-body"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: 'auto',
-              padding: '1.25rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.75rem',
-            }}
-          >
-            {errorMsg && <div className="error-banner">{errorMsg}</div>}
+          {/* Reticles */}
+          <div className="cyber-corner-reticle cyber-corner-tl" />
+          <div className="cyber-corner-reticle cyber-corner-tr" />
+          <div className="cyber-corner-reticle cyber-corner-bl" />
+          <div className="cyber-corner-reticle cyber-corner-br" />
 
-            {/* Association Telemetry Banner */}
-            <div
-              style={{
-                background: 'color-mix(in srgb, var(--accent-bright) 5%, transparent)',
-                border: '1px solid color-mix(in srgb, var(--accent-bright) 25%, transparent)',
-                padding: '0.55rem 0.85rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '0.75rem',
-                fontFamily: 'JetBrains Mono, Consolas, monospace',
-              }}
-            >
+          {/* Pinned Header */}
+          <div className="dialog-header" style={{ flexShrink: 0 }}>
+            <div className="dialog-title">
+              <span className="cyber-hazard-stripes">///</span>
               <div>
-                <span style={{ color: '#94a3b8' }}>SOURCE: </span>
-                <strong style={{ color: 'var(--accent-bright)' }}>Terminal Output</strong>
-              </div>
-              {matchedHost && (
-                <div>
-                  <span style={{ color: '#94a3b8' }}>HOST: </span>
-                  <strong style={{ color: 'var(--accent-bright)' }}>{matchedHost.label || matchedHost.address}</strong>
+                <h3 style={{ margin: 0, fontSize: '0.98rem', color: 'var(--accent-bright)', letterSpacing: '0.06em' }}>
+                  <CyberIcon name="shield" size={14} /> {hasSelection ? 'Save Terminal Selection as Evidence' : 'Quick Capture Evidence'}
+                </h3>
+                <div style={{ fontSize: '0.7rem', color: 'var(--accent-bright)', fontFamily: 'JetBrains Mono, Consolas, monospace', marginTop: '2px', letterSpacing: '0.04em' }}>
+                  EVIDENCE-INBOX // COMMAND, CODE/PROSE, TIMESTAMP &amp; CTRL+V SCREENSHOT
                 </div>
-              )}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-              <div>
-                <label className="cyber-label" htmlFor="ev-engagement">
-                  Pentest Engagement
-                </label>
-                <select
-                  id="ev-engagement"
-                  className="cyber-hud-select"
-                  value={engagementId}
-                  onChange={(e) => setEngagementId(e.target.value)}
-                >
-                  <option value="">Global / No Engagement</option>
-                  {engagements.map((eng) => (
-                    <option key={eng.id} value={eng.id}>
-                      {eng.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="cyber-label" htmlFor="ev-host">
-                  Associated Target Host
-                </label>
-                <select
-                  id="ev-host"
-                  className="cyber-hud-select"
-                  value={hostId}
-                  onChange={(e) => setHostId(e.target.value)}
-                >
-                  <option value="">(No specific host)</option>
-                  {hosts.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.label} ({h.address})
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
-
-            <div>
-              <label className="cyber-label" htmlFor="ev-title">
-                Evidence Artifact Title
-              </label>
-              <input
-                id="ev-title"
-                className="cyber-hud-input"
-                placeholder="e.g. Mimikatz LSASS Dump on DC01 or /etc/shadow extract"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-              <div>
-                <label className="cyber-label" htmlFor="ev-category">
-                  Evidence Category
-                </label>
-                <select
-                  id="ev-category"
-                  className="cyber-hud-select"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                >
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="cyber-label" htmlFor="ev-finding">
-                  Attach to Finding (Optional)
-                </label>
-                <select
-                  id="ev-finding"
-                  className="cyber-hud-select"
-                  value={findingId}
-                  onChange={(e) => setFindingId(e.target.value)}
-                >
-                  <option value="">(None - Standalone Internal Evidence)</option>
-                  {findings.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      [{(f.severity || 'info').toUpperCase()}] {f.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="cyber-label" htmlFor="ev-content">
-                Captured Forensic Proof / Terminal Artifact
-              </label>
-              <textarea
-                id="ev-content"
-                className="cyber-hud-input font-mono"
-                style={{ minHeight: '120px', resize: 'vertical' }}
-                placeholder="Captured terminal evidence text..."
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                required
-              />
-            </div>
-
-            {/* In-Report Toggle */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.65rem',
-                padding: '0.5rem 0.75rem',
-                background: inReport ? 'color-mix(in srgb, var(--accent-bright) 5%, transparent)' : 'rgba(100, 116, 139, 0.1)',
-                border: inReport ? '1px solid color-mix(in srgb, var(--accent-bright) 30%, transparent)' : '1px solid rgba(100, 116, 139, 0.3)',
-              }}
-            >
-              <input
-                type="checkbox"
-                id="ev-in-report"
-                checked={inReport}
-                onChange={(e) => setInReport(e.target.checked)}
-                style={{ accentColor: 'var(--accent-bright)', width: '16px', height: '16px', cursor: 'pointer' }}
-              />
-              <label
-                htmlFor="ev-in-report"
-                style={{
-                  fontSize: '0.8rem',
-                  color: inReport ? 'var(--accent-bright)' : '#94a3b8',
-                  cursor: 'pointer',
-                  fontFamily: 'JetBrains Mono, Consolas, monospace',
-                  userSelect: 'none',
-                }}
-              >
-                {inReport
-                  ? <><CyberIcon name="file" size={14} /> Include in Assessment Report (Reportable Finding Proof)</>
-                  : <><CyberIcon name="lock" size={14} /> Internal Vault Evidence Only (Excluded from Client Report)</>}
-              </label>
-            </div>
-
-            <div>
-              <label className="cyber-label" htmlFor="ev-tags">
-                Tags (Comma-Separated)
-              </label>
-              <input
-                id="ev-tags"
-                className="cyber-hud-input"
-                placeholder="terminal, proof, mimikatz, hash"
-                value={tagsInput}
-                onChange={(e) => setTagsInput(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Pinned Footer */}
-          <div className="dialog-footer" style={{ flexShrink: 0 }}>
             <button
               type="button"
-              className="cyber-btn cyber-btn-secondary"
+              className="cyber-btn-close"
               onClick={onClose}
-              disabled={isSaving}
+              aria-label="Close dialog"
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="cyber-btn cyber-btn-primary"
-              disabled={isSaving}
-            >
-              {isSaving ? 'Saving...' : <><CyberIcon name="shield" size={14} /> Save to Evidence Vault</>}
+              ×
             </button>
           </div>
-        </form>
+
+          {/* Form Container (Wraps scrollable body and pinned footer) */}
+          <form
+            onSubmit={handleSubmit}
+            style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+          >
+            {/* Scrollable Form Body */}
+            <div
+              className="dialog-body"
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                padding: '1.15rem 1.25rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.7rem',
+              }}
+            >
+              {errorMsg && <div className="error-banner">{errorMsg}</div>}
+
+              {/* Association Telemetry Banner */}
+              <div className="ev-capture-banner">
+                <div>
+                  <span className="ev-capture-muted">SOURCE: </span>
+                  <strong>{hasSelection ? 'Terminal Output' : 'Quick Capture (Ctrl+Shift+E)'}</strong>
+                </div>
+                {matchedHost && (
+                  <div>
+                    <span className="ev-capture-muted">HOST: </span>
+                    <strong>{matchedHost.label || matchedHost.address}</strong>
+                  </div>
+                )}
+              </div>
+
+              <div className="ev-capture-grid-3">
+                <div>
+                  <label className="cyber-label" htmlFor="ev-engagement">
+                    Pentest Engagement
+                  </label>
+                  <select
+                    id="ev-engagement"
+                    className="cyber-hud-select"
+                    value={engagementId}
+                    onChange={(e) => setEngagementId(e.target.value)}
+                  >
+                    <option value="">Global / No Engagement</option>
+                    {engagements.map((eng) => (
+                      <option key={eng.id} value={eng.id}>
+                        {eng.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="cyber-label" htmlFor="ev-host">
+                    Associated Target Host
+                  </label>
+                  <select
+                    id="ev-host"
+                    className="cyber-hud-select"
+                    value={hostId}
+                    onChange={(e) => setHostId(e.target.value)}
+                  >
+                    <option value="">(No specific host)</option>
+                    {hosts.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.label} ({h.address})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="cyber-label" htmlFor="ev-captured-at">
+                    Captured Timestamp
+                  </label>
+                  <div className="ev-capture-inline">
+                    <input
+                      id="ev-captured-at"
+                      type="datetime-local"
+                      className="cyber-hud-input font-mono"
+                      value={capturedAtLocal}
+                      onChange={(e) => setCapturedAtLocal(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => setCapturedAtLocal(toLocalDateTimeInput(new Date()))}
+                      title="Reset to current time"
+                    >
+                      Now
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="cyber-label" htmlFor="ev-title">
+                  Evidence Artifact Title
+                </label>
+                <input
+                  id="ev-title"
+                  className="cyber-hud-input"
+                  placeholder="e.g. Mimikatz LSASS Dump on DC01 or Admin Panel Screenshot"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="ev-capture-grid-3">
+                <div>
+                  <label className="cyber-label" htmlFor="ev-category">
+                    Evidence Category
+                  </label>
+                  <select
+                    id="ev-category"
+                    className="cyber-hud-select"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="cyber-label" htmlFor="ev-severity">
+                    Initial Severity Hint
+                  </label>
+                  <select
+                    id="ev-severity"
+                    className="cyber-hud-select"
+                    value={severity}
+                    onChange={(e) => setSeverity(e.target.value as EvidenceSeverity)}
+                  >
+                    <option value="critical">CRITICAL</option>
+                    <option value="high">HIGH</option>
+                    <option value="medium">MEDIUM</option>
+                    <option value="low">LOW</option>
+                    <option value="info">INFO</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="cyber-label" htmlFor="ev-finding">
+                    Attach to Finding (Optional)
+                  </label>
+                  <select
+                    id="ev-finding"
+                    className="cyber-hud-select"
+                    value={findingId}
+                    onChange={(e) => setFindingId(e.target.value)}
+                  >
+                    <option value="">(None - Collect in Evidence Inbox)</option>
+                    {findings.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        [{(f.severity || 'info').toUpperCase()}] {f.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="cyber-label" htmlFor="ev-command">
+                  Command That Generated Output (Optional)
+                </label>
+                <input
+                  id="ev-command"
+                  className="cyber-hud-input font-mono"
+                  placeholder="e.g. curl -i https://target/admin  or  sudo -l"
+                  value={command}
+                  onChange={(e) => setCommand(e.target.value)}
+                />
+              </div>
+
+              {/* Format Switch & Content Tools */}
+              <div>
+                <div className="ev-capture-content-head">
+                  <div className="ev-capture-seg" role="group" aria-label="Evidence Content Format">
+                    <button
+                      type="button"
+                      className={`cyber-hud-btn btn-sm ${contentFormat === 'code' ? 'btn-primary' : ''}`}
+                      aria-pressed={contentFormat === 'code'}
+                      onClick={() => setContentFormat('code')}
+                    >
+                      <CyberIcon name="terminal" size={11} /> Code / Output
+                    </button>
+                    <button
+                      type="button"
+                      className={`cyber-hud-btn btn-sm ${contentFormat === 'prose' ? 'btn-primary' : ''}`}
+                      aria-pressed={contentFormat === 'prose'}
+                      onClick={() => setContentFormat('prose')}
+                    >
+                      <CyberIcon name="file" size={11} /> Free Text (Prose)
+                    </button>
+                  </div>
+
+                  <div className="ev-capture-inline">
+                    {contentFormat === 'code' && (
+                      <select
+                        aria-label="Code Language"
+                        className="cyber-hud-select ev-capture-lang-select"
+                        value={codeLanguage}
+                        onChange={(e) => setCodeLanguage(e.target.value)}
+                      >
+                        {EVIDENCE_CODE_LANGUAGES.map((lang) => (
+                          <option key={lang.value || 'auto'} value={lang.value}>
+                            {lang.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={handleRedactTextSelection}
+                      title="Replace highlighted text with [REDACTED]"
+                    >
+                      <CyberIcon name="eye-off" size={11} /> Redact Selection
+                    </button>
+                    {contentFormat === 'code' && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        onClick={() => setContent((prev) => stripAnsiCodes(prev))}
+                        title="Strip ANSI color/escape sequences"
+                      >
+                        Strip ANSI
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <label className="cyber-label" htmlFor="ev-content" style={{ marginTop: '0.35rem' }}>
+                  {contentFormat === 'code' ? 'Captured Output / Code Snippet' : 'Observation / Free-Text Note'}
+                </label>
+                <textarea
+                  id="ev-content"
+                  ref={contentRef}
+                  className={`cyber-hud-input ${contentFormat === 'code' ? 'font-mono' : ''}`}
+                  style={{ minHeight: '115px', resize: 'vertical' }}
+                  placeholder={
+                    contentFormat === 'code'
+                      ? 'Paste or review command output, HTTP request/response, config snippet...'
+                      : 'Write a concise observation in normal prose (rendered as body text in the report)...'
+                  }
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                />
+              </div>
+
+              {/* Integrated Screenshot Drop / Paste Slot */}
+              <div
+                className="ev-capture-shot-box"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'));
+                  if (file) void handleAttachImageBlob(file);
+                }}
+              >
+                <div className="ev-capture-content-head">
+                  <span className="ev-capture-shot-label">
+                    <CyberIcon name="upload" size={12} /> Screenshot Attachment (Optional — Ctrl+V anywhere in modal, drop PNG/JPEG/WebP, or browse)
+                  </span>
+                  <div className="ev-capture-inline">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif,image/webp"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleAttachImageBlob(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Attach Image
+                    </button>
+                  </div>
+                </div>
+                {stagedImage && (
+                  <div className="ev-capture-shot-preview">
+                    <img
+                      src={`data:${stagedImage.mimeType};base64,${stagedImage.base64}`}
+                      alt="Attached evidence screenshot"
+                    />
+                    <div className="ev-capture-shot-meta">
+                      <input
+                        className="cyber-hud-input"
+                        placeholder="Figure caption for report..."
+                        value={caption}
+                        onChange={(e) => setCaption(e.target.value)}
+                      />
+                      <div className="ev-capture-inline">
+                        <span className="ev-capture-muted font-mono">
+                          {stagedImage.width}x{stagedImage.height} px
+                        </span>
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm"
+                          onClick={() => setRedactorOpen(true)}
+                        >
+                          <CyberIcon name="eye-off" size={11} /> Redact Image
+                        </button>
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm"
+                          onClick={() => {
+                            setStagedImage(null);
+                            setCaption('');
+                          }}
+                        >
+                          <CyberIcon name="trash" size={11} /> Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* In-Report & Timeline Toggles */}
+              <div className="ev-capture-toggles">
+                <label className="ev-capture-toggle" htmlFor="ev-in-report">
+                  <input
+                    type="checkbox"
+                    id="ev-in-report"
+                    checked={inReport}
+                    onChange={(e) => setInReport(e.target.checked)}
+                  />
+                  <span>
+                    {inReport
+                      ? <><CyberIcon name="file" size={13} /> Include in Assessment Report (Reportable Finding Proof)</>
+                      : <><CyberIcon name="lock" size={13} /> Internal Vault Evidence Only (Excluded from Client Report)</>}
+                  </span>
+                </label>
+                <label className="ev-capture-toggle" htmlFor="ev-pin-timeline">
+                  <input
+                    type="checkbox"
+                    id="ev-pin-timeline"
+                    checked={pinToTimeline}
+                    onChange={(e) => setPinToTimeline(e.target.checked)}
+                  />
+                  <span>
+                    <CyberIcon name="clock" size={13} /> Pin to Engagement Timeline
+                  </span>
+                </label>
+              </div>
+
+              <div>
+                <label className="cyber-label" htmlFor="ev-tags">
+                  Tags (Comma-Separated)
+                </label>
+                <input
+                  id="ev-tags"
+                  className="cyber-hud-input"
+                  placeholder="terminal, proof, mimikatz, screenshot"
+                  value={tagsInput}
+                  onChange={(e) => setTagsInput(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {/* Pinned Footer */}
+            <div className="dialog-footer" style={{ flexShrink: 0 }}>
+              <button
+                type="button"
+                className="cyber-btn cyber-btn-secondary"
+                onClick={onClose}
+                disabled={isSaving}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="cyber-btn cyber-btn-primary"
+                disabled={isSaving}
+              >
+                {isSaving ? 'Saving...' : <><CyberIcon name="shield" size={14} /> Save to Evidence Vault</>}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
-    </div>
+
+      {redactorOpen && stagedImage && (
+        <ScreenshotRedactorModal
+          isOpen={true}
+          title={`Redact: ${title || 'Evidence Screenshot'}`}
+          initialCaption={caption}
+          imageBase64={stagedImage.base64}
+          imageMimeType={stagedImage.mimeType}
+          onApply={(res) => {
+            setStagedImage({
+              base64: res.base64,
+              mimeType: res.mimeType,
+              width: res.width,
+              height: res.height,
+            });
+            if (res.caption) setCaption(res.caption);
+            setRedactorOpen(false);
+          }}
+          onClose={() => setRedactorOpen(false)}
+        />
+      )}
+    </>
   );
 }
 

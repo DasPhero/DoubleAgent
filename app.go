@@ -6000,7 +6000,12 @@ func (a *App) SaveEvidence(item core.EvidenceItem) error {
 	if err := core.ValidateEvidenceItem(item); err != nil {
 		return err
 	}
-	if item.Type == core.EvidenceTypeImage {
+	item.Command = strings.TrimSpace(item.Command)
+	item.CodeLanguage = core.SanitizeCodeLanguage(item.CodeLanguage)
+	if strings.TrimSpace(string(item.ContentFormat)) != "" {
+		item.ContentFormat = core.NormalizeEvidenceContentFormat(item.ContentFormat, item.Type)
+	}
+	if item.Type == core.EvidenceTypeImage || strings.TrimSpace(item.ImageDataBase64) != "" {
 		cleanB64, mime, w, h, _, err := core.ValidateAndNormalizeEvidenceImage(item.ImageDataBase64, item.ImageMimeType)
 		if err != nil {
 			return err
@@ -6032,6 +6037,36 @@ func (a *App) SaveEvidence(item core.EvidenceItem) error {
 		payload.Evidence = append(payload.Evidence, item)
 	}
 
+	// Sync optional auto-pinned timeline milestone for this evidence capture (F-18, F-30).
+	tlID := "tl-ev-" + item.ID
+	tlIdx := -1
+	for i, te := range payload.TimelineEntries {
+		if te.ID == tlID {
+			tlIdx = i
+			break
+		}
+	}
+	if item.PinToTimeline && strings.TrimSpace(item.EngagementID) != "" {
+		entry := core.NormalizeTimelineEntry(core.TimelineEntry{
+			ID:           tlID,
+			EngagementID: item.EngagementID,
+			Timestamp:    item.CapturedAt.UTC(),
+			Kind:         "note",
+			Title:        item.Title,
+			Details:      item.Command,
+			HostID:       item.HostID,
+			FindingID:    item.FindingID,
+			Auto:         true,
+		})
+		if tlIdx >= 0 {
+			payload.TimelineEntries[tlIdx] = entry
+		} else {
+			payload.TimelineEntries = append(payload.TimelineEntries, entry)
+		}
+	} else if tlIdx >= 0 && payload.TimelineEntries[tlIdx].Auto {
+		payload.TimelineEntries = append(payload.TimelineEntries[:tlIdx], payload.TimelineEntries[tlIdx+1:]...)
+	}
+
 	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
 		return err
 	}
@@ -6053,6 +6088,14 @@ func (a *App) DeleteEvidence(id string) error {
 		}
 	}
 	payload.Evidence = filtered
+	tlID := "tl-ev-" + id
+	filteredTL := make([]core.TimelineEntry, 0, len(payload.TimelineEntries))
+	for _, te := range payload.TimelineEntries {
+		if te.ID != tlID {
+			filteredTL = append(filteredTL, te)
+		}
+	}
+	payload.TimelineEntries = filteredTL
 	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
 		return err
 	}

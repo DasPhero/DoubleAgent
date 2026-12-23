@@ -115,6 +115,9 @@ type ReportEvidenceArtifact struct {
 	Title           string                `json:"title"`
 	Category        string                `json:"category"`
 	Type            EvidenceType          `json:"type"`
+	Command         string                `json:"command,omitempty"`
+	ContentFormat   EvidenceContentFormat `json:"contentFormat,omitempty"`
+	CodeLanguage    string                `json:"codeLanguage,omitempty"`
 	Severity        string                `json:"severity,omitempty"`
 	Source          string                `json:"source,omitempty"`
 	CapturedAt      string                `json:"capturedAt"` // Deterministic RFC3339 UTC
@@ -223,6 +226,9 @@ func toReportEvidenceArtifact(ev EvidenceItem) ReportEvidenceArtifact {
 		Title:           ev.Title,
 		Category:        ev.Category,
 		Type:            ev.Type,
+		Command:         strings.TrimSpace(ev.Command),
+		ContentFormat:   NormalizeEvidenceContentFormat(ev.ContentFormat, ev.Type),
+		CodeLanguage:    SanitizeCodeLanguage(ev.CodeLanguage),
 		Severity:        ev.Severity,
 		Source:          ev.Source,
 		CapturedAt:      ts,
@@ -459,41 +465,50 @@ func BuildCompiledReport(req ReportExportRequest, payload VaultPayload) (*Compil
 		totalCounts.add(f.Severity)
 		totalFindings++
 
-		// Gather attached reportable evidence (deduplicated per finding)
+		// Gather attached reportable evidence (deduplicated per finding),
+		// preserving the explicit Finding.EvidenceIDs order first for Steps-to-Reproduce.
 		attachedSet := make(map[string]EvidenceItem)
+		orderedList := make([]EvidenceItem, 0, len(f.EvidenceIDs))
 		for _, eid := range f.EvidenceIDs {
+			if _, already := attachedSet[eid]; already {
+				continue
+			}
 			if ev, ok := payloadEvidenceLookup(payload.Evidence, eid); ok {
 				if req.EngagementID != "" && ev.EngagementID != "" && ev.EngagementID != req.EngagementID {
 					continue
 				}
 				if ev.InReport || req.IncludeInternalEvidence {
 					attachedSet[ev.ID] = ev
+					orderedList = append(orderedList, ev)
 				}
 			}
 		}
+		var extraList []EvidenceItem
 		for _, ev := range payload.Evidence {
 			if ev.FindingID == f.ID {
+				if _, already := attachedSet[ev.ID]; already {
+					continue
+				}
 				if req.EngagementID != "" && ev.EngagementID != "" && ev.EngagementID != req.EngagementID {
 					continue
 				}
 				if ev.InReport || req.IncludeInternalEvidence {
 					attachedSet[ev.ID] = ev
+					extraList = append(extraList, ev)
 				}
 			}
 		}
-
-		attachedList := make([]EvidenceItem, 0, len(attachedSet))
-		for _, ev := range attachedSet {
-			attachedList = append(attachedList, ev)
+		sort.Slice(extraList, func(i, j int) bool {
+			if !extraList[i].CapturedAt.Equal(extraList[j].CapturedAt) {
+				return extraList[i].CapturedAt.Before(extraList[j].CapturedAt)
+			}
+			return extraList[i].ID < extraList[j].ID
+		})
+		attachedList := append(orderedList, extraList...)
+		for _, ev := range attachedList {
 			usedEvidenceIDs[ev.ID] = true
 			recordTime(ev.CapturedAt)
 		}
-		sort.Slice(attachedList, func(i, j int) bool {
-			if !attachedList[i].CapturedAt.Equal(attachedList[j].CapturedAt) {
-				return attachedList[i].CapturedAt.Before(attachedList[j].CapturedAt)
-			}
-			return attachedList[i].ID < attachedList[j].ID
-		})
 
 		artifacts := make([]ReportEvidenceArtifact, 0, len(attachedList))
 		for _, ev := range attachedList {

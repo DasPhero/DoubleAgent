@@ -114,30 +114,74 @@ func TestApp_ReportingSuiteAndRemoteDaemonParity_F18_F30_F49(t *testing.T) {
 		return res
 	}
 
-	// 1. Save valid PNG screenshot via RPC & promote to Finding
+	// 1. Save combined code+command+PNG evidence (pinned to timeline), prose evidence, and 3rd evidence across 2 hosts
 	pngB64 := makeReportingTestPNG()
 	callRPC("SaveEvidence", core.EvidenceItem{
 		ID:              "ev-png-1",
 		EngagementID:    "eng-rep-1",
+		HostID:          "host-a",
 		Category:        "Web",
 		Title:           "Admin Panel Exposed",
-		Type:            core.EvidenceTypeImage,
+		Type:            core.EvidenceTypeText,
+		Command:         "curl -s https://orion.local/admin",
+		ContentFormat:   core.EvidenceContentFormatCode,
+		CodeLanguage:    "bash",
+		Content:         "HTTP/1.1 200 OK\nOrion Admin Console",
+		Severity:        "medium",
 		ImageDataBase64: "data:image/png;base64," + pngB64,
 		ImageMimeType:   "image/png",
 		Caption:         "Unauthenticated /admin dashboard",
 		InReport:        true,
+		PinToTimeline:   true,
 	})
-	fRaw := callRPC("PromoteEvidenceToFinding", "ev-png-1", "")
+	callRPC("SaveEvidence", core.EvidenceItem{
+		ID:            "ev-prose-2",
+		EngagementID:  "eng-rep-1",
+		HostID:        "host-b",
+		Category:      "Web",
+		Title:         "Business Context Note",
+		Type:          core.EvidenceTypeText,
+		ContentFormat: core.EvidenceContentFormatProse,
+		Content:       "No MFA or session cookie was required from the internal subnet.",
+		Severity:      "high",
+		InReport:      true,
+	})
+	callRPC("SaveEvidence", core.EvidenceItem{
+		ID:            "ev-extra-3",
+		EngagementID:  "eng-rep-1",
+		HostID:        "host-b",
+		Category:      "Web",
+		Title:         "Follow-up Role Check",
+		Type:          core.EvidenceTypeText,
+		ContentFormat: core.EvidenceContentFormatCode,
+		Content:       "role=superadmin",
+		Severity:      "low",
+		InReport:      true,
+	})
+
+	// Multi-evidence bundle promotion: preserves order, derives highest severity & multi-host AffectedHosts
+	fRaw := callRPC("PromoteEvidencesToFinding", []string{"ev-png-1", "ev-prose-2"}, "")
 	var promoted core.FindingItem
 	if err := json.Unmarshal([]byte(fRaw), &promoted); err != nil || promoted.ID == "" {
-		t.Fatalf("PromoteEvidenceToFinding failed: %s (err=%v)", fRaw, err)
+		t.Fatalf("PromoteEvidencesToFinding failed: %s (err=%v)", fRaw, err)
+	}
+	if promoted.Severity != "high" || len(promoted.EvidenceIDs) != 2 || len(promoted.AffectedHosts) != 2 {
+		t.Fatalf("unexpected multi-evidence finding: sev=%s evs=%v hosts=%v", promoted.Severity, promoted.EvidenceIDs, promoted.AffectedHosts)
 	}
 
-	// 2. Verify auto-timeline recorded finding creation
+	// Attach a 3rd evidence item to the existing finding
+	attRaw := callRPC("AttachEvidencesToFinding", promoted.ID, []string{"ev-extra-3"})
+	var attached core.FindingItem
+	if err := json.Unmarshal([]byte(attRaw), &attached); err != nil || len(attached.EvidenceIDs) != 3 {
+		t.Fatalf("AttachEvidencesToFinding failed: %s (err=%v)", attRaw, err)
+	}
+	promoted = attached
+
+	// 2. Verify auto-timeline recorded pinned evidence capture + finding creation
 	tlRaw := callRPC("ListTimelineEntries", "eng-rep-1")
 	var tl []core.TimelineEntry
-	if err := json.Unmarshal([]byte(tlRaw), &tl); err != nil || len(tl) != 1 || !tl[0].Auto {
-		t.Fatalf("expected 1 auto timeline entry, got %s", tlRaw)
+	if err := json.Unmarshal([]byte(tlRaw), &tl); err != nil || len(tl) != 2 || !tl[0].Auto || !tl[1].Auto {
+		t.Fatalf("expected 2 auto timeline entries (pinned evidence + finding), got %s", tlRaw)
 	}
 
 	// 3. Add open cleanup item -> readiness not ready
@@ -199,6 +243,9 @@ func TestApp_ReportingSuiteAndRemoteDaemonParity_F18_F30_F49(t *testing.T) {
 		want string
 	}{
 		{"png data URI", "data:image/png;base64," + pngB64},
+		{"command bar", `curl -s https://orion.local/admin`},
+		{"code lang pill", `<span class="evidence-lang">BASH</span>`},
+		{"prose block", `<div class="evidence-prose">No MFA or session cookie was required from the internal subnet.</div>`},
 		{"CWE-306", "CWE-306"},
 		{"cleanup location", "/tmp/shell.php"},
 		{"engagement/draft name", "Orion Financial"},

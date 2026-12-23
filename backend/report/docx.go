@@ -1050,26 +1050,17 @@ func writeDocxEvidence(b *docxBuilder, idx int, hostLabel string, ev core.Report
 		{Text: ev.ContentSHA256, Mono: true},
 	})
 
-	if ev.Type == core.EvidenceTypeImage && strings.TrimSpace(ev.ImageDataBase64) != "" {
-		if raw, mime, err := decodeEvidenceImageBytes(ev); err == nil {
-			if b.writeImage(raw, mime, ev.ImageWidth, ev.ImageHeight, ev.Title, ev.Caption) {
-				if strings.TrimSpace(ev.Content) != "" {
-					b.writeParagraph(strings.TrimSpace(ev.Content), docxParaOpts{
-						Color:          "334155",
-						FontSizeHalfPt: 19,
-						SpaceAfter:     80,
-					})
-				}
-				return
-			}
-			b.writeParagraph("[Screenshot image format ("+mime+") cannot be embedded directly in Word; convert to PNG to embed.]", docxParaOpts{
-				Italic:         true,
-				Color:          "92400E",
-				FontSizeHalfPt: 18,
-				SpaceAfter:     80,
-			})
-			return
-		}
+	if cmd := strings.TrimSpace(ev.Command); cmd != "" {
+		b.writeParagraph("$ "+cmd, docxParaOpts{
+			Bold:            true,
+			FontFamily:      "Consolas",
+			FontSizeHalfPt:  17,
+			Color:           "0F172A",
+			ShadingFill:     "E2E8F0",
+			LeftBorderColor: "0369A1",
+			SpaceAfter:      40,
+			KeepNext:        true,
+		})
 	}
 
 	if ev.Table != nil && len(ev.Table.Headers) > 0 {
@@ -1084,15 +1075,46 @@ func writeDocxEvidence(b *docxBuilder, idx int, hostLabel string, ev core.Report
 			tRows = append(tRows, cells)
 		}
 		b.writeTable(ev.Table.Headers, tRows)
-		return
+	} else if trimmedContent := strings.TrimSpace(ev.Content); trimmedContent != "" {
+		format := core.NormalizeEvidenceContentFormat(ev.ContentFormat, ev.Type)
+		if format == core.EvidenceContentFormatProse {
+			b.writeParagraph(trimmedContent, docxParaOpts{
+				Color:          "1E293B",
+				FontSizeHalfPt: 20,
+				SpaceAfter:     80,
+			})
+		} else {
+			if lang := core.SanitizeCodeLanguage(ev.CodeLanguage); lang != "" {
+				b.writeParagraph(strings.ToUpper(lang), docxParaOpts{
+					Bold:           true,
+					FontFamily:     "Consolas",
+					FontSizeHalfPt: 14,
+					Color:          "0369A1",
+					SpaceAfter:     15,
+					KeepNext:       true,
+				})
+			}
+			b.writeParagraph(ev.Content, docxParaOpts{
+				FontFamily:      "Consolas",
+				FontSizeHalfPt:  17,
+				Color:           "0F172A",
+				ShadingFill:     "F1F5F9",
+				LeftBorderColor: "0284C7",
+				SpaceAfter:      80,
+			})
+		}
 	}
 
-	b.writeParagraph(ev.Content, docxParaOpts{
-		FontFamily:      "Consolas",
-		FontSizeHalfPt:  17,
-		Color:           "0F172A",
-		ShadingFill:     "F1F5F9",
-		LeftBorderColor: "0284C7",
-		SpaceAfter:      100,
-	})
+	if strings.TrimSpace(ev.ImageDataBase64) != "" {
+		if raw, mime, err := decodeEvidenceImageBytes(ev); err == nil {
+			if !b.writeImage(raw, mime, ev.ImageWidth, ev.ImageHeight, ev.Title, ev.Caption) {
+				b.writeParagraph("[Screenshot image format ("+mime+") cannot be embedded directly in Word; convert to PNG to embed.]", docxParaOpts{
+					Italic:         true,
+					Color:          "92400E",
+					FontSizeHalfPt: 18,
+					SpaceAfter:     80,
+				})
+			}
+		}
+	}
 }
