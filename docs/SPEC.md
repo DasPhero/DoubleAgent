@@ -20,11 +20,11 @@ DoubleAgent ist ein moderner, nativer SSH-Client für Entwickler, Admins und Pow
 - Native Performance als Ziel: schneller Start, wenig RAM pro Tab
 - Security by default: strikte Host-Key-Prüfung, moderne Algorithmen, Vault immer verschlüsselt
 - Pro Host zusammengeführt: Credentials, Keys, Notizen und Snippets an einem Ort
-- Komfort eingebaut: Tab-Gruppen nach Host, Command Palette, Snippets, Port-Forwarding, TOTP
+- Komfort eingebaut: Tab-Gruppen nach Host, Quick Connect im Launcher, Snippets, Port-Forwarding, TOTP
 
 **Leitprinzipien:**
 
-1. Keyboard first: alles über die Command Palette (Ctrl+K) erreichbar
+1. Direkter Zugriff: Inline Quick Connect im Launcher, Top-Bar-Menüs und konfigurierbare Shortcuts *(Command Palette `Ctrl+K` bewusst entfernt)*
 2. Sichere Defaults, Vault immer verschlüsselt, kein Account-Zwang, keine Telemetrie
 3. Häufige Handgriffe (verbinden, pivoten, Beweis sichern, Notiz anlegen) in höchstens zwei Schritten
 4. Lokal zuerst, Sync nur optional über einen Dateidienst
@@ -112,7 +112,7 @@ Jedes Feature hat ein prüfbares Akzeptanzkriterium; der Coding Agent darf ein F
 | ID | Feature | Phase | Akzeptanzkriterium |
 | --- | --- | --- | --- |
 | F-01 | Hosts und Gruppen | MVP | Host mit Adresse, Port, Identität; Gruppen vererben Port, User, Keepalive; Host-Wert überschreibt Gruppe |
-| F-02 | Command Palette / Quick Connect | MVP | Ctrl+K; Fuzzy-Suche über Name, Adresse, Tags; user@host:port direkt verbindbar |
+| F-02 | Quick Connect *(Command Palette entfernt)* | MVP | Command Palette (`Ctrl+K`) wurde entfernt; direktes `user@host:port` Quick Connect bleibt im Launcher erhalten |
 | F-03 | Verschlüsselter Vault | MVP | Alles Geheime verschlüsselt auf Platte; App startet gesperrt; Auto-Lock nach X Minuten |
 | F-04 | Keychain | MVP | Ed25519/RSA generieren; Import OpenSSH und PuTTY .ppk; Public Key per Klick kopieren |
 | F-05 | Agent-Integration | MVP | Anmeldung über Windows-OpenSSH-Agent und Pageant ohne Key im Vault |
@@ -196,7 +196,7 @@ Die gesamte Oberfläche ist auf Englisch. Das Layout folgt dem bewährten Termiu
 
 **Bedienung**
 
-- Command Palette (Ctrl+K) für alles: verbinden, Snippet/Kette starten, Tunnel öffnen, Beweis sichern, Einstellung ändern
+- Inline Quick Connect im Launcher sowie Top-Bar-Menüs & konfigurierbare Shortcuts *(Command Palette `Ctrl+K` entfernt)*
 - Split-Button "Neues Terminal" mit den drei Verzeichnis-Optionen (Default, aktuell, root im aktuellen)
 - Kontextmenü auf Terminalauswahl: "Save as credential", "Save as evidence", "New snippet from selection"
 - Alle Shortcuts konfigurierbar; Konflikte mit Terminal-Programmen (Ctrl+W, Ctrl+T) über ein Präfix lösbar

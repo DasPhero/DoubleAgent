@@ -1446,10 +1446,6 @@ export function ScanSyncConflictFiles() {
   return window['go']['main']['App']['ScanSyncConflictFiles']();
 }
 
-export function SearchCommandPalette(arg1) {
-  return window['go']['main']['App']['SearchCommandPalette'](arg1);
-}
-
 export function SearchNotes(arg1) {
   return window['go']['main']['App']['SearchNotes'](arg1);
 }

@@ -232,7 +232,7 @@ describe('SettingsView — Files & Templates Manager', () => {
         onTabChange={vi.fn()}
         globalSettings={{
           ...DEFAULT_SETTINGS,
-          keybindings: { command_palette: 'Ctrl+Shift+P' },
+          keybindings: { global_settings: 'Ctrl+Shift+P' },
           leaderKeyEnabled: true,
           leaderKey: 'Ctrl+A',
         }}

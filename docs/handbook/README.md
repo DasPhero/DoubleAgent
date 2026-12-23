@@ -94,7 +94,7 @@ Highlighting text in any terminal session displays four quick-save targets:
     - **Three Phase-Ordered Tool Menus**:
       - **`Terminals ▾`**: Local & Directory Shells, `Hardware Bus & UART Logic (F-23)` (Serial/UART/COM/Hardware buses), `Port Forwarding (-L, -R, -D)`, `Proxy Profiles (Jump, SOCKS5)`, `Raw TCP / Netcat (F-31)`, and `SFTP File Browser`.
       - **`Recon & Exploit ▾`**: `Nmap XML Recon Ingest (F-39)`, `Listener Manager (F-32)`, `Payload Generator // Shells (F-33)`, `File Transfer Helper // Staging (F-31)`, `Command Snippets & Variables`, and `Snippet Chains & Exploits (F-16)`.
-      - **`Intel & Keys ▾`**: `Command Palette` (`Ctrl+K`), `Host Notes & Docs`, `Session Logs & Recordings`, `TOTP Authenticator Generator`, and `Keychain & SSH Keys`.
+      - **`Intel & Keys ▾`**: `Host Notes & Docs`, `Session Logs & Recordings`, `TOTP Authenticator Generator`, and `Keychain & SSH Keys`.
     - **Settings Modal + Pin to Terminal**: Clicking **Settings** opens a modal overlay first, with a **`Pin to Terminal`** button in the modal header to dock Settings into a full workspace tab.
   - **Bottom-Left Vault Lock / Unlock Pill**: Click the **`Vault Unlocked`** / **`Vault Locked`** pill in the bottom-left status bar at any time to lock or unlock the encrypted vault.
   - **Left Activity Bar Split (`OPS` vs. `HOST`)**:
@@ -371,7 +371,6 @@ Highlighting text in any terminal session displays four quick-save targets:
       - `"` &rarr; Split Active Pane Horizontally
       - `%` &rarr; Split Active Pane Vertically
       - `x` &rarr; Close Active Pane or Tab
-      - `k` &rarr; Open Command Palette & Quick Connect
       - `s` &rarr; Open Command Snippets Manager
       - `t` &rarr; Open Port Forwarding & Tunnels
       - `j` &rarr; Open Proxy Profiles
@@ -414,8 +413,6 @@ Highlighting text in any terminal session displays four quick-save targets:
     - Auto-populates detected built-in context parameters with live session details.
     - Real-time command preview dynamically updates syntax substitutions as you type.
     - Options to **Copy to Clipboard** or **⚡ Run in Terminal** directly piping to SSH, local PTYs, or serial consoles.
-  - **Command Palette & Search Integration**:
-    - Search and run snippets directly from `Ctrl+K` Command Palette.
 - **TOTP Authenticator Generator & Terminal 2FA Prompt Injection (`F-20`)**:
   - **Encrypted Vault Storage & Security Boundary (Threat Model Line 155)**:
     - Two-factor authentication (TOTP) secret seeds live strictly inside the encrypted Go vault and are never exported in cleartext to frontend summaries or browser memory.
@@ -525,8 +522,6 @@ Highlighting text in any terminal session displays four quick-save targets:
   - **Dedicated Notes Manager & In-Session Host Notes Drawer**:
     - Open the full **Host Notes & Documentation** manager from **Tools ▾ → Host Notes & Docs**, the sidebar **Notes (F-17)** button, or the **`📝`** icon on any host card. Supports **Edit**, **Split**, and **Preview** modes with a formatting toolbar.
     - While connected to a host session, click **`📝 Notes`** in the terminal pane header to slide out the collapsible right-hand **Host Notes Drawer** for quick viewing, task check-off, and editing alongside your live terminal.
-  - **Full-Text Search (`Ctrl+K`)**:
-    - Search across all note titles and Markdown bodies inside the Notes Manager or directly from the **`Ctrl+K` Command Palette**.
 - **TOTP Authenticator Generator & 2FA Injection (`F-20`)**:
   - Manage RFC 6238 TOTP 2FA authenticators inside the encrypted Vault via **Tools ▾ → TOTP Authenticator Generator**.
   - Paste `otpauth://totp/...` URIs or enter Base32 secrets manually, view live 30-second countdown wheels, copy 6/8-digit tokens, or click **`🔐 2FA / TOTP`** in the terminal toolbar to inject the active host's 2FA code directly into the remote PTY prompt without exposing the seed to the frontend.
@@ -651,10 +646,6 @@ Highlighting text in any terminal session displays four quick-save targets:
   - Automatically imports `Host`, `HostName`, `User`, `Port`, `IdentityFile`, and `ProxyJump`, and displays clear warnings for any unsupported directives.
 - **One-Click Password Injection into Active Terminal Sessions**:
   - While connected to an SSH terminal session, click **Inject Password** in the terminal toolbar to have the Go backend write the stored password directly into the remote PTY (`stdin`) for `sudo` / `su` prompts without ever exposing the password to the frontend.
-- **Command Palette & Quick Connect (`M1-2` — `F-02`)**:
-  - Press **`Ctrl+K`** (or click **Command Palette (`Ctrl+K`)** in the top bar) from anywhere in the workspace.
-  - **Fuzzy Search**: Type fragments or subsequences of a host's **Name** (e.g. `pw01` for `prod-web-01`), **IP/Hostname**, or **Tags** (e.g. `nginx`) and press `Enter` (or click the result) to connect immediately.
-  - **Direct `user@host:port` Quick Connect**: Type `user@host:port`, `user@host`, `host:port`, or `ssh -p 2222 user@host` into the Command Palette to connect to an ad-hoc SSH target directly.
 - **Hosts & Groups Management with Inheritance (`M1-1` — `F-01`)**:
   - Once unlocked, use the left **Hosts & Groups** sidebar:
     - Click **+ Group** to create hierarchical folders with default **Port**, **Username**, and **Keepalive** settings.

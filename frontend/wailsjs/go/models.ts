@@ -1501,156 +1501,6 @@ export namespace core {
 		    return a;
 		}
 	}
-	export class QuickConnectTarget {
-	    user: string;
-	    address: string;
-	    port: number;
-	    display: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new QuickConnectTarget(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.user = source["user"];
-	        this.address = source["address"];
-	        this.port = source["port"];
-	        this.display = source["display"];
-	    }
-	}
-	export class HostSummary {
-	    id: string;
-	    label: string;
-	    address: string;
-	    effectivePort: number;
-	    effectiveUser: string;
-	    initialDir?: string;
-	    keepaliveSecs: number;
-	    groupId: string;
-	    identityId: string;
-	    tags: string[];
-	    jumpChain: string[];
-	    proxyProfileId?: string;
-	    proxyCommand?: string;
-	    color: string;
-	    favorite: boolean;
-	    sessionLogging: boolean;
-	    engagementId?: string;
-	    fqdn?: string;
-	    domain?: string;
-	    secondaryIps?: string[];
-	    os?: string;
-	    role?: string;
-	    roles?: string[];
-	    compromiseStatus?: string;
-	    zoneId?: string;
-	    summaryNote?: string;
-	    assetOnly?: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new HostSummary(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.label = source["label"];
-	        this.address = source["address"];
-	        this.effectivePort = source["effectivePort"];
-	        this.effectiveUser = source["effectiveUser"];
-	        this.initialDir = source["initialDir"];
-	        this.keepaliveSecs = source["keepaliveSecs"];
-	        this.groupId = source["groupId"];
-	        this.identityId = source["identityId"];
-	        this.tags = source["tags"];
-	        this.jumpChain = source["jumpChain"];
-	        this.proxyProfileId = source["proxyProfileId"];
-	        this.proxyCommand = source["proxyCommand"];
-	        this.color = source["color"];
-	        this.favorite = source["favorite"];
-	        this.sessionLogging = source["sessionLogging"];
-	        this.engagementId = source["engagementId"];
-	        this.fqdn = source["fqdn"];
-	        this.domain = source["domain"];
-	        this.secondaryIps = source["secondaryIps"];
-	        this.os = source["os"];
-	        this.role = source["role"];
-	        this.roles = source["roles"];
-	        this.compromiseStatus = source["compromiseStatus"];
-	        this.zoneId = source["zoneId"];
-	        this.summaryNote = source["summaryNote"];
-	        this.assetOnly = source["assetOnly"];
-	    }
-	}
-	export class HostSearchResult {
-	    host: HostSummary;
-	    score: number;
-	    matchedFields: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new HostSearchResult(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.host = this.convertValues(source["host"], HostSummary);
-	        this.score = source["score"];
-	        this.matchedFields = source["matchedFields"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class CommandPaletteResponse {
-	    query: string;
-	    hostResults: HostSearchResult[];
-	    quickConnect?: QuickConnectTarget;
-	
-	    static createFrom(source: any = {}) {
-	        return new CommandPaletteResponse(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.query = source["query"];
-	        this.hostResults = this.convertValues(source["hostResults"], HostSearchResult);
-	        this.quickConnect = this.convertValues(source["quickConnect"], QuickConnectTarget);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class TerminalSize {
 	    cols: number;
 	    rows: number;
@@ -4083,8 +3933,70 @@ export namespace core {
 	    }
 	}
 	
+	export class HostSummary {
+	    id: string;
+	    label: string;
+	    address: string;
+	    effectivePort: number;
+	    effectiveUser: string;
+	    initialDir?: string;
+	    keepaliveSecs: number;
+	    groupId: string;
+	    identityId: string;
+	    tags: string[];
+	    jumpChain: string[];
+	    proxyProfileId?: string;
+	    proxyCommand?: string;
+	    color: string;
+	    favorite: boolean;
+	    sessionLogging: boolean;
+	    engagementId?: string;
+	    fqdn?: string;
+	    domain?: string;
+	    secondaryIps?: string[];
+	    os?: string;
+	    role?: string;
+	    roles?: string[];
+	    compromiseStatus?: string;
+	    zoneId?: string;
+	    summaryNote?: string;
+	    assetOnly?: boolean;
 	
+	    static createFrom(source: any = {}) {
+	        return new HostSummary(source);
+	    }
 	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.address = source["address"];
+	        this.effectivePort = source["effectivePort"];
+	        this.effectiveUser = source["effectiveUser"];
+	        this.initialDir = source["initialDir"];
+	        this.keepaliveSecs = source["keepaliveSecs"];
+	        this.groupId = source["groupId"];
+	        this.identityId = source["identityId"];
+	        this.tags = source["tags"];
+	        this.jumpChain = source["jumpChain"];
+	        this.proxyProfileId = source["proxyProfileId"];
+	        this.proxyCommand = source["proxyCommand"];
+	        this.color = source["color"];
+	        this.favorite = source["favorite"];
+	        this.sessionLogging = source["sessionLogging"];
+	        this.engagementId = source["engagementId"];
+	        this.fqdn = source["fqdn"];
+	        this.domain = source["domain"];
+	        this.secondaryIps = source["secondaryIps"];
+	        this.os = source["os"];
+	        this.role = source["role"];
+	        this.roles = source["roles"];
+	        this.compromiseStatus = source["compromiseStatus"];
+	        this.zoneId = source["zoneId"];
+	        this.summaryNote = source["summaryNote"];
+	        this.assetOnly = source["assetOnly"];
+	    }
+	}
 	export class HostedFileEntry {
 	    name: string;
 	    relPath: string;
@@ -5758,7 +5670,6 @@ export namespace core {
 	        this.dutyPct = source["dutyPct"];
 	    }
 	}
-	
 	export class QuickForwardResult {
 	    tunnelId: string;
 	    ruleId?: string;

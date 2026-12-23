@@ -4,10 +4,9 @@ Report Studio is DoubleAgent's full-workspace tab for turning raw pentest eviden
 
 ## Opening Report Studio & Quick Capture
 
-- **Quick Capture anywhere (`Ctrl+Shift+E` or Command Palette):** opens the slim evidence capture modal even without selecting terminal text—paste a `Ctrl+V` screenshot, type a command/observation, adjust the timestamp, redact sensitive text or pixels, and hit Save.
+- **Quick Capture anywhere (`Ctrl+Shift+E`):** opens the slim evidence capture modal even without selecting terminal text—paste a `Ctrl+V` screenshot, type a command/observation, adjust the timestamp, redact sensitive text or pixels, and hit Save.
 - **Terminal right-click (`Save as Evidence`):** auto-fills the selected text, session host, timestamp, and extracts shell commands from Unix/PowerShell/CMD prompts into the **Command** field.
 - **Top bar:** `Engagement ▾ → Quick Capture Evidence` or `Engagement ▾ → Report Studio (Full Workspace)`
-- **Command Palette (`Ctrl+K`):** search for `evidence`, `capture`, `report`, `studio`, `screenshot`, `timeline`, `cleanup`, `cvss`, or `docx`
 - **From Evidence Vault modal:** click **Open Report Studio** in the tab bar
 
 ## Evidence-First Workflow (5 Stages)

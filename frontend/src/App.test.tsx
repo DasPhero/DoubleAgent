@@ -41,49 +41,6 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     expect(screen.getByText('production')).toBeInTheDocument();
   });
 
-  it('opens Command Palette via Ctrl+K, performs fuzzy search over Name/Address/Tags, and supports user@host:port Quick Connect (F-02)', () => {
-    render(<App />);
-
-    // Add a host with tags
-    fireEvent.click(screen.getByRole('button', { name: /\+ Host/i }));
-    fireEvent.change(screen.getByLabelText('Host Label'), { target: { value: 'prod-web-01' } });
-    fireEvent.change(screen.getByLabelText('Host IP or Hostname'), {
-      target: { value: '10.99.1.50' },
-    });
-    fireEvent.change(screen.getByLabelText('Host Tags'), {
-      target: { value: 'nginx, frontend' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Save Host/i }));
-
-    // Press Ctrl+K to open Command Palette (F-02)
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    expect(screen.getByRole('dialog', { name: 'Command Palette' })).toBeInTheDocument();
-
-    const paletteInput = screen.getByLabelText('Command Palette Input');
-
-    // Fuzzy search by subsequence in Name ("pw01" -> "prod-web-01")
-    fireEvent.change(paletteInput, { target: { value: 'pw01' } });
-    expect(screen.getByText('#nginx')).toBeInTheDocument();
-
-    // Search by Tag ("frontend")
-    fireEvent.change(paletteInput, { target: { value: 'frontend' } });
-    expect(screen.getByText('#frontend')).toBeInTheDocument();
-
-    // Type user@host:port Quick Connect target
-    fireEvent.change(paletteInput, { target: { value: 'admin@192.168.50.10:2222' } });
-    const qcButton = screen.getByRole('button', {
-      name: /Quick Connect admin@192.168.50.10:2222/i,
-    });
-    expect(qcButton).toBeInTheDocument();
-
-    // Trigger Quick Connect
-    fireEvent.click(qcButton);
-    expect(screen.queryByRole('dialog', { name: 'Command Palette' })).not.toBeInTheDocument();
-    expect((screen.getByLabelText('Host Address') as HTMLInputElement).value).toBe('192.168.50.10');
-    expect((screen.getByLabelText('Port') as HTMLInputElement).value).toBe('2222');
-    expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('admin');
-  });
-
   it('manages Keychain generation/import/copy public key (F-04), Agent auth (F-05), and imports ssh_config with unknown directive warnings (F-22)', () => {
     render(<App />);
 
@@ -282,13 +239,14 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     expect(terminalsMenuBtn).toBeInTheDocument();
     expect(intelMenuBtn).toBeInTheDocument();
 
-    // Open Intel & Keys dropdown and trigger Command Palette
+    // Open Intel & Keys dropdown and verify expected entries (without Command Palette)
     fireEvent.click(intelMenuBtn);
-    expect(screen.getByRole('menu', { name: 'Intel and Keys Menu' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Command Palette/i }));
-    expect(screen.getByRole('dialog', { name: 'Command Palette' })).toBeInTheDocument();
+    const intelMenu = screen.getByRole('menu', { name: 'Intel and Keys Menu' });
+    expect(intelMenu).toBeInTheDocument();
+    expect(within(intelMenu).getByRole('menuitem', { name: /Host Notes & Docs/i })).toBeInTheDocument();
+    expect(within(intelMenu).getByRole('menuitem', { name: /Keychain & SSH Keys/i })).toBeInTheDocument();
+    expect(within(intelMenu).queryByRole('menuitem', { name: /Command Palette/i })).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Command Palette' })).not.toBeInTheDocument();
 
     // 2. Create a Host with explicit Color Coding (F-09)
     fireEvent.click(screen.getByRole('button', { name: /\+ Host/i }));
@@ -925,13 +883,13 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     try {
       render(<App />);
 
-      // 1. Verify modal backdrop click closes Command Palette
-      fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-      const paletteBackdrop = screen.getByRole('dialog', { name: 'Command Palette' });
-      expect(paletteBackdrop).toBeInTheDocument();
+      // 1. Verify modal backdrop click closes Global Settings
+      fireEvent.keyDown(window, { key: ',', ctrlKey: true });
+      const settingsBackdrop = screen.getByRole('dialog', { name: 'Global Settings' });
+      expect(settingsBackdrop).toBeInTheDocument();
       // Click on backdrop outer element
-      fireEvent.click(paletteBackdrop);
-      expect(screen.queryByRole('dialog', { name: 'Command Palette' })).not.toBeInTheDocument();
+      fireEvent.click(settingsBackdrop);
+      expect(screen.queryByRole('dialog', { name: 'Global Settings' })).not.toBeInTheDocument();
 
       // 2. Open Global Settings (Ctrl+,), test tabs: Appearance, Vault Security, Shortcuts
       fireEvent.keyDown(window, { key: ',', ctrlKey: true });
@@ -1381,7 +1339,7 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       expect(screen.getByLabelText(/Leader Timeout/i)).toBeInTheDocument();
 
       // 3. Test Interactive Key Rebinding with Conflict Detection
-      // Click Rebind on "Command Palette & Quick Connect"
+      // Click Rebind on "Global Settings"
       const rebindButtons = screen.getAllByRole('button', { name: /Rebind/i });
       fireEvent.click(rebindButtons[0]);
 
@@ -1399,7 +1357,7 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       // Reset that binding back to default
       const resetBtn = screen.getByRole('button', { name: /^Reset$/i });
       fireEvent.click(resetBtn);
-      expect(screen.getByText('Ctrl+K')).toBeInTheDocument();
+      expect(screen.getByText('Ctrl+,')).toBeInTheDocument();
 
       // 4. Test Adding a Custom Shortcut bound to a Command Snippet
       const addCustomBtn = screen.getByRole('button', { name: /\+ Add Custom Shortcut/i });
@@ -1679,7 +1637,7 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     }
   });
 
-  it('manages Host Notes with folders, subpages, safe markdown rendering, host drawer, and Command Palette search (F-17)', async () => {
+  it('manages Host Notes with folders, subpages, safe markdown rendering, and host drawer (F-17)', async () => {
     render(<App initialLocked={false} />);
 
     // 1. Add a host so we can link notes to it and test the Host Notes Drawer
@@ -1755,20 +1713,12 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     fireEvent.click(closeNotesSplitBtn);
     expect(screen.queryByLabelText(/Notes Pane Notes: Core Router/i)).toBeNull();
 
-    // 6. Search Notes via Command Palette (Ctrl+K)
+    // 6. Re-open full Notes Manager from Intel & Keys menu
     fireEvent.click(screen.getByRole('button', { name: /Intel & Keys/i }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Command Palette/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Host Notes & Docs/i }));
 
-    const paletteInput = screen.getByLabelText('Command Palette Input');
-    fireEvent.change(paletteInput, { target: { value: 'AS65001' } });
-
-    expect(await screen.findByText(/Notes & Documentation/i)).toBeInTheDocument();
-    const noteResultBtn = screen.getByRole('button', { name: /BGP Runbook/i });
-    fireEvent.click(noteResultBtn);
-
-    // Clicking the Command Palette result opens NotesView focused on BGP Runbook
     expect(await screen.findByRole('dialog', { name: 'Host Notes & Documentation' })).toBeInTheDocument();
-    expect(screen.getByDisplayValue('BGP Runbook')).toBeInTheDocument();
+    expect(await screen.findByText('BGP Runbook')).toBeInTheDocument();
   }, 15000);
 
   it('manages Session Logging per host and per session with timestamped transcripts and password-echo redaction (F-21)', async () => {

@@ -9,7 +9,6 @@ The **Web Spider & Wordlist Harvester** provides a built-in, pure-Go breadth-fir
 ## Opening the View
 
 - Top navigation: **Recon & Exploit ▾ → Web Spider & Wordlist Harvester** (badge: `CRAWL`)
-- Command Palette (`Ctrl+K`): search `spider`, `crawl`, `crawler`, `wordlist`, `harvester`, `cewl`, `username`, or `email`
 
 If an **Engagement (`F-36`)** is active with a target IP or default domain, click **`TARGET`** in the control bar to populate `START URL` in one click.
 

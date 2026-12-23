@@ -1,7 +1,6 @@
 export type ShortcutCategory = 'navigation' | 'terminal' | 'sessions' | 'tools';
 
 export type ShortcutActionId =
-  | 'command_palette'
   | 'global_settings'
   | 'toggle_sidebar'
   | 'new_tab'
@@ -55,14 +54,6 @@ export interface CustomShortcutItem {
 
 export const SYSTEM_SHORTCUTS: ShortcutDefinition[] = [
   // Navigation & Tabs
-  {
-    actionId: 'command_palette',
-    label: 'Command Palette & Quick Connect',
-    description: 'Open fuzzy finder for hosts, snippets, tunnels, and actions',
-    category: 'navigation',
-    defaultKey: 'Ctrl+K',
-    leaderKey: 'k',
-  },
   {
     actionId: 'global_settings',
     label: 'Global Settings',
@@ -337,7 +328,7 @@ export const SYSTEM_SHORTCUTS: ShortcutDefinition[] = [
 
 /**
  * Normalizes a KeyboardEvent into a standard shortcut string representation.
- * Example: 'Ctrl+K', 'Ctrl+Shift+P', 'Alt+ArrowRight'.
+ * Example: 'Ctrl+,', 'Ctrl+Shift+P', 'Alt+ArrowRight'.
  * Returns empty string if only modifier keys were pressed.
  */
 export function normalizeKeyboardShortcut(e: KeyboardEvent): string {

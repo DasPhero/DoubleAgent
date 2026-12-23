@@ -9,7 +9,6 @@ The **Web Recon & Fuzzer View** provides a built-in, pure-Go active web discover
 ## Opening the View
 
 - Top navigation: **Recon & Exploit ▾ → Web Recon & Fuzzer (Subdir/DNS/VHost)**
-- Command Palette (`Ctrl+K`): search `web recon`, `fuzzer`, `ffuf`, `subdir`, `subdomain`, or `vhost`
 
 If an **Engagement (`F-36`)** is active with a target IP or default domain, click **`TARGET`** in the control bar to populate the current mode's target fields in one click.
 

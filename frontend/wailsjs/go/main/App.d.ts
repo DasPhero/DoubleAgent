@@ -725,8 +725,6 @@ export function ScanNmapXML(arg1:string):Promise<core.NmapScanResult>;
 
 export function ScanSyncConflictFiles():Promise<Array<string>>;
 
-export function SearchCommandPalette(arg1:string):Promise<core.CommandPaletteResponse>;
-
 export function SearchNotes(arg1:string):Promise<Array<core.NoteSearchResult>>;
 
 export function SelectDirectoryDialog(arg1:string):Promise<string>;
