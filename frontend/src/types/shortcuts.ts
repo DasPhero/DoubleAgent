@@ -32,6 +32,7 @@ export type ShortcutActionId =
   | 'open_totp'
   | 'open_proxy_profiles'
   | 'open_sftp'
+  | 'quick_capture_evidence'
   | 'lock_vault'
   | 'toggle_broadcast';
 
@@ -315,6 +316,14 @@ export const SYSTEM_SHORTCUTS: ShortcutDefinition[] = [
     category: 'tools',
     defaultKey: 'Alt+K',
     leaderKey: 'a',
+  },
+  {
+    actionId: 'quick_capture_evidence',
+    label: 'Quick Capture Evidence',
+    description: 'Open quick evidence capture modal for screenshots, commands, code output, or prose notes',
+    category: 'tools',
+    defaultKey: 'Ctrl+Shift+E',
+    leaderKey: 'E',
   },
   {
     actionId: 'lock_vault',

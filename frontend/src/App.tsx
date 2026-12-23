@@ -66,6 +66,7 @@ import { NetworkMapView } from './components/NetworkMapView';
 import { ApiTesterView } from './components/ApiTesterView';
 import { WebReconView } from './components/WebReconView';
 import { WebSpiderView } from './components/WebSpiderView';
+import { ReportStudioView } from './components/ReportStudioView';
 import { HexRunnerView } from './components/HexRunnerView';
 import { CyberdeckView } from './components/CyberdeckView';
 import type {
@@ -411,7 +412,7 @@ export interface TabItem {
   viaAgentLabel?: string;
   rootNode: WorkspaceNode;
   activePaneId: string;
-  tabType?: 'terminal' | 'sftp' | 'settings' | 'notes' | 'network-map' | 'editor' | 'winrm' | 'route-health' | 'api-tester' | 'hex-runner' | 'cyberdeck' | 'web-recon' | 'web-spider';
+  tabType?: 'terminal' | 'sftp' | 'settings' | 'notes' | 'network-map' | 'editor' | 'winrm' | 'route-health' | 'api-tester' | 'hex-runner' | 'cyberdeck' | 'web-recon' | 'web-spider' | 'report-studio';
   sftpSessionId?: string;
   notesHostId?: string;
   notesInitialNoteId?: string | null;
@@ -755,6 +756,7 @@ export function dockablePaneForToolTab(
     case 'api-tester':
     case 'web-recon':
     case 'web-spider':
+    case 'report-studio':
     case 'hex-runner':
     case 'cyberdeck':
     case 'sftp':
@@ -3231,6 +3233,35 @@ export function App({
           id: paneId,
           sessionId: `web-spider-${seq}`,
           title: 'Web Spider & Wordlist Harvester',
+        },
+        activePaneId: paneId,
+      };
+      setActiveTabId(tabId);
+      return [...prev, newTab];
+    });
+  }, []);
+
+  const openReportStudioTab = useCallback((): void => {
+    setTabs((prev) => {
+      const existingTab = prev.find((t) => t.tabType === 'report-studio');
+      if (existingTab) {
+        setActiveTabId(existingTab.id);
+        return prev;
+      }
+      tabCounterRef.current += 1;
+      const seq = tabCounterRef.current;
+      const tabId = `report-studio-tab-${seq}`;
+      const paneId = `report-studio-pane-${seq}-1`;
+      const newTab: TabItem = {
+        id: tabId,
+        title: 'Report Studio',
+        color: '#06b6d4',
+        tabType: 'report-studio',
+        rootNode: {
+          type: 'pane',
+          id: paneId,
+          sessionId: `report-studio-${seq}`,
+          title: 'Report Studio',
         },
         activePaneId: paneId,
       };
@@ -7367,6 +7398,7 @@ export function App({
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'web-recon' ||
       activeTab.tabType === 'web-spider' ||
+      activeTab.tabType === 'report-studio' ||
       activeTab.tabType === 'hex-runner' ||
       activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
@@ -8081,6 +8113,7 @@ export function App({
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'web-recon' ||
       activeTab.tabType === 'web-spider' ||
+      activeTab.tabType === 'report-studio' ||
       activeTab.tabType === 'hex-runner' ||
       activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
@@ -8175,6 +8208,7 @@ export function App({
         activeTab.tabType === 'api-tester' ||
         activeTab.tabType === 'web-recon' ||
         activeTab.tabType === 'web-spider' ||
+        activeTab.tabType === 'report-studio' ||
         activeTab.tabType === 'hex-runner' ||
         activeTab.tabType === 'cyberdeck'
       ) {
@@ -8302,6 +8336,7 @@ export function App({
       activeTab.tabType === 'api-tester' ||
       activeTab.tabType === 'web-recon' ||
       activeTab.tabType === 'web-spider' ||
+      activeTab.tabType === 'report-studio' ||
       activeTab.tabType === 'hex-runner' ||
       activeTab.tabType === 'cyberdeck' ||
       activeTab.tabType === 'editor'
@@ -10600,6 +10635,13 @@ export function App({
           openSftpTab(activePane.sessionId, activePane.title, activeTab?.hostId);
         }
         break;
+      case 'quick_capture_evidence':
+        setSaveSelectionEvidenceModal({
+          isOpen: true,
+          selectedText: '',
+          hostId: activeTab?.hostId,
+        });
+        break;
       case 'open_keychain':
         setShowKeychainModal(true);
         break;
@@ -11827,6 +11869,8 @@ export function App({
                   {renderDropdownRow('eng-scope', 'Target Scope & Hub', undefined, () => setShowEngagementHubModal(true))}
                   {renderDropdownRow('cred-store', 'Credential Pool & Spray Lists', undefined, () => setShowCredStoreModal(true))}
                   {renderDropdownRow('evidence-vault', 'Evidence Vault & Findings', undefined, () => setShowEvidenceModal(true), false, false, 'JSON')}
+                  {renderDropdownRow('quick-capture-evidence', 'Quick Capture Evidence', undefined, () => setSaveSelectionEvidenceModal({ isOpen: true, selectedText: '', hostId: activeTab?.hostId }), false, false, 'CTRL+SHIFT+E')}
+                  {renderDropdownRow('report-studio', 'Report Studio (Full Workspace)', undefined, () => openReportStudioTab(), false, false, 'REPORT')}
                   <div className="nav-dropdown-divider" />
                   <div className="tools-sub-header">Engagement Archive (.daeng)</div>
                   {renderDropdownRow('eng-export', 'Export .daeng Package', undefined, () => {
@@ -15412,6 +15456,7 @@ export function App({
               activeTab.tabType !== 'api-tester' &&
               activeTab.tabType !== 'web-recon' &&
               activeTab.tabType !== 'web-spider' &&
+              activeTab.tabType !== 'report-studio' &&
               activeTab.tabType !== 'hex-runner' &&
               activeTab.tabType !== 'cyberdeck' &&
               activeTab.tabType !== 'editor' && (
@@ -16045,6 +16090,22 @@ export function App({
                           });
                         }}
                         onClose={() => void handleCloseTab(tab.id)}
+                      />
+                    ) : tab.tabType === 'report-studio' ? (
+                      <ReportStudioView
+                        hosts={vaultSummary.hosts.map((h) => ({
+                          id: h.id,
+                          label: h.label,
+                          address: h.address,
+                        }))}
+                        activeHostId={activeTargetHost?.id || activeTab?.hostId}
+                        onOpenFileManager={() => {
+                          setSettingsActiveTab('files');
+                          setShowGlobalSettingsModal(true);
+                        }}
+                        onVaultChanged={() => {
+                          void refreshVaultState();
+                        }}
                       />
                     ) : tab.tabType === 'hex-runner' ? (
                       <HexRunnerView
@@ -17042,6 +17103,85 @@ export function App({
                       </div>
                       <div className="palette-tags">
                         <span className="kbd-badge">Open View <CyberIcon name="return" size={14} /></span>
+                      </div>
+                    </button>
+                  );
+                })()}
+
+                {(() => {
+                  const q = paletteQuery.toLowerCase();
+                  const showReportStudio =
+                    !q ||
+                    'report'.includes(q) ||
+                    'studio'.includes(q) ||
+                    'finding'.includes(q) ||
+                    'evidence'.includes(q) ||
+                    'screenshot'.includes(q) ||
+                    'redact'.includes(q) ||
+                    'timeline'.includes(q) ||
+                    'cleanup'.includes(q) ||
+                    'docx'.includes(q) ||
+                    'cvss'.includes(q) ||
+                    'pdf'.includes(q);
+                  if (!showReportStudio) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="palette-item"
+                      onClick={() => {
+                        setShowCommandPalette(false);
+                        setPaletteQuery('');
+                        openReportStudioTab();
+                      }}
+                    >
+                      <div className="palette-item-main">
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <CyberIcon name="file" size={14} />
+                          <span>Report Studio</span>
+                        </strong>
+                        <span>Evidence inbox, findings builder, CVSS v3.1/v4.0, screenshot paste &amp; redaction, auto-draft narrative, timeline, cleanup ledger &amp; DOCX/HTML/MD export</span>
+                      </div>
+                      <div className="palette-tags">
+                        <span className="kbd-badge">Open View <CyberIcon name="return" size={14} /></span>
+                      </div>
+                    </button>
+                  );
+                })()}
+
+                {(() => {
+                  const q = paletteQuery.toLowerCase();
+                  const showQuickCapture =
+                    !q ||
+                    'evidence'.includes(q) ||
+                    'capture'.includes(q) ||
+                    'screenshot'.includes(q) ||
+                    'quick'.includes(q) ||
+                    'proof'.includes(q) ||
+                    'log'.includes(q);
+                  if (!showQuickCapture) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="palette-item"
+                      onClick={() => {
+                        setShowCommandPalette(false);
+                        setPaletteQuery('');
+                        setSaveSelectionEvidenceModal({
+                          isOpen: true,
+                          selectedText: '',
+                          hostId: activeTab?.hostId,
+                        });
+                      }}
+                    >
+                      <div className="palette-item-main">
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                          <CyberIcon name="shield" size={14} />
+                          <span>Quick Capture Evidence</span>
+                        </strong>
+                        <span>Capture command, code output or free-text observation, timestamp, and Ctrl+V screenshot with redaction into the Evidence Inbox</span>
+                      </div>
+                      <div className="palette-tags">
+                        <span className="kbd-badge">Ctrl+Shift+E</span>
                       </div>
                     </button>
                   );
@@ -19473,6 +19613,10 @@ export function App({
             setShowEvidenceModal(false);
             setSettingsActiveTab('files');
             setShowGlobalSettingsModal(true);
+          }}
+          onOpenReportStudio={() => {
+            setShowEvidenceModal(false);
+            openReportStudioTab();
           }}
         />
       )}

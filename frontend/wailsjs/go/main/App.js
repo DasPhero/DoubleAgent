@@ -30,6 +30,10 @@ export function AssignHostToEngagement(arg1, arg2) {
   return window['go']['main']['App']['AssignHostToEngagement'](arg1, arg2);
 }
 
+export function AttachEvidencesToFinding(arg1, arg2) {
+  return window['go']['main']['App']['AttachEvidencesToFinding'](arg1, arg2);
+}
+
 export function AttachRemoteDaemonSSH(arg1) {
   return window['go']['main']['App']['AttachRemoteDaemonSSH'](arg1);
 }
@@ -40,6 +44,10 @@ export function AttachRemoteDaemonTLS(arg1) {
 
 export function AutoDetectSerial(arg1) {
   return window['go']['main']['App']['AutoDetectSerial'](arg1);
+}
+
+export function AutoDraftReportNarrative(arg1, arg2) {
+  return window['go']['main']['App']['AutoDraftReportNarrative'](arg1, arg2);
 }
 
 export function AutoTrimCyberdeckCapture(arg1) {
@@ -72,6 +80,14 @@ export function BuildPivotCommands(arg1, arg2) {
 
 export function BuildWinrmCLICommand(arg1) {
   return window['go']['main']['App']['BuildWinrmCLICommand'](arg1);
+}
+
+export function CalculateCVSSv31(arg1) {
+  return window['go']['main']['App']['CalculateCVSSv31'](arg1);
+}
+
+export function CalculateCVSSv40(arg1) {
+  return window['go']['main']['App']['CalculateCVSSv40'](arg1);
 }
 
 export function CancelApiExecution(arg1) {
@@ -172,6 +188,10 @@ export function DeleteApiEnvironment(arg1) {
 
 export function DeleteApiRequest(arg1) {
   return window['go']['main']['App']['DeleteApiRequest'](arg1);
+}
+
+export function DeleteCleanupItem(arg1) {
+  return window['go']['main']['App']['DeleteCleanupItem'](arg1);
 }
 
 export function DeleteCredential(arg1) {
@@ -278,6 +298,10 @@ export function DeleteSnippetFromFile(arg1) {
   return window['go']['main']['App']['DeleteSnippetFromFile'](arg1);
 }
 
+export function DeleteTimelineEntry(arg1) {
+  return window['go']['main']['App']['DeleteTimelineEntry'](arg1);
+}
+
 export function DeleteTopologyEdge(arg1) {
   return window['go']['main']['App']['DeleteTopologyEdge'](arg1);
 }
@@ -376,6 +400,10 @@ export function EncodeCyberdeckMessage(arg1) {
 
 export function EncodeCyberdeckWiegand(arg1, arg2, arg3) {
   return window['go']['main']['App']['EncodeCyberdeckWiegand'](arg1, arg2, arg3);
+}
+
+export function EvaluateReportReadiness(arg1) {
+  return window['go']['main']['App']['EvaluateReportReadiness'](arg1);
 }
 
 export function ExecuteApiAiChat(arg1) {
@@ -634,6 +662,10 @@ export function GetRemoteEditContent(arg1) {
   return window['go']['main']['App']['GetRemoteEditContent'](arg1);
 }
 
+export function GetReportDraft(arg1) {
+  return window['go']['main']['App']['GetReportDraft'](arg1);
+}
+
 export function GetSdrStatus() {
   return window['go']['main']['App']['GetSdrStatus']();
 }
@@ -826,6 +858,10 @@ export function ListApiRoutes() {
   return window['go']['main']['App']['ListApiRoutes']();
 }
 
+export function ListCleanupItems(arg1) {
+  return window['go']['main']['App']['ListCleanupItems'](arg1);
+}
+
 export function ListCredentials(arg1, arg2) {
   return window['go']['main']['App']['ListCredentials'](arg1, arg2);
 }
@@ -966,6 +1002,10 @@ export function ListSnippetsFromFile() {
   return window['go']['main']['App']['ListSnippetsFromFile']();
 }
 
+export function ListTimelineEntries(arg1) {
+  return window['go']['main']['App']['ListTimelineEntries'](arg1);
+}
+
 export function ListTotpRecords() {
   return window['go']['main']['App']['ListTotpRecords']();
 }
@@ -1068,6 +1108,14 @@ export function PreviewHexPayload(arg1) {
 
 export function PromoteEngagementToMultiTarget(arg1) {
   return window['go']['main']['App']['PromoteEngagementToMultiTarget'](arg1);
+}
+
+export function PromoteEvidenceToFinding(arg1, arg2) {
+  return window['go']['main']['App']['PromoteEvidenceToFinding'](arg1, arg2);
+}
+
+export function PromoteEvidencesToFinding(arg1, arg2) {
+  return window['go']['main']['App']['PromoteEvidencesToFinding'](arg1, arg2);
 }
 
 export function QuickStartLocalForward(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
@@ -1226,6 +1274,10 @@ export function SaveApiRequest(arg1) {
   return window['go']['main']['App']['SaveApiRequest'](arg1);
 }
 
+export function SaveCleanupItem(arg1) {
+  return window['go']['main']['App']['SaveCleanupItem'](arg1);
+}
+
 export function SaveCredential(arg1) {
   return window['go']['main']['App']['SaveCredential'](arg1);
 }
@@ -1310,6 +1362,10 @@ export function SaveRemoteEditContentWithSudo(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveRemoteEditContentWithSudo'](arg1, arg2, arg3);
 }
 
+export function SaveReportDraft(arg1) {
+  return window['go']['main']['App']['SaveReportDraft'](arg1);
+}
+
 export function SaveReportFileDialog(arg1, arg2) {
   return window['go']['main']['App']['SaveReportFileDialog'](arg1, arg2);
 }
@@ -1336,6 +1392,10 @@ export function SaveSnippetToFile(arg1) {
 
 export function SaveSpiderHarvestAsWordlist(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['SaveSpiderHarvestAsWordlist'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function SaveTimelineEntry(arg1) {
+  return window['go']['main']['App']['SaveTimelineEntry'](arg1);
 }
 
 export function SaveTopologyEdge(arg1) {

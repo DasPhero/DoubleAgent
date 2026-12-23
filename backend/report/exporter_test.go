@@ -7,6 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/xml"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -424,5 +427,344 @@ func TestF30ReportTemplatePopulatesMarkdownHTMLAndDOCX(t *testing.T) {
 	}
 	if strings.Contains(docXML, "[AUTHOR NOTE — REPLACE BEFORE PDF EXPORT]") || strings.Contains(docXML, "[AUTHOR NOTE: Insert Assessor Name") {
 		t.Fatalf("docx should replace report-level [AUTHOR NOTE placeholders when ReportTemplate is supplied")
+	}
+}
+
+func TestExporter_ScreenshotsDraftCvss4TimelineCleanup_F18_F30(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 64, 32))
+	img.Set(1, 1, color.RGBA{0, 240, 255, 255})
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	pngBytes := pngBuf.Bytes()
+	pngB64 := base64.StdEncoding.EncodeToString(pngBytes)
+
+	payload := buildF30TestPayload(false)
+	now := time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
+
+	// Upgrade finding with CVSS v4.0, CWE, Verification, References
+	payload.Findings[1].CWE = "CWE-522"
+	payload.Findings[1].CVSS = "9.3"
+	payload.Findings[1].CVSSVersion = "4.0"
+	payload.Findings[1].CVSSVector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+	payload.Findings[1].RemediationVerify = "Get-ADUser -Filter {ServicePrincipalName -ne '$null'}"
+	payload.Findings[1].RemediationEffort = "low"
+	payload.Findings[1].References = []string{"https://attack.mitre.org/techniques/T1558/003/"}
+
+	// Add screenshot evidence + malicious SVG attempt
+	payload.Evidence = append(payload.Evidence, core.EvidenceItem{
+		ID:              "ev-shot-1",
+		EngagementID:    "eng-1",
+		FindingID:       "f-crit",
+		HostID:          "h-dc",
+		Category:        "Active Directory",
+		Title:           "SPN Ticket Capture",
+		Type:            core.EvidenceTypeImage,
+		ImageDataBase64: pngB64,
+		ImageMimeType:   "image/png",
+		ImageWidth:      64,
+		ImageHeight:     32,
+		Caption:         "Kerberoast ticket proof on DC01",
+		Source:          "screenshot_paste",
+		CapturedAt:      now,
+		InReport:        true,
+	})
+	payload.Findings[1].EvidenceIDs = append(payload.Findings[1].EvidenceIDs, "ev-shot-1")
+
+	payload.Evidence = append(payload.Evidence, core.EvidenceItem{
+		ID:              "ev-bad-svg",
+		EngagementID:    "eng-1",
+		FindingID:       "f-crit",
+		HostID:          "h-dc",
+		Category:        "Web",
+		Title:           "Bad SVG",
+		Type:            core.EvidenceTypeImage,
+		ImageDataBase64: base64.StdEncoding.EncodeToString([]byte(`<svg onload="alert(1)"></svg>`)),
+		ImageMimeType:   "image/svg+xml",
+		InReport:        true,
+		CapturedAt:      now,
+	})
+
+	draft := core.ReportDraft{
+		ID:                   "draft-eng-1",
+		EngagementID:         "eng-1",
+		Title:                "Custom Client Security Deliverable",
+		ClientName:           "ACME Global",
+		Author:               "Lead Assessor",
+		AssessmentType:       "assumed-breach",
+		OverallRiskRating:    "CRITICAL",
+		ExecutiveSummary:     "Plain language executive summary.",
+		BusinessImpact:       "Full domain credential exposure risk.",
+		ScopeNotes:           "10.10.0.0/16 internal AD",
+		OutOfScopeNotes:      "10.10.99.0/24 mainframe",
+		ConclusionText:       "Prioritize gMSA migration immediately.",
+		IncludeTimeline:      true,
+		IncludeCleanupLedger: true,
+		UpdatedAt:            now,
+	}
+	payload.TimelineEntries = []core.TimelineEntry{
+		{ID: "tl-1", EngagementID: "eng-1", Timestamp: now, Kind: "finding", Title: "Logged Kerberoasting", HostID: "h-dc"},
+	}
+	payload.CleanupItems = []core.CleanupItem{
+		{ID: "cl-1", EngagementID: "eng-1", HostID: "h-dc", Category: "file", Location: "/tmp/k.kirbi", Description: "Ticket cache", RevertCommand: "rm -f /tmp/k.kirbi", Status: "reverted", CreatedAt: now, RevertedAt: now},
+	}
+
+	req := core.ReportExportRequest{
+		EngagementID:            "eng-1",
+		Format:                  core.ReportFormatDOCX,
+		ReportDraft:             &draft,
+		IncludePortFindings:     true,
+		IncludeUnlinkedEvidence: true,
+		IncludeTimeline:         true,
+		IncludeCleanupLedger:    true,
+	}
+
+	// 1. DOCX embedding + determinism + valid XML
+	d1, err := report.CompileAndExport(req, payload)
+	if err != nil {
+		t.Fatalf("docx export 1: %v", err)
+	}
+	d2, err := report.CompileAndExport(req, payload)
+	if err != nil {
+		t.Fatalf("docx export 2: %v", err)
+	}
+	if d1.ContentSHA256 != d2.ContentSHA256 {
+		t.Fatalf("docx with embedded image not deterministic: %s vs %s", d1.ContentSHA256, d2.ContentSHA256)
+	}
+	rawZip, err := base64.StdEncoding.DecodeString(d1.ContentBase64)
+	if err != nil {
+		t.Fatalf("decode docx: %v", err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(rawZip), int64(len(rawZip)))
+	if err != nil {
+		t.Fatalf("zip reader: %v", err)
+	}
+	zipFiles := make(map[string][]byte)
+	for _, zf := range zr.File {
+		rc, _ := zf.Open()
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		zipFiles[zf.Name] = b
+	}
+	media, ok := zipFiles["word/media/image1.png"]
+	if !ok || !bytes.Equal(media, pngBytes) {
+		t.Fatalf("expected word/media/image1.png matching original PNG bytes")
+	}
+	for _, xmlPart := range []string{"[Content_Types].xml", "_rels/.rels", "word/_rels/document.xml.rels", "word/styles.xml", "word/document.xml"} {
+		var tmp any
+		if err := xml.Unmarshal(zipFiles[xmlPart], &tmp); err != nil {
+			t.Fatalf("invalid XML in %s: %v", xmlPart, err)
+		}
+	}
+	docXML := string(zipFiles["word/document.xml"])
+	for _, want := range []string{
+		"<w:drawing>", "CWE-522", "CVSS v4.0", "9.3", "Plain language executive summary.",
+		"Kerberoast ticket proof on DC01", "Logged Kerberoasting", "/tmp/k.kirbi", "REVERTED",
+		"10.10.99.0/24 mainframe",
+	} {
+		if !strings.Contains(docXML, want) {
+			t.Fatalf("docx missing %q", want)
+		}
+	}
+
+	// 2. HTML5 embedded PNG allowed, SVG rejected
+	htmlReq := req
+	htmlReq.Format = core.ReportFormatHTML
+	htmlRes, err := report.CompileAndExport(htmlReq, payload)
+	if err != nil {
+		t.Fatalf("html export: %v", err)
+	}
+	if !strings.Contains(htmlRes.Content, "data:image/png;base64,"+pngB64) {
+		t.Fatalf("html missing embedded PNG data URI")
+	}
+	if strings.Contains(htmlRes.Content, "image/svg+xml") || strings.Contains(htmlRes.Content, "<svg") {
+		t.Fatalf("SVG image payload must never be emitted into HTML report")
+	}
+	if !strings.Contains(htmlRes.Content, "CWE-522") || !strings.Contains(htmlRes.Content, "CVSS v4.0") || !strings.Contains(htmlRes.Content, "Logged Kerberoasting") {
+		t.Fatalf("html missing CWE/CVSS v4.0/timeline sections")
+	}
+
+	// 3. Markdown writes sibling assets/ PNG file
+	mdDir := t.TempDir()
+	mdReq := req
+	mdReq.Format = core.ReportFormatMarkdown
+	mdReq.OutputDir = mdDir
+	mdRes, err := report.CompileAndExport(mdReq, payload)
+	if err != nil {
+		t.Fatalf("markdown export: %v", err)
+	}
+	if !strings.Contains(mdRes.Content, "![Kerberoast ticket proof on DC01](assets/ev-shot-1.png)") {
+		t.Fatalf("markdown missing asset link:\n%s", mdRes.Content)
+	}
+	assetBytes, err := os.ReadFile(filepath.Join(mdDir, "assets", "ev-shot-1.png"))
+	if err != nil || !bytes.Equal(assetBytes, pngBytes) {
+		t.Fatalf("expected sibling assets/ev-shot-1.png matching PNG bytes, err=%v", err)
+	}
+	sum := sha256.Sum256(assetBytes)
+	if !strings.Contains(mdRes.Content, hex.EncodeToString(sum[:])) {
+		t.Fatalf("markdown missing raw screenshot SHA-256 provenance digest")
+	}
+}
+
+func TestExporter_CommandCodeVsProseCombinedImageAndOrder_F18_F30(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 32, 20))
+	img.Set(2, 2, color.RGBA{255, 100, 0, 255})
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	pngBytes := pngBuf.Bytes()
+	pngB64 := base64.StdEncoding.EncodeToString(pngBytes)
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+
+	payload := core.VaultPayload{
+		Engagements: []core.Engagement{{ID: "eng-e1", Name: "Evidence-First Lab"}},
+		Hosts:       []core.HostRecord{{ID: "h-1", Label: "APP01", Address: "10.0.0.10"}},
+		Evidence: []core.EvidenceItem{
+			{
+				ID:            "ev-prose",
+				EngagementID:  "eng-e1",
+				FindingID:     "f-1",
+				HostID:        "h-1",
+				Category:      "Web",
+				Title:         "Observation Note",
+				Type:          core.EvidenceTypeText,
+				ContentFormat: core.EvidenceContentFormatProse,
+				Content:       "The password reset endpoint exposes user emails in HTTP 404 responses.",
+				CapturedAt:    now,
+				InReport:      true,
+			},
+			{
+				ID:              "ev-combo",
+				EngagementID:    "eng-e1",
+				FindingID:       "f-1",
+				HostID:          "h-1",
+				Category:        "Web",
+				Title:           "Command Proof With Screenshot",
+				Type:            core.EvidenceTypeText,
+				Command:         "curl -s https://app.local/admin",
+				ContentFormat:   core.EvidenceContentFormatCode,
+				CodeLanguage:    "bash",
+				Content:         "HTTP/1.1 200 OK\nAdmin Dashboard",
+				ImageDataBase64: pngB64,
+				ImageMimeType:   "image/png",
+				ImageWidth:      32,
+				ImageHeight:     20,
+				Caption:         "Admin screen reached unauthenticated",
+				CapturedAt:      now.Add(time.Minute),
+				InReport:        true,
+			},
+		},
+		Findings: []core.FindingItem{
+			{
+				ID:           "f-1",
+				EngagementID: "eng-e1",
+				HostID:       "h-1",
+				Title:        "Unauthenticated Admin Panel",
+				Category:     "Web",
+				Severity:     "high",
+				Status:       core.FindingStatusConfirmed,
+				Description:  "Admin panel lacks auth.",
+				// Deliberately put ev-combo BEFORE ev-prose even though ev-prose was captured earlier.
+				EvidenceIDs: []string{"ev-combo", "ev-prose"},
+				CreatedAt:   now,
+				UpdatedAt:   now,
+			},
+		},
+	}
+
+	// 1. Markdown: order + command + bash fence + prose without fence + combined asset file
+	mdDir := t.TempDir()
+	mdRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-e1",
+		Format:       core.ReportFormatMarkdown,
+		OutputDir:    mdDir,
+	}, payload)
+	if err != nil {
+		t.Fatalf("markdown export: %v", err)
+	}
+	idxCombo := strings.Index(mdRes.Content, "Command Proof With Screenshot")
+	idxProse := strings.Index(mdRes.Content, "Observation Note")
+	if idxCombo < 0 || idxProse < 0 || idxCombo > idxProse {
+		t.Fatalf("expected ev-combo before ev-prose in markdown (combo=%d prose=%d)", idxCombo, idxProse)
+	}
+	for _, want := range []string{
+		"- **Command:** `curl -s https://app.local/admin`",
+		"```bash\nHTTP/1.1 200 OK",
+		"The password reset endpoint exposes user emails in HTTP 404 responses.",
+		"![Admin screen reached unauthenticated](assets/ev-combo.png)",
+	} {
+		if !strings.Contains(mdRes.Content, want) {
+			t.Fatalf("markdown missing %q:\n%s", want, mdRes.Content)
+		}
+	}
+	if strings.Contains(mdRes.Content, "```text\nThe password reset endpoint") {
+		t.Fatalf("prose evidence must not be wrapped in code fence")
+	}
+	if assetBytes, err := os.ReadFile(filepath.Join(mdDir, "assets", "ev-combo.png")); err != nil || !bytes.Equal(assetBytes, pngBytes) {
+		t.Fatalf("expected sibling assets/ev-combo.png for combined text+image evidence, err=%v", err)
+	}
+
+	// 2. HTML5: command bar, bash pill, prose div (no <pre>), embedded PNG
+	htmlRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-e1",
+		Format:       core.ReportFormatHTML,
+	}, payload)
+	if err != nil {
+		t.Fatalf("html export: %v", err)
+	}
+	for _, want := range []string{
+		`<div class="evidence-cmd">`,
+		`curl -s https://app.local/admin`,
+		`<span class="evidence-lang">BASH</span>`,
+		`<div class="evidence-prose">The password reset endpoint exposes user emails in HTTP 404 responses.</div>`,
+		`src="data:image/png;base64,` + pngB64 + `"`,
+	} {
+		if !strings.Contains(htmlRes.Content, want) {
+			t.Fatalf("html missing %q", want)
+		}
+	}
+	if strings.Contains(htmlRes.Content, `<pre>The password reset endpoint`) {
+		t.Fatalf("prose evidence must not render inside <pre> in HTML")
+	}
+
+	// 3. DOCX: command box, Consolas code, normal prose paragraph, DrawingML image for combined item
+	docxRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-e1",
+		Format:       core.ReportFormatDOCX,
+	}, payload)
+	if err != nil {
+		t.Fatalf("docx export: %v", err)
+	}
+	rawZip, err := base64.StdEncoding.DecodeString(docxRes.ContentBase64)
+	if err != nil {
+		t.Fatalf("decode docx: %v", err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(rawZip), int64(len(rawZip)))
+	if err != nil {
+		t.Fatalf("zip reader: %v", err)
+	}
+	var docXML string
+	var gotMedia []byte
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		if f.Name == "word/document.xml" {
+			docXML = string(b)
+		}
+		if f.Name == "word/media/image1.png" {
+			gotMedia = b
+		}
+	}
+	if !bytes.Equal(gotMedia, pngBytes) {
+		t.Fatalf("expected word/media/image1.png for combined text+image evidence")
+	}
+	if !strings.Contains(docXML, "$ curl -s https://app.local/admin") || !strings.Contains(docXML, "<w:drawing>") {
+		t.Fatalf("docx missing command header or embedded drawing")
+	}
+	if strings.Index(docXML, "Command Proof With Screenshot") > strings.Index(docXML, "Observation Note") {
+		t.Fatalf("docx did not preserve Finding.EvidenceIDs order")
 	}
 }

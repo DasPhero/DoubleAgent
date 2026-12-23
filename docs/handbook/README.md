@@ -29,6 +29,9 @@ Highlighting text in any terminal session displays four quick-save targets:
 
 ## Current Capabilities (`M0`, `M1-1`, `M1-2`, `M1-3`, `F-08`, `F-10`, `F-12`, `F-13`, `F-14`, `F-15`, `F-16`, `F-17`, `F-18`, `F-19`, `F-20`, `F-21`, `F-23`, `F-24`, `F-26`, `F-27`, `F-28`, `F-29`, `F-30`, `F-31`, `F-32`, `F-33`, `F-36`, `F-37`, `F-38`, `F-39`, `F-40`, `F-41`, `F-49`, & `F-50`)
 
+- **Report Studio & Smooth Pentest Reporting (`F-18`, `F-30`)** *(Full walkthrough: [F30-REPORT-STUDIO-GUIDE.md](F30-REPORT-STUDIO-GUIDE.md) · Technical architecture: [F30-REPORT-STUDIO-ARCHITECTURE.md](../tech/F30-REPORT-STUDIO-ARCHITECTURE.md))*:
+  - Full-workspace 5-stage tab (`Engagement ▾ → Report Studio` or `Ctrl+K`) with Preflight Readiness audit (`0–100`), deterministic offline Auto-Draft narrative, CWE & CVSS v3.1/v4.0 calculators, screenshot `Ctrl+V` paste + permanent HTML5 canvas redaction, 1-click Evidence → Finding promotion, Engagement Timeline & Cleanup Verification Ledger, and deterministic `.docx` (embedded PNG/JPG/GIF images), HTML5 / Print-to-PDF, and Markdown (+ sibling `assets/`) exports.
+
 - **Cyberdeck — Signal & Hardware Ops (`F-50`)** *(Full walkthrough: [F50-CYBERDECK-GUIDE.md](F50-CYBERDECK-GUIDE.md) · Technical architecture: [F50-CYBERDECK-ARCHITECTURE.md](../tech/F50-CYBERDECK-ARCHITECTURE.md))*:
   - Open via **Recon & Exploit ▾ → Cyberdeck // Signal & Hardware Ops** or `Ctrl+K` (`cyberdeck` / `quickhack` / `signal`).
   - **Open `DA-BRIDGE v1` Serial Protocol:** Connect an ESP32, ESP32-C6, ESP8266, or RP2040 board running `firmware/da-deck/` over USB-Serial (or select **SIMULATE** to test workflows offline without hardware attached). Works both locally and transparently over **`F-49` Remote Daemon Mode**.

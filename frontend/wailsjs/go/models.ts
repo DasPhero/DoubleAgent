@@ -1237,6 +1237,56 @@ export namespace core {
 	        this.summary = source["summary"];
 	    }
 	}
+	export class CleanupItem {
+	    id: string;
+	    engagementId: string;
+	    hostId?: string;
+	    category: string;
+	    location: string;
+	    description: string;
+	    revertCommand?: string;
+	    status: string;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    revertedAt?: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new CleanupItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.engagementId = source["engagementId"];
+	        this.hostId = source["hostId"];
+	        this.category = source["category"];
+	        this.location = source["location"];
+	        this.description = source["description"];
+	        this.revertCommand = source["revertCommand"];
+	        this.status = source["status"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.revertedAt = this.convertValues(source["revertedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CollectorConfig {
 	    autoStartNoUsbMs: number;
 	    subGhzEnabled: boolean;
@@ -1720,6 +1770,84 @@ export namespace core {
 		    return a;
 		}
 	}
+	export class CvssScoreResult {
+	    version: string;
+	    score: number;
+	    vector: string;
+	    severity: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CvssScoreResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.score = source["score"];
+	        this.vector = source["vector"];
+	        this.severity = source["severity"];
+	    }
+	}
+	export class CvssV31Input {
+	    av: string;
+	    ac: string;
+	    pr: string;
+	    ui: string;
+	    s: string;
+	    c: string;
+	    i: string;
+	    a: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CvssV31Input(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.av = source["av"];
+	        this.ac = source["ac"];
+	        this.pr = source["pr"];
+	        this.ui = source["ui"];
+	        this.s = source["s"];
+	        this.c = source["c"];
+	        this.i = source["i"];
+	        this.a = source["a"];
+	    }
+	}
+	export class CvssV40Input {
+	    av: string;
+	    ac: string;
+	    at: string;
+	    pr: string;
+	    ui: string;
+	    vc: string;
+	    vi: string;
+	    va: string;
+	    sc: string;
+	    si: string;
+	    sa: string;
+	    e?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CvssV40Input(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.av = source["av"];
+	        this.ac = source["ac"];
+	        this.at = source["at"];
+	        this.pr = source["pr"];
+	        this.ui = source["ui"];
+	        this.vc = source["vc"];
+	        this.vi = source["vi"];
+	        this.va = source["va"];
+	        this.sc = source["sc"];
+	        this.si = source["si"];
+	        this.sa = source["sa"];
+	        this.e = source["e"];
+	    }
+	}
 	export class DaemonSshTargetSummary {
 	    kind: string;
 	    id: string;
@@ -2092,6 +2220,122 @@ export namespace core {
 		}
 	}
 	
+	export class TimelineEntry {
+	    id: string;
+	    engagementId: string;
+	    // Go type: time
+	    timestamp: any;
+	    kind: string;
+	    title: string;
+	    details?: string;
+	    hostId?: string;
+	    findingId?: string;
+	    auto?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TimelineEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.engagementId = source["engagementId"];
+	        this.timestamp = this.convertValues(source["timestamp"], null);
+	        this.kind = source["kind"];
+	        this.title = source["title"];
+	        this.details = source["details"];
+	        this.hostId = source["hostId"];
+	        this.findingId = source["findingId"];
+	        this.auto = source["auto"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ReportDraft {
+	    id: string;
+	    engagementId: string;
+	    templateId?: string;
+	    title?: string;
+	    clientName?: string;
+	    author?: string;
+	    classification?: string;
+	    assessmentType?: string;
+	    overallRiskRating?: string;
+	    executiveSummary?: string;
+	    businessImpact?: string;
+	    methodologyText?: string;
+	    scopeNotes?: string;
+	    outOfScopeNotes?: string;
+	    attackNarrative?: string;
+	    limitationsText?: string;
+	    conclusionText?: string;
+	    includeTimeline?: boolean;
+	    includeCleanupLedger?: boolean;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReportDraft(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.engagementId = source["engagementId"];
+	        this.templateId = source["templateId"];
+	        this.title = source["title"];
+	        this.clientName = source["clientName"];
+	        this.author = source["author"];
+	        this.classification = source["classification"];
+	        this.assessmentType = source["assessmentType"];
+	        this.overallRiskRating = source["overallRiskRating"];
+	        this.executiveSummary = source["executiveSummary"];
+	        this.businessImpact = source["businessImpact"];
+	        this.methodologyText = source["methodologyText"];
+	        this.scopeNotes = source["scopeNotes"];
+	        this.outOfScopeNotes = source["outOfScopeNotes"];
+	        this.attackNarrative = source["attackNarrative"];
+	        this.limitationsText = source["limitationsText"];
+	        this.conclusionText = source["conclusionText"];
+	        this.includeTimeline = source["includeTimeline"];
+	        this.includeCleanupLedger = source["includeCleanupLedger"];
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class TopologyNodePosition {
 	    x: number;
 	    y: number;
@@ -2511,10 +2755,16 @@ export namespace core {
 	    description: string;
 	    impact?: string;
 	    remediation?: string;
+	    remediationVerify?: string;
+	    remediationEffort?: string;
 	    cve?: string;
+	    cwe?: string;
 	    cvss?: string;
+	    cvssVersion?: string;
 	    cvssVector?: string;
 	    mitreAttack?: string;
+	    references?: string[];
+	    order?: number;
 	    evidenceIds?: string[];
 	    noteIds?: string[];
 	    // Go type: time
@@ -2540,10 +2790,16 @@ export namespace core {
 	        this.description = source["description"];
 	        this.impact = source["impact"];
 	        this.remediation = source["remediation"];
+	        this.remediationVerify = source["remediationVerify"];
+	        this.remediationEffort = source["remediationEffort"];
 	        this.cve = source["cve"];
+	        this.cwe = source["cwe"];
 	        this.cvss = source["cvss"];
+	        this.cvssVersion = source["cvssVersion"];
 	        this.cvssVector = source["cvssVector"];
 	        this.mitreAttack = source["mitreAttack"];
+	        this.references = source["references"];
+	        this.order = source["order"];
 	        this.evidenceIds = source["evidenceIds"];
 	        this.noteIds = source["noteIds"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
@@ -2576,13 +2832,22 @@ export namespace core {
 	    category: string;
 	    title: string;
 	    type: string;
+	    command?: string;
+	    contentFormat?: string;
+	    codeLanguage?: string;
 	    content: string;
+	    imageDataBase64?: string;
+	    imageMimeType?: string;
+	    imageWidth?: number;
+	    imageHeight?: number;
+	    caption?: string;
 	    hostId?: string;
 	    severity?: string;
 	    // Go type: time
 	    capturedAt: any;
 	    source?: string;
 	    inReport: boolean;
+	    pinToTimeline?: boolean;
 	    tags?: string[];
 	
 	    static createFrom(source: any = {}) {
@@ -2597,12 +2862,21 @@ export namespace core {
 	        this.category = source["category"];
 	        this.title = source["title"];
 	        this.type = source["type"];
+	        this.command = source["command"];
+	        this.contentFormat = source["contentFormat"];
+	        this.codeLanguage = source["codeLanguage"];
 	        this.content = source["content"];
+	        this.imageDataBase64 = source["imageDataBase64"];
+	        this.imageMimeType = source["imageMimeType"];
+	        this.imageWidth = source["imageWidth"];
+	        this.imageHeight = source["imageHeight"];
+	        this.caption = source["caption"];
 	        this.hostId = source["hostId"];
 	        this.severity = source["severity"];
 	        this.capturedAt = this.convertValues(source["capturedAt"], null);
 	        this.source = source["source"];
 	        this.inReport = source["inReport"];
+	        this.pinToTimeline = source["pinToTimeline"];
 	        this.tags = source["tags"];
 	    }
 	
@@ -2878,6 +3152,9 @@ export namespace core {
 	    topologyZones?: TopologyZone[];
 	    topologyEdges?: TopologyEdge[];
 	    topologyLayouts?: TopologyLayout[];
+	    reportDrafts?: ReportDraft[];
+	    timelineEntries?: TimelineEntry[];
+	    cleanupItems?: CleanupItem[];
 	
 	    static createFrom(source: any = {}) {
 	        return new EngagementPackage(source);
@@ -2910,6 +3187,9 @@ export namespace core {
 	        this.topologyZones = this.convertValues(source["topologyZones"], TopologyZone);
 	        this.topologyEdges = this.convertValues(source["topologyEdges"], TopologyEdge);
 	        this.topologyLayouts = this.convertValues(source["topologyLayouts"], TopologyLayout);
+	        this.reportDrafts = this.convertValues(source["reportDrafts"], ReportDraft);
+	        this.timelineEntries = this.convertValues(source["timelineEntries"], TimelineEntry);
+	        this.cleanupItems = this.convertValues(source["cleanupItems"], CleanupItem);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -5921,6 +6201,7 @@ export namespace core {
 		    return a;
 		}
 	}
+	
 	export class ReportTemplate {
 	    id: string;
 	    name: string;
@@ -5963,11 +6244,14 @@ export namespace core {
 	    format: string;
 	    templateId?: string;
 	    reportTemplate?: ReportTemplate;
+	    reportDraft?: ReportDraft;
 	    splitByHost?: boolean;
 	    includeInternalEvidence?: boolean;
 	    includePortFindings: boolean;
 	    includeUnlinkedEvidence: boolean;
 	    includeLinkedNotes: boolean;
+	    includeTimeline?: boolean;
+	    includeCleanupLedger?: boolean;
 	    outputDir?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -5981,11 +6265,14 @@ export namespace core {
 	        this.format = source["format"];
 	        this.templateId = source["templateId"];
 	        this.reportTemplate = this.convertValues(source["reportTemplate"], ReportTemplate);
+	        this.reportDraft = this.convertValues(source["reportDraft"], ReportDraft);
 	        this.splitByHost = source["splitByHost"];
 	        this.includeInternalEvidence = source["includeInternalEvidence"];
 	        this.includePortFindings = source["includePortFindings"];
 	        this.includeUnlinkedEvidence = source["includeUnlinkedEvidence"];
 	        this.includeLinkedNotes = source["includeLinkedNotes"];
+	        this.includeTimeline = source["includeTimeline"];
+	        this.includeCleanupLedger = source["includeCleanupLedger"];
 	        this.outputDir = source["outputDir"];
 	    }
 	
@@ -6057,6 +6344,80 @@ export namespace core {
 	        this.hostCount = source["hostCount"];
 	        this.internalExcluded = source["internalExcluded"];
 	        this.writtenFiles = this.convertValues(source["writtenFiles"], ReportWrittenFile);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ReportReadinessIssue {
+	    id: string;
+	    severity: string;
+	    category: string;
+	    title: string;
+	    detail: string;
+	    targetType?: string;
+	    targetId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ReportReadinessIssue(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.severity = source["severity"];
+	        this.category = source["category"];
+	        this.title = source["title"];
+	        this.detail = source["detail"];
+	        this.targetType = source["targetType"];
+	        this.targetId = source["targetId"];
+	    }
+	}
+	export class ReportReadinessReport {
+	    score: number;
+	    ready: boolean;
+	    errorCount: number;
+	    warningCount: number;
+	    infoCount: number;
+	    openCleanup: number;
+	    draftFindings: number;
+	    totalFindings: number;
+	    totalEvidence: number;
+	    unlinkedEvidenceCount: number;
+	    issues: ReportReadinessIssue[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ReportReadinessReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.score = source["score"];
+	        this.ready = source["ready"];
+	        this.errorCount = source["errorCount"];
+	        this.warningCount = source["warningCount"];
+	        this.infoCount = source["infoCount"];
+	        this.openCleanup = source["openCleanup"];
+	        this.draftFindings = source["draftFindings"];
+	        this.totalFindings = source["totalFindings"];
+	        this.totalEvidence = source["totalEvidence"];
+	        this.unlinkedEvidenceCount = source["unlinkedEvidenceCount"];
+	        this.issues = this.convertValues(source["issues"], ReportReadinessIssue);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -7472,6 +7833,7 @@ export namespace core {
 		    return a;
 		}
 	}
+	
 	
 	
 	
