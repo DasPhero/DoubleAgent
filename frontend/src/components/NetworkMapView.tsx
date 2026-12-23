@@ -4,6 +4,7 @@ import ReactFlow, {
   Background,
   BackgroundVariant,
   type Connection,
+  ConnectionMode,
   Controls,
   type Edge,
   Handle,
@@ -11,6 +12,7 @@ import ReactFlow, {
   MiniMap,
   type Node,
   type NodeProps,
+  type OnConnectStartParams,
   PanOnScrollMode,
   Position,
   type ReactFlowInstance,
@@ -111,6 +113,11 @@ function getTopologyBindings(): WailsTopologyBindings | undefined {
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '0.0.0.0']);
 const DEFAULT_EDGE_OPTIONS = { zIndex: 5 };
+const CONNECTION_LINE_STYLE: React.CSSProperties = {
+  stroke: '#ffaa00',
+  strokeWidth: 2.4,
+  strokeDasharray: '6,4',
+};
 
 export function isTunnelMatchingHost(
   tun: ForwardTunnelStatus,
@@ -207,7 +214,12 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data,
       style={data.color || data.groupColor ? { borderColor: data.color || data.groupColor } : undefined}
       data-testid={`host-node-${data.id}`}
     >
-      <Handle type="target" position={Position.Left} className="topo-handle topo-handle-target" />
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="topo-handle topo-handle-target"
+        title="Drag to connect or drop link here"
+      />
 
       <div className="topo-node-header">
         <div className="topo-node-title-group">
@@ -453,13 +465,24 @@ export const HostNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data,
         )}
       </div>
 
-      <Handle type="source" position={Position.Right} className="topo-handle topo-handle-source" />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="topo-handle topo-handle-source"
+        title="Drag to connect or drop link here"
+      />
     </div>
   );
 };
 
 export const ClientNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ data, selected }) => (
   <div className={`topology-client-card ${selected ? 'selected' : ''} ${data.isOnHighlightedPath ? 'is-path-highlight' : ''} ${data.isDimmed ? 'is-path-dimmed' : ''}`}>
+    <Handle
+      type="target"
+      position={Position.Left}
+      className="topo-handle topo-handle-target"
+      title="Drag to connect or drop link here"
+    />
     <div className="client-node-header">
       <span className="client-node-icon">
         <CyberIcon name="desktop" size={16} />
@@ -490,7 +513,12 @@ export const ClientNodeComponent: React.FC<NodeProps<TopologyNodeData>> = ({ dat
         </div>
       </div>
     )}
-    <Handle type="source" position={Position.Right} className="topo-handle topo-handle-source" />
+    <Handle
+      type="source"
+      position={Position.Right}
+      className="topo-handle topo-handle-source"
+      title="Drag to connect or drop link here"
+    />
   </div>
 );
 
@@ -633,6 +661,7 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
   const dragStartPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const lastDragPosRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const dropTargetZoneIdRef = useRef<string | null>(null);
+  const connectStartNodeRef = useRef<string | null>(null);
   const snapshotRef = useRef<TopologySnapshot>(snapshot);
   const effectiveEngIdRef = useRef<string>('');
   const nodesRef = useRef<Node[]>([]);
@@ -1221,6 +1250,27 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
       });
     }
 
+    // 4. Live draft preview edge while confirming a handle-drag connection
+    if (pendingConn && nodeIds.has(pendingConn.source) && nodeIds.has(pendingConn.target)) {
+      const draftMeta = EDGE_KIND_META[connKind] || EDGE_KIND_META.pivot;
+      edges.push({
+        id: 'pending-conn-preview',
+        source: pendingConn.source,
+        target: pendingConn.target,
+        zIndex: 6,
+        animated: true,
+        label: connLabel.trim() ? `${connLabel.trim()} (Draft)` : `${draftMeta.shortLabel} (Click Create Link)`,
+        labelStyle: { fill: '#fde68a', fontFamily: 'var(--font-mono)', fontSize: '10px', fontWeight: 700 },
+        labelBgStyle: { fill: '#0b101d', fillOpacity: 0.96, stroke: '#ffaa00', strokeWidth: 1.2 },
+        labelBgPadding: [6, 3],
+        labelBgBorderRadius: 2,
+        style: { stroke: '#ffaa00', strokeWidth: 2.5, strokeDasharray: '6,4' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#ffaa00' },
+        markerStart: connKind === 'ad_trust' ? { type: MarkerType.ArrowClosed, color: '#ffaa00' } : undefined,
+        data: { edgeType: 'pending' },
+      });
+    }
+
     return { rawNodes: nodes, rawEdges: edges };
   }, [
     snapshot,
@@ -1243,6 +1293,9 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     selectedEdgeId,
     selectedHostId,
     selectedZoneId,
+    pendingConn,
+    connKind,
+    connLabel,
     onConnectHost,
     onSplitConnectHost,
     onOpenSftp,
@@ -1539,6 +1592,9 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
                   .then(async () => {
                     await onRefreshVault?.();
                     showToast(`Assigned "${draggedHost.label}" to zone "${targetZone.name}".`);
+                  })
+                  .catch((err) => {
+                    showToast(`Failed to assign zone: ${err instanceof Error ? err.message : String(err)}`);
                   });
               }
               void persistPositions(updates);
@@ -1557,6 +1613,9 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
                 .then(async () => {
                   await onRefreshVault?.();
                   showToast(`Removed "${draggedHost.label}" from zone "${oldZoneName}".`);
+                })
+                .catch((err) => {
+                  showToast(`Failed to remove from zone: ${err instanceof Error ? err.message : String(err)}`);
                 });
             }
             void persistPositions(updates);
@@ -1578,13 +1637,68 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
     [onRefreshVault, persistPositions, setNodes, showToast]
   );
 
+  const onConnectStart = useCallback(
+    (_ev: React.MouseEvent | React.TouchEvent, params: OnConnectStartParams) => {
+      connectStartNodeRef.current = params.nodeId ?? null;
+    },
+    []
+  );
+
+  const onConnectEnd = useCallback(() => {
+    connectStartNodeRef.current = null;
+  }, []);
+
+  const isValidConnection = useCallback(
+    (conn: Connection) => Boolean(conn.source && conn.target && conn.source !== conn.target),
+    []
+  );
+
   const onConnect = useCallback((conn: Connection) => {
     if (!conn.source || !conn.target || conn.source === conn.target) return;
-    setPendingConn({ source: conn.source, target: conn.target });
+    const startId = connectStartNodeRef.current;
+    connectStartNodeRef.current = null;
+    const source = startId && startId === conn.target ? conn.target : conn.source;
+    const target = source === conn.source ? conn.target : conn.source;
+    setShowZoneForm(false);
+    setShowHostForm(false);
+    setPendingConn({ source, target });
     setConnKind('pivot');
     setConnLabel('');
     setConnPort('');
   }, []);
+
+  const handleConfirmPendingConn = useCallback(async () => {
+    if (!pendingConn) return;
+    const api = getTopologyBindings();
+    if (!api?.SaveTopologyEdge) {
+      showToast('Topology save binding unavailable.');
+      return;
+    }
+    try {
+      const saved = await api.SaveTopologyEdge({
+        id: '',
+        engagementId: effectiveEngId || undefined,
+        sourceId: pendingConn.source,
+        targetId: pendingConn.target,
+        kind: connKind,
+        label: connLabel.trim() || undefined,
+        port: connPort.trim() || undefined,
+        bidirectional: connKind === 'ad_trust',
+        source: 'manual',
+      });
+      if (saved && saved.id) {
+        setSnapshot((prev) => ({
+          ...prev,
+          edges: [...prev.edges.filter((e) => e.id !== saved.id), saved],
+        }));
+      }
+      setPendingConn(null);
+      await loadSnapshot();
+      showToast('Link created.');
+    } catch (err) {
+      showToast(`Failed to create link: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [connKind, connLabel, connPort, effectiveEngId, loadSnapshot, pendingConn, showToast]);
 
   const handleAutoLayout = useCallback(async () => {
     const tierOrder: Record<TopologyZoneKind, number> = {
@@ -1994,31 +2108,30 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
                 </option>
               ))}
             </select>
-            <input className="cyber-hud-input" placeholder="Label (ligolo / WinRM)" value={connLabel} onChange={(e) => setConnLabel(e.target.value)} />
-            <input className="cyber-hud-input" placeholder="Port" value={connPort} onChange={(e) => setConnPort(e.target.value)} />
+            <input
+              className="cyber-hud-input"
+              placeholder="Label (ligolo / WinRM)"
+              value={connLabel}
+              onChange={(e) => setConnLabel(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleConfirmPendingConn();
+                if (e.key === 'Escape') setPendingConn(null);
+              }}
+            />
+            <input
+              className="cyber-hud-input"
+              placeholder="Port"
+              value={connPort}
+              onChange={(e) => setConnPort(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleConfirmPendingConn();
+                if (e.key === 'Escape') setPendingConn(null);
+              }}
+            />
             <button
               type="button"
               className="cyber-btn cyber-btn-primary cyber-btn-sm"
-              onClick={() => {
-                const api = getTopologyBindings();
-                if (api?.SaveTopologyEdge) {
-                  void api.SaveTopologyEdge({
-                    id: '',
-                    engagementId: effectiveEngId || undefined,
-                    sourceId: pendingConn.source,
-                    targetId: pendingConn.target,
-                    kind: connKind,
-                    label: connLabel.trim() || undefined,
-                    port: connPort.trim() || undefined,
-                    bidirectional: connKind === 'ad_trust',
-                    source: 'manual',
-                  }).then(() => {
-                    setPendingConn(null);
-                    void loadSnapshot();
-                    showToast('Link created.');
-                  });
-                }
-              }}
+              onClick={() => void handleConfirmPendingConn()}
             >
               Create Link
             </button>
@@ -2055,6 +2168,14 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
           onConnect={onConnect}
+          onConnectStart={onConnectStart}
+          onConnectEnd={onConnectEnd}
+          onClickConnectStart={onConnectStart}
+          onClickConnectEnd={onConnectEnd}
+          isValidConnection={isValidConnection}
+          connectionMode={ConnectionMode.Loose}
+          connectionRadius={36}
+          connectionLineStyle={CONNECTION_LINE_STYLE}
           nodeTypes={nodeTypes}
           elevateNodesOnSelect={false}
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
@@ -2140,7 +2261,13 @@ export const NetworkMapView: React.FC<NetworkMapViewProps> = ({
           onSaveEdge={async (e) => {
             const api = getTopologyBindings();
             if (!api?.SaveTopologyEdge) return;
-            await api.SaveTopologyEdge(e);
+            const saved = await api.SaveTopologyEdge(e);
+            if (saved && saved.id) {
+              setSnapshot((prev) => ({
+                ...prev,
+                edges: [...prev.edges.filter((item) => item.id !== saved.id), saved],
+              }));
+            }
             await loadSnapshot();
           }}
           onDeleteEdge={async (eid) => {

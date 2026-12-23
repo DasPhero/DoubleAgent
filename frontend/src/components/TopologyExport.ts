@@ -85,7 +85,7 @@ export const EDGE_KIND_META: Record<
   pivot: {
     label: 'Can Reach / Pivot',
     shortLabel: 'Access',
-    stroke: 'var(--hud-amber)',
+    stroke: 'var(--hud-amber, #ffaa00)',
     markerColor: '#ffaa00',
     dash: '6,4',
     animated: true,
@@ -94,7 +94,7 @@ export const EDGE_KIND_META: Record<
   reachable_via: {
     label: 'Can Reach / Pivot',
     shortLabel: 'Access',
-    stroke: 'var(--hud-amber)',
+    stroke: 'var(--hud-amber, #ffaa00)',
     markerColor: '#ffaa00',
     dash: '6,4',
     animated: true,
@@ -103,7 +103,7 @@ export const EDGE_KIND_META: Record<
   firewall_allow: {
     label: 'Firewall Allows',
     shortLabel: 'Allows',
-    stroke: 'var(--hud-cyan)',
+    stroke: 'var(--hud-cyan, #00f0ff)',
     markerColor: '#00f0ff',
     dash: '3,4',
     animated: false,
@@ -112,7 +112,7 @@ export const EDGE_KIND_META: Record<
   ad_trust: {
     label: 'AD Trust',
     shortLabel: 'AD Trust',
-    stroke: 'var(--accent-text)',
+    stroke: 'var(--accent-text, #5eead4)',
     markerColor: '#5eead4',
     animated: false,
     description: 'Active Directory domain or forest trust',
@@ -120,7 +120,7 @@ export const EDGE_KIND_META: Record<
   info: {
     label: 'Custom Note',
     shortLabel: 'Note',
-    stroke: 'var(--border-accent)',
+    stroke: 'var(--text-muted, #94a3b8)',
     markerColor: '#94a3b8',
     animated: false,
     description: 'Informational relationship or operator note',
@@ -128,7 +128,7 @@ export const EDGE_KIND_META: Record<
   lateral_path: {
     label: 'Lateral Movement',
     shortLabel: 'Lateral',
-    stroke: 'var(--hud-crimson)',
+    stroke: 'var(--hud-crimson, #ff003c)',
     markerColor: '#ff003c',
     dash: '8,4',
     animated: true,
@@ -137,7 +137,7 @@ export const EDGE_KIND_META: Record<
   dependency: {
     label: 'Service Dependency',
     shortLabel: 'Uses',
-    stroke: 'var(--text-muted)',
+    stroke: 'var(--text-muted, #94a3b8)',
     markerColor: '#94a3b8',
     dash: '2,3',
     animated: false,

@@ -368,4 +368,76 @@ describe('NetworkMapView Operational Topology Modeling (F-37)', () => {
     expect(pivotCard.textContent).toContain('TUNNEL');
     expect(loopbackCard.textContent).not.toContain('TUNNEL');
   });
+
+  it('supports loose handle-to-handle link creation in drag direction, target handle on Client node, and immediate edge persistence (F-37)', async () => {
+    render(
+      <NetworkMapView
+        hosts={sampleHosts}
+        groups={[]}
+        activeEngagementId="eng-1"
+        activeEngagementName="ACME AD"
+      />
+    );
+
+    const pivotCard = await screen.findByTestId('host-node-h-pivot');
+    const dcCard = screen.getByTestId('host-node-h-dc');
+    const clientNode = screen.getByTestId('rf__node-client-node');
+
+    // DoubleAgent Client must expose both target and source handles so links targeting it render cleanly
+    expect(clientNode.querySelector('.react-flow__handle.target')).toBeTruthy();
+    expect(clientNode.querySelector('.react-flow__handle.source')).toBeTruthy();
+
+    // Loose mode accepts same-type handles (source -> source) while preserving drag/click direction
+    const pivotSource = pivotCard.querySelector('.react-flow__handle.source') as HTMLElement;
+    const dcSource = dcCard.querySelector('.react-flow__handle.source') as HTMLElement;
+    expect(pivotSource).toBeTruthy();
+    expect(dcSource).toBeTruthy();
+
+    fireEvent.click(pivotSource);
+    fireEvent.click(dcSource);
+
+    expect(await screen.findByText(/LINK:\s*web01-dmz\s*→\s*DC01/)).toBeTruthy();
+
+    // Swap flips direction and swaps back cleanly
+    const swapBtn = screen.getByRole('button', { name: 'Swap Link Direction' });
+    fireEvent.click(swapBtn);
+    expect(screen.getByText(/LINK:\s*DC01\s*→\s*web01-dmz/)).toBeTruthy();
+    fireEvent.click(swapBtn);
+    expect(screen.getByText(/LINK:\s*web01-dmz\s*→\s*DC01/)).toBeTruthy();
+
+    // Confirm link creation persists edge, shows toast, and closes quickbar
+    saveEdgeMock.mockResolvedValueOnce({
+      id: 'e-drag-1',
+      engagementId: 'eng-1',
+      sourceId: 'h-pivot',
+      targetId: 'h-dc',
+      kind: 'pivot',
+      source: 'manual',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Link' }));
+    await waitFor(() =>
+      expect(saveEdgeMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceId: 'h-pivot',
+          targetId: 'h-dc',
+          kind: 'pivot',
+        })
+      )
+    );
+    expect(await screen.findByText('Link created.')).toBeTruthy();
+    expect(screen.queryByText(/LINK:\s*web01-dmz/)).toBeNull();
+
+    // Dismiss toast and verify save errors are surfaced instead of reporting success
+    const toastClose = screen.getByText('Link created.').parentElement?.querySelector('button');
+    if (toastClose) fireEvent.click(toastClose);
+
+    saveEdgeMock.mockRejectedValueOnce(new Error('vault locked'));
+    fireEvent.click(pivotSource);
+    fireEvent.click(dcSource);
+    expect(await screen.findByText(/LINK:\s*web01-dmz\s*→\s*DC01/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create Link' }));
+
+    expect(await screen.findByText(/Failed to create link: vault locked/)).toBeTruthy();
+    expect(screen.queryByText('Link created.')).toBeNull();
+  });
 });
