@@ -33,14 +33,28 @@ type resolvedReportNarrative struct {
 	ScopeNotes        string
 	OutOfScopeNotes   string
 	AttackNarrative   string
-	LimitationsText   string
-	ConclusionText    string
+	LimitationsText       string
+	ConclusionText        string
+	LogoBase64            string
+	LogoMimeType          string
+	LogoWidth             int
+	LogoHeight            int
+	BrandPrimaryColor     string // #RRGGBB
+	BrandPrimaryHex       string // RRGGBB
+	BrandAccentColor      string // #RRGGBB (screen)
+	BrandAccentPrintColor string // #RRGGBB (print / light bg)
+	BrandAccentHex        string // RRGGBB (docx)
 }
 
 func resolveNarrative(doc *core.CompiledReport) resolvedReportNarrative {
 	n := resolvedReportNarrative{
-		OverallRiskRating: doc.OverallRiskRating,
-		ClientName:        doc.EngagementName,
+		OverallRiskRating:     doc.OverallRiskRating,
+		ClientName:            doc.EngagementName,
+		BrandPrimaryColor:     "#0F172A",
+		BrandPrimaryHex:       "0F172A",
+		BrandAccentColor:      "#38BDF8",
+		BrandAccentPrintColor: "#0284C7",
+		BrandAccentHex:        "0284C7",
 	}
 	if doc.Template != nil {
 		n.TitlePrefix = strings.TrimSpace(doc.Template.TitlePrefix)
@@ -95,6 +109,23 @@ func resolveNarrative(doc *core.CompiledReport) resolvedReportNarrative {
 		}
 		if v := strings.TrimSpace(doc.Draft.ConclusionText); v != "" {
 			n.ConclusionText = v
+		}
+		if strings.TrimSpace(doc.Draft.LogoBase64) != "" {
+			if cleanB64, mime, w, h, _, err := core.ValidateAndNormalizeEvidenceImage(doc.Draft.LogoBase64, doc.Draft.LogoMimeType); err == nil {
+				n.LogoBase64 = cleanB64
+				n.LogoMimeType = mime
+				n.LogoWidth = w
+				n.LogoHeight = h
+			}
+		}
+		if p := core.SanitizeHexColor(doc.Draft.BrandPrimaryColor); p != "" {
+			n.BrandPrimaryColor = p
+			n.BrandPrimaryHex = p[1:]
+		}
+		if a := core.SanitizeHexColor(doc.Draft.BrandAccentColor); a != "" {
+			n.BrandAccentColor = a
+			n.BrandAccentPrintColor = a
+			n.BrandAccentHex = a[1:]
 		}
 	}
 	if n.OverallRiskRating == "" {
@@ -288,9 +319,13 @@ func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 	narr := resolveNarrative(doc)
 
 	var b strings.Builder
-	title := "# DoubleAgent — Security Assessment & Evidence Report\n\n"
+	title := "# DoubleAgent - Security Assessment & Evidence Report\n\n"
 	if narr.TitlePrefix != "" {
-		title = fmt.Sprintf("# %s — %s\n\n", narr.TitlePrefix, doc.EngagementName)
+		title = fmt.Sprintf("# %s - %s\n\n", narr.TitlePrefix, doc.EngagementName)
+	}
+	if narr.LogoBase64 != "" {
+		ext := core.ImageFileExtension(narr.LogoMimeType)
+		b.WriteString(fmt.Sprintf("![Report Logo](assets/report-logo.%s)\n\n", ext))
 	}
 	b.WriteString(title)
 	b.WriteString(fmt.Sprintf("- **Engagement:** %s\n", doc.EngagementName))
@@ -522,7 +557,7 @@ func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 	}
 
 	if len(doc.TimelineEntries) > 0 {
-		b.WriteString("## 4. Appendix — Engagement Activity Timeline\n\n")
+		b.WriteString("## 4. Appendix - Engagement Activity Timeline\n\n")
 		b.WriteString("| Timestamp (UTC) | Phase | Activity | Details |\n")
 		b.WriteString("| :--- | :--- | :--- | :--- |\n")
 		for _, te := range doc.TimelineEntries {
@@ -540,7 +575,7 @@ func RenderMarkdown(doc *core.CompiledReport) (string, string) {
 	}
 
 	if len(doc.CleanupItems) > 0 {
-		b.WriteString("## 5. Appendix — Cleanup & State-Change Verification Ledger\n\n")
+		b.WriteString("## 5. Appendix - Cleanup & State-Change Verification Ledger\n\n")
 		b.WriteString("| Status | Category | Location | Description | Revert Command |\n")
 		b.WriteString("| :--- | :--- | :--- | :--- | :--- |\n")
 		for _, ci := range doc.CleanupItems {
@@ -591,13 +626,14 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
 	},
 	"inc":              func(i int) int { return i + 1 },
 	"safeImageSrcAttr": safeImageSrcAttr,
+	"safeCSS":          func(s string) template.CSS { return template.CSS(s) },
 	"cvssLabel":        findingCvssLabel,
 }).Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>{{.EngagementName}} — DoubleAgent Assessment Report</title>
+<title>{{.EngagementName}} - DoubleAgent Assessment Report</title>
 <style>
   :root {
     --bg: #0b1120;
@@ -605,7 +641,9 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     --border: #1e293b;
     --text: #e2e8f0;
     --muted: #94a3b8;
-    --accent: #38bdf8;
+    --brand-primary: {{safeCSS .Narrative.BrandPrimaryColor}};
+    --accent: {{safeCSS .Narrative.BrandAccentColor}};
+    --accent-print: {{safeCSS .Narrative.BrandAccentPrintColor}};
     --critical: #ef4444;
     --high: #f97316;
     --medium: #eab308;
@@ -626,6 +664,21 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     border-bottom: 2px solid var(--accent);
     padding-bottom: 1.25rem;
     margin-bottom: 1.5rem;
+  }
+  .report-header-brand {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .report-brand-logo img {
+    display: block;
+    max-height: 64px;
+    max-width: 240px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
   }
   h1, h2, h3, h4 { margin: 0 0 0.6rem 0; color: #f8fafc; }
   h1 { font-size: 1.65rem; color: var(--accent); letter-spacing: 0.03em; }
@@ -779,14 +832,17 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
   @media print {
     @page { margin: 1.4cm; }
     body { background: #ffffff; color: #0f172a; padding: 0; }
-    h1, h2, h3, h4 { color: #0f172a; }
+    header { border-bottom-color: var(--accent-print); }
+    h1 { color: var(--brand-primary); }
+    h2, h3, h4 { color: var(--brand-primary); }
     .host-card, .finding-card, .kpi { background: #ffffff; border-color: #cbd5e1; }
+    .finding-card { border-left-color: var(--accent-print); }
     .evidence-card, pre { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
-    .evidence-cmd { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; border-left-color: #0284c7; }
-    .evidence-cmd-prompt, .evidence-lang { color: #0369a1; border-color: #94a3b8; background: #e0f2fe; }
+    .evidence-cmd { background: #f1f5f9; color: #0f172a; border-color: #94a3b8; border-left-color: var(--accent-print); }
+    .evidence-cmd-prompt, .evidence-lang { color: var(--accent-print); border-color: #94a3b8; background: #f8fafc; }
     .evidence-prose { color: #1e293b; }
     .evidence-figure img { border-color: #94a3b8; }
-    th { background: #f1f5f9; color: #0f172a; }
+    th { background: var(--brand-primary); color: #f8fafc; }
     .meta-grid, .evidence-meta, .kpi .lbl, .evidence-figure figcaption { color: #475569; }
     .meta-grid strong { color: #0f172a; }
     .notice { background: #f8fafc; color: #0f172a; border-color: #94a3b8; }
@@ -801,7 +857,14 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
 <body>
 <div class="container">
   <header>
-    <h1>{{if .Narrative.TitlePrefix}}{{.Narrative.TitlePrefix}} — {{.EngagementName}}{{else}}DoubleAgent — Security Assessment &amp; Evidence Report{{end}}</h1>
+    {{if .Narrative.LogoBase64}}
+    <div class="report-header-brand">
+      <div class="report-brand-logo"><img {{safeImageSrcAttr .Narrative.LogoMimeType .Narrative.LogoBase64}} alt="Report Logo" /></div>
+      <h1>{{if .Narrative.TitlePrefix}}{{.Narrative.TitlePrefix}} - {{.EngagementName}}{{else}}DoubleAgent - Security Assessment &amp; Evidence Report{{end}}</h1>
+    </div>
+    {{else}}
+    <h1>{{if .Narrative.TitlePrefix}}{{.Narrative.TitlePrefix}} - {{.EngagementName}}{{else}}DoubleAgent - Security Assessment &amp; Evidence Report{{end}}</h1>
+    {{end}}
     <div class="meta-grid">
       <div><strong>Engagement:</strong> {{.EngagementName}}</div>
       {{if and .Narrative.ClientName (ne .Narrative.ClientName .EngagementName)}}<div><strong>Client:</strong> {{.Narrative.ClientName}}</div>{{end}}
@@ -1039,7 +1102,7 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
 
   {{if .TimelineEntries}}
   <section>
-    <h2>Appendix — Engagement Activity Timeline</h2>
+    <h2>Appendix - Engagement Activity Timeline</h2>
     <table>
       <thead><tr><th>Timestamp (UTC)</th><th>Phase</th><th>Activity</th><th>Details</th></tr></thead>
       <tbody>
@@ -1053,7 +1116,7 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
 
   {{if .CleanupItems}}
   <section>
-    <h2>Appendix — Cleanup &amp; State-Change Verification Ledger</h2>
+    <h2>Appendix - Cleanup &amp; State-Change Verification Ledger</h2>
     <table>
       <thead><tr><th>Status</th><th>Category</th><th>Location</th><th>Description</th><th>Revert Command</th></tr></thead>
       <tbody>
@@ -1106,7 +1169,7 @@ func renderReportArtifact(doc *core.CompiledReport, format string) (previewConte
 			return "", nil, "", "", ".docx", renderErr
 		}
 		mdPreview, _ := RenderMarkdown(doc)
-		banner := fmt.Sprintf("> **Word Pentest Report Scaffold (.docx)** — %d bytes · SHA-256: `%s`\n> Includes Cover & Document Control, Editable Executive Summary & Risk Matrix, Findings Index & SLA Roadmap, Scope & Methodology, Attack Path Narrative, Per-Host Findings with Embedded Screenshots, Port Discovery / Timeline / Cleanup Appendices, and SHA-256 Provenance Manifest.\n\n", len(raw), sum)
+		banner := fmt.Sprintf("> **Word Pentest Report Scaffold (.docx)** - %d bytes · SHA-256: `%s`\n> Includes Cover & Document Control, Editable Executive Summary & Risk Matrix, Findings Index & SLA Roadmap, Scope & Methodology, Attack Path Narrative, Per-Host Findings with Embedded Screenshots, Port Discovery / Timeline / Cleanup Appendices, and SHA-256 Provenance Manifest.\n\n", len(raw), sum)
 		return banner + mdPreview, raw, base64.StdEncoding.EncodeToString(raw), sum, ".docx", nil
 	default:
 		content, sum := RenderMarkdown(doc)
@@ -1140,6 +1203,27 @@ func writeImageAssetsToDir(outDir string, doc *core.CompiledReport) ([]core.Repo
 	var written []core.ReportWrittenFile
 	seen := make(map[string]bool)
 	assetsDir := filepath.Join(outDir, "assets")
+
+	if doc.Draft != nil && strings.TrimSpace(doc.Draft.LogoBase64) != "" {
+		if _, mime, _, _, raw, err := core.ValidateAndNormalizeEvidenceImage(doc.Draft.LogoBase64, doc.Draft.LogoMimeType); err == nil {
+			fname := "report-logo." + core.ImageFileExtension(mime)
+			if err := os.MkdirAll(assetsDir, 0o750); err != nil {
+				return written, fmt.Errorf("failed to create assets directory: %w", err)
+			}
+			writtenPath, err := writeContainedFile(assetsDir, fname, raw)
+			if err != nil {
+				return written, err
+			}
+			seen[fname] = true
+			written = append(written, core.ReportWrittenFile{
+				HostLabel: "Report Branding Logo",
+				FileName:  "assets/" + fname,
+				FilePath:  writtenPath,
+				SHA256:    sha256Hex(raw),
+				Bytes:     len(raw),
+			})
+		}
+	}
 
 	emit := func(ev core.ReportEvidenceArtifact) error {
 		if strings.TrimSpace(ev.ImageDataBase64) == "" {

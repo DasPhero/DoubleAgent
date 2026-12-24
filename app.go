@@ -784,7 +784,8 @@ func (a *App) SaveHost(host core.HostRecord) error {
 	return a.vaultStore.SavePayload(a.ctx, payload)
 }
 
-// DeleteHost removes a host from the encrypted vault (F-01).
+// DeleteHost removes a host from the encrypted vault and cleans up its orphaned port findings,
+// topology edges, and layout positions (F-01, F-30, F-37, F-39).
 func (a *App) DeleteHost(hostID string) error {
 	payload, err := a.vaultStore.GetPayload()
 	if err != nil {
@@ -797,7 +798,34 @@ func (a *App) DeleteHost(hostID string) error {
 		}
 	}
 	payload.Hosts = filtered
-	return a.vaultStore.SavePayload(a.ctx, payload)
+
+	filteredPorts := make([]core.PortFinding, 0, len(payload.PortFindings))
+	for _, pf := range payload.PortFindings {
+		if pf.HostID != hostID {
+			filteredPorts = append(filteredPorts, pf)
+		}
+	}
+	payload.PortFindings = filteredPorts
+
+	filteredEdges := make([]core.TopologyEdge, 0, len(payload.TopologyEdges))
+	for _, e := range payload.TopologyEdges {
+		if e.SourceID != hostID && e.TargetID != hostID {
+			filteredEdges = append(filteredEdges, e)
+		}
+	}
+	payload.TopologyEdges = filteredEdges
+
+	for i := range payload.TopologyLayouts {
+		if payload.TopologyLayouts[i].Positions != nil {
+			delete(payload.TopologyLayouts[i].Positions, hostID)
+		}
+	}
+
+	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
+		return err
+	}
+	a.emit(a.ctx, "vault:updated", true)
+	return nil
 }
 
 // GenerateSSHKey generates an Ed25519 or RSA-3072 SSH keypair inside the Go process, saves the encrypted private key

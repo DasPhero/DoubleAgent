@@ -88,7 +88,6 @@ import { ImportModal } from './components/ImportModal';
 import { RawTcpConfig, RawTcpListenerConfig, RawTcpListenerInfo, RawTcpSessionStats, RawTcpIncomingEvent } from './types/rawTcp';
 import { RawTcpModal } from './components/RawTcpModal';
 import { CredentialStoreModal } from './components/CredentialStoreModal';
-import { EvidenceVaultModal } from './components/EvidenceVaultModal';
 import { EngagementHubModal } from './components/EngagementHubModal';
 import { NewEngagementModal, PrimaryTargetInput, deriveAdCustomFields } from './components/NewEngagementModal';
 import { Engagement, EngagementMode, TargetRange, CredentialEntry, EvidenceItem, FindingItem } from './types/pentest';
@@ -1572,8 +1571,7 @@ export function App({
 
   // Pentest Credential Pool & Spray Generator state (F-36, F-40)
   const [showCredStoreModal, setShowCredStoreModal] = useState<boolean>(false);
-  // Pentest Evidence Vault state (F-18)
-  const [showEvidenceModal, setShowEvidenceModal] = useState<boolean>(false);
+  // Pentest Evidence Capture state (F-18)
   // Nmap XML Recon Ingest state (F-39)
   const [showNmapImportModal, setShowNmapImportModal] = useState<boolean>(false);
   const [nmapTopologyZones, setNmapTopologyZones] = useState<TopologyZone[]>([]);
@@ -10768,7 +10766,7 @@ export function App({
       case 'finding_templates':
       case 'evidence_templates':
       case 'report_templates':
-        setShowEvidenceModal(true);
+        openReportStudioTab();
         break;
       case 'staging_dir':
         setShowFileTransferModal(true);
@@ -11661,9 +11659,8 @@ export function App({
                   </div>
                   {renderDropdownRow('eng-scope', 'Target Scope & Hub', undefined, () => setShowEngagementHubModal(true))}
                   {renderDropdownRow('cred-store', 'Credential Pool & Spray Lists', undefined, () => setShowCredStoreModal(true))}
-                  {renderDropdownRow('evidence-vault', 'Evidence Vault & Findings', undefined, () => setShowEvidenceModal(true), false, false, 'JSON')}
                   {renderDropdownRow('quick-capture-evidence', 'Quick Capture Evidence', undefined, () => setSaveSelectionEvidenceModal({ isOpen: true, selectedText: '', hostId: activeTab?.hostId }), false, false, 'CTRL+SHIFT+E')}
-                  {renderDropdownRow('report-studio', 'Report Studio (Full Workspace)', undefined, () => openReportStudioTab(), false, false, 'REPORT')}
+                  {renderDropdownRow('report-studio', 'Report Studio (Evidence, Findings & Reports)', undefined, () => openReportStudioTab(), false, false, 'STUDIO')}
                   <div className="nav-dropdown-divider" />
                   <div className="tools-sub-header">Engagement Archive (.daeng)</div>
                   {renderDropdownRow('eng-export', 'Export .daeng Package', undefined, () => {
@@ -18527,29 +18524,6 @@ export function App({
         />
       )}
 
-      {showEvidenceModal && (
-        <EvidenceVaultModal
-          isOpen={showEvidenceModal}
-          onClose={() => setShowEvidenceModal(false)}
-          hosts={vaultSummary.hosts.map((h) => ({
-            id: h.id,
-            label: h.label,
-            address: h.address,
-            engagementId: h.engagementId,
-          }))}
-          activeHostId={activeTab?.hostId}
-          onOpenFileManager={() => {
-            setShowEvidenceModal(false);
-            setSettingsActiveTab('files');
-            setShowGlobalSettingsModal(true);
-          }}
-          onOpenReportStudio={() => {
-            setShowEvidenceModal(false);
-            openReportStudioTab();
-          }}
-        />
-      )}
-
       {showEngagementHubModal && (
         <EngagementHubModal
           isOpen={showEngagementHubModal}
@@ -18570,7 +18544,7 @@ export function App({
           }}
           onOpenEvidenceVault={() => {
             setShowEngagementHubModal(false);
-            setShowEvidenceModal(true);
+            openReportStudioTab();
           }}
           onEditEngagement={(eng) => {
             setShowEngagementHubModal(false);

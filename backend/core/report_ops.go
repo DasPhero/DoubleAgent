@@ -30,7 +30,30 @@ type ReportDraft struct {
 	ConclusionText       string    `json:"conclusionText,omitempty"`
 	IncludeTimeline      bool      `json:"includeTimeline,omitempty"`
 	IncludeCleanupLedger bool      `json:"includeCleanupLedger,omitempty"`
+	LogoBase64           string    `json:"logoBase64,omitempty"`
+	LogoMimeType         string    `json:"logoMimeType,omitempty"`
+	LogoWidth            int       `json:"logoWidth,omitempty"`
+	LogoHeight           int       `json:"logoHeight,omitempty"`
+	BrandPrimaryColor    string    `json:"brandPrimaryColor,omitempty"` // #RRGGBB
+	BrandAccentColor     string    `json:"brandAccentColor,omitempty"`  // #RRGGBB
 	UpdatedAt            time.Time `json:"updatedAt"`
+}
+
+// SanitizeHexColor accepts #RRGGBB or RRGGBB (strict 6 ASCII hex digits) and returns uppercase #RRGGBB, or "" if invalid.
+func SanitizeHexColor(raw string) string {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimPrefix(s, "#")
+	if len(s) != 6 {
+		return ""
+	}
+	for i := 0; i < 6; i++ {
+		c := s[i]
+		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		if !isHex {
+			return ""
+		}
+	}
+	return "#" + strings.ToUpper(s)
 }
 
 // TimelineEntry logs a chronological milestone or finding event during an engagement (F-18, F-30).
@@ -122,6 +145,15 @@ func NormalizeReportDraft(d ReportDraft) ReportDraft {
 	d.AttackNarrative = strings.TrimSpace(d.AttackNarrative)
 	d.LimitationsText = strings.TrimSpace(d.LimitationsText)
 	d.ConclusionText = strings.TrimSpace(d.ConclusionText)
+	d.LogoBase64 = strings.TrimSpace(d.LogoBase64)
+	d.LogoMimeType = strings.TrimSpace(d.LogoMimeType)
+	d.BrandPrimaryColor = SanitizeHexColor(d.BrandPrimaryColor)
+	d.BrandAccentColor = SanitizeHexColor(d.BrandAccentColor)
+	if d.LogoBase64 == "" {
+		d.LogoMimeType = ""
+		d.LogoWidth = 0
+		d.LogoHeight = 0
+	}
 	return d
 }
 
@@ -230,10 +262,10 @@ func DeriveOverallRiskRating(findings []FindingItem) string {
 func RemediationSLABucket(severity string, effort string) string {
 	switch strings.ToLower(strings.TrimSpace(severity)) {
 	case "critical":
-		return "Immediate (within 48h–7d)"
+		return "Immediate (within 48h-7d)"
 	case "high":
 		if strings.EqualFold(strings.TrimSpace(effort), "low") {
-			return "Immediate / Short-term (7–14d)"
+			return "Immediate / Short-term (7-14d)"
 		}
 		return "Short-term (within 30d)"
 	case "medium":
@@ -349,7 +381,7 @@ func BuildAutoReportDraft(eng Engagement, hosts []HostRecord, findings []Finding
 	var concB strings.Builder
 	concB.WriteString("Remediation Roadmap:")
 	if len(immediate) > 0 {
-		concB.WriteString("\n\nImmediate (48h–7 days):\n- " + strings.Join(immediate, "\n- "))
+		concB.WriteString("\n\nImmediate (48h-7 days):\n- " + strings.Join(immediate, "\n- "))
 	}
 	if len(shortTerm) > 0 {
 		concB.WriteString("\n\nShort-term (within 30 days):\n- " + strings.Join(shortTerm, "\n- "))
@@ -368,7 +400,7 @@ func BuildAutoReportDraft(eng Engagement, hosts []HostRecord, findings []Finding
 		Title:             "Penetration Test & Security Assessment Report",
 		ClientName:        engName,
 		Author:            "Security Assessment Team",
-		Classification:    "CONFIDENTIAL — AUTHORIZED RECIPIENTS ONLY",
+		Classification:    "CONFIDENTIAL - AUTHORIZED RECIPIENTS ONLY",
 		AssessmentType:    "grey-box",
 		OverallRiskRating: overall,
 		ExecutiveSummary:  execB.String(),

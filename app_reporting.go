@@ -51,6 +51,16 @@ func (a *App) SaveReportDraft(draft core.ReportDraft) (*core.ReportDraft, error)
 		draft.EngagementID = a.resolveActiveEngagementID("", payload)
 	}
 	draft = core.NormalizeReportDraft(draft)
+	if draft.LogoBase64 != "" {
+		cleanB64, mime, w, h, _, imgErr := core.ValidateAndNormalizeEvidenceImage(draft.LogoBase64, draft.LogoMimeType)
+		if imgErr != nil {
+			return nil, fmt.Errorf("invalid report logo: %w", imgErr)
+		}
+		draft.LogoBase64 = cleanB64
+		draft.LogoMimeType = mime
+		draft.LogoWidth = w
+		draft.LogoHeight = h
+	}
 	if draft.ID == "" {
 		draft.ID = fmt.Sprintf("draft-%d", time.Now().UnixNano())
 	}

@@ -2137,6 +2137,12 @@ export namespace core {
 	    conclusionText?: string;
 	    includeTimeline?: boolean;
 	    includeCleanupLedger?: boolean;
+	    logoBase64?: string;
+	    logoMimeType?: string;
+	    logoWidth?: number;
+	    logoHeight?: number;
+	    brandPrimaryColor?: string;
+	    brandAccentColor?: string;
 	    // Go type: time
 	    updatedAt: any;
 	
@@ -2165,6 +2171,12 @@ export namespace core {
 	        this.conclusionText = source["conclusionText"];
 	        this.includeTimeline = source["includeTimeline"];
 	        this.includeCleanupLedger = source["includeCleanupLedger"];
+	        this.logoBase64 = source["logoBase64"];
+	        this.logoMimeType = source["logoMimeType"];
+	        this.logoWidth = source["logoWidth"];
+	        this.logoHeight = source["logoHeight"];
+	        this.brandPrimaryColor = source["brandPrimaryColor"];
+	        this.brandAccentColor = source["brandAccentColor"];
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
 	

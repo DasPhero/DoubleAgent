@@ -273,4 +273,27 @@ func TestApp_ReportingSuiteAndRemoteDaemonParity_F18_F30_F49(t *testing.T) {
 	if err := json.Unmarshal([]byte(cvssRaw), &cvssRes); err != nil || cvssRes.Score != 9.3 {
 		t.Fatalf("expected CVSS v4.0 score 9.3 via RPC, got %s", cvssRaw)
 	}
+
+	// 8. SaveReportDraft validates branding logo (rejects SVG) and sanitizes hex colors over RPC
+	if _, err := remoteApp.SaveReportDraft(core.ReportDraft{
+		ID:           "draft-svg-bad",
+		EngagementID: "eng-rep-1",
+		LogoBase64:   base64.StdEncoding.EncodeToString([]byte("<svg xmlns='http://www.w3.org/2000/svg'></svg>")),
+		LogoMimeType: "image/svg+xml",
+	}); err == nil {
+		t.Fatalf("expected SaveReportDraft to reject SVG logo")
+	}
+	savedBrand, err := remoteApp.SaveReportDraft(core.ReportDraft{
+		EngagementID:      "eng-rep-1",
+		LogoBase64:        pngB64,
+		LogoMimeType:      "image/png",
+		BrandPrimaryColor: "#112233",
+		BrandAccentColor:  "#cc3344",
+	})
+	if err != nil {
+		t.Fatalf("SaveReportDraft with branding failed: %v", err)
+	}
+	if savedBrand.BrandPrimaryColor != "#112233" || savedBrand.BrandAccentColor != "#CC3344" || savedBrand.LogoMimeType != "image/png" {
+		t.Fatalf("unexpected sanitized brand draft: %+v", savedBrand)
+	}
 }

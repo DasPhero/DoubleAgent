@@ -351,7 +351,7 @@ func TestF30ReportTemplatePopulatesMarkdownHTMLAndDOCX(t *testing.T) {
 	payload := buildF30TestPayload(false)
 	tpl := core.DefaultReportTemplates()[1] // tpl-rep-ad
 	tpl.Author = "Jane Operator (DoubleAgent Red Team)"
-	tpl.Classification = "STRICTLY CONFIDENTIAL — ACME CORP"
+	tpl.Classification = "STRICTLY CONFIDENTIAL - ACME CORP"
 	tpl.ExecutiveSummaryIntro = "Domain takeover confirmed via Kerberoasting and weak service ACLs."
 	tpl.MethodologyText = "Assumed-breach Active Directory audit using BloodHound and Impacket."
 	tpl.ScopeNotes = "Internal AD forest corp.acme.local (DC01 and member servers)."
@@ -425,7 +425,7 @@ func TestF30ReportTemplatePopulatesMarkdownHTMLAndDOCX(t *testing.T) {
 			t.Fatalf("docx word/document.xml missing template text %q", want)
 		}
 	}
-	if strings.Contains(docXML, "[AUTHOR NOTE — REPLACE BEFORE PDF EXPORT]") || strings.Contains(docXML, "[AUTHOR NOTE: Insert Assessor Name") {
+	if strings.Contains(docXML, "[AUTHOR NOTE - REPLACE BEFORE PDF EXPORT]") || strings.Contains(docXML, "[AUTHOR NOTE: Insert Assessor Name") {
 		t.Fatalf("docx should replace report-level [AUTHOR NOTE placeholders when ReportTemplate is supplied")
 	}
 }
@@ -766,5 +766,133 @@ func TestExporter_CommandCodeVsProseCombinedImageAndOrder_F18_F30(t *testing.T) 
 	}
 	if strings.Index(docXML, "Command Proof With Screenshot") > strings.Index(docXML, "Observation Note") {
 		t.Fatalf("docx did not preserve Finding.EvidenceIDs order")
+	}
+}
+
+func TestExporter_NoEmDashesAndBrandingLogoColors_F30(t *testing.T) {
+	// 1. Default templates and auto-draft must never contain em-dashes (U+2014) or prose en-dashes (U+2013)
+	for _, tpl := range core.DefaultReportTemplates() {
+		joined := strings.Join([]string{
+			tpl.Name, tpl.Description, tpl.TitlePrefix, tpl.Author, tpl.Classification,
+			tpl.ExecutiveSummaryIntro, tpl.MethodologyText, tpl.ScopeNotes,
+			tpl.AttackPathTemplate, tpl.LimitationsText, tpl.ConclusionText,
+		}, "\n")
+		if strings.Contains(joined, "\u2014") || strings.Contains(joined, "\u2013") {
+			t.Fatalf("template %q contains em/en-dash: %s", tpl.ID, joined)
+		}
+	}
+	draft := core.BuildAutoReportDraft(
+		core.Engagement{ID: "eng-brand", Name: "BrandCorp", Scope: "10.0.0.0/24"},
+		nil,
+		[]core.FindingItem{{ID: "f1", Title: "Crit Issue", Severity: "critical", Category: "Web"}},
+		nil,
+	)
+	if strings.Contains(draft.Classification, "\u2014") || strings.Contains(draft.ConclusionText, "\u2013") {
+		t.Fatalf("auto-draft contains em/en-dash: class=%q conc=%q", draft.Classification, draft.ConclusionText)
+	}
+
+	// 2. Custom PNG logo + Brand primary/accent colors across MD, HTML, DOCX
+	img := image.NewRGBA(image.Rect(0, 0, 80, 24))
+	img.Set(0, 0, color.RGBA{26, 43, 60, 255})
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatalf("encode logo png: %v", err)
+	}
+	logoBytes := pngBuf.Bytes()
+	draft.LogoBase64 = base64.StdEncoding.EncodeToString(logoBytes)
+	draft.LogoMimeType = "image/png"
+	draft.LogoWidth = 80
+	draft.LogoHeight = 24
+	draft.BrandPrimaryColor = "#1a2b3c"
+	draft.BrandAccentColor = "#cc3344"
+
+	payload := buildF30TestPayload(false)
+	outDir := t.TempDir()
+
+	// Markdown writes assets/report-logo.png and contains zero em-dashes
+	mdRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-1",
+		Format:       core.ReportFormatMarkdown,
+		ReportDraft:  &draft,
+		OutputDir:    outDir,
+	}, payload)
+	if err != nil {
+		t.Fatalf("CompileAndExport(md): %v", err)
+	}
+	if strings.Contains(mdRes.Content, "\u2014") {
+		t.Fatalf("markdown report still contains em-dash")
+	}
+	if !strings.Contains(mdRes.Content, "![Report Logo](assets/report-logo.png)") {
+		t.Fatalf("markdown missing report logo link")
+	}
+	diskLogo, err := os.ReadFile(filepath.Join(outDir, "assets", "report-logo.png"))
+	if err != nil || !bytes.Equal(diskLogo, logoBytes) {
+		t.Fatalf("expected written assets/report-logo.png matching input bytes, err=%v", err)
+	}
+
+	// HTML embeds logo + custom brand colors, zero em-dashes
+	htmlRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-1",
+		Format:       core.ReportFormatHTML,
+		ReportDraft:  &draft,
+	}, payload)
+	if err != nil {
+		t.Fatalf("CompileAndExport(html): %v", err)
+	}
+	if strings.Contains(htmlRes.Content, "\u2014") {
+		t.Fatalf("html report still contains em-dash")
+	}
+	for _, want := range []string{
+		`src="data:image/png;base64,` + draft.LogoBase64 + `"`,
+		`--brand-primary: #1A2B3C;`,
+		`--accent: #CC3344;`,
+		`--accent-print: #CC3344;`,
+	} {
+		if !strings.Contains(htmlRes.Content, want) {
+			t.Fatalf("html missing branding token %q", want)
+		}
+	}
+
+	// DOCX embeds logo in word/media/image1.png + custom hex colors in document.xml, zero em-dashes
+	docxRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-1",
+		Format:       core.ReportFormatDOCX,
+		ReportDraft:  &draft,
+	}, payload)
+	if err != nil {
+		t.Fatalf("CompileAndExport(docx): %v", err)
+	}
+	if strings.Contains(docxRes.Content, "\u2014") {
+		t.Fatalf("docx preview banner/markdown still contains em-dash")
+	}
+	rawZip, err := base64.StdEncoding.DecodeString(docxRes.ContentBase64)
+	if err != nil {
+		t.Fatalf("decode docx: %v", err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(rawZip), int64(len(rawZip)))
+	if err != nil {
+		t.Fatalf("open docx zip: %v", err)
+	}
+	var docXML string
+	var gotLogo []byte
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		if f.Name == "word/document.xml" {
+			docXML = string(b)
+		}
+		if f.Name == "word/media/image1.png" {
+			gotLogo = b
+		}
+	}
+	if strings.Contains(docXML, "\u2014") {
+		t.Fatalf("docx document.xml still contains em-dash")
+	}
+	if !bytes.Equal(gotLogo, logoBytes) {
+		t.Fatalf("expected docx logo bytes in word/media/image1.png")
+	}
+	if !strings.Contains(docXML, `1A2B3C`) || !strings.Contains(docXML, `CC3344`) {
+		t.Fatalf("docx document.xml missing custom brand colors 1A2B3C / CC3344")
 	}
 }

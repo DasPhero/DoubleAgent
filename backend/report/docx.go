@@ -49,9 +49,84 @@ type docxEmbeddedImage struct {
 }
 
 type docxBuilder struct {
-	buf       strings.Builder
-	images    []docxEmbeddedImage
-	figureSeq int
+	buf        strings.Builder
+	images     []docxEmbeddedImage
+	figureSeq  int
+	primaryHex string
+	accentHex  string
+}
+
+func (d *docxBuilder) writeLogo(raw []byte, mime string, widthPx, heightPx int) bool {
+	ext := ""
+	switch strings.ToLower(strings.TrimSpace(mime)) {
+	case "image/png":
+		ext = "png"
+	case "image/jpeg":
+		ext = "jpg"
+	case "image/gif":
+		ext = "gif"
+	default:
+		return false
+	}
+
+	imgIdx := len(d.images) + 1
+	relID := fmt.Sprintf("rId%d", imgIdx+1) // rId1 is styles.xml
+	relFile := fmt.Sprintf("media/image%d.%s", imgIdx, ext)
+	d.images = append(d.images, docxEmbeddedImage{
+		RelID:    relID,
+		FileName: relFile,
+		Ext:      ext,
+		MimeType: mime,
+		Data:     raw,
+		DocPrID:  imgIdx,
+	})
+
+	const emuPerPx = 9525
+	const maxWidthEMU = 2194560  // ~2.4 inches
+	const maxHeightEMU = 1005840 // ~1.1 inches
+	if widthPx <= 0 {
+		widthPx = 220
+	}
+	if heightPx <= 0 {
+		heightPx = 80
+	}
+	cx := int64(widthPx) * emuPerPx
+	cy := int64(heightPx) * emuPerPx
+	if cx > maxWidthEMU {
+		scale := float64(maxWidthEMU) / float64(cx)
+		cx = maxWidthEMU
+		cy = int64(float64(cy) * scale)
+	}
+	if cy > maxHeightEMU {
+		scale := float64(maxHeightEMU) / float64(cy)
+		cy = maxHeightEMU
+		cx = int64(float64(cx) * scale)
+	}
+	if cx < 9525 {
+		cx = 9525
+	}
+	if cy < 9525 {
+		cy = 9525
+	}
+
+	nameEsc := escXML(fmt.Sprintf("image%d.%s", imgIdx, ext))
+	d.buf.WriteString(fmt.Sprintf(
+		`<w:p><w:pPr><w:spacing w:before="0" w:after="140"/></w:pPr><w:r><w:drawing>`+
+			`<wp:inline distT="0" distB="0" distL="0" distR="0">`+
+			`<wp:extent cx="%d" cy="%d"/>`+
+			`<wp:effectExtent l="0" t="0" r="0" b="0"/>`+
+			`<wp:docPr id="%d" name="%s" descr="Report Logo"/>`+
+			`<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>`+
+			`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">`+
+			`<pic:pic>`+
+			`<pic:nvPicPr><pic:cNvPr id="%d" name="%s" descr="Report Logo"/><pic:cNvPicPr/></pic:nvPicPr>`+
+			`<pic:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`+
+			`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm>`+
+			`<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`+
+			`</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`,
+		cx, cy, imgIdx, nameEsc, imgIdx, nameEsc, relID, cx, cy,
+	))
+	return true
 }
 
 func (d *docxBuilder) writeImage(raw []byte, mime string, widthPx, heightPx int, altText, caption string) bool {
@@ -246,11 +321,15 @@ func (d *docxBuilder) writeTable(headers []string, rows [][]docxTableCell) {
 
 	// Header row
 	d.buf.WriteString(`<w:tr><w:trPr><w:tblHeader/></w:trPr>`)
+	hdrFill := d.primaryHex
+	if hdrFill == "" {
+		hdrFill = "0F172A"
+	}
 	for _, h := range headers {
 		d.writeCell(docxTableCell{
 			Text:  h,
 			Bold:  true,
-			Fill:  "0F172A",
+			Fill:  hdrFill,
 			Color: "F8FAFC",
 		}, colWidth)
 	}
@@ -338,16 +417,31 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 	populateArtifactHashes(doc)
 	narr := resolveNarrative(doc)
 
-	b := &docxBuilder{}
+	b := &docxBuilder{
+		primaryHex: narr.BrandPrimaryHex,
+		accentHex:  narr.BrandAccentHex,
+	}
+	if b.primaryHex == "" {
+		b.primaryHex = "0F172A"
+	}
+	if b.accentHex == "" {
+		b.accentHex = "0284C7"
+	}
+
+	if narr.LogoBase64 != "" {
+		if _, mime, w, h, raw, err := core.ValidateAndNormalizeEvidenceImage(narr.LogoBase64, narr.LogoMimeType); err == nil {
+			b.writeLogo(raw, mime, w, h)
+		}
+	}
 
 	bannerTitle := "SECURITY ASSESSMENT & PENETRATION TEST REPORT"
 	authorText := "[AUTHOR NOTE: Insert Assessor Name & Organization]"
-	classText := "CONFIDENTIAL — AUTHORIZED RECIPIENTS ONLY"
-	execIntroText := "[AUTHOR NOTE — REPLACE BEFORE PDF EXPORT]: Summarize the overall security posture, primary business risks observed during the engagement, and top 3 strategic remediation themes for executive stakeholders."
+	classText := "CONFIDENTIAL - AUTHORIZED RECIPIENTS ONLY"
+	execIntroText := "[AUTHOR NOTE - REPLACE BEFORE PDF EXPORT]: Summarize the overall security posture, primary business risks observed during the engagement, and top 3 strategic remediation themes for executive stakeholders."
 	execIntroIsCustom := false
 	methText := "[AUTHOR NOTE]: Describe rules of engagement, testing perspective (External / Internal / Assumed Breach), source IP(s) used, and any out-of-scope exclusions. Standard phases followed: Reconnaissance -> Service Enumeration -> Vulnerability Validation -> Privilege Escalation / Lateral Movement -> Evidence Verification -> Reporting."
 	methIsCustom := false
-	attackPathText := "[AUTHOR NOTE]: Walk through the end-to-end attack narrative—how initial access or misconfigurations combined to reach high-value assets."
+	attackPathText := "[AUTHOR NOTE]: Walk through the end-to-end attack narrative: how initial access or misconfigurations combined to reach high-value assets."
 	attackPathIsCustom := false
 
 	if narr.TitlePrefix != "" {
@@ -374,14 +468,14 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 
 	b.writeParagraph(bannerTitle, docxParaOpts{
 		Bold:           true,
-		Color:          "0284C7",
+		Color:          b.accentHex,
 		FontSizeHalfPt: 20,
 		SpaceAfter:     80,
 	})
 	b.writeParagraph(doc.EngagementName, docxParaOpts{
 		Style:          "Title",
 		Bold:           true,
-		Color:          "0F172A",
+		Color:          b.primaryHex,
 		FontSizeHalfPt: 48,
 		SpaceAfter:     120,
 	})
@@ -423,7 +517,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 	b.writeParagraph("1. Executive Summary", docxParaOpts{
 		Style:           "Heading1",
 		Bold:            true,
-		Color:           "0F172A",
+		Color:           b.primaryHex,
 		FontSizeHalfPt:  32,
 		SpaceBefore:     200,
 		SpaceAfter:      120,
@@ -470,7 +564,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 		b.writeParagraph("1.1 Findings Index & Prioritized Remediation Roadmap", docxParaOpts{
 			Style:          "Heading2",
 			Bold:           true,
-			Color:          "0369A1",
+			Color:          b.accentHex,
 			FontSizeHalfPt: 24,
 			SpaceBefore:    120,
 			SpaceAfter:     80,
@@ -499,7 +593,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 	b.writeParagraph("2. Assessment Scope & Methodology", docxParaOpts{
 		Style:          "Heading1",
 		Bold:           true,
-		Color:          "0F172A",
+		Color:          b.primaryHex,
 		FontSizeHalfPt: 32,
 		SpaceBefore:    200,
 		SpaceAfter:     120,
@@ -568,7 +662,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 	b.writeParagraph("3. Attack Path & Key Takeaways", docxParaOpts{
 		Style:          "Heading1",
 		Bold:           true,
-		Color:          "0F172A",
+		Color:          b.primaryHex,
 		FontSizeHalfPt: 32,
 		SpaceBefore:    180,
 		SpaceAfter:     100,
@@ -611,7 +705,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 	b.writeParagraph("4. Detailed Technical Findings (Per Target Host)", docxParaOpts{
 		Style:           "Heading1",
 		Bold:            true,
-		Color:           "0F172A",
+		Color:           b.primaryHex,
 		FontSizeHalfPt:  32,
 		SpaceBefore:     200,
 		SpaceAfter:      120,
@@ -630,11 +724,11 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 		b.writeParagraph(hostHeading, docxParaOpts{
 			Style:           "Heading2",
 			Bold:            true,
-			Color:           "0369A1",
+			Color:           b.accentHex,
 			FontSizeHalfPt:  28,
 			SpaceBefore:     180,
 			SpaceAfter:      100,
-			LeftBorderColor: "0284C7",
+			LeftBorderColor: b.accentHex,
 			KeepNext:        true,
 		})
 
@@ -644,7 +738,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 			b.writeParagraph(fmt.Sprintf("4.%d.%d [%s] %s", hostIdx+1, fIdx+1, strings.ToUpper(f.Severity), f.Title), docxParaOpts{
 				Style:          "Heading3",
 				Bold:           true,
-				Color:          "0F172A",
+				Color:          b.primaryHex,
 				FontSizeHalfPt: 24,
 				SpaceBefore:    140,
 				SpaceAfter:     80,
@@ -683,21 +777,21 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 				},
 			)
 
-			b.writeParagraph("Description", docxParaOpts{Bold: true, Color: "0F172A", FontSizeHalfPt: 21, SpaceAfter: 40, KeepNext: true})
+			b.writeParagraph("Description", docxParaOpts{Bold: true, Color: b.primaryHex, FontSizeHalfPt: 21, SpaceAfter: 40, KeepNext: true})
 			desc := strings.TrimSpace(f.Description)
 			if desc == "" {
 				desc = "[AUTHOR NOTE: Describe technical root cause and affected endpoint.]"
 			}
 			b.writeParagraph(desc, docxParaOpts{Color: "1E293B", FontSizeHalfPt: 20, SpaceAfter: 100})
 
-			b.writeParagraph("Business Impact", docxParaOpts{Bold: true, Color: "0F172A", FontSizeHalfPt: 21, SpaceAfter: 40, KeepNext: true})
+			b.writeParagraph("Business Impact", docxParaOpts{Bold: true, Color: b.primaryHex, FontSizeHalfPt: 21, SpaceAfter: 40, KeepNext: true})
 			impact := strings.TrimSpace(f.Impact)
 			if impact == "" {
 				impact = "[AUTHOR NOTE: Explain confidentiality, integrity, or operational impact if exploited.]"
 			}
 			b.writeParagraph(impact, docxParaOpts{Color: "1E293B", FontSizeHalfPt: 20, SpaceAfter: 100})
 
-			b.writeParagraph("Remediation Recommendation", docxParaOpts{Bold: true, Color: "0F172A", FontSizeHalfPt: 21, SpaceAfter: 40, KeepNext: true})
+			b.writeParagraph("Remediation Recommendation", docxParaOpts{Bold: true, Color: b.primaryHex, FontSizeHalfPt: 21, SpaceAfter: 40, KeepNext: true})
 			rem := strings.TrimSpace(f.Remediation)
 			if rem == "" {
 				rem = "[AUTHOR NOTE: Specify actionable configuration change, patch, or compensating control.]"
@@ -705,19 +799,19 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 			b.writeParagraph(rem, docxParaOpts{Color: "1E293B", FontSizeHalfPt: 20, SpaceAfter: 80})
 
 			if strings.TrimSpace(f.RemediationVerify) != "" {
-				b.writeParagraph("Verification Step", docxParaOpts{Bold: true, Color: "0F172A", FontSizeHalfPt: 20, SpaceAfter: 30, KeepNext: true})
+				b.writeParagraph("Verification Step", docxParaOpts{Bold: true, Color: b.primaryHex, FontSizeHalfPt: 20, SpaceAfter: 30, KeepNext: true})
 				b.writeParagraph(strings.TrimSpace(f.RemediationVerify), docxParaOpts{
 					FontFamily:      "Consolas",
 					FontSizeHalfPt:  17,
-					Color:           "0F172A",
+					Color:           b.primaryHex,
 					ShadingFill:     "F1F5F9",
-					LeftBorderColor: "0284C7",
+					LeftBorderColor: b.accentHex,
 					SpaceAfter:      90,
 				})
 			}
 
 			if len(f.References) > 0 {
-				b.writeParagraph("References", docxParaOpts{Bold: true, Color: "0F172A", FontSizeHalfPt: 20, SpaceAfter: 30, KeepNext: true})
+				b.writeParagraph("References", docxParaOpts{Bold: true, Color: b.primaryHex, FontSizeHalfPt: 20, SpaceAfter: 30, KeepNext: true})
 				for _, ref := range f.References {
 					if strings.TrimSpace(ref) != "" {
 						b.writeParagraph("• "+strings.TrimSpace(ref), docxParaOpts{Color: "334155", FontSizeHalfPt: 18, SpaceAfter: 25})
@@ -728,7 +822,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 			if len(fs.Evidence) > 0 {
 				b.writeParagraph(fmt.Sprintf("Verified Proof & Evidence (%d)", len(fs.Evidence)), docxParaOpts{
 					Bold:           true,
-					Color:          "0369A1",
+					Color:          b.accentHex,
 					FontSizeHalfPt: 21,
 					SpaceBefore:    60,
 					SpaceAfter:     60,
@@ -761,9 +855,9 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 		}
 
 		if len(sec.StandaloneEvidence) > 0 {
-			b.writeParagraph(fmt.Sprintf("Additional Host Evidence Artifacts — %s (%d)", sec.HostLabel, len(sec.StandaloneEvidence)), docxParaOpts{
+			b.writeParagraph(fmt.Sprintf("Additional Host Evidence Artifacts - %s (%d)", sec.HostLabel, len(sec.StandaloneEvidence)), docxParaOpts{
 				Bold:           true,
-				Color:          "0369A1",
+				Color:          b.accentHex,
 				FontSizeHalfPt: 22,
 				SpaceBefore:    100,
 				SpaceAfter:     60,
@@ -775,7 +869,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 		}
 
 		if len(sec.Notes) > 0 {
-			b.writeParagraph(fmt.Sprintf("Host Recon & Operator Notes — %s (%d)", sec.HostLabel, len(sec.Notes)), docxParaOpts{
+			b.writeParagraph(fmt.Sprintf("Host Recon & Operator Notes - %s (%d)", sec.HostLabel, len(sec.Notes)), docxParaOpts{
 				Bold:           true,
 				Color:          "334155",
 				FontSizeHalfPt: 21,
@@ -815,7 +909,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 		b.writeParagraph("Conclusion & Strategic Remediation Roadmap", docxParaOpts{
 			Style:          "Heading1",
 			Bold:           true,
-			Color:          "0F172A",
+			Color:          b.primaryHex,
 			FontSizeHalfPt: 30,
 			SpaceBefore:    180,
 			SpaceAfter:     100,
@@ -829,10 +923,10 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 	}
 
 	// 5. Appendix A: Discovered Ports & Services
-	b.writeParagraph("5. Appendix A — Discovered Ports & Services Matrix", docxParaOpts{
+	b.writeParagraph("5. Appendix A - Discovered Ports & Services Matrix", docxParaOpts{
 		Style:           "Heading1",
 		Bold:            true,
-		Color:           "0F172A",
+		Color:           b.primaryHex,
 		FontSizeHalfPt:  32,
 		SpaceBefore:     200,
 		SpaceAfter:      100,
@@ -851,10 +945,10 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 
 	// Optional Timeline Appendix
 	if len(doc.TimelineEntries) > 0 {
-		b.writeParagraph(fmt.Sprintf("%d. Appendix %c — Engagement Activity Timeline", nextSec, nextLetter), docxParaOpts{
+		b.writeParagraph(fmt.Sprintf("%d. Appendix %c - Engagement Activity Timeline", nextSec, nextLetter), docxParaOpts{
 			Style:          "Heading1",
 			Bold:           true,
-			Color:          "0F172A",
+			Color:          b.primaryHex,
 			FontSizeHalfPt: 28,
 			SpaceBefore:    180,
 			SpaceAfter:     100,
@@ -880,10 +974,10 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 
 	// Optional Cleanup Ledger Appendix
 	if len(doc.CleanupItems) > 0 {
-		b.writeParagraph(fmt.Sprintf("%d. Appendix %c — Cleanup & State-Change Verification Ledger", nextSec, nextLetter), docxParaOpts{
+		b.writeParagraph(fmt.Sprintf("%d. Appendix %c - Cleanup & State-Change Verification Ledger", nextSec, nextLetter), docxParaOpts{
 			Style:          "Heading1",
 			Bold:           true,
-			Color:          "0F172A",
+			Color:          b.primaryHex,
 			FontSizeHalfPt: 28,
 			SpaceBefore:    180,
 			SpaceAfter:     100,
@@ -915,10 +1009,10 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 	}
 
 	// Final Appendix: Integrity & Provenance Manifest
-	b.writeParagraph(fmt.Sprintf("%d. Appendix %c — Evidence Provenance & SHA-256 Integrity Manifest", nextSec, nextLetter), docxParaOpts{
+	b.writeParagraph(fmt.Sprintf("%d. Appendix %c - Evidence Provenance & SHA-256 Integrity Manifest", nextSec, nextLetter), docxParaOpts{
 		Style:          "Heading1",
 		Bold:           true,
-		Color:          "0F172A",
+		Color:          b.primaryHex,
 		FontSizeHalfPt: 28,
 		SpaceBefore:    180,
 		SpaceAfter:     100,
@@ -1026,7 +1120,7 @@ func writeDocxEvidence(b *docxBuilder, idx int, hostLabel string, ev core.Report
 	}
 	b.writeParagraph(title, docxParaOpts{
 		Bold:           true,
-		Color:          "0F172A",
+		Color:          b.primaryHex,
 		FontSizeHalfPt: 20,
 		SpaceBefore:    80,
 		SpaceAfter:     20,
@@ -1055,9 +1149,9 @@ func writeDocxEvidence(b *docxBuilder, idx int, hostLabel string, ev core.Report
 			Bold:            true,
 			FontFamily:      "Consolas",
 			FontSizeHalfPt:  17,
-			Color:           "0F172A",
+			Color:           b.primaryHex,
 			ShadingFill:     "E2E8F0",
-			LeftBorderColor: "0369A1",
+			LeftBorderColor: b.accentHex,
 			SpaceAfter:      40,
 			KeepNext:        true,
 		})
@@ -1089,7 +1183,7 @@ func writeDocxEvidence(b *docxBuilder, idx int, hostLabel string, ev core.Report
 					Bold:           true,
 					FontFamily:     "Consolas",
 					FontSizeHalfPt: 14,
-					Color:          "0369A1",
+					Color:          b.accentHex,
 					SpaceAfter:     15,
 					KeepNext:       true,
 				})
@@ -1097,9 +1191,9 @@ func writeDocxEvidence(b *docxBuilder, idx int, hostLabel string, ev core.Report
 			b.writeParagraph(ev.Content, docxParaOpts{
 				FontFamily:      "Consolas",
 				FontSizeHalfPt:  17,
-				Color:           "0F172A",
+				Color:           b.primaryHex,
 				ShadingFill:     "F1F5F9",
-				LeftBorderColor: "0284C7",
+				LeftBorderColor: b.accentHex,
 				SpaceAfter:      80,
 			})
 		}

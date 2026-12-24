@@ -564,6 +564,34 @@ func TestApp_DeleteEngagement_CascadesEvidenceAndFindings_F18_F36(t *testing.T) 
 	}
 }
 
+func TestApp_DeleteHost_CleansOrphanedPortFindings_F01_F30(t *testing.T) {
+	tmpDir := t.TempDir()
+	store := vault.NewStore(vault.StoreOptions{FilePath: filepath.Join(tmpDir, "vault.da")})
+	if err := store.Initialize(context.Background(), "MasterPass123!"); err != nil {
+		t.Fatalf("store.Initialize failed: %v", err)
+	}
+	app := NewAppWithDependencies(newFakeSshTransport(), nil, store, nil)
+
+	if err := app.SaveHost(core.HostRecord{ID: "h-del-port", Label: "TempBox", Address: "10.0.0.99", Port: 22}); err != nil {
+		t.Fatalf("SaveHost: %v", err)
+	}
+	if _, err := app.SavePortFinding(core.PortFinding{
+		ID: "pf-del", HostID: "h-del-port", Port: 443, Protocol: "tcp", Service: "https", State: "open", Source: "manual",
+	}); err != nil {
+		t.Fatalf("SavePortFinding: %v", err)
+	}
+	if err := app.DeleteHost("h-del-port"); err != nil {
+		t.Fatalf("DeleteHost: %v", err)
+	}
+	payload, err := store.GetPayload()
+	if err != nil {
+		t.Fatalf("GetPayload: %v", err)
+	}
+	if len(payload.Hosts) != 0 || len(payload.PortFindings) != 0 {
+		t.Fatalf("expected host and its port findings removed, got hosts=%d ports=%d", len(payload.Hosts), len(payload.PortFindings))
+	}
+}
+
 func TestApp_SftpOperations_F12(t *testing.T) {
 	fake := newFakeSshTransport()
 	var app *App

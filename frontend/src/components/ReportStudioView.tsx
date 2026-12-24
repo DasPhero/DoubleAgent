@@ -30,6 +30,7 @@ import {
 import { CyberIcon } from './CyberIcon';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { ScreenshotRedactorModal } from './ScreenshotRedactorModal';
+import { formatEvidenceBadge, isProseEvidence } from '../utils/evidenceFormat';
 
 export interface ReportStudioHostOption {
   id: string;
@@ -97,6 +98,14 @@ const SEVERITY_ORDER: Record<string, number> = {
 const DEFAULT_CVSS31: CvssV31Input = { av: 'N', ac: 'L', pr: 'N', ui: 'N', s: 'U', c: 'H', i: 'H', a: 'H' };
 const DEFAULT_CVSS40: CvssV40Input = { av: 'N', ac: 'L', at: 'N', pr: 'N', ui: 'N', vc: 'H', vi: 'H', va: 'H', sc: 'N', si: 'N', sa: 'N', e: 'X' };
 
+const BRAND_COLOR_PRESETS = [
+  { name: 'Corporate Navy', primary: '#0F172A', accent: '#0284C7' },
+  { name: 'Crimson Red', primary: '#1F1218', accent: '#DC2626' },
+  { name: 'Emerald Sec', primary: '#0C241E', accent: '#059669' },
+  { name: 'Royal Indigo', primary: '#1E1B4B', accent: '#4F46E5' },
+  { name: 'Slate Minimal', primary: '#334155', accent: '#64748B' },
+] as const;
+
 function emptyDraft(engagementId: string): ReportDraft {
   return {
     id: engagementId ? `draft-${engagementId}` : '',
@@ -104,7 +113,7 @@ function emptyDraft(engagementId: string): ReportDraft {
     title: '',
     clientName: '',
     author: '',
-    classification: 'CONFIDENTIAL — AUTHORIZED RECIPIENTS ONLY',
+    classification: 'CONFIDENTIAL - AUTHORIZED RECIPIENTS ONLY',
     assessmentType: 'grey-box',
     overallRiskRating: '',
     executiveSummary: '',
@@ -117,6 +126,8 @@ function emptyDraft(engagementId: string): ReportDraft {
     conclusionText: '',
     includeTimeline: true,
     includeCleanupLedger: true,
+    brandPrimaryColor: '',
+    brandAccentColor: '',
     updatedAt: '',
   };
 }
@@ -160,6 +171,8 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
   const [stage, setStage] = useState<StudioStage>(initialStage);
   const [engagements, setEngagements] = useState<Engagement[]>([]);
   const [activeEngagement, setActiveEngagement] = useState<Engagement | null>(null);
+  const [allFindings, setAllFindings] = useState<FindingItem[]>([]);
+  const [allEvidence, setAllEvidence] = useState<EvidenceItem[]>([]);
   const [findings, setFindings] = useState<FindingItem[]>([]);
   const [findingTemplates, setFindingTemplates] = useState<FindingItem[]>([]);
   const [evidence, setEvidence] = useState<EvidenceItem[]>([]);
@@ -199,6 +212,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
   const [shotContent, setShotContent] = useState('');
   const [shotCaption, setShotCaption] = useState('');
   const [shotHostId, setShotHostId] = useState(activeHostId || '');
+  const [shotEngagementId, setShotEngagementId] = useState('');
   const [shotFindingId, setShotFindingId] = useState('');
   const [shotCategory, setShotCategory] = useState('Web');
   const [shotSeverity, setShotSeverity] = useState<EvidenceSeverity>('medium');
@@ -206,8 +220,10 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
   const [shotPinTimeline, setShotPinTimeline] = useState(false);
   const [shotInReport, setShotInReport] = useState(true);
   const [shotPending, setShotPending] = useState<{ base64: string; mimeType: string; width: number; height: number } | null>(null);
+  const [copiedEvId, setCopiedEvId] = useState<string | null>(null);
   const evFileInputRef = useRef<HTMLInputElement | null>(null);
   const evContentRef = useRef<HTMLTextAreaElement | null>(null);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Redactor modal state
   const [redactorState, setRedactorState] = useState<{
@@ -303,9 +319,9 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
       const engId = resolvedEng?.id || '';
 
       const [fList, fTpls, evList, cats, rTpls, loadedDraft, tlList, clList, rd] = await Promise.all([
-        api.ListFindings ? api.ListFindings(engId, '') : Promise.resolve([]),
+        api.ListFindings ? api.ListFindings('', '') : Promise.resolve([]),
         api.GetFindingTemplates ? api.GetFindingTemplates() : Promise.resolve([]),
-        api.ListEvidence ? api.ListEvidence(engId, '') : Promise.resolve([]),
+        api.ListEvidence ? api.ListEvidence('', '') : Promise.resolve([]),
         api.GetEvidenceCategories ? api.GetEvidenceCategories(engId) : Promise.resolve([]),
         api.ListReportTemplates ? api.ListReportTemplates() : Promise.resolve([]),
         api.GetReportDraft ? api.GetReportDraft(engId) : Promise.resolve(null),
@@ -317,6 +333,9 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
       const validEngIds = new Set((engs || []).map((e) => e.id));
       const inCurrentScope = (itemEngId?: string) =>
         engId ? itemEngId === engId : (!itemEngId || !validEngIds.has(itemEngId));
+
+      setAllFindings(fList || []);
+      setAllEvidence(evList || []);
 
       const sortedFindings = (fList || [])
         .filter((f) => inCurrentScope(f.engagementId))
@@ -330,6 +349,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
       setFindings(sortedFindings);
       setFindingTemplates(fTpls || []);
       setEvidence((evList || []).filter((ev) => inCurrentScope(ev.engagementId)));
+      setShotEngagementId(engId);
       if (cats && cats.length > 0) {
         setCategories(cats);
         setShotCategory((prev) => (cats.includes(prev) ? prev : cats[0]));
@@ -632,6 +652,83 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     await attachBlobToFinding(blob, `${editingFinding.title || 'Finding'} Proof`);
   };
 
+  const validEngagementIds = useMemo(
+    () => new Set(engagements.map((e) => e.id)),
+    [engagements]
+  );
+
+  const isOrphanedItem = useCallback(
+    (itemEngId?: string) =>
+      !activeEngagement && Boolean(itemEngId) && !validEngagementIds.has(itemEngId || ''),
+    [activeEngagement, validEngagementIds]
+  );
+
+  const formatScopeCounts = useCallback(
+    (targetEngId: string | null): string => {
+      const inScope = (itemEngId?: string) =>
+        targetEngId ? itemEngId === targetEngId : (!itemEngId || !validEngagementIds.has(itemEngId));
+      const fCount = allFindings.filter((f) => inScope(f.engagementId)).length;
+      const eCount = allEvidence.filter((ev) => inScope(ev.engagementId)).length;
+      const parts: string[] = [];
+      if (fCount > 0) parts.push(`${fCount} ${fCount === 1 ? 'finding' : 'findings'}`);
+      if (eCount > 0) parts.push(`${eCount} ev`);
+      return parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+    },
+    [allFindings, allEvidence, validEngagementIds]
+  );
+
+  const handleCopyEvidenceContent = async (item: EvidenceItem) => {
+    try {
+      await navigator.clipboard.writeText(item.content || item.command || '');
+      setCopiedEvId(item.id);
+      setTimeout(() => setCopiedEvId(null), 1600);
+    } catch {
+      notify('error', 'Clipboard copy failed.');
+    }
+  };
+
+  const handleSaveFindingAsTemplate = async () => {
+    const api = getApi();
+    if (!api?.SaveFindingTemplateToFile || !editingFinding) return;
+    if (!editingFinding.title.trim()) {
+      notify('error', 'Enter a finding title before saving as template.');
+      return;
+    }
+    try {
+      const now = new Date().toISOString();
+      await api.SaveFindingTemplateToFile({
+        ...editingFinding,
+        id: `tpl-find-${Date.now()}`,
+        engagementId: '',
+        status: 'draft',
+        evidenceIds: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+      await refreshAll(activeEngagement?.id);
+      notify('success', `Saved "${editingFinding.title.trim()}" to finding_templates.json`);
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Failed to save template');
+    }
+  };
+
+  const handleAttachLogoBlob = async (blob: Blob) => {
+    try {
+      const prepared = await prepareImageFileForVault(blob);
+      setDraft((prev) => ({
+        ...prev,
+        logoBase64: prepared.base64,
+        logoMimeType: prepared.mimeType,
+        logoWidth: prepared.width,
+        logoHeight: prepared.height,
+      }));
+      setDraftDirty(true);
+      notify('success', 'Report logo loaded - click Save Draft to persist.');
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Invalid logo image');
+    }
+  };
+
   const resetEvidenceComposer = () => {
     setEditingEvId('');
     setShotPending(null);
@@ -642,6 +739,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     setShotContent('');
     setShotCaption('');
     setShotHostId(activeHostId || '');
+    setShotEngagementId(activeEngagement?.id || '');
     setShotFindingId('');
     setShotSeverity('medium');
     setShotCapturedLocal(toLocalDTInput());
@@ -653,11 +751,14 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     setEditingEvId(item.id);
     setShotTitle(item.title);
     setShotCommand(item.command || '');
-    setShotContentFormat(item.contentFormat === 'prose' || (!item.contentFormat && item.type === 'image') ? 'prose' : 'code');
+    setShotContentFormat(isProseEvidence(item) ? 'prose' : 'code');
     setShotCodeLang(item.codeLanguage || 'bash');
     setShotContent(item.content || '');
     setShotCaption(item.caption || '');
     setShotHostId(item.hostId || '');
+    setShotEngagementId(
+      item.engagementId && validEngagementIds.has(item.engagementId) ? item.engagementId : (activeEngagement?.id || '')
+    );
     setShotFindingId(item.findingId || '');
     setShotCategory(item.category || categories[0] || 'Web');
     setShotSeverity(item.severity || 'medium');
@@ -683,7 +784,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
       if (!shotTitle.trim()) {
         setShotTitle(`Screenshot ${new Date().toISOString().slice(11, 19)}`);
       }
-      notify('success', 'Screenshot staged — add details, optionally redact, and save.');
+      notify('success', 'Screenshot staged - add details, optionally redact, and save.');
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Invalid screenshot');
     }
@@ -704,7 +805,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     try {
       const item: EvidenceItem = {
         id: editingEvId || `ev-${isImageOnly ? 'img-' : ''}${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        engagementId: activeEngagement?.id || existing?.engagementId || '',
+        engagementId: shotEngagementId,
         findingId: shotFindingId || undefined,
         hostId: shotHostId || undefined,
         category: shotCategory || categories[0] || 'Web',
@@ -961,7 +1062,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
   const filteredEvidence = useMemo(() => {
     return evidence.filter((ev) => {
       const linked = isEvidenceLinked(ev);
-      const effectiveFormat = ev.contentFormat === 'prose' || (!ev.contentFormat && ev.type === 'image') ? 'prose' : 'code';
+      const effectiveFormat = isProseEvidence(ev) ? 'prose' : 'code';
       if (evHostFilter === 'no-host' && ev.hostId) return false;
       if (evHostFilter !== 'all' && evHostFilter !== 'no-host' && ev.hostId !== evHostFilter) return false;
       if (evFilter === 'unlinked' && linked) return false;
@@ -1048,10 +1149,10 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
               await refreshAll(nextId);
             }}
           >
-            <option value="">Global / No Engagement</option>
+            <option value="">Global / No Engagement{formatScopeCounts(null)}</option>
             {engagements.map((eng) => (
               <option key={eng.id} value={eng.id}>
-                {eng.name}
+                {eng.name}{formatScopeCounts(eng.id)}
               </option>
             ))}
           </select>
@@ -1138,7 +1239,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
               <div className="report-studio-issue-list">
                 {!readiness || readiness.issues.length === 0 ? (
                   <div className="report-studio-empty">
-                    <CyberIcon name="check" size={14} /> Zero gaps detected — ready to export.
+                    <CyberIcon name="check" size={14} /> Zero gaps detected - ready to export.
                   </div>
                 ) : (
                   readiness.issues.map((issue) => (
@@ -1256,6 +1357,165 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                 <span>Conclusion &amp; Remediation Roadmap</span>
                 <textarea className="cyber-hud-input" rows={3} value={draft.conclusionText || ''} onChange={(e) => { setDraft({ ...draft, conclusionText: e.target.value }); setDraftDirty(true); }} />
               </label>
+
+              {/* Report Branding (Logo + Colors) */}
+              <div
+                className="report-studio-branding-box"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = Array.from(e.dataTransfer.files).find((x) => x.type.startsWith('image/'));
+                  if (f) void handleAttachLogoBlob(f);
+                }}
+              >
+                <div className="report-studio-card-head">
+                  <h4><CyberIcon name="upload" size={12} /> REPORT BRANDING (LOGO &amp; COLORS)</h4>
+                  <div className="report-studio-inline-actions">
+                    <input
+                      ref={logoFileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif,image/webp"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleAttachLogoBlob(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button type="button" className="cyber-hud-btn btn-sm" onClick={() => logoFileInputRef.current?.click()}>
+                      <CyberIcon name="upload" size={11} /> Upload Logo
+                    </button>
+                    {draft.logoBase64 && (
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        onClick={() => {
+                          setDraft((prev) => ({
+                            ...prev,
+                            logoBase64: '',
+                            logoMimeType: '',
+                            logoWidth: 0,
+                            logoHeight: 0,
+                          }));
+                          setDraftDirty(true);
+                        }}
+                      >
+                        <CyberIcon name="trash" size={11} /> Remove Logo
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => {
+                        setDraft((prev) => ({
+                          ...prev,
+                          brandPrimaryColor: '',
+                          brandAccentColor: '',
+                        }));
+                        setDraftDirty(true);
+                      }}
+                    >
+                      Reset Branding
+                    </button>
+                  </div>
+                </div>
+
+                {draft.logoBase64 ? (
+                  <div className="report-studio-logo-preview">
+                    <img
+                      src={`data:${draft.logoMimeType || 'image/png'};base64,${draft.logoBase64}`}
+                      alt="Report logo preview"
+                    />
+                    <span className="report-studio-meta font-mono">
+                      {draft.logoWidth && draft.logoHeight ? `${draft.logoWidth}x${draft.logoHeight} px` : 'Custom Logo Ready'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="report-studio-meta">
+                    Drop a PNG/JPEG/WebP logo here or click Upload Logo (embedded on Word cover page, HTML header, and Markdown assets).
+                  </div>
+                )}
+
+                <div className="report-studio-two-col">
+                  <label className="report-studio-field">
+                    <span>Primary Color (Headings &amp; Table Headers)</span>
+                    <div className="report-studio-color-row">
+                      <input
+                        type="color"
+                        aria-label="Brand Primary Color"
+                        className="report-studio-color-swatch"
+                        value={/^#[0-9a-fA-F]{6}$/.test(draft.brandPrimaryColor || '') ? draft.brandPrimaryColor : '#0F172A'}
+                        onChange={(e) => {
+                          setDraft((prev) => ({ ...prev, brandPrimaryColor: e.target.value.toUpperCase() }));
+                          setDraftDirty(true);
+                        }}
+                      />
+                      <input
+                        type="text"
+                        aria-label="Brand Primary Hex"
+                        className="cyber-hud-input font-mono"
+                        placeholder="#0F172A"
+                        value={draft.brandPrimaryColor || ''}
+                        onChange={(e) => {
+                          setDraft((prev) => ({ ...prev, brandPrimaryColor: e.target.value }));
+                          setDraftDirty(true);
+                        }}
+                      />
+                    </div>
+                  </label>
+                  <label className="report-studio-field">
+                    <span>Accent Color (Rails, Highlights &amp; Links)</span>
+                    <div className="report-studio-color-row">
+                      <input
+                        type="color"
+                        aria-label="Brand Accent Color"
+                        className="report-studio-color-swatch"
+                        value={/^#[0-9a-fA-F]{6}$/.test(draft.brandAccentColor || '') ? draft.brandAccentColor : '#0284C7'}
+                        onChange={(e) => {
+                          setDraft((prev) => ({ ...prev, brandAccentColor: e.target.value.toUpperCase() }));
+                          setDraftDirty(true);
+                        }}
+                      />
+                      <input
+                        type="text"
+                        aria-label="Brand Accent Hex"
+                        className="cyber-hud-input font-mono"
+                        placeholder="#0284C7"
+                        value={draft.brandAccentColor || ''}
+                        onChange={(e) => {
+                          setDraft((prev) => ({ ...prev, brandAccentColor: e.target.value }));
+                          setDraftDirty(true);
+                        }}
+                      />
+                    </div>
+                  </label>
+                </div>
+
+                <div className="report-studio-inline-actions">
+                  <span className="report-studio-meta">Presets:</span>
+                  {BRAND_COLOR_PRESETS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => {
+                        setDraft((prev) => ({
+                          ...prev,
+                          brandPrimaryColor: preset.primary,
+                          brandAccentColor: preset.accent,
+                        }));
+                        setDraftDirty(true);
+                      }}
+                    >
+                      <span
+                        className="report-studio-preset-dot"
+                        style={{ background: preset.accent, borderColor: preset.primary }}
+                      />
+                      {preset.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </section>
           </div>
         )}
@@ -1314,12 +1574,18 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                       <button
                         key={f.id}
                         type="button"
-                        className={`report-studio-finding-row ${selectedFindingId === f.id ? 'active' : ''}`}
+                        className={`report-studio-finding-row ${severityClass(f.severity)} ${selectedFindingId === f.id ? 'active' : ''}`}
                         onClick={() => selectFinding(f)}
                       >
                         <div className="report-studio-finding-row-top">
-                          <span className={`report-sev-badge ${severityClass(f.severity)}`}>{f.severity.toUpperCase()}</span>
-                          <span className="report-studio-meta">{f.status.toUpperCase()}</span>
+                          <span className={`report-sev-badge ${severityClass(f.severity)}`}>
+                            <span className="status-led led-sm" style={{ color: 'currentColor' }} />
+                            {f.severity.toUpperCase()}
+                          </span>
+                          <div className="report-studio-inline-actions">
+                            {isOrphanedItem(f.engagementId) && <span className="report-studio-orphan-pill">ORPHANED</span>}
+                            <span className="report-studio-meta">{f.status.toUpperCase()}</span>
+                          </div>
                         </div>
                         <strong>{f.title}</strong>
                         <div className="report-studio-meta">
@@ -1348,6 +1614,9 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                           <CyberIcon name="trash" size={12} /> Delete
                         </button>
                       )}
+                      <button type="button" className="cyber-hud-btn btn-sm" onClick={() => void handleSaveFindingAsTemplate()}>
+                        <CyberIcon name="file" size={12} /> Save as Template
+                      </button>
                       <button type="submit" className="cyber-hud-btn btn-sm btn-primary">
                         <CyberIcon name="save" size={12} /> Save Finding
                       </button>
@@ -1387,9 +1656,21 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                     <label>
                       <span>Remediation Effort</span>
                       <select className="cyber-hud-select" value={editingFinding.remediationEffort || 'medium'} onChange={(e) => setEditingFinding({ ...editingFinding, remediationEffort: e.target.value })}>
-                        <option value="low">Low (hours–2d)</option>
-                        <option value="medium">Medium (1–2w)</option>
+                        <option value="low">Low (hours-2d)</option>
+                        <option value="medium">Medium (1-2w)</option>
                         <option value="high">High (sprint+)</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>Engagement</span>
+                      <select
+                        aria-label="Finding Engagement"
+                        className="cyber-hud-select"
+                        value={editingFinding.engagementId && validEngagementIds.has(editingFinding.engagementId) ? editingFinding.engagementId : ''}
+                        onChange={(e) => setEditingFinding({ ...editingFinding, engagementId: e.target.value })}
+                      >
+                        <option value="">Global / No Engagement</option>
+                        {engagements.map((eng) => <option key={eng.id} value={eng.id}>{eng.name}</option>)}
                       </select>
                     </label>
                     <label>
@@ -1584,7 +1865,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                             .sort((a, b) => Number(isEvidenceLinked(a)) - Number(isEvidenceLinked(b)))
                             .map((ev) => (
                               <option key={ev.id} value={ev.id}>
-                                {isEvidenceLinked(ev) ? '' : '[INBOX] '}[{(ev.contentFormat || ev.type).toUpperCase()}] {ev.title}
+                                {isEvidenceLinked(ev) ? '' : '[INBOX] '}[{formatEvidenceBadge(ev)}] {ev.title}
                               </option>
                             ))}
                         </select>
@@ -1606,9 +1887,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                       {(editingFinding.evidenceIds || []).map((eid, idx, arr) => {
                         const ev = evidence.find((x) => x.id === eid);
                         if (!ev) return null;
-                        const fmtLabel = ev.type === 'image' && !ev.content && !ev.command
-                          ? 'IMAGE'
-                          : (ev.contentFormat === 'prose' ? 'PROSE' : (ev.codeLanguage || 'CODE').toUpperCase());
+                        const fmtLabel = formatEvidenceBadge(ev);
                         return (
                           <div key={eid} className="report-studio-proof-chip">
                             {ev.imageDataBase64 && (
@@ -1686,11 +1965,13 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                 if (file) void handleStageScreenshotBlob(file);
               }}
             >
-              <div className="report-studio-capture-left">
-                <CyberIcon name="shield" size={16} />
-                <div>
-                  <strong>{editingEvId ? 'Edit Evidence Item' : 'Evidence Inbox Quick Capture'}</strong>
-                  <span className="report-studio-meta">Log command, code/output or free-text note, timestamp, and optional Ctrl+V screenshot</span>
+              <div className="report-studio-capture-head">
+                <div className="report-studio-capture-title-wrap">
+                  <CyberIcon name="shield" size={16} />
+                  <div className="report-studio-capture-title">
+                    <strong>{editingEvId ? 'Edit Evidence Item' : 'Evidence Inbox Quick Capture'}</strong>
+                    <span className="report-studio-meta">Log command, code/output or free-text note, timestamp, and optional Ctrl+V screenshot</span>
+                  </div>
                 </div>
                 <input
                   ref={evFileInputRef}
@@ -1703,7 +1984,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                     e.target.value = '';
                   }}
                 />
-                <div className="report-studio-inline-actions" style={{ marginLeft: 'auto' }}>
+                <div className="report-studio-capture-actions">
                   <button type="button" className="cyber-hud-btn btn-sm" onClick={() => evFileInputRef.current?.click()}>
                     <CyberIcon name="upload" size={11} /> Attach Screenshot
                   </button>
@@ -1718,10 +1999,10 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                 </div>
               </div>
 
-              <div className="report-studio-form-grid">
+              <div className="report-studio-capture-fields">
                 <input className="cyber-hud-input" placeholder="Evidence title..." value={shotTitle} onChange={(e) => setShotTitle(e.target.value)} />
                 <input className="cyber-hud-input font-mono" placeholder="Command (optional, e.g. curl -i ...)" value={shotCommand} onChange={(e) => setShotCommand(e.target.value)} />
-                <select className="cyber-hud-select" value={shotHostId} onChange={(e) => setShotHostId(e.target.value)}>
+                <select aria-label="Evidence Host" className="cyber-hud-select" value={shotHostId} onChange={(e) => setShotHostId(e.target.value)}>
                   <option value="">Engagement-Wide</option>
                   {hosts.map((h) => <option key={h.id} value={h.id}>{h.label}</option>)}
                 </select>
@@ -1754,6 +2035,10 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                   <option value="medium">MEDIUM</option>
                   <option value="low">LOW</option>
                   <option value="info">INFO</option>
+                </select>
+                <select aria-label="Evidence Engagement" className="cyber-hud-select report-studio-compact-select" value={shotEngagementId} onChange={(e) => setShotEngagementId(e.target.value)}>
+                  <option value="">Global / No Engagement</option>
+                  {engagements.map((eng) => <option key={eng.id} value={eng.id}>{eng.name}</option>)}
                 </select>
                 <button type="button" className="cyber-hud-btn btn-sm" onClick={handleRedactComposerSelection}>
                   <CyberIcon name="eye-off" size={11} /> Redact Text
@@ -1894,16 +2179,10 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                 }
                 const linked = isEvidenceLinked(item);
                 const isSelected = selectedEvIds.includes(item.id);
-                const isProse = item.contentFormat === 'prose' || (!item.contentFormat && item.type === 'image');
-                const fmtBadge = item.type === 'table'
-                  ? 'TABLE'
-                  : (item.type === 'image' && !item.content && !item.command)
-                    ? 'IMAGE'
-                    : isProse
-                      ? 'FREE TEXT'
-                      : (item.codeLanguage ? `CODE · ${item.codeLanguage.toUpperCase()}` : 'CODE');
+                const isProse = isProseEvidence(item);
+                const fmtBadge = formatEvidenceBadge(item);
                 return (
-                  <article key={item.id} className={`report-studio-ev-card ${isSelected ? 'selected' : ''}`}>
+                  <article key={item.id} className={`report-studio-ev-card ${severityClass(item.severity)} ${isSelected ? 'selected' : ''}`}>
                     <div className="report-studio-card-head">
                       <label className="report-studio-ev-select">
                         <input
@@ -1919,6 +2198,13 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                         <strong>{item.title}</strong>
                       </label>
                       <div className="report-studio-inline-actions">
+                        {isOrphanedItem(item.engagementId) && <span className="report-studio-orphan-pill">ORPHANED</span>}
+                        {item.severity && (
+                          <span className={`report-sev-badge ${severityClass(item.severity)}`}>
+                            <span className="status-led led-sm" style={{ color: 'currentColor' }} />
+                            {item.severity.toUpperCase()}
+                          </span>
+                        )}
                         <span className={`report-sev-badge ${linked ? 'sev-low' : 'sev-medium'}`}>{linked ? 'LINKED' : 'INBOX'}</span>
                         <span className="report-studio-meta">{fmtBadge}</span>
                       </div>
@@ -1982,6 +2268,9 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                     <div className="report-studio-inline-actions" style={{ flexWrap: 'wrap' }}>
                       <button type="button" className="cyber-hud-btn btn-sm" onClick={() => void handlePromoteEvidence(item.id)}>
                         <CyberIcon name="target" size={11} /> Promote to Finding
+                      </button>
+                      <button type="button" className="cyber-hud-btn btn-sm" onClick={() => void handleCopyEvidenceContent(item)}>
+                        <CyberIcon name={copiedEvId === item.id ? 'check' : 'clipboard'} size={11} /> {copiedEvId === item.id ? 'Copied' : 'Copy'}
                       </button>
                       <button type="button" className="cyber-hud-btn btn-sm" onClick={() => loadEvidenceIntoComposer(item)}>
                         <CyberIcon name="edit" size={11} /> Edit

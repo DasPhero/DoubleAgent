@@ -4,13 +4,13 @@ Report Studio is DoubleAgent's full-workspace tab for turning raw pentest eviden
 
 ## Opening Report Studio & Quick Capture
 
-- **Quick Capture anywhere (`Ctrl+Shift+E`):** opens the slim evidence capture modal even without selecting terminal text—paste a `Ctrl+V` screenshot, type a command/observation, adjust the timestamp, redact sensitive text or pixels, and hit Save.
+- **Quick Capture anywhere (`Ctrl+Shift+E`):** opens the slim evidence capture modal even without selecting terminal text. Paste a `Ctrl+V` screenshot, type a command/observation, adjust the timestamp, redact sensitive text or pixels, and hit Save.
 - **Terminal right-click (`Save as Evidence`):** auto-fills the selected text, session host, timestamp, and extracts shell commands from Kali (`└─$` / `┌──(kali㉿kali)-[~]`), Parrot (`└──╼ $`), Starship/Powerlevel10k (`╰─❯`), Oh My Zsh (`➜`), macOS zsh, BlackArch/RHEL, Fish, virtualenv, PowerShell/Evil-WinRM, CMD, and pentest REPL prompts (`msf6`, `meterpreter`, `smb:`, Ligolo) into the **Command** field (ANSI-color safe).
-- **Evidence Vault host filter (`Engagement-wide (All Hosts)`):** defaults to showing every host in the active engagement plus hostless items—each tagged with its host badge (`label (address)`) or `No Host`—while **No Host Assigned** isolates hostless items only. Evidence cards also display attached commands and screenshot thumbnails.
-- **Engagement counts & orphaned items:** the **ENGAGEMENT** dropdown in Evidence Vault displays finding/evidence counts per scope (including **No Engagement (Casual / Global)**). Items captured without an engagement (or left behind by older deleted engagements, marked **`ORPHANED`**) appear under **No Engagement (Casual / Global)** where you can reassign or delete them; deleting an engagement now cascade-cleans its findings, evidence, drafts, timeline, and cleanup items while detaching hosts.
-- **Screenshot Redactor:** renders in a dedicated top-layer portal above capture/vault dialogs; pressing `Escape` or **Cancel** closes only the redactor without discarding your evidence form.
-- **Top bar:** `Engagement ▾ → Quick Capture Evidence` or `Engagement ▾ → Report Studio (Full Workspace)`
-- **From Evidence Vault modal:** click **Open Report Studio** in the tab bar
+- **Evidence Inbox host filter (`Engagement-wide (All Hosts)`):** defaults to showing every host in the active engagement plus hostless items, each tagged with its host badge (`label (address)`) or `No Host`, while **No Host Assigned** isolates hostless items only.
+- **Engagement counts & orphaned items:** the **Engagement** dropdown in Report Studio displays finding/evidence counts per scope (including **Global / No Engagement**). Items captured without an engagement (or left behind by older deleted engagements, marked **`ORPHANED`**) appear under **Global / No Engagement** where you can reassign or delete them; deleting an engagement cascade-cleans its findings, evidence, drafts, timeline, and cleanup items while detaching hosts. Deleting a host also removes its stale port findings, topology edges, and layout positions.
+- **Screenshot Redactor:** renders in a dedicated top-layer portal above capture/workspace dialogs; pressing `Escape` or **Cancel** closes only the redactor without discarding your evidence form.
+- **Top bar:** `Engagement ▾ → Quick Capture Evidence` or `Engagement ▾ → Report Studio (Evidence, Findings & Reports)` (replaces the former standalone Evidence Vault modal).
+- **From Engagement Hub:** click **Open Report Studio (Findings & Evidence)**.
 
 ## Evidence-First Workflow (5 Stages)
 
@@ -43,6 +43,7 @@ Collect raw proofs quickly while testing; promote and write Findings afterward.
 
 - **Preflight Readiness Audit:** continuously calculates a `0–100` score and lists actionable gaps (blocking errors for open cleanup items; warnings for draft/incomplete findings, missing evidence, unresolved `[TODO]`/`[AUTHOR NOTE` markers, or missing narrative; info for unlinked inbox items). Click any row to jump directly to it.
 - **Auto-Draft Narrative:** click **Auto-Draft** once your findings are assembled to generate a deterministic, offline executive summary, business impact narrative, in-scope / out-of-scope split, and prioritized remediation roadmap.
+- **Report Branding (Logo & Colors):** upload or drop a PNG/JPEG/GIF/WebP logo and choose **Primary Color** (headings & table headers) and **Accent Color** (borders, rails, links) with 1-click presets (`Corporate Navy`, `Crimson Red`, `Emerald Sec`, `Royal Indigo`, `Slate Minimal`). Applied identically to Word (`.docx`), HTML5/Print-to-PDF, and Markdown (`assets/report-logo.<ext>`). All built-in templates and auto-drafts use clean ASCII hyphens (`-`) with zero em-dashes.
 - Edit any field freely and click **Save Draft** to store it encrypted inside the Vault (`.daeng` compatible).
 
 ### 5 · Preview & Export

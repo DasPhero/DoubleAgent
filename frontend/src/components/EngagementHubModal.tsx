@@ -782,7 +782,7 @@ export const EngagementHubModal: React.FC<EngagementHubModalProps> = ({
                     if (onOpenEvidenceVault) onOpenEvidenceVault();
                   }}
                 >
-                  <CyberIcon name="flag" size={14} /> Open Evidence Vault &amp; Findings
+                  <CyberIcon name="flag" size={14} /> Open Report Studio (Findings &amp; Evidence)
                 </button>
               </div>
             </div>

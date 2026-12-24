@@ -10,6 +10,12 @@ describe('CVSS v3.1 & v4.0 Scorers (F-18, F-30)', () => {
       vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
     });
     expect(computeCvssV31({ av: 'L', ac: 'L', pr: 'L', ui: 'N', s: 'C', c: 'H', i: 'H', a: 'H' }).score).toBe(8.8);
+    expect(computeCvssV31({ av: 'L', ac: 'L', pr: 'L', ui: 'N', s: 'U', c: 'H', i: 'H', a: 'H' })).toEqual({
+      version: '3.1',
+      score: 7.8,
+      severity: 'high',
+      vector: 'CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H',
+    });
   });
 
   it('matches official FIRST.org CVSS v4.0 reference vectors', () => {

@@ -239,5 +239,19 @@ describe('ReportStudioView (F-18, F-30)', () => {
     expect(await screen.findByText(/Global Wi-Fi Audit/)).toBeInTheDocument();
     expect(screen.getByText(/Orphaned Signal Capture/)).toBeInTheDocument();
     expect(screen.queryByText(/Live Client Evidence/)).not.toBeInTheDocument();
+    expect(screen.getByText('ORPHANED')).toBeInTheDocument();
+
+    const engSelect = screen.getByLabelText('Report Studio Engagement') as HTMLSelectElement;
+    expect(Array.from(engSelect.options).map((o) => o.text)).toContain('Global / No Engagement (2 ev)');
+    expect(Array.from(engSelect.options).map((o) => o.text)).toContain('Live Client (1 ev)');
+
+    // Quick Capture header uses horizontal action container
+    expect(document.querySelector('.report-studio-capture-head .report-studio-capture-actions')).toBeTruthy();
+
+    // Branding color preset in Stage 4 flows into GenerateEvidenceReport
+    fireEvent.click(screen.getByRole('tab', { name: /4 · OVERVIEW & NARRATIVE/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Crimson Red/i }));
+    expect(screen.getByLabelText('Brand Primary Hex')).toHaveValue('#1F1218');
+    expect(screen.getByLabelText('Brand Accent Hex')).toHaveValue('#DC2626');
   });
 });

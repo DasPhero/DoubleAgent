@@ -337,9 +337,17 @@ func BuildCompiledReport(req ReportExportRequest, payload VaultPayload) (*Compil
 		var tags []string
 		if key != "engagement-wide" {
 			if h, ok := hostByID[key]; ok {
-				label = h.Label
+				label = strings.TrimSpace(h.Label)
+				if label == "" {
+					label = strings.TrimSpace(h.Address)
+				}
+				if label == "" {
+					label = key
+				}
 				addr = h.Address
 				tags = append([]string(nil), h.Tags...)
+			} else if strings.HasPrefix(key, "host-") {
+				label = "Removed Host (" + key + ")"
 			} else {
 				label = key
 			}
@@ -411,7 +419,14 @@ func BuildCompiledReport(req ReportExportRequest, payload VaultPayload) (*Compil
 		var affected []string
 		if f.HostID != "" {
 			if h, ok := hostByID[f.HostID]; ok {
-				affected = append(affected, h.Label)
+				lbl := strings.TrimSpace(h.Label)
+				if lbl == "" {
+					lbl = strings.TrimSpace(h.Address)
+				}
+				if lbl == "" {
+					lbl = f.HostID
+				}
+				affected = append(affected, lbl)
 			} else {
 				affected = append(affected, f.HostID)
 			}
@@ -421,7 +436,14 @@ func BuildCompiledReport(req ReportExportRequest, payload VaultPayload) (*Compil
 				continue
 			}
 			if h, ok := hostByID[ah]; ok {
-				affected = append(affected, h.Label)
+				lbl := strings.TrimSpace(h.Label)
+				if lbl == "" {
+					lbl = strings.TrimSpace(h.Address)
+				}
+				if lbl == "" {
+					lbl = ah
+				}
+				affected = append(affected, lbl)
 			} else {
 				affected = append(affected, ah)
 			}
@@ -577,6 +599,14 @@ func BuildCompiledReport(req ReportExportRequest, payload VaultPayload) (*Compil
 			}
 			if req.HostID != "" && pf.HostID != req.HostID {
 				continue
+			}
+			// Skip orphaned port findings left behind by deleted hosts so they never spawn phantom host-<ts> sections.
+			if pf.HostID != "" && req.HostID != pf.HostID {
+				if _, exists := hostByID[pf.HostID]; !exists {
+					if _, hasSection := sectionMap[pf.HostID]; !hasSection {
+						continue
+					}
+				}
 			}
 			ports = append(ports, pf)
 		}

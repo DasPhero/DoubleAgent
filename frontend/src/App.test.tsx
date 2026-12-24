@@ -2987,30 +2987,17 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
     try {
       render(<App />);
 
-      // 1. Open Engagement menu -> Evidence Vault
+      // 1. Open Engagement menu -> Report Studio
       const engMenuBtn = screen.getByRole('button', { name: /^Engagement$/i });
       fireEvent.click(engMenuBtn);
-      const eviToolBtn = screen.getByText(/Evidence Vault & Findings/i);
-      fireEvent.click(eviToolBtn);
+      const studioBtn = screen.getByText(/Report Studio \(Evidence, Findings & Reports\)/i);
+      fireEvent.click(studioBtn);
 
-      // 2. Verify modal opened
-      expect(await screen.findByText(/Evidence Vault & Findings/i)).toBeInTheDocument();
-      expect(screen.getByText(/Corpo Red Team 2026/i)).toBeInTheDocument();
-
-      // Switch to Evidence tab
-      fireEvent.click(screen.getByRole('button', { name: /Evidence Vault/i }));
-
-      // 3. Verify evidence items rendered
+      // 2. Verify Report Studio opened directly on Evidence Inbox
+      expect(await screen.findByText('REPORT STUDIO')).toBeInTheDocument();
       expect(await screen.findByText('Sudo NOPASSWD find binary')).toBeInTheDocument();
       expect(screen.getByText('Discovered HTTP & SSH Ports')).toBeInTheDocument();
-
-      // 4. Verify category filtering and tags
-      expect(screen.getByText('#privesc')).toBeInTheDocument();
-      expect(screen.getByText('CRITICAL')).toBeInTheDocument();
-
-      // 5. Close modal
-      const closeBtn = screen.getByRole('button', { name: /Close dialog/i });
-      fireEvent.click(closeBtn);
+      expect(document.querySelector('.report-sev-badge.sev-critical')).toHaveTextContent('CRITICAL');
     } finally {
       delete (window as unknown as { go?: unknown }).go;
     }
