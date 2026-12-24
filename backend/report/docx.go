@@ -82,8 +82,8 @@ func (d *docxBuilder) writeLogo(raw []byte, mime string, widthPx, heightPx int) 
 	})
 
 	const emuPerPx = 9525
-	const maxWidthEMU = 2194560  // ~2.4 inches
-	const maxHeightEMU = 1005840 // ~1.1 inches
+	const maxWidthEMU = 3474720  // ~3.8 inches
+	const maxHeightEMU = 1463040 // ~1.6 inches
 	if widthPx <= 0 {
 		widthPx = 220
 	}
@@ -429,7 +429,7 @@ func RenderDOCX(doc *core.CompiledReport) ([]byte, string, error) {
 	}
 
 	if narr.LogoBase64 != "" {
-		if _, mime, w, h, raw, err := core.ValidateAndNormalizeEvidenceImage(narr.LogoBase64, narr.LogoMimeType); err == nil {
+		if _, mime, w, h, raw, err := core.NormalizeReportLogo(narr.LogoBase64, narr.LogoMimeType); err == nil {
 			b.writeLogo(raw, mime, w, h)
 		}
 	}

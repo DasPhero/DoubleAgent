@@ -17395,8 +17395,8 @@ body.perf-low-latency .webspider-header {
 
 .report-studio-logo-preview img {
   display: block;
-  max-height: 52px;
-  max-width: 210px;
+  max-height: 84px;
+  max-width: 320px;
   width: auto;
   height: auto;
   object-fit: contain;

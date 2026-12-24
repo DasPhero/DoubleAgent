@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
+	"image/draw"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
@@ -215,6 +217,86 @@ func IsAllowedEvidenceImageMime(mime string) bool {
 	default:
 		return false
 	}
+}
+
+// TrimTransparentPNGMargins losslessly crops empty transparent padding around PNG logos (F-30).
+// Small images (< 8x8 visible bounds) and images with < 10% padding are returned untouched.
+func TrimTransparentPNGMargins(raw []byte) (trimmed []byte, width int, height int, didTrim bool) {
+	if !bytes.HasPrefix(raw, pngMagic) {
+		return raw, 0, 0, false
+	}
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return raw, 0, 0, false
+	}
+	bounds := img.Bounds()
+	origW, origH := bounds.Dx(), bounds.Dy()
+	if origW <= 0 || origH <= 0 || origW*origH > 25_000_000 {
+		return raw, origW, origH, false
+	}
+
+	minX, minY := bounds.Max.X, bounds.Max.Y
+	maxX, maxY := bounds.Min.X-1, bounds.Min.Y-1
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			_, _, _, a := img.At(x, y).RGBA()
+			if a > 0 {
+				if x < minX {
+					minX = x
+				}
+				if y < minY {
+					minY = y
+				}
+				if x > maxX {
+					maxX = x
+				}
+				if y > maxY {
+					maxY = y
+				}
+			}
+		}
+	}
+	if maxX < minX || maxY < minY {
+		return raw, origW, origH, false
+	}
+	cropW := maxX - minX + 1
+	cropH := maxY - minY + 1
+	if cropW < 8 || cropH < 8 {
+		return raw, origW, origH, false
+	}
+	if cropW*10 > origW*9 && cropH*10 > origH*9 {
+		return raw, origW, origH, false
+	}
+
+	const pad = 4
+	x0 := max(bounds.Min.X, minX-pad)
+	y0 := max(bounds.Min.Y, minY-pad)
+	x1 := min(bounds.Max.X, maxX+1+pad)
+	y1 := min(bounds.Max.Y, maxY+1+pad)
+	newW, newH := x1-x0, y1-y0
+	if newW >= origW && newH >= origH {
+		return raw, origW, origH, false
+	}
+
+	dst := image.NewNRGBA(image.Rect(0, 0, newW, newH))
+	draw.Draw(dst, dst.Bounds(), img, image.Point{X: x0, Y: y0}, draw.Src)
+	var buf bytes.Buffer
+	if encErr := png.Encode(&buf, dst); encErr != nil {
+		return raw, origW, origH, false
+	}
+	return buf.Bytes(), newW, newH, true
+}
+
+// NormalizeReportLogo validates a report branding logo and losslessly trims excess transparent PNG margins (F-30).
+func NormalizeReportLogo(rawBase64 string, mimeHint string) (cleanB64 string, mime string, width int, height int, rawBytes []byte, err error) {
+	cleanB64, mime, width, height, rawBytes, err = ValidateAndNormalizeEvidenceImage(rawBase64, mimeHint)
+	if err != nil || mime != "image/png" {
+		return cleanB64, mime, width, height, rawBytes, err
+	}
+	if trimmed, tw, th, didTrim := TrimTransparentPNGMargins(rawBytes); didTrim {
+		return base64.StdEncoding.EncodeToString(trimmed), mime, tw, th, trimmed, nil
+	}
+	return cleanB64, mime, width, height, rawBytes, nil
 }
 
 // ImageFileExtension maps a verified raster MIME type to a safe lowercase file extension.

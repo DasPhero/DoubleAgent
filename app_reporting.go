@@ -115,7 +115,7 @@ func (a *App) SaveReportDraft(draft core.ReportDraft) (*core.ReportDraft, error)
 	}
 	draft = core.NormalizeReportDraft(draft)
 	if draft.LogoBase64 != "" {
-		cleanB64, mime, w, h, _, imgErr := core.ValidateAndNormalizeEvidenceImage(draft.LogoBase64, draft.LogoMimeType)
+		cleanB64, mime, w, h, _, imgErr := core.NormalizeReportLogo(draft.LogoBase64, draft.LogoMimeType)
 		if imgErr != nil {
 			return nil, fmt.Errorf("invalid report logo: %w", imgErr)
 		}

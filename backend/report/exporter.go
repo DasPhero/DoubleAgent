@@ -111,7 +111,7 @@ func resolveNarrative(doc *core.CompiledReport) resolvedReportNarrative {
 			n.ConclusionText = v
 		}
 		if strings.TrimSpace(doc.Draft.LogoBase64) != "" {
-			if cleanB64, mime, w, h, _, err := core.ValidateAndNormalizeEvidenceImage(doc.Draft.LogoBase64, doc.Draft.LogoMimeType); err == nil {
+			if cleanB64, mime, w, h, _, err := core.NormalizeReportLogo(doc.Draft.LogoBase64, doc.Draft.LogoMimeType); err == nil {
 				n.LogoBase64 = cleanB64
 				n.LogoMimeType = mime
 				n.LogoWidth = w
@@ -667,15 +667,15 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
   }
   .report-header-brand {
     display: flex;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 0.75rem;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.85rem;
+    margin-bottom: 0.9rem;
   }
   .report-brand-logo img {
     display: block;
-    max-height: 64px;
-    max-width: 240px;
+    max-height: 120px;
+    max-width: 440px;
     width: auto;
     height: auto;
     object-fit: contain;
@@ -833,6 +833,7 @@ var htmlReportTmpl = template.Must(template.New("report").Funcs(template.FuncMap
     @page { margin: 1.4cm; }
     body { background: #ffffff; color: #0f172a; padding: 0; }
     header { border-bottom-color: var(--accent-print); }
+    .report-brand-logo img { max-height: 96px; max-width: 360px; }
     h1 { color: var(--brand-primary); }
     h2, h3, h4 { color: var(--brand-primary); }
     .host-card, .finding-card, .kpi { background: #ffffff; border-color: #cbd5e1; }
@@ -1205,7 +1206,7 @@ func writeImageAssetsToDir(outDir string, doc *core.CompiledReport) ([]core.Repo
 	assetsDir := filepath.Join(outDir, "assets")
 
 	if doc.Draft != nil && strings.TrimSpace(doc.Draft.LogoBase64) != "" {
-		if _, mime, _, _, raw, err := core.ValidateAndNormalizeEvidenceImage(doc.Draft.LogoBase64, doc.Draft.LogoMimeType); err == nil {
+		if _, mime, _, _, raw, err := core.NormalizeReportLogo(doc.Draft.LogoBase64, doc.Draft.LogoMimeType); err == nil {
 			fname := "report-logo." + core.ImageFileExtension(mime)
 			if err := os.MkdirAll(assetsDir, 0o750); err != nil {
 				return written, fmt.Errorf("failed to create assets directory: %w", err)

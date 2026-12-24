@@ -895,4 +895,93 @@ func TestExporter_NoEmDashesAndBrandingLogoColors_F30(t *testing.T) {
 	if !strings.Contains(docXML, `1A2B3C`) || !strings.Contains(docXML, `CC3344`) {
 		t.Fatalf("docx document.xml missing custom brand colors 1A2B3C / CC3344")
 	}
+	for _, wantCSS := range []string{
+		`max-height: 120px;`,
+		`max-width: 440px;`,
+		`flex-direction: column;`,
+	} {
+		if !strings.Contains(htmlRes.Content, wantCSS) {
+			t.Fatalf("html header logo CSS missing %q", wantCSS)
+		}
+	}
+
+	// 3. Transparent-padded PNG logo is automatically trimmed across HTML, DOCX, and Markdown exports
+	paddedLogo := image.NewNRGBA(image.Rect(0, 0, 300, 300))
+	for y := 130; y < 170; y++ {
+		for x := 70; x < 230; x++ {
+			paddedLogo.SetNRGBA(x, y, color.NRGBA{R: 12, G: 180, B: 240, A: 255})
+		}
+	}
+	var padBuf bytes.Buffer
+	if err := png.Encode(&padBuf, paddedLogo); err != nil {
+		t.Fatalf("encode padded logo: %v", err)
+	}
+	padDraft := draft
+	padDraft.LogoBase64 = base64.StdEncoding.EncodeToString(padBuf.Bytes())
+	padDraft.LogoWidth = 300
+	padDraft.LogoHeight = 300
+	padOutDir := t.TempDir()
+
+	// Markdown asset trimmed
+	if _, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-1",
+		Format:       core.ReportFormatMarkdown,
+		ReportDraft:  &padDraft,
+		OutputDir:    padOutDir,
+	}, payload); err != nil {
+		t.Fatalf("CompileAndExport(md padded): %v", err)
+	}
+	mdDiskTrimmed, err := os.ReadFile(filepath.Join(padOutDir, "assets", "report-logo.png"))
+	if err != nil {
+		t.Fatalf("read trimmed md logo: %v", err)
+	}
+	if cfg, decErr := png.DecodeConfig(bytes.NewReader(mdDiskTrimmed)); decErr != nil || cfg.Width != 168 || cfg.Height != 48 {
+		t.Fatalf("expected trimmed md logo 168x48, got %dx%d err=%v", cfg.Width, cfg.Height, decErr)
+	}
+
+	// HTML embedded logo trimmed
+	htmlPadRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-1",
+		Format:       core.ReportFormatHTML,
+		ReportDraft:  &padDraft,
+	}, payload)
+	if err != nil {
+		t.Fatalf("CompileAndExport(html padded): %v", err)
+	}
+	if !strings.Contains(htmlPadRes.Content, base64.StdEncoding.EncodeToString(mdDiskTrimmed)) {
+		t.Fatalf("expected HTML export to embed trimmed logo PNG")
+	}
+
+	// DOCX embedded logo trimmed
+	docxPadRes, err := report.CompileAndExport(core.ReportExportRequest{
+		EngagementID: "eng-1",
+		Format:       core.ReportFormatDOCX,
+		ReportDraft:  &padDraft,
+	}, payload)
+	if err != nil {
+		t.Fatalf("CompileAndExport(docx padded): %v", err)
+	}
+	padZipBytes, err := base64.StdEncoding.DecodeString(docxPadRes.ContentBase64)
+	if err != nil {
+		t.Fatalf("decode padded docx: %v", err)
+	}
+	padZr, err := zip.NewReader(bytes.NewReader(padZipBytes), int64(len(padZipBytes)))
+	if err != nil {
+		t.Fatalf("open padded docx zip: %v", err)
+	}
+	foundDocxTrimmed := false
+	for _, f := range padZr.File {
+		if f.Name == "word/media/image1.png" {
+			rc, _ := f.Open()
+			b, _ := io.ReadAll(rc)
+			_ = rc.Close()
+			if cfg, decErr := png.DecodeConfig(bytes.NewReader(b)); decErr != nil || cfg.Width != 168 || cfg.Height != 48 {
+				t.Fatalf("expected trimmed docx logo 168x48, got %dx%d err=%v", cfg.Width, cfg.Height, decErr)
+			}
+			foundDocxTrimmed = true
+		}
+	}
+	if !foundDocxTrimmed {
+		t.Fatalf("missing word/media/image1.png in padded docx")
+	}
 }

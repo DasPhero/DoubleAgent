@@ -189,3 +189,53 @@ func TestEvidenceContentFormatCommandCombinedImageAndOrder_F18_F30(t *testing.T)
 		t.Fatalf("expected ev-3 prose format, got %q", evs[2].ContentFormat)
 	}
 }
+
+func TestTrimTransparentPNGMargins_F30(t *testing.T) {
+	// 1. 400x400 transparent PNG containing a centered 200x50 opaque bar -> trimmed to 208x58 (4px pad)
+	padded := image.NewNRGBA(image.Rect(0, 0, 400, 400))
+	for y := 175; y < 225; y++ {
+		for x := 100; x < 300; x++ {
+			padded.SetNRGBA(x, y, color.NRGBA{R: 56, G: 189, B: 248, A: 255})
+		}
+	}
+	var paddedBuf bytes.Buffer
+	if err := png.Encode(&paddedBuf, padded); err != nil {
+		t.Fatalf("encode padded png: %v", err)
+	}
+	trimmed, w, h, didTrim := core.TrimTransparentPNGMargins(paddedBuf.Bytes())
+	if !didTrim || w != 208 || h != 58 {
+		t.Fatalf("expected didTrim=true 208x58, got didTrim=%v %dx%d", didTrim, w, h)
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(trimmed))
+	if err != nil || cfg.Width != 208 || cfg.Height != 58 {
+		t.Fatalf("decoded trimmed png invalid: %dx%d err=%v", cfg.Width, cfg.Height, err)
+	}
+
+	// 2. Tightly cropped 200x50 opaque PNG -> untouched
+	tight := image.NewNRGBA(image.Rect(0, 0, 200, 50))
+	for y := 0; y < 50; y++ {
+		for x := 0; x < 200; x++ {
+			tight.SetNRGBA(x, y, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+		}
+	}
+	var tightBuf bytes.Buffer
+	_ = png.Encode(&tightBuf, tight)
+	_, _, _, didTrim = core.TrimTransparentPNGMargins(tightBuf.Bytes())
+	if didTrim {
+		t.Fatalf("expected tightly cropped PNG to remain untrimmed")
+	}
+
+	// 3. Small 24x16 single-pixel fixture (< 8x8 visible bbox) -> untouched
+	tiny := makeTestPNG(24, 16)
+	gotTiny, _, _, didTrim := core.TrimTransparentPNGMargins(tiny)
+	if didTrim || !bytes.Equal(gotTiny, tiny) {
+		t.Fatalf("expected tiny single-pixel PNG fixture to remain byte-identical")
+	}
+
+	// 4. Non-PNG bytes -> untouched
+	jpegBytes := makeTestJPEG(80, 60)
+	gotJPEG, _, _, didTrim := core.TrimTransparentPNGMargins(jpegBytes)
+	if didTrim || !bytes.Equal(gotJPEG, jpegBytes) {
+		t.Fatalf("expected non-PNG bytes to remain untouched")
+	}
+}
