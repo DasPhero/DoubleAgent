@@ -183,4 +183,61 @@ describe('ReportStudioView (F-18, F-30)', () => {
       expect(iframe.getAttribute('srcDoc') || iframe.getAttribute('srcdoc')).toContain('Preview OK');
     });
   });
+
+  it('surfaces global and orphaned evidence in Global / No Engagement mode without leaking active engagements', async () => {
+    (window as unknown as { go: unknown }).go = {
+      main: {
+        App: {
+          ListEngagements: async () => [{ id: 'eng-live', name: 'Live Client', isActive: false }],
+          GetActiveEngagement: async () => null,
+          ListFindings: async () => [],
+          GetFindingTemplates: async () => [],
+          ListEvidence: async () => [
+            {
+              id: 'ev-live',
+              engagementId: 'eng-live',
+              category: 'Web',
+              title: 'Live Client Evidence',
+              type: 'text',
+              content: 'Secret client proof',
+              inReport: true,
+              capturedAt: '2026-12-23T01:00:00Z',
+            },
+            {
+              id: 'ev-global',
+              engagementId: '',
+              category: 'Wireless',
+              title: 'Global Wi-Fi Audit',
+              type: 'text',
+              content: 'Global audit',
+              inReport: true,
+              capturedAt: '2026-12-23T01:05:00Z',
+            },
+            {
+              id: 'ev-orphan',
+              engagementId: 'eng-deleted-old',
+              category: 'Hardware & Signals',
+              title: 'Orphaned Signal Capture',
+              type: 'text',
+              content: 'From deleted engagement',
+              inReport: true,
+              capturedAt: '2026-12-23T01:10:00Z',
+            },
+          ],
+          GetEvidenceCategories: async () => ['Web', 'Wireless', 'Hardware & Signals'],
+          ListReportTemplates: async () => [],
+          GetReportDraft: async () => null,
+          EvaluateReportReadiness: async () => null,
+          ListTimelineEntries: async () => [],
+          ListCleanupItems: async () => [],
+        },
+      },
+    };
+
+    render(<ReportStudioView hosts={[]} />);
+
+    expect(await screen.findByText(/Global Wi-Fi Audit/)).toBeInTheDocument();
+    expect(screen.getByText(/Orphaned Signal Capture/)).toBeInTheDocument();
+    expect(screen.queryByText(/Live Client Evidence/)).not.toBeInTheDocument();
+  });
 });

@@ -86,7 +86,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
 
   // Filters
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [selectedHostId, setSelectedHostId] = useState<string>(activeHostId || 'all');
+  const [selectedHostId, setSelectedHostId] = useState<string>('all');
   const [selectedSeverity, setSelectedSeverity] = useState<string>('all');
   const [evidenceReportFilter, setEvidenceReportFilter] = useState<'all' | 'reportable' | 'internal' | 'unlinked'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -105,6 +105,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
   const [findEditSeverity, setFindEditSeverity] = useState<EvidenceSeverity>('high');
   const [findEditStatus, setFindEditStatus] = useState<FindingStatus>('draft');
   const [findEditHostId, setFindEditHostId] = useState<string>(activeHostId || '');
+  const [findEditEngagementId, setFindEditEngagementId] = useState<string>('');
   const [findEditCve, setFindEditCve] = useState('');
   const [findEditCvss, setFindEditCvss] = useState('');
   const [findEditCvssVector, setFindEditCvssVector] = useState('');
@@ -146,6 +147,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
   const [eviEditSeverity, setEviEditSeverity] = useState<EvidenceSeverity>('info');
   const [eviEditType, setEviEditType] = useState<EvidenceType>('text');
   const [eviEditHostId, setEviEditHostId] = useState<string>(activeHostId || '');
+  const [eviEditEngagementId, setEviEditEngagementId] = useState<string>('');
   const [eviEditSource, setEviEditSource] = useState('manual');
   const [eviEditTags, setEviEditTags] = useState('');
   const [eviEditTextContent, setEviEditTextContent] = useState('');
@@ -208,6 +210,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       void refreshAll();
+      setSelectedHostId('all');
       setFeedbackMsg(null);
       setIsEditingFinding(false);
       setIsEditingEvidence(false);
@@ -306,14 +309,76 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
     );
   };
 
-  // Filtered Findings — strict customer encapsulation
-  const filteredFindings = useMemo(() => {
-    return findingsList.filter((item) => {
-      if (!activeEngagement) {
-        if (item.engagementId) return false;
-      } else {
-        if (item.engagementId !== activeEngagement.id) return false;
+  const validEngagementIds = useMemo(
+    () => new Set(engagements.map((e) => e.id)),
+    [engagements]
+  );
+
+  const belongsToScope = useCallback(
+    (itemEngagementId: string | undefined, targetEngId: string | null): boolean => {
+      if (targetEngId) {
+        return itemEngagementId === targetEngId;
       }
+      return !itemEngagementId || !validEngagementIds.has(itemEngagementId);
+    },
+    [validEngagementIds]
+  );
+
+  const isOrphaned = useCallback(
+    (itemEngagementId: string | undefined): boolean =>
+      !activeEngagement && Boolean(itemEngagementId) && !validEngagementIds.has(itemEngagementId || ''),
+    [activeEngagement, validEngagementIds]
+  );
+
+  const scopedFindings = useMemo(
+    () => findingsList.filter((item) => belongsToScope(item.engagementId, activeEngagement?.id || null)),
+    [findingsList, belongsToScope, activeEngagement]
+  );
+
+  const scopedEvidence = useMemo(
+    () => evidenceList.filter((item) => belongsToScope(item.engagementId, activeEngagement?.id || null)),
+    [evidenceList, belongsToScope, activeEngagement]
+  );
+
+  const formatScopeCounts = useCallback(
+    (targetEngId: string | null): string => {
+      const fCount = findingsList.filter((f) => belongsToScope(f.engagementId, targetEngId)).length;
+      const eCount = evidenceList.filter((e) => belongsToScope(e.engagementId, targetEngId)).length;
+      const parts: string[] = [];
+      if (fCount > 0) parts.push(`${fCount} ${fCount === 1 ? 'finding' : 'findings'}`);
+      if (eCount > 0) parts.push(`${eCount} ev`);
+      return parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+    },
+    [findingsList, evidenceList, belongsToScope]
+  );
+
+  const renderOrphanedBadge = (itemEngagementId?: string) => {
+    if (!isOrphaned(itemEngagementId)) return null;
+    return (
+      <span
+        style={{
+          fontSize: '0.66rem',
+          color: '#fbbf24',
+          background: 'rgba(251, 191, 36, 0.14)',
+          border: '1px solid rgba(251, 191, 36, 0.45)',
+          padding: '1px 6px',
+          borderRadius: '2px',
+          fontFamily: 'JetBrains Mono, monospace',
+          fontWeight: 700,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '3px',
+        }}
+        title={`Original engagement "${itemEngagementId}" no longer exists — reassign or delete`}
+      >
+        <CyberIcon name="warning" size={10} /> ORPHANED
+      </span>
+    );
+  };
+
+  // Filtered Findings — strict customer encapsulation (with orphan visibility in Global mode)
+  const filteredFindings = useMemo(() => {
+    return scopedFindings.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) {
         return false;
       }
@@ -340,16 +405,11 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
       }
       return true;
     });
-  }, [findingsList, activeEngagement, selectedCategory, selectedHostId, selectedSeverity, searchQuery]);
+  }, [scopedFindings, selectedCategory, selectedHostId, selectedSeverity, searchQuery]);
 
-  // Filtered Evidence Items — strict customer encapsulation & reportability
+  // Filtered Evidence Items — strict customer encapsulation & reportability (independent of Tab 1 severity filter)
   const filteredEvidence = useMemo(() => {
-    return evidenceList.filter((item) => {
-      if (!activeEngagement) {
-        if (item.engagementId) return false;
-      } else {
-        if (item.engagementId !== activeEngagement.id) return false;
-      }
+    return scopedEvidence.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) {
         return false;
       }
@@ -360,16 +420,13 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
           return false;
         }
       }
-      if (selectedSeverity !== 'all' && item.severity !== selectedSeverity) {
-        return false;
-      }
       if (evidenceReportFilter === 'reportable' && item.inReport === false) {
         return false;
       }
       if (evidenceReportFilter === 'internal' && item.inReport !== false) {
         return false;
       }
-      if (evidenceReportFilter === 'unlinked' && (item.findingId || findingsList.some((f) => f.evidenceIds?.includes(item.id)))) {
+      if (evidenceReportFilter === 'unlinked' && (item.findingId || scopedFindings.some((f) => f.evidenceIds?.includes(item.id)))) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -385,7 +442,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
       }
       return true;
     });
-  }, [evidenceList, activeEngagement, selectedCategory, selectedHostId, selectedSeverity, evidenceReportFilter, searchQuery, findingsList]);
+  }, [scopedEvidence, selectedCategory, selectedHostId, evidenceReportFilter, searchQuery, scopedFindings]);
 
   // Findings handlers
   const openNewFinding = (presetTemplate?: FindingItem) => {
@@ -396,6 +453,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
       setFindEditSeverity(presetTemplate.severity || 'high');
       setFindEditStatus('draft');
       setFindEditHostId(activeHostId || '');
+      setFindEditEngagementId(activeEngagement?.id || '');
       setFindEditCve(presetTemplate.cve || '');
       setFindEditCvss(presetTemplate.cvss || '');
       setFindEditCvssVector(presetTemplate.cvssVector || '');
@@ -413,6 +471,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
       setFindEditSeverity('high');
       setFindEditStatus('draft');
       setFindEditHostId(activeHostId || '');
+      setFindEditEngagementId(activeEngagement?.id || '');
       setFindEditCve('');
       setFindEditCvss('');
       setFindEditCvssVector('');
@@ -435,6 +494,9 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
     setFindEditSeverity(f.severity);
     setFindEditStatus(f.status || 'draft');
     setFindEditHostId(f.hostId || '');
+    setFindEditEngagementId(
+      f.engagementId && validEngagementIds.has(f.engagementId) ? f.engagementId : (activeEngagement?.id || '')
+    );
     setFindEditCve(f.cve || '');
     setFindEditCvss(f.cvss || '');
     setFindEditCvssVector(f.cvssVector || '');
@@ -443,9 +505,9 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
     setFindEditDescription(f.description);
     setFindEditImpact(f.impact || '');
     setFindEditRemediation(f.remediation || '');
-    // Gather all evidences that reference this finding or are in its evidenceIds
+    // Gather all evidences in scope that reference this finding or are in its evidenceIds
     const linkedIds = new Set<string>(f.evidenceIds || []);
-    evidenceList.forEach((e) => {
+    scopedEvidence.forEach((e) => {
       if (e.findingId === f.id) linkedIds.add(e.id);
     });
     setFindEditEvidenceIds(Array.from(linkedIds));
@@ -468,7 +530,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
     const findingId = findEditId || `find-${Date.now()}`;
     const item: FindingItem = {
       id: findingId,
-      engagementId: activeEngagement?.id || '',
+      engagementId: findEditEngagementId,
       title: findEditTitle.trim(),
       category: findEditCategory,
       severity: findEditSeverity,
@@ -523,6 +585,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
       setEviEditSeverity(presetTemplate.severity || 'info');
       setEviEditType(presetTemplate.type);
       setEviEditHostId(activeHostId || '');
+      setEviEditEngagementId(activeEngagement?.id || '');
       setEviEditSource(presetTemplate.source || 'manual');
       setEviEditTags(presetTemplate.tags ? presetTemplate.tags.join(', ') : '');
       setEviEditInReport(presetTemplate.inReport !== false);
@@ -547,6 +610,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
       setEviEditSeverity('info');
       setEviEditType('text');
       setEviEditHostId(activeHostId || '');
+      setEviEditEngagementId(activeEngagement?.id || '');
       setEviEditSource('manual');
       setEviEditTags('');
       setEviEditTextContent('');
@@ -566,6 +630,9 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
     setEviEditSeverity(item.severity || 'info');
     setEviEditType(item.type);
     setEviEditHostId(item.hostId || '');
+    setEviEditEngagementId(
+      item.engagementId && validEngagementIds.has(item.engagementId) ? item.engagementId : (activeEngagement?.id || '')
+    );
     setEviEditSource(item.source || 'manual');
     setEviEditTags(item.tags ? item.tags.join(', ') : '');
     setEviEditInReport(item.inReport !== false);
@@ -614,7 +681,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
     const evidenceId = eviEditId || `evi-${Date.now()}`;
     const item: EvidenceItem = {
       id: evidenceId,
-      engagementId: activeEngagement?.id || '',
+      engagementId: eviEditEngagementId,
       findingId: eviEditFindingId || undefined,
       category: eviEditCategory,
       title: eviEditTitle.trim(),
@@ -807,7 +874,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
 
   // Client-side fallback compiler used only when running outside the Wails Go runtime (e.g. Vitest/browser).
   const compileClientFallbackReport = useCallback((): ReportExportResult => {
-    const scopeFindings = findingsList
+    const scopeFindings = scopedFindings
       .filter((f) => reportHostScope === 'all' || f.hostId === reportHostScope || f.affectedHosts?.includes(reportHostScope))
       .slice()
       .sort((a, b) => a.title.localeCompare(b.title));
@@ -830,7 +897,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
 
     scopeFindings.forEach((f) => ensureGroup(f.hostId || '').findings.push(f));
     if (reportIncludeUnlinked) {
-      evidenceList.forEach((ev) => {
+      scopedEvidence.forEach((ev) => {
         if (!ev.findingId && (reportIncludeInternal || ev.inReport !== false)) {
           if (reportHostScope === 'all' || ev.hostId === reportHostScope) {
             ensureGroup(ev.hostId || '').standalone.push(ev);
@@ -861,7 +928,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
 
     const internalExcluded = reportIncludeInternal
       ? 0
-      : evidenceList.filter((e) => e.inReport === false).length;
+      : scopedEvidence.filter((e) => e.inReport === false).length;
 
     let attachedCount = 0;
     Array.from(groups.entries()).forEach(([, grp], hIdx) => {
@@ -875,7 +942,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
         lines.push('');
         lines.push(f.description);
         lines.push('');
-        const attached = evidenceList.filter(
+        const attached = scopedEvidence.filter(
           (ev) =>
             (f.evidenceIds?.includes(ev.id) || ev.findingId === f.id) &&
             (reportIncludeInternal || ev.inReport !== false)
@@ -932,8 +999,8 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
     };
   }, [
     activeEngagement,
-    evidenceList,
-    findingsList,
+    scopedEvidence,
+    scopedFindings,
     hostMap,
     reportFormat,
     reportHostScope,
@@ -1103,6 +1170,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   <span style={{ fontSize: '0.74rem', color: 'var(--accent-bright)', fontWeight: 700 }}>ENGAGEMENT:</span>
                   <select
+                    aria-label="Active Engagement Filter"
                     className="cyber-hud-select"
                     value={activeEngagement?.id || ''}
                     onChange={async (e) => {
@@ -1120,10 +1188,10 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     }}
                     style={{ fontSize: '0.78rem', height: '32px', minWidth: '320px', borderColor: 'color-mix(in srgb, var(--accent-bright) 45%, transparent)', padding: '0 0.6rem' }}
                   >
-                    <option value="">No Engagement (Casual / Global)</option>
+                    <option value="">No Engagement (Casual / Global){formatScopeCounts(null)}</option>
                     {engagements.map((eng) => (
                       <option key={eng.id} value={eng.id}>
-                        {eng.name}
+                        {eng.name}{formatScopeCounts(eng.id)}
                       </option>
                     ))}
                   </select>
@@ -1380,8 +1448,8 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                   {filteredFindings.map((finding) => {
                     const badge = getSeverityBadgeColor(finding.severity);
                     const extraAffectedHosts = (finding.affectedHosts || []).filter((id) => id && id !== finding.hostId);
-                    // Count linked evidences
-                    const linkedEvCount = evidenceList.filter(
+                    // Count linked evidences within the active scope
+                    const linkedEvCount = scopedEvidence.filter(
                       (e) => finding.evidenceIds?.includes(e.id) || e.findingId === finding.id
                     ).length;
 
@@ -1439,6 +1507,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                                 ATT&amp;CK {finding.mitreAttack.split(' - ')[0]}
                               </span>
                             )}
+                            {renderOrphanedBadge(finding.engagementId)}
                             {renderHostTag(finding.hostId)}
                             {extraAffectedHosts.map((ahId) => renderHostTag(ahId))}
                             <span
@@ -1564,7 +1633,23 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label className="cyber-label" htmlFor="find-edit-engagement">Engagement</label>
+                    <select
+                      id="find-edit-engagement"
+                      className="cyber-hud-select"
+                      value={findEditEngagementId}
+                      onChange={(e) => setFindEditEngagementId(e.target.value)}
+                    >
+                      <option value="">No Engagement (Casual / Global)</option>
+                      {engagements.map((eng) => (
+                        <option key={eng.id} value={eng.id}>
+                          {eng.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div>
                     <label className="cyber-label">Target Host</label>
                     <select
@@ -1999,7 +2084,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                       style={{ flex: 1, height: '30px', padding: '0 0.55rem', fontSize: '0.74rem' }}
                     >
                       <option value="">-- Attach Existing Evidence from Vault --</option>
-                      {evidenceList
+                      {scopedEvidence
                         .filter((e) => !findEditEvidenceIds.includes(e.id))
                         .map((e) => (
                           <option key={e.id} value={e.id}>
@@ -2219,6 +2304,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                             <span style={{ fontSize: '0.7rem', color: 'var(--accent-bright)', fontFamily: 'JetBrains Mono, monospace' }}>
                               [{item.type.toUpperCase()}]
                             </span>
+                            {renderOrphanedBadge(item.engagementId)}
                             {renderHostTag(item.hostId)}
                             {item.tags?.map((t) => (
                               <span key={t} style={{ fontSize: '0.68rem', color: '#94a3b8', background: 'rgba(255,255,255,0.04)', padding: '1px 5px', borderRadius: '2px' }}>
@@ -2465,7 +2551,23 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label className="cyber-label" htmlFor="evi-edit-engagement">Engagement</label>
+                    <select
+                      id="evi-edit-engagement"
+                      className="cyber-hud-select"
+                      value={eviEditEngagementId}
+                      onChange={(e) => setEviEditEngagementId(e.target.value)}
+                    >
+                      <option value="">No Engagement (Casual / Global)</option>
+                      {engagements.map((eng) => (
+                        <option key={eng.id} value={eng.id}>
+                          {eng.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div>
                     <label className="cyber-label">Target Host</label>
                     <select
@@ -2489,7 +2591,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                       onChange={(e) => setEviEditFindingId(e.target.value)}
                     >
                       <option value="">-- No Linked Finding (Standalone Proof) --</option>
-                      {findingsList.map((f) => (
+                      {scopedFindings.map((f) => (
                         <option key={f.id} value={f.id}>
                           [{f.severity.toUpperCase()}] {f.title}
                         </option>
@@ -2858,7 +2960,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                 {(() => {
                   const excludedCount = compiledReport
                     ? compiledReport.internalExcluded
-                    : (reportIncludeInternal ? 0 : evidenceList.filter((e) => e.inReport === false).length);
+                    : (reportIncludeInternal ? 0 : scopedEvidence.filter((e) => e.inReport === false).length);
                   return (
                     <div
                       style={{

@@ -5776,51 +5776,14 @@ func (a *App) ParseEngagementScopeRanges(scopeText string) []core.TargetRange {
 	return core.ParseScopeRanges(scopeText)
 }
 
-// DeleteEngagement removes an engagement and its associated credentials from the vault (F-36).
+// DeleteEngagement removes an engagement, detaches its hosts, and cascade-deletes engagement-scoped records (F-18, F-36).
 func (a *App) DeleteEngagement(id string) error {
 	a.vaultStore.Touch()
 	payload, err := a.vaultStore.GetPayload()
 	if err != nil {
 		return err
 	}
-	filteredEng := make([]core.Engagement, 0, len(payload.Engagements))
-	for _, e := range payload.Engagements {
-		if e.ID != id {
-			filteredEng = append(filteredEng, e)
-		}
-	}
-	payload.Engagements = filteredEng
-
-	filteredCreds := make([]core.CredentialEntry, 0, len(payload.Credentials))
-	for _, c := range payload.Credentials {
-		if c.EngagementID != id {
-			filteredCreds = append(filteredCreds, c)
-		}
-	}
-	payload.Credentials = filteredCreds
-
-	filteredRules := make([]core.ForwardRule, 0, len(payload.ForwardRules))
-	for _, r := range payload.ForwardRules {
-		if r.EngagementID != id {
-			filteredRules = append(filteredRules, r)
-		}
-	}
-	payload.ForwardRules = filteredRules
-
-	filteredProxies := make([]core.ProxyProfile, 0, len(payload.ProxyProfiles))
-	for _, p := range payload.ProxyProfiles {
-		if p.EngagementID != id {
-			filteredProxies = append(filteredProxies, p)
-		}
-	}
-	payload.ProxyProfiles = filteredProxies
-
-	// Detach hosts that belonged to the deleted engagement so they never become orphaned/invisible (F-01, F-36).
-	for i := range payload.Hosts {
-		if payload.Hosts[i].EngagementID == id {
-			payload.Hosts[i].EngagementID = ""
-		}
-	}
+	core.PurgeEngagementFromPayload(&payload, id)
 
 	if err := a.vaultStore.SavePayload(a.ctx, payload); err != nil {
 		return err

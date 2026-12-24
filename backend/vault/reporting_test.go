@@ -116,13 +116,15 @@ func TestVault_ReportingDraftTimelineCleanupImageAndMerge_F18_F30(t *testing.T) 
 		t.Fatalf("unexpected conflict resolution result: tl=%d status=%s", len(resolved.TimelineEntries), resolved.CleanupItems[0].Status)
 	}
 
-	// Cascade delete removes draft, timeline, cleanup
+	// Cascade delete removes draft, timeline, cleanup, evidence, and findings
 	if err := s2.DeleteEngagement("eng-1"); err != nil {
 		t.Fatalf("delete engagement: %v", err)
 	}
 	afterDel, _ := s2.GetPayload()
-	if len(afterDel.ReportDrafts) != 0 || len(afterDel.TimelineEntries) != 0 || len(afterDel.CleanupItems) != 0 {
-		t.Fatalf("expected cascade delete to remove reporting records: drafts=%d tl=%d cl=%d",
-			len(afterDel.ReportDrafts), len(afterDel.TimelineEntries), len(afterDel.CleanupItems))
+	if len(afterDel.ReportDrafts) != 0 || len(afterDel.TimelineEntries) != 0 || len(afterDel.CleanupItems) != 0 ||
+		len(afterDel.Evidence) != 0 || len(afterDel.Findings) != 0 {
+		t.Fatalf("expected cascade delete to remove reporting records: drafts=%d tl=%d cl=%d ev=%d find=%d",
+			len(afterDel.ReportDrafts), len(afterDel.TimelineEntries), len(afterDel.CleanupItems),
+			len(afterDel.Evidence), len(afterDel.Findings))
 	}
 }

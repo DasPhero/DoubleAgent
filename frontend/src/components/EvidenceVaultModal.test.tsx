@@ -440,5 +440,128 @@ describe('Evidence-Vault Per-Host Markdown & HTML Reporting (F-30)', () => {
     expect(screen.queryByText('WEB01 Response')).not.toBeInTheDocument();
     expect(screen.getByText('Scope Document Note')).toBeInTheDocument();
   });
+
+  it('scopes attach dropdown strictly, isolates Tab 1 severity from Tab 2, shows engagement counts, and surfaces global/orphaned items', async () => {
+    let activeEng: { id: string; name: string } | null = { id: 'eng-active', name: 'ACME' };
+
+    (window as unknown as { go: unknown }).go = {
+      main: {
+        App: {
+          ListEngagements: async () => [{ id: 'eng-active', name: 'ACME' }],
+          GetActiveEngagement: async () => activeEng,
+          SetActiveEngagement: async (id: string) => {
+            activeEng = id === 'none' || !id ? null : { id: 'eng-active', name: 'ACME' };
+          },
+          ListFindings: async () => [
+            {
+              id: 'f-active',
+              engagementId: 'eng-active',
+              title: 'Active Finding',
+              category: 'Web',
+              severity: 'high',
+              status: 'draft',
+              description: 'Active finding desc',
+              createdAt: '2026-12-23T00:00:00Z',
+              updatedAt: '2026-12-23T00:00:00Z',
+            },
+            {
+              id: 'f-orphan',
+              engagementId: 'eng-deleted-old',
+              title: 'Orphaned Old Finding',
+              category: 'Web',
+              severity: 'medium',
+              status: 'draft',
+              description: 'Left from deleted engagement',
+              createdAt: '2026-12-23T00:00:00Z',
+              updatedAt: '2026-12-23T00:00:00Z',
+            },
+          ],
+          GetFindingTemplates: async () => [],
+          ListEvidence: async () => [
+            {
+              id: 'ev-active',
+              engagementId: 'eng-active',
+              title: 'Active Info Evidence',
+              category: 'Web',
+              type: 'text',
+              severity: 'info',
+              content: 'Active evidence payload',
+              inReport: true,
+              capturedAt: '2026-12-23T01:00:00Z',
+            },
+            {
+              id: 'ev-global-wifi',
+              engagementId: '',
+              title: 'Wi-Fi Security Posture Audit (sim-esp32)',
+              category: 'Wireless',
+              type: 'text',
+              severity: 'info',
+              content: 'Wi-Fi audit report',
+              inReport: true,
+              capturedAt: '2026-12-23T01:05:00Z',
+            },
+            {
+              id: 'ev-orphan-signal',
+              engagementId: 'eng-deleted-old',
+              title: 'Signal Capture: Saleae Channel 0',
+              category: 'Hardware & Signals',
+              type: 'text',
+              severity: 'info',
+              content: 'Signal capture data',
+              inReport: true,
+              capturedAt: '2026-12-23T01:10:00Z',
+            },
+          ],
+          GetEvidenceCategories: async () => ['Web', 'Wireless', 'Hardware & Signals'],
+          GetEvidenceTemplates: async () => [],
+        },
+      },
+    };
+
+    render(
+      <EvidenceVaultModal
+        isOpen
+        onClose={() => {}}
+        hosts={[{ id: 'h-dc', label: 'DC01', address: '10.10.20.10', engagementId: 'eng-active' }]}
+        activeHostId="h-dc"
+      />
+    );
+
+    // Header engagement selector shows exact counts for active and Global/Orphaned scopes
+    const engSelect = (await screen.findByLabelText('Active Engagement Filter')) as HTMLSelectElement;
+    const optionTexts = Array.from(engSelect.options).map((o) => o.text);
+    expect(optionTexts).toContain('No Engagement (Casual / Global) (1 finding · 2 ev)');
+    expect(optionTexts).toContain('ACME (1 finding · 1 ev)');
+
+    // Active engagement Attach Existing Evidence dropdown must NOT leak Global or Orphaned items
+    fireEvent.click(await screen.findByRole('button', { name: /Edit Finding/i }));
+    const attachSelect = screen.getByDisplayValue('-- Attach Existing Evidence from Vault --') as HTMLSelectElement;
+    const attachOptions = Array.from(attachSelect.options).map((o) => o.text);
+    expect(attachOptions.some((t) => t.includes('Active Info Evidence'))).toBe(true);
+    expect(attachOptions.some((t) => t.includes('Wi-Fi Security Posture Audit'))).toBe(false);
+    expect(attachOptions.some((t) => t.includes('Signal Capture: Saleae Channel 0'))).toBe(false);
+
+    // Return to Findings list, set Severity filter = 'high', then switch to Evidence Vault tab:
+    // Tab 1's severity filter must NOT hide 'info' evidence items on Tab 2!
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+    const sevSelect = screen.getByDisplayValue('All Severities') as HTMLSelectElement;
+    fireEvent.change(sevSelect, { target: { value: 'high' } });
+    fireEvent.click(screen.getByRole('button', { name: /Evidence Vault/i }));
+    expect(await screen.findByText('Active Info Evidence')).toBeInTheDocument();
+
+    // Switch to No Engagement (Casual / Global) -> surfaces BOTH Global & Orphaned items (and hides active)
+    fireEvent.change(engSelect, { target: { value: '' } });
+    expect(await screen.findByText('Wi-Fi Security Posture Audit (sim-esp32)')).toBeInTheDocument();
+    expect(screen.getByText('Signal Capture: Saleae Channel 0')).toBeInTheDocument();
+    expect(screen.queryByText('Active Info Evidence')).not.toBeInTheDocument();
+    expect(screen.getByText('ORPHANED')).toBeInTheDocument();
+
+    // Findings tab in Global mode surfaces the orphaned finding with ORPHANED badge
+    fireEvent.click(screen.getByRole('button', { name: /Findings \(/i }));
+    const tabFindingsSev = screen.getByDisplayValue('High') as HTMLSelectElement;
+    fireEvent.change(tabFindingsSev, { target: { value: 'all' } });
+    expect(await screen.findByText('Orphaned Old Finding')).toBeInTheDocument();
+    expect(screen.queryByText('Active Finding')).not.toBeInTheDocument();
+  });
 });
 

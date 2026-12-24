@@ -314,15 +314,22 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
         api.EvaluateReportReadiness ? api.EvaluateReportReadiness(engId) : Promise.resolve(null),
       ]);
 
-      const sortedFindings = (fList || []).slice().sort((a, b) => {
-        const ra = SEVERITY_ORDER[(a.severity || 'info').toLowerCase()] ?? 4;
-        const rb = SEVERITY_ORDER[(b.severity || 'info').toLowerCase()] ?? 4;
-        if (ra !== rb) return ra - rb;
-        return a.title.localeCompare(b.title);
-      });
+      const validEngIds = new Set((engs || []).map((e) => e.id));
+      const inCurrentScope = (itemEngId?: string) =>
+        engId ? itemEngId === engId : (!itemEngId || !validEngIds.has(itemEngId));
+
+      const sortedFindings = (fList || [])
+        .filter((f) => inCurrentScope(f.engagementId))
+        .slice()
+        .sort((a, b) => {
+          const ra = SEVERITY_ORDER[(a.severity || 'info').toLowerCase()] ?? 4;
+          const rb = SEVERITY_ORDER[(b.severity || 'info').toLowerCase()] ?? 4;
+          if (ra !== rb) return ra - rb;
+          return a.title.localeCompare(b.title);
+        });
       setFindings(sortedFindings);
       setFindingTemplates(fTpls || []);
-      setEvidence(evList || []);
+      setEvidence((evList || []).filter((ev) => inCurrentScope(ev.engagementId)));
       if (cats && cats.length > 0) {
         setCategories(cats);
         setShotCategory((prev) => (cats.includes(prev) ? prev : cats[0]));

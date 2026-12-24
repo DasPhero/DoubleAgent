@@ -488,6 +488,82 @@ func TestApp_DeleteEngagement_DetachesHosts_F01_F36(t *testing.T) {
 	}
 }
 
+func TestApp_DeleteEngagement_CascadesEvidenceAndFindings_F18_F36(t *testing.T) {
+	tmpDir := t.TempDir()
+	store := vault.NewStore(vault.StoreOptions{FilePath: filepath.Join(tmpDir, "vault.da")})
+	if err := store.Initialize(context.Background(), "MasterPass123!"); err != nil {
+		t.Fatalf("store.Initialize failed: %v", err)
+	}
+	app := NewAppWithDependencies(newFakeSshTransport(), nil, store, nil)
+
+	if err := app.SaveEngagement(core.Engagement{ID: "eng-del", Name: "DeleteMe"}); err != nil {
+		t.Fatalf("SaveEngagement(eng-del): %v", err)
+	}
+	if err := app.SaveEngagement(core.Engagement{ID: "eng-keep", Name: "KeepMe"}); err != nil {
+		t.Fatalf("SaveEngagement(eng-keep): %v", err)
+	}
+	if err := app.SaveHost(core.HostRecord{ID: "h-del", Label: "HostDel", Address: "10.0.0.1", Port: 22, EngagementID: "eng-del"}); err != nil {
+		t.Fatalf("SaveHost: %v", err)
+	}
+	for _, ev := range []core.EvidenceItem{
+		{ID: "ev-del", EngagementID: "eng-del", Category: "Wireless", Title: "Del Ev", Type: core.EvidenceTypeText, Content: "x"},
+		{ID: "ev-global", EngagementID: "", Category: "Wireless", Title: "Global Ev", Type: core.EvidenceTypeText, Content: "y"},
+		{ID: "ev-keep", EngagementID: "eng-keep", Category: "Wireless", Title: "Keep Ev", Type: core.EvidenceTypeText, Content: "z"},
+	} {
+		if err := app.SaveEvidence(ev); err != nil {
+			t.Fatalf("SaveEvidence(%s): %v", ev.ID, err)
+		}
+	}
+	for _, f := range []core.FindingItem{
+		{ID: "f-del", EngagementID: "eng-del", Category: "Web", Title: "Del Finding", Severity: "high"},
+		{ID: "f-global", EngagementID: "", Category: "Web", Title: "Global Finding", Severity: "low"},
+		{ID: "f-keep", EngagementID: "eng-keep", Category: "Web", Title: "Keep Finding", Severity: "medium"},
+	} {
+		if err := app.SaveFinding(f); err != nil {
+			t.Fatalf("SaveFinding(%s): %v", f.ID, err)
+		}
+	}
+	if _, err := app.SaveReportDraft(core.ReportDraft{ID: "draft-del", EngagementID: "eng-del", Title: "Draft"}); err != nil {
+		t.Fatalf("SaveReportDraft: %v", err)
+	}
+	if _, err := app.SaveTimelineEntry(core.TimelineEntry{ID: "tl-del", EngagementID: "eng-del", Title: "TL", Kind: "note"}); err != nil {
+		t.Fatalf("SaveTimelineEntry: %v", err)
+	}
+	if _, err := app.SaveCleanupItem(core.CleanupItem{ID: "cl-del", EngagementID: "eng-del", Description: "CL", Category: "file"}); err != nil {
+		t.Fatalf("SaveCleanupItem: %v", err)
+	}
+
+	if err := app.DeleteEngagement("eng-del"); err != nil {
+		t.Fatalf("DeleteEngagement: %v", err)
+	}
+
+	payload, err := store.GetPayload()
+	if err != nil {
+		t.Fatalf("GetPayload: %v", err)
+	}
+	if len(payload.Hosts) != 1 || payload.Hosts[0].EngagementID != "" {
+		t.Fatalf("expected host detached, got %+v", payload.Hosts)
+	}
+	if len(payload.Evidence) != 2 {
+		t.Fatalf("expected global+keep evidence preserved, got %+v", payload.Evidence)
+	}
+	if len(payload.Findings) != 2 {
+		t.Fatalf("expected global+keep findings preserved, got %+v", payload.Findings)
+	}
+	if len(payload.ReportDrafts) != 0 || len(payload.CleanupItems) != 0 {
+		t.Fatalf("expected drafts/cleanup purged, got drafts=%d cl=%d",
+			len(payload.ReportDrafts), len(payload.CleanupItems))
+	}
+	for _, te := range payload.TimelineEntries {
+		if te.EngagementID == "eng-del" {
+			t.Fatalf("expected deleted engagement timeline entry purged, found %+v", te)
+		}
+	}
+	if len(payload.TimelineEntries) != 1 || payload.TimelineEntries[0].EngagementID != "eng-keep" {
+		t.Fatalf("expected only eng-keep auto-timeline entry preserved, got %+v", payload.TimelineEntries)
+	}
+}
+
 func TestApp_SftpOperations_F12(t *testing.T) {
 	fake := newFakeSshTransport()
 	var app *App
