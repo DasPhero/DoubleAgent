@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CyberIcon } from './CyberIcon';
 
 type RedactTool = 'redact' | 'highlight';
@@ -42,6 +43,7 @@ export const ScreenshotRedactorModal: React.FC<ScreenshotRedactorModalProps> = (
   const [caption, setCaption] = useState<string>(initialCaption);
   const [imgSize, setImgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -49,6 +51,7 @@ export const ScreenshotRedactorModal: React.FC<ScreenshotRedactorModalProps> = (
     setDragging(null);
     setCaption(initialCaption);
     setReady(false);
+    setLoadError(null);
 
     const img = new Image();
     img.onload = () => {
@@ -56,8 +59,26 @@ export const ScreenshotRedactorModal: React.FC<ScreenshotRedactorModalProps> = (
       setImgSize({ w: img.naturalWidth, h: img.naturalHeight });
       setReady(true);
     };
+    img.onerror = () => {
+      imgRef.current = null;
+      setLoadError('Failed to decode screenshot image.');
+      setReady(false);
+    };
     img.src = `data:${imageMimeType || 'image/png'};base64,${imageBase64}`;
   }, [isOpen, imageBase64, imageMimeType, initialCaption]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!ready || !canvasRef.current || !imgRef.current) return;
@@ -138,8 +159,14 @@ export const ScreenshotRedactorModal: React.FC<ScreenshotRedactorModalProps> = (
     });
   };
 
-  return (
-    <div className="cyber-dialog-backdrop modal-backdrop" role="dialog" aria-modal="true" aria-label="Screenshot Redactor">
+  const modalContent = (
+    <div
+      className="cyber-dialog-backdrop modal-backdrop report-redactor-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Screenshot Redactor"
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="cyber-dialog-card report-redactor-modal" onClick={(e) => e.stopPropagation()}>
         <div className="cyber-corner-reticle cyber-corner-tl" />
         <div className="cyber-corner-reticle cyber-corner-tr" />
@@ -204,13 +231,19 @@ export const ScreenshotRedactorModal: React.FC<ScreenshotRedactorModalProps> = (
         </div>
 
         <div className="report-redactor-stage">
-          <canvas
-            ref={canvasRef}
-            className="report-redactor-canvas"
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-          />
+          {loadError ? (
+            <div className="error-banner" role="alert">
+              {loadError}
+            </div>
+          ) : (
+            <canvas
+              ref={canvasRef}
+              className="report-redactor-canvas"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+            />
+          )}
         </div>
 
         <div className="report-redactor-footer">
@@ -232,4 +265,8 @@ export const ScreenshotRedactorModal: React.FC<ScreenshotRedactorModalProps> = (
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' && document.body
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 };

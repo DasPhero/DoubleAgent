@@ -5,7 +5,9 @@ Report Studio is DoubleAgent's full-workspace tab for turning raw pentest eviden
 ## Opening Report Studio & Quick Capture
 
 - **Quick Capture anywhere (`Ctrl+Shift+E`):** opens the slim evidence capture modal even without selecting terminal text—paste a `Ctrl+V` screenshot, type a command/observation, adjust the timestamp, redact sensitive text or pixels, and hit Save.
-- **Terminal right-click (`Save as Evidence`):** auto-fills the selected text, session host, timestamp, and extracts shell commands from Unix/PowerShell/CMD prompts into the **Command** field.
+- **Terminal right-click (`Save as Evidence`):** auto-fills the selected text, session host, timestamp, and extracts shell commands from Kali (`└─$` / `┌──(kali㉿kali)-[~]`), Parrot (`└──╼ $`), Starship/Powerlevel10k (`╰─❯`), Oh My Zsh (`➜`), macOS zsh, BlackArch/RHEL, Fish, virtualenv, PowerShell/Evil-WinRM, CMD, and pentest REPL prompts (`msf6`, `meterpreter`, `smb:`, Ligolo) into the **Command** field (ANSI-color safe).
+- **Evidence Vault host filter (`Engagement-wide (All Hosts)`):** shows every host in the active engagement plus hostless items—each tagged with its host badge (`label (address)`) or `No Host`—while **No Host Assigned** isolates hostless items only. Evidence cards also display attached commands and screenshot thumbnails.
+- **Screenshot Redactor:** renders in a dedicated top-layer portal above capture/vault dialogs; pressing `Escape` or **Cancel** closes only the redactor without discarding your evidence form.
 - **Top bar:** `Engagement ▾ → Quick Capture Evidence` or `Engagement ▾ → Report Studio (Full Workspace)`
 - **From Evidence Vault modal:** click **Open Report Studio** in the tab bar
 

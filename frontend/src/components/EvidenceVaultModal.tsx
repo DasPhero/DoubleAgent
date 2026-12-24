@@ -24,6 +24,7 @@ export interface HostOption {
   id: string;
   label: string;
   address?: string;
+  engagementId?: string;
 }
 
 interface EvidenceVaultModalProps {
@@ -229,6 +230,82 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
     return m;
   }, [findingsList]);
 
+  const engagementHosts = useMemo(() => {
+    if (!activeEngagement || !hosts.some((h) => Boolean(h.engagementId))) {
+      return hosts;
+    }
+    const referencedIds = new Set<string>();
+    for (const f of findingsList) {
+      if (f.engagementId === activeEngagement.id) {
+        if (f.hostId) referencedIds.add(f.hostId);
+        if (f.affectedHosts) {
+          for (const ah of f.affectedHosts) {
+            if (ah) referencedIds.add(ah);
+          }
+        }
+      }
+    }
+    for (const ev of evidenceList) {
+      if (ev.engagementId === activeEngagement.id && ev.hostId) {
+        referencedIds.add(ev.hostId);
+      }
+    }
+    return hosts.filter(
+      (h) =>
+        h.engagementId === activeEngagement.id ||
+        h.id === activeEngagement.primaryHostId ||
+        referencedIds.has(h.id)
+    );
+  }, [activeEngagement, hosts, findingsList, evidenceList]);
+
+  const renderHostTag = (hostId?: string) => {
+    if (!hostId) {
+      return (
+        <span
+          style={{
+            fontSize: '0.7rem',
+            color: '#94a3b8',
+            background: 'rgba(148, 163, 184, 0.1)',
+            border: '1px solid rgba(148, 163, 184, 0.25)',
+            padding: '1px 6px',
+            borderRadius: '2px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            fontFamily: 'JetBrains Mono, monospace',
+          }}
+        >
+          <CyberIcon name="globe" size={11} /> No Host
+        </span>
+      );
+    }
+    const hostObj = hostMap.get(hostId);
+    const label = hostObj
+      ? hostObj.address && hostObj.address !== hostObj.label
+        ? `${hostObj.label} (${hostObj.address})`
+        : hostObj.label
+      : hostId;
+    return (
+      <span
+        key={`host-tag-${hostId}`}
+        style={{
+          fontSize: '0.7rem',
+          color: 'var(--accent-bright)',
+          background: 'color-mix(in srgb, var(--accent-bright) 10%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent)',
+          padding: '1px 6px',
+          borderRadius: '2px',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
+          fontFamily: 'JetBrains Mono, monospace',
+        }}
+      >
+        <CyberIcon name="desktop" size={11} /> {label}
+      </span>
+    );
+  };
+
   // Filtered Findings — strict customer encapsulation
   const filteredFindings = useMemo(() => {
     return findingsList.filter((item) => {
@@ -241,8 +318,8 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
         return false;
       }
       if (selectedHostId !== 'all') {
-        if (selectedHostId === 'unassigned') {
-          if (item.hostId) return false;
+        if (selectedHostId === 'no-host') {
+          if (item.hostId || (item.affectedHosts && item.affectedHosts.length > 0)) return false;
         } else if (item.hostId !== selectedHostId && !item.affectedHosts?.includes(selectedHostId)) {
           return false;
         }
@@ -277,7 +354,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
         return false;
       }
       if (selectedHostId !== 'all') {
-        if (selectedHostId === 'unassigned') {
+        if (selectedHostId === 'no-host') {
           if (item.hostId) return false;
         } else if (item.hostId !== selectedHostId) {
           return false;
@@ -1034,6 +1111,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                       if (appApi?.SetActiveEngagement) {
                         try {
                           await appApi.SetActiveEngagement(newId || 'none');
+                          setSelectedHostId('all');
                           await refreshAll();
                         } catch (err) {
                           console.error('Failed to change engagement:', err);
@@ -1210,14 +1288,15 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     ))}
                   </select>
                   <select
+                    aria-label="Filter by Host"
                     className="cyber-hud-select"
                     value={selectedHostId}
                     onChange={(e) => setSelectedHostId(e.target.value)}
-                    style={{ width: '140px', height: '32px', padding: '0 0.55rem' }}
+                    style={{ width: '190px', height: '32px', padding: '0 0.55rem' }}
                   >
-                    <option value="all">All Hosts</option>
-                    <option value="unassigned">Engagement-wide</option>
-                    {hosts.map((h) => (
+                    <option value="all">Engagement-wide (All Hosts)</option>
+                    <option value="no-host">No Host Assigned</option>
+                    {engagementHosts.map((h) => (
                       <option key={h.id} value={h.id}>
                         {h.label} {h.address ? `(${h.address})` : ''}
                       </option>
@@ -1300,7 +1379,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                   {filteredFindings.map((finding) => {
                     const badge = getSeverityBadgeColor(finding.severity);
-                    const hostObj = finding.hostId ? hostMap.get(finding.hostId) : undefined;
+                    const extraAffectedHosts = (finding.affectedHosts || []).filter((id) => id && id !== finding.hostId);
                     // Count linked evidences
                     const linkedEvCount = evidenceList.filter(
                       (e) => finding.evidenceIds?.includes(e.id) || e.findingId === finding.id
@@ -1360,11 +1439,8 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                                 ATT&amp;CK {finding.mitreAttack.split(' - ')[0]}
                               </span>
                             )}
-                            {hostObj && (
-                              <span style={{ fontSize: '0.72rem', color: 'var(--accent-bright)', background: 'color-mix(in srgb, var(--accent-bright) 10%, transparent)', padding: '1px 6px', borderRadius: '2px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                <CyberIcon name="terminal" size={10} /> {hostObj.label}
-                              </span>
-                            )}
+                            {renderHostTag(finding.hostId)}
+                            {extraAffectedHosts.map((ahId) => renderHostTag(ahId))}
                             <span
                               style={{
                                 fontSize: '0.68rem',
@@ -2019,14 +2095,15 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                     ))}
                   </select>
                   <select
+                    aria-label="Filter by Host"
                     className="cyber-hud-select"
                     value={selectedHostId}
                     onChange={(e) => setSelectedHostId(e.target.value)}
-                    style={{ width: '140px', height: '32px', padding: '0 0.55rem' }}
+                    style={{ width: '190px', height: '32px', padding: '0 0.55rem' }}
                   >
-                    <option value="all">All Hosts</option>
-                    <option value="unassigned">Engagement-wide</option>
-                    {hosts.map((h) => (
+                    <option value="all">Engagement-wide (All Hosts)</option>
+                    <option value="no-host">No Host Assigned</option>
+                    {engagementHosts.map((h) => (
                       <option key={h.id} value={h.id}>
                         {h.label} {h.address ? `(${h.address})` : ''}
                       </option>
@@ -2086,7 +2163,6 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                   {filteredEvidence.map((item) => {
-                    const hostObj = item.hostId ? hostMap.get(item.hostId) : undefined;
                     const linkedFinding = item.findingId
                       ? findingMap.get(item.findingId)
                       : findingsList.find((f) => f.evidenceIds?.includes(item.id));
@@ -2143,11 +2219,7 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                             <span style={{ fontSize: '0.7rem', color: 'var(--accent-bright)', fontFamily: 'JetBrains Mono, monospace' }}>
                               [{item.type.toUpperCase()}]
                             </span>
-                            {hostObj && (
-                              <span style={{ fontSize: '0.72rem', color: 'var(--accent-bright)', background: 'color-mix(in srgb, var(--accent-bright) 10%, transparent)', padding: '1px 6px', borderRadius: '2px' }}>
-                                <CyberIcon name="desktop" size={14} /> {hostObj.label}
-                              </span>
-                            )}
+                            {renderHostTag(item.hostId)}
                             {item.tags?.map((t) => (
                               <span key={t} style={{ fontSize: '0.68rem', color: '#94a3b8', background: 'rgba(255,255,255,0.04)', padding: '1px 5px', borderRadius: '2px' }}>
                                 #{t}
@@ -2217,10 +2289,48 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                             border: '1px solid rgba(255, 255, 255, 0.08)',
                             padding: '0.65rem 0.85rem',
                             fontSize: '0.8rem',
-                            maxHeight: '220px',
+                            maxHeight: '260px',
                             overflowY: 'auto',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.45rem',
                           }}
                         >
+                          {item.command && (
+                            <code
+                              className="font-mono"
+                              style={{
+                                display: 'block',
+                                fontSize: '0.75rem',
+                                color: 'var(--accent-bright)',
+                                background: 'color-mix(in srgb, var(--accent-bright) 8%, transparent)',
+                                borderLeft: '2px solid var(--accent-bright)',
+                                padding: '3px 8px',
+                              }}
+                            >
+                              $ {item.command}
+                            </code>
+                          )}
+                          {item.imageDataBase64 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              <img
+                                src={`data:${item.imageMimeType || 'image/png'};base64,${item.imageDataBase64}`}
+                                alt={item.title}
+                                style={{
+                                  maxWidth: '100%',
+                                  maxHeight: '180px',
+                                  objectFit: 'contain',
+                                  alignSelf: 'flex-start',
+                                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                                }}
+                              />
+                              {item.caption && (
+                                <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontStyle: 'italic' }}>
+                                  {item.caption}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           {item.type === 'table' && parsedTable ? (
                             <div style={{ overflowX: 'auto' }}>
                               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem', fontFamily: 'JetBrains Mono, monospace' }}>
@@ -2246,11 +2356,11 @@ export const EvidenceVaultModal: React.FC<EvidenceVaultModalProps> = ({
                                 </tbody>
                               </table>
                             </div>
-                          ) : (
+                          ) : item.content ? (
                             <pre className="font-mono" style={{ margin: 0, whiteSpace: 'pre-wrap', color: '#e2e8f0', fontSize: '0.78rem' }}>
                               {item.content}
                             </pre>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     );

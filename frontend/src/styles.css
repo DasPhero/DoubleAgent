@@ -17485,6 +17485,10 @@ body.perf-low-latency .webspider-header {
   min-height: 220px;
 }
 
+.report-redactor-backdrop {
+  z-index: 40000 !important;
+}
+
 .report-redactor-modal {
   max-width: 960px;
   width: 94%;
@@ -17492,6 +17496,7 @@ body.perf-low-latency .webspider-header {
   display: flex;
   flex-direction: column;
   position: relative;
+  z-index: 40001 !important;
 }
 
 .report-redactor-toolbar {

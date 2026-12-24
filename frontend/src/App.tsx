@@ -15883,6 +15883,7 @@ export function App({
                           id: h.id,
                           label: h.label,
                           address: h.address,
+                          engagementId: h.engagementId,
                         }))}
                         activeHostId={activeTargetHost?.id || activeTab?.hostId}
                         onOpenFileManager={() => {
@@ -18534,6 +18535,7 @@ export function App({
             id: h.id,
             label: h.label,
             address: h.address,
+            engagementId: h.engagementId,
           }))}
           activeHostId={activeTab?.hostId}
           onOpenFileManager={() => {

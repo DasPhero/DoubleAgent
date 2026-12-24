@@ -125,12 +125,16 @@ describe('ReportStudioView (F-18, F-30)', () => {
 
     render(<ReportStudioView hosts={[{ id: 'h-1', label: 'WEB01', address: '10.0.0.10' }]} activeHostId="h-1" />);
 
-    // Defaults to 1 · EVIDENCE INBOX with both items visible
+    // Defaults to 1 · EVIDENCE INBOX with both items visible and host filter/tags
     await waitFor(() => {
       expect(screen.getByRole('tab', { name: /1 · EVIDENCE INBOX \(2 NEW\)/i })).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByText(/Admin Screenshot Proof/)).toBeInTheDocument();
       expect(screen.getByText(/Operator Observation/)).toBeInTheDocument();
     });
+    const inboxHostFilter = screen.getByLabelText('Filter Inbox by Host') as HTMLSelectElement;
+    expect(inboxHostFilter.value).toBe('all');
+    expect(inboxHostFilter.options[0].text).toBe('Engagement-wide (All Hosts)');
+    expect(screen.getAllByText('WEB01 (10.0.0.10)').length).toBeGreaterThanOrEqual(2);
 
     // Multi-select both evidences & build a single Finding
     fireEvent.click(screen.getByLabelText('Select evidence Admin Screenshot Proof'));

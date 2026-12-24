@@ -35,6 +35,7 @@ export interface ReportStudioHostOption {
   id: string;
   label: string;
   address?: string;
+  engagementId?: string;
 }
 
 export interface ReportStudioViewProps {
@@ -186,6 +187,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
 
   // Evidence Inbox & structured capture state
   const [evFilter, setEvFilter] = useState<'all' | 'unlinked' | 'linked' | 'code' | 'prose' | 'images' | 'internal'>('all');
+  const [evHostFilter, setEvHostFilter] = useState<string>('all');
   const [selectedEvIds, setSelectedEvIds] = useState<string[]>([]);
   const [bulkTemplateId, setBulkTemplateId] = useState('');
   const [bulkTargetFindingId, setBulkTargetFindingId] = useState('');
@@ -257,6 +259,34 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     hosts.forEach((h) => m.set(h.id, h));
     return m;
   }, [hosts]);
+
+  const engagementHosts = useMemo(() => {
+    if (!activeEngagement || !hosts.some((h) => Boolean(h.engagementId))) {
+      return hosts;
+    }
+    const referencedIds = new Set<string>();
+    for (const f of findings) {
+      if (f.engagementId === activeEngagement.id) {
+        if (f.hostId) referencedIds.add(f.hostId);
+        if (f.affectedHosts) {
+          for (const ah of f.affectedHosts) {
+            if (ah) referencedIds.add(ah);
+          }
+        }
+      }
+    }
+    for (const ev of evidence) {
+      if (ev.engagementId === activeEngagement.id && ev.hostId) {
+        referencedIds.add(ev.hostId);
+      }
+    }
+    return hosts.filter(
+      (h) =>
+        h.engagementId === activeEngagement.id ||
+        h.id === activeEngagement.primaryHostId ||
+        referencedIds.has(h.id)
+    );
+  }, [activeEngagement, hosts, findings, evidence]);
 
   const refreshAll = useCallback(async (overrideEngId?: string) => {
     const api = getApi();
@@ -925,6 +955,8 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     return evidence.filter((ev) => {
       const linked = isEvidenceLinked(ev);
       const effectiveFormat = ev.contentFormat === 'prose' || (!ev.contentFormat && ev.type === 'image') ? 'prose' : 'code';
+      if (evHostFilter === 'no-host' && ev.hostId) return false;
+      if (evHostFilter !== 'all' && evHostFilter !== 'no-host' && ev.hostId !== evHostFilter) return false;
       if (evFilter === 'unlinked' && linked) return false;
       if (evFilter === 'linked' && !linked) return false;
       if (evFilter === 'code' && (ev.type === 'table' || effectiveFormat !== 'code')) return false;
@@ -933,7 +965,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
       if (evFilter === 'internal' && ev.inReport) return false;
       return true;
     });
-  }, [evidence, evFilter, isEvidenceLinked]);
+  }, [evidence, evFilter, evHostFilter, isEvidenceLinked]);
 
   const combinedTimelineRows = useMemo(() => {
     const pinnedIds = new Set(timeline.map((t) => t.id));
@@ -1005,6 +1037,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
               if (api?.SetActiveEngagement) {
                 await api.SetActiveEngagement(nextId || 'none');
               }
+              setEvHostFilter('all');
               await refreshAll(nextId);
             }}
           >
@@ -1793,6 +1826,20 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                   {lbl}
                 </button>
               ))}
+              <select
+                aria-label="Filter Inbox by Host"
+                className="cyber-hud-select report-studio-compact-select"
+                value={evHostFilter}
+                onChange={(e) => setEvHostFilter(e.target.value)}
+              >
+                <option value="all">Engagement-wide (All Hosts)</option>
+                <option value="no-host">No Host Assigned</option>
+                {engagementHosts.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.label} {h.address ? `(${h.address})` : ''}
+                  </option>
+                ))}
+              </select>
               {unlinkedCount > 0 && (
                 <button
                   type="button"
@@ -1869,8 +1916,45 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                         <span className="report-studio-meta">{fmtBadge}</span>
                       </div>
                     </div>
-                    <div className="report-studio-meta">
-                      {item.hostId ? `${hostMap.get(item.hostId)?.label || item.hostId} · ` : ''}
+                    <div className="report-studio-meta" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                      {item.hostId ? (
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            color: 'var(--accent-bright)',
+                            background: 'color-mix(in srgb, var(--accent-bright) 10%, transparent)',
+                            border: '1px solid color-mix(in srgb, var(--accent-bright) 35%, transparent)',
+                            padding: '1px 6px',
+                            borderRadius: '2px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <CyberIcon name="desktop" size={10} />{' '}
+                          {(() => {
+                            const h = hostMap.get(item.hostId);
+                            if (!h) return item.hostId;
+                            return h.address && h.address !== h.label ? `${h.label} (${h.address})` : h.label;
+                          })()}
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            color: '#94a3b8',
+                            background: 'rgba(148, 163, 184, 0.1)',
+                            border: '1px solid rgba(148, 163, 184, 0.25)',
+                            padding: '1px 6px',
+                            borderRadius: '2px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <CyberIcon name="globe" size={10} /> No Host
+                        </span>
+                      )}
                       {item.capturedAt ? item.capturedAt.replace('T', ' ').slice(0, 19) : ''}
                     </div>
                     {item.command && <code className="report-studio-ev-cmd">$ {item.command}</code>}

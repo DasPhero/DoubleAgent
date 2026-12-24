@@ -267,5 +267,178 @@ describe('Evidence-Vault Per-Host Markdown & HTML Reporting (F-30)', () => {
       );
     });
   });
+
+  it('shows all engagement hosts with host tags under Engagement-wide (All Hosts) and filters No Host Assigned cleanly', async () => {
+    const samplePng =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=';
+
+    (window as unknown as { go: unknown }).go = {
+      main: {
+        App: {
+          ListEngagements: async () => [
+            { id: 'eng-1', name: 'ACME' },
+            { id: 'eng-2', name: 'OTHER' },
+          ],
+          GetActiveEngagement: async () => ({ id: 'eng-1', name: 'ACME' }),
+          ListFindings: async () => [
+            {
+              id: 'f-dc',
+              engagementId: 'eng-1',
+              hostId: 'h-dc',
+              title: 'DC01 Kerberoasting',
+              category: 'Active Directory',
+              severity: 'high',
+              status: 'draft',
+              description: 'SPN roastable',
+              createdAt: '2026-12-23T00:00:00Z',
+              updatedAt: '2026-12-23T00:00:00Z',
+            },
+            {
+              id: 'f-web',
+              engagementId: 'eng-1',
+              hostId: 'h-web',
+              title: 'WEB01 SQLi',
+              category: 'Web',
+              severity: 'critical',
+              status: 'confirmed',
+              description: 'Union SQLi',
+              createdAt: '2026-12-23T00:00:00Z',
+              updatedAt: '2026-12-23T00:00:00Z',
+            },
+            {
+              id: 'f-none',
+              engagementId: 'eng-1',
+              title: 'Engagement Policy Gap',
+              category: 'Governance',
+              severity: 'low',
+              status: 'draft',
+              description: 'No single host',
+              createdAt: '2026-12-23T00:00:00Z',
+              updatedAt: '2026-12-23T00:00:00Z',
+            },
+            {
+              id: 'f-other',
+              engagementId: 'eng-2',
+              hostId: 'h-other',
+              title: 'OTHER Engagement Finding',
+              category: 'Web',
+              severity: 'high',
+              status: 'draft',
+              description: 'Must remain isolated',
+              createdAt: '2026-12-23T00:00:00Z',
+              updatedAt: '2026-12-23T00:00:00Z',
+            },
+          ],
+          GetFindingTemplates: async () => [],
+          ListEvidence: async () => [
+            {
+              id: 'ev-dc',
+              engagementId: 'eng-1',
+              hostId: 'h-dc',
+              title: 'DC01 Krb Ticket',
+              category: 'Credentials',
+              type: 'text',
+              command: 'GetUserSPNs.py corp.local/user',
+              content: '$krb5tgs$23$...',
+              imageDataBase64: samplePng,
+              imageMimeType: 'image/png',
+              caption: 'Kerberoast screenshot',
+              inReport: true,
+              capturedAt: '2026-12-23T01:00:00Z',
+            },
+            {
+              id: 'ev-web',
+              engagementId: 'eng-1',
+              hostId: 'h-web',
+              title: 'WEB01 Response',
+              category: 'Web',
+              type: 'text',
+              content: 'HTTP/1.1 200 OK',
+              inReport: true,
+              capturedAt: '2026-12-23T01:05:00Z',
+            },
+            {
+              id: 'ev-none',
+              engagementId: 'eng-1',
+              title: 'Scope Document Note',
+              category: 'Governance',
+              type: 'text',
+              content: 'General engagement note',
+              inReport: true,
+              capturedAt: '2026-12-23T01:10:00Z',
+            },
+            {
+              id: 'ev-other',
+              engagementId: 'eng-2',
+              hostId: 'h-other',
+              title: 'OTHER Evidence',
+              category: 'Web',
+              type: 'text',
+              content: 'Should not leak',
+              inReport: true,
+              capturedAt: '2026-12-23T01:15:00Z',
+            },
+          ],
+          GetEvidenceCategories: async () => ['Active Directory', 'Web', 'Credentials', 'Governance'],
+          GetEvidenceTemplates: async () => [],
+        },
+      },
+    };
+
+    render(
+      <EvidenceVaultModal
+        isOpen
+        onClose={() => {}}
+        hosts={[
+          { id: 'h-dc', label: 'DC01', address: '10.10.20.10', engagementId: 'eng-1' },
+          { id: 'h-web', label: 'WEB01', address: '10.10.20.20', engagementId: 'eng-1' },
+          { id: 'h-other', label: 'OTHER01', address: '192.168.1.99', engagementId: 'eng-2' },
+        ]}
+      />
+    );
+
+    // Findings tab — Engagement-wide (All Hosts) shows DC01, WEB01, and No Host, excluding OTHER engagement
+    expect(await screen.findByText('DC01 Kerberoasting')).toBeInTheDocument();
+    expect(screen.getByText('WEB01 SQLi')).toBeInTheDocument();
+    expect(screen.getByText('Engagement Policy Gap')).toBeInTheDocument();
+    expect(screen.queryByText('OTHER Engagement Finding')).not.toBeInTheDocument();
+    expect(screen.getAllByText('DC01 (10.10.20.10)').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('WEB01 (10.10.20.20)').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('No Host')).toBeInTheDocument();
+
+    const hostFilter = screen.getByLabelText('Filter by Host') as HTMLSelectElement;
+    expect(hostFilter.value).toBe('all');
+    expect(Array.from(hostFilter.options).map((o) => o.text)).not.toContain('OTHER01 (192.168.1.99)');
+
+    // Filter to No Host Assigned
+    fireEvent.change(hostFilter, { target: { value: 'no-host' } });
+    expect(screen.queryByText('DC01 Kerberoasting')).not.toBeInTheDocument();
+    expect(screen.queryByText('WEB01 SQLi')).not.toBeInTheDocument();
+    expect(screen.getByText('Engagement Policy Gap')).toBeInTheDocument();
+
+    // Filter to specific host WEB01
+    fireEvent.change(hostFilter, { target: { value: 'h-web' } });
+    expect(screen.queryByText('DC01 Kerberoasting')).not.toBeInTheDocument();
+    expect(screen.getByText('WEB01 SQLi')).toBeInTheDocument();
+    expect(screen.queryByText('Engagement Policy Gap')).not.toBeInTheDocument();
+
+    // Switch back to Engagement-wide (All Hosts) and open Evidence Vault tab
+    fireEvent.change(hostFilter, { target: { value: 'all' } });
+    fireEvent.click(screen.getByRole('button', { name: /Evidence Vault/i }));
+
+    expect(await screen.findByText('DC01 Krb Ticket')).toBeInTheDocument();
+    expect(screen.getByText('WEB01 Response')).toBeInTheDocument();
+    expect(screen.getByText('Scope Document Note')).toBeInTheDocument();
+    expect(screen.queryByText('OTHER Evidence')).not.toBeInTheDocument();
+    expect(screen.getByText('$ GetUserSPNs.py corp.local/user')).toBeInTheDocument();
+    expect(screen.getByAltText('DC01 Krb Ticket')).toBeInTheDocument();
+    expect(screen.getByText('Kerberoast screenshot')).toBeInTheDocument();
+
+    // Filter Evidence Vault tab to No Host Assigned
+    fireEvent.change(screen.getByLabelText('Filter by Host'), { target: { value: 'no-host' } });
+    expect(screen.queryByText('DC01 Krb Ticket')).not.toBeInTheDocument();
+    expect(screen.queryByText('WEB01 Response')).not.toBeInTheDocument();
+    expect(screen.getByText('Scope Document Note')).toBeInTheDocument();
+  });
 });
 

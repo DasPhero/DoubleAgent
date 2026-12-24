@@ -502,8 +502,84 @@ const EVIDENCE_CODE_LANGUAGES = [
   { value: 'text', label: 'Plain Text' },
 ];
 
-const SHELL_PROMPT_CMD_RE =
-  /^(?:[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:[^$#>\r\n]*[$#]|\[[^\]\r\n]+@[^\]\r\n]+\][$#]|PS\s+[A-Za-z]:\\[^>\r\n]*>|[A-Za-z]:\\[^>\r\n]*>|[$#])\s+(.+)$/;
+const BOX_DRAWING_PROMPT_RE =
+  /^[└╰╚┗├╞╠┝┣↳↪][─━═\-╼╾╸╺╴╶▪▸\s]*(?:(?:\([^)\r\n]{1,40}\)|\[[^\]\r\n]{1,60}\])\s*)*[─━═\-╼╾╸╺╴╶▪▸\s]*(?:\[?[$#%❯➜»λ➤▶→>⚡]\]?)\s+(.+)$/;
+
+const WINDOWS_PROMPT_RE =
+  /^(?:(\*Evil-WinRM\*\s+)?(PS)(?:\s+(?:[A-Za-z]:\\|\/|~)[^>\r\n]*)?>|[A-Za-z]:\\[^>\r\n]*>)\s+(.+)$/;
+
+const OMZ_ARROW_PROMPT_RE =
+  /^➜\s+(?:(?:\S+\s+)?git:\([^)\r\n]+\)(?:\s+[✗✘*+!])?\s+|(?:~(?:\/[^\s]*)?|\/[^\s]*|\.{1,2}(?:\/[^\s]*)?)\s+)?(.+)$/;
+
+const PENTEST_REPL_PROMPT_RE =
+  /^(msf[0-9]*(?:\s+[^>\r\n]+)?|meterpreter|smb:\s*\\[^>\r\n]*|ftp|sftp|sql|mysql|mariadb|sqlite|postgres(?:=[#>-])?|impacket|evil-winrm|ligolo-ng|\[Agent\s*:[^\]\r\n]+\]|sliver(?:\s+\([^)\r\n]+\))?)\s*[>#»]\s+(.+)$/i;
+
+const UNIX_PROMPT_RE =
+  /^(?:\([^)\r\n]{1,40}\)\s+)?(?:[A-Za-z0-9._-]+(?:@|㉿|💀)[A-Za-z0-9._-]+(?::[^$#%❯»>\r\n]*|\s+(?:~|\/|\.)[^\s$#%❯»>\r\n]*\s*)?[$#%❯»>]|\[[^\]\r\n]+(?:@|㉿|💀)[^\]\r\n]+\][$#%❯»>]|-?(?:ba|z|da|a|k|c|tc|fi)?sh(?:-[0-9.]+)?[$#%>]|[$#%❯λ»])\s+(.+)$/;
+
+const STRICT_CONTINUATION_PROMPT_RE = /^[❯➜λ»]\s+(.+)$/;
+
+const SQL_REPL_RE = /^(?:sql|mysql|mariadb|sqlite|postgres)/i;
+
+function extractPromptLine(rawLine: string): { command: string; language?: string } | null {
+  const clean = stripAnsiCodes(rawLine).trim();
+  if (!clean) return null;
+
+  const boxMatch = clean.match(BOX_DRAWING_PROMPT_RE);
+  if (boxMatch && boxMatch[1]?.trim()) {
+    return { command: boxMatch[1].trim() };
+  }
+
+  const winMatch = clean.match(WINDOWS_PROMPT_RE);
+  if (winMatch && winMatch[3]?.trim()) {
+    return {
+      command: winMatch[3].trim(),
+      language: winMatch[2] ? 'powershell' : undefined,
+    };
+  }
+
+  const omzMatch = clean.match(OMZ_ARROW_PROMPT_RE);
+  if (omzMatch && omzMatch[1]?.trim()) {
+    return { command: omzMatch[1].trim() };
+  }
+
+  const replMatch = clean.match(PENTEST_REPL_PROMPT_RE);
+  if (replMatch && replMatch[2]?.trim()) {
+    return {
+      command: replMatch[2].trim(),
+      language: SQL_REPL_RE.test(replMatch[1] || '') ? 'sql' : undefined,
+    };
+  }
+
+  const unixMatch = clean.match(UNIX_PROMPT_RE);
+  if (unixMatch && unixMatch[1]?.trim()) {
+    return { command: unixMatch[1].trim() };
+  }
+
+  return null;
+}
+
+function extractStrictContinuationPromptLine(rawLine: string): { command: string; language?: string } | null {
+  const clean = stripAnsiCodes(rawLine).trim();
+  if (!clean) return null;
+
+  const boxMatch = clean.match(BOX_DRAWING_PROMPT_RE);
+  if (boxMatch && boxMatch[1]?.trim()) {
+    return { command: boxMatch[1].trim() };
+  }
+
+  const omzMatch = clean.match(OMZ_ARROW_PROMPT_RE);
+  if (omzMatch && omzMatch[1]?.trim()) {
+    return { command: omzMatch[1].trim() };
+  }
+
+  const strictMatch = clean.match(STRICT_CONTINUATION_PROMPT_RE);
+  if (strictMatch && strictMatch[1]?.trim()) {
+    return { command: strictMatch[1].trim() };
+  }
+
+  return null;
+}
 
 function toLocalDateTimeInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -523,34 +599,67 @@ function stripAnsiCodes(text: string): string {
 }
 
 /**
- * Extracts an optional shell command from the first line of a terminal capture when it matches
- * common Unix/PowerShell/CMD prompts, leaving non-prompt output untouched (F-18, F-19).
+ * Extracts an optional shell command from the first prompt line (or 2-/3-line prompt header)
+ * of a terminal capture across Kali, Parrot, Starship/P10k, Oh My Zsh, Unix, PowerShell/Evil-WinRM,
+ * CMD, and pentest REPLs, leaving non-prompt output untouched (F-18, F-19).
  */
 export function parseEvidenceSelection(raw: string): {
   command: string;
   output: string;
   suggestedTitle: string;
+  suggestedLanguage?: string;
 } {
   const trimmed = raw.trim();
   if (!trimmed) {
     return { command: '', output: '', suggestedTitle: '' };
   }
   const lines = trimmed.split(/\r?\n/);
-  const firstLine = (lines[0] || '').trim();
-  const promptMatch = firstLine.match(SHELL_PROMPT_CMD_RE);
-  if (promptMatch && promptMatch[1]) {
-    const cmd = promptMatch[1].trim();
-    const rest = lines.slice(1).join('\n').trim();
+  const firstLineClean = stripAnsiCodes(lines[0] || '').trim();
+
+  let matched: { command: string; language?: string } | null = extractPromptLine(lines[0] || '');
+  let cmdLineIdx = 0;
+
+  if (!matched && lines.length >= 2) {
+    if (/^[┌╭╔┏│┃]/.test(firstLineClean)) {
+      const line1Match = extractPromptLine(lines[1] || '');
+      if (line1Match) {
+        matched = line1Match;
+        cmdLineIdx = 1;
+      } else if (lines.length >= 3 && /^[│┃├╞╠]/.test(stripAnsiCodes(lines[1] || '').trim())) {
+        const line2Match = extractPromptLine(lines[2] || '');
+        if (line2Match) {
+          matched = line2Match;
+          cmdLineIdx = 2;
+        }
+      }
+    } else if (
+      firstLineClean.length <= 120 &&
+      !/^HTTP\//i.test(firstLineClean) &&
+      !/^uid=/i.test(firstLineClean) &&
+      /[~/@㉿[]|💀|\bgit\b/.test(firstLineClean)
+    ) {
+      const contMatch = extractStrictContinuationPromptLine(lines[1] || '');
+      if (contMatch) {
+        matched = contMatch;
+        cmdLineIdx = 1;
+      }
+    }
+  }
+
+  if (matched && matched.command) {
+    const cmd = matched.command;
+    const rest = lines.slice(cmdLineIdx + 1).join('\n').trim();
     const shortCmd = cmd.length > 48 ? `${cmd.slice(0, 45)}...` : cmd;
     return {
       command: cmd,
       output: rest || trimmed,
       suggestedTitle: shortCmd ? `Command: ${shortCmd}` : 'Terminal Evidence Proof',
+      suggestedLanguage: matched.language,
     };
   }
   const summaryTitle =
-    firstLine.length > 0 && firstLine.length <= 48
-      ? `Evidence Proof: ${firstLine}`
+    firstLineClean.length > 0 && firstLineClean.length <= 48
+      ? `Evidence Proof: ${firstLineClean}`
       : 'Terminal Evidence Proof';
   return {
     command: '',
@@ -606,7 +715,7 @@ export function SaveSelectionEvidenceModal({
     setCommand(parsed.command);
     setContent(parsed.output);
     setContentFormat(hasSelection ? 'code' : 'prose');
-    setCodeLanguage(hasSelection ? 'bash' : '');
+    setCodeLanguage(hasSelection ? (parsed.suggestedLanguage || 'bash') : '');
     setCapturedAtLocal(toLocalDateTimeInput(new Date()));
     setCategory('Sensitive Data');
     setSeverity('medium');
@@ -657,6 +766,7 @@ export function SaveSelectionEvidenceModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (redactorOpen) return;
     const trimmedTitle = title.trim();
     const trimmedContent = content.trim();
     const trimmedCmd = command.trim();
@@ -719,7 +829,7 @@ export function SaveSelectionEvidenceModal({
         role="dialog"
         aria-label="Save Terminal Selection as Evidence Finding"
         onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (e.target === e.currentTarget && !redactorOpen) onClose();
         }}
         onPaste={(e) => {
           const imgItem = Array.from(e.clipboardData?.items || []).find((i) => i.type.startsWith('image/'));
@@ -1182,7 +1292,7 @@ export function SaveSelectionEvidenceModal({
               width: res.width,
               height: res.height,
             });
-            if (res.caption) setCaption(res.caption);
+            setCaption(res.caption);
             setRedactorOpen(false);
           }}
           onClose={() => setRedactorOpen(false)}

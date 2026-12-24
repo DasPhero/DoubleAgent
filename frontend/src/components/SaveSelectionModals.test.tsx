@@ -217,7 +217,7 @@ describe('F-19 Terminal Selection & Quick Save to Vault', () => {
       expect(ev.capturedAt).toBeTruthy();
     });
 
-    it('extracts shell prompts via parseEvidenceSelection without stripping non-prompt output', () => {
+    it('extracts shell prompts via parseEvidenceSelection across distros and REPLs without stripping non-prompt output', () => {
       const unix = parseEvidenceSelection('root@dc01:~# whoami\nnt authority\\system');
       expect(unix.command).toBe('whoami');
       expect(unix.output).toBe('nt authority\\system');
@@ -225,6 +225,7 @@ describe('F-19 Terminal Selection & Quick Save to Vault', () => {
       const ps = parseEvidenceSelection('PS C:\\Users\\admin> whoami /priv\nPRIVILEGES INFORMATION');
       expect(ps.command).toBe('whoami /priv');
       expect(ps.output).toBe('PRIVILEGES INFORMATION');
+      expect(ps.suggestedLanguage).toBe('powershell');
 
       const bare = parseEvidenceSelection('uid=0(root) gid=0(root) groups=0(root)');
       expect(bare.command).toBe('');
@@ -233,6 +234,194 @@ describe('F-19 Terminal Selection & Quick Save to Vault', () => {
       const singleCmd = parseEvidenceSelection('$ id');
       expect(singleCmd.command).toBe('id');
       expect(singleCmd.output).toBe('$ id');
+
+      // Kali 1-line & 2-line prompts
+      expect(parseEvidenceSelection('└─$ nmap -sV 10.10.10.10\nPORT STATE')).toEqual(
+        expect.objectContaining({ command: 'nmap -sV 10.10.10.10', output: 'PORT STATE' })
+      );
+      expect(parseEvidenceSelection('└─# id\nuid=0(root)')).toEqual(
+        expect.objectContaining({ command: 'id', output: 'uid=0(root)' })
+      );
+      expect(parseEvidenceSelection('┌──(kali㉿kali)-[~]\n└─$ sudo -l\nMatching Defaults')).toEqual(
+        expect.objectContaining({ command: 'sudo -l', output: 'Matching Defaults' })
+      );
+      expect(parseEvidenceSelection('┌──(root💀kali)-[/root]\n└─# whoami\nroot')).toEqual(
+        expect.objectContaining({ command: 'whoami', output: 'root' })
+      );
+
+      // Parrot 1-line & 2-line prompts
+      expect(parseEvidenceSelection('└──╼ $ curl -i http://10.10.10.10\nHTTP/1.1 200 OK')).toEqual(
+        expect.objectContaining({ command: 'curl -i http://10.10.10.10', output: 'HTTP/1.1 200 OK' })
+      );
+      expect(parseEvidenceSelection('└──╼ # cat /etc/shadow\nroot:*:19000')).toEqual(
+        expect.objectContaining({ command: 'cat /etc/shadow', output: 'root:*:19000' })
+      );
+      expect(parseEvidenceSelection('└──╼$ ss -tulpn\nNetid State')).toEqual(
+        expect.objectContaining({ command: 'ss -tulpn', output: 'Netid State' })
+      );
+      expect(parseEvidenceSelection('┌─[parrot@parrot]─[~]\n└──╼ $ id\nuid=1000(parrot)')).toEqual(
+        expect.objectContaining({ command: 'id', output: 'uid=1000(parrot)' })
+      );
+      expect(parseEvidenceSelection('┌─[✗]─[user@parrot]─[/opt]\n└──╼ $ ls\napp.py')).toEqual(
+        expect.objectContaining({ command: 'ls', output: 'app.py' })
+      );
+
+      // Starship / Powerlevel10k / Oh My Zsh
+      expect(parseEvidenceSelection('╰─❯ ffuf -u http://10.10.10.10/FUZZ\nadmin')).toEqual(
+        expect.objectContaining({ command: 'ffuf -u http://10.10.10.10/FUZZ', output: 'admin' })
+      );
+      expect(parseEvidenceSelection('~/proj main\n❯ python3 app.py\nListening')).toEqual(
+        expect.objectContaining({ command: 'python3 app.py', output: 'Listening' })
+      );
+      expect(parseEvidenceSelection('➜  ~ nmap -sC 10.10.10.10\n22/tcp open ssh')).toEqual(
+        expect.objectContaining({ command: 'nmap -sC 10.10.10.10', output: '22/tcp open ssh' })
+      );
+      expect(parseEvidenceSelection('➜  DoubleAgent git:(main) ✗ git status\nnothing to commit')).toEqual(
+        expect.objectContaining({ command: 'git status', output: 'nothing to commit' })
+      );
+
+      // macOS zsh, BlackArch/RHEL, Fish, raw shells, virtualenv
+      expect(parseEvidenceSelection('apollo@MacBook ~ % ls\nDesktop')).toEqual(
+        expect.objectContaining({ command: 'ls', output: 'Desktop' })
+      );
+      expect(parseEvidenceSelection('[root@blackarch /etc]# id\nuid=0(root)')).toEqual(
+        expect.objectContaining({ command: 'id', output: 'uid=0(root)' })
+      );
+      expect(parseEvidenceSelection('user@box /var/www> ls\nindex.php')).toEqual(
+        expect.objectContaining({ command: 'ls', output: 'index.php' })
+      );
+      expect(parseEvidenceSelection('bash-5.1$ id\nuid=33(www-data)')).toEqual(
+        expect.objectContaining({ command: 'id', output: 'uid=33(www-data)' })
+      );
+      expect(parseEvidenceSelection('sh-4.4# whoami\nroot')).toEqual(
+        expect.objectContaining({ command: 'whoami', output: 'root' })
+      );
+      expect(parseEvidenceSelection('(venv) kali@box:~$ pytest\npassed')).toEqual(
+        expect.objectContaining({ command: 'pytest', output: 'passed' })
+      );
+
+      // Evil-WinRM & CMD
+      const winrm = parseEvidenceSelection('*Evil-WinRM* PS C:\\Users\\Admin> whoami /all\nUSER INFORMATION');
+      expect(winrm.command).toBe('whoami /all');
+      expect(winrm.output).toBe('USER INFORMATION');
+      expect(winrm.suggestedLanguage).toBe('powershell');
+      expect(parseEvidenceSelection('C:\\Windows\\System32> ipconfig\nWindows IP Configuration')).toEqual(
+        expect.objectContaining({ command: 'ipconfig', output: 'Windows IP Configuration' })
+      );
+
+      // Pentest REPLs
+      expect(parseEvidenceSelection('msf6 exploit(multi/handler) > run\n[*] Started reverse TCP')).toEqual(
+        expect.objectContaining({ command: 'run', output: '[*] Started reverse TCP' })
+      );
+      expect(parseEvidenceSelection('meterpreter > hashdump\nAdministrator:500')).toEqual(
+        expect.objectContaining({ command: 'hashdump', output: 'Administrator:500' })
+      );
+      expect(parseEvidenceSelection('smb: \\> get flag.txt\ngetting file')).toEqual(
+        expect.objectContaining({ command: 'get flag.txt', output: 'getting file' })
+      );
+      expect(
+        parseEvidenceSelection('[Agent : kali@web01] » listener_add --addr 0.0.0.0:4444 --to 127.0.0.1:4444 --tcp\nListener started')
+      ).toEqual(
+        expect.objectContaining({
+          command: 'listener_add --addr 0.0.0.0:4444 --to 127.0.0.1:4444 --tcp',
+          output: 'Listener started',
+        })
+      );
+
+      // ANSI-colored prompt
+      expect(parseEvidenceSelection('\x1b[32m└─$\x1b[0m whoami\nkali')).toEqual(
+        expect.objectContaining({ command: 'whoami', output: 'kali' })
+      );
+
+      // False-positive guards
+      for (const nonPrompt of [
+        'uid=0(root)',
+        'HTTP/1.1 200 OK',
+        '[*] Starting scan',
+        '┌──┬──┐\n│a │b │\n└──┴──┘',
+        '└── README.md',
+        'email@domain.com hello',
+        '> quoted text',
+        '└─$ ',
+      ]) {
+        expect(parseEvidenceSelection(nonPrompt).command).toBe('');
+      }
+    });
+
+    it('portals ScreenshotRedactorModal above SaveSelectionEvidenceModal and preserves capture modal on Escape/Cancel', async () => {
+      const onSave = vi.fn().mockResolvedValue(undefined);
+      const onClose = vi.fn();
+
+      const { container } = render(
+        <SaveSelectionEvidenceModal
+          isOpen={true}
+          selectedText="uid=0(root)"
+          initialHostId="host-target-1"
+          hosts={[{ id: 'host-target-1', label: 'KALI01', address: '10.10.10.5' }]}
+          initialEngagementId="eng-test-1"
+          engagements={[{ id: 'eng-test-1', name: 'Red Team' }]}
+          onSave={onSave}
+          onClose={onClose}
+        />
+      );
+
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+      expect(fileInput).toBeTruthy();
+
+      const origCreateObjectURL = URL.createObjectURL;
+      const origRevokeObjectURL = URL.revokeObjectURL;
+      URL.createObjectURL = vi.fn(() => 'blob:mock-image');
+      URL.revokeObjectURL = vi.fn();
+      const origImage = globalThis.Image;
+      class MockImage {
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        naturalWidth = 100;
+        naturalHeight = 50;
+        width = 100;
+        height = 50;
+        set src(_v: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+      }
+      globalThis.Image = MockImage as unknown as typeof Image;
+
+      try {
+        const pngFile = new File(['mock-png'], 'proof.png', { type: 'image/png' });
+        Object.defineProperty(pngFile, 'arrayBuffer', {
+          value: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).buffer,
+        });
+        fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+        const redactBtn = await screen.findByRole('button', { name: /Redact Image/i });
+        fireEvent.click(redactBtn);
+
+        const redactorDialog = await screen.findByRole('dialog', { name: /Screenshot Redactor/i });
+        expect(redactorDialog).toHaveClass('report-redactor-backdrop');
+        expect(redactorDialog.parentElement).toBe(document.body);
+
+        // Escape closes only the redactor, leaving SaveSelectionEvidenceModal open & untouched
+        fireEvent.keyDown(window, { key: 'Escape' });
+        await waitFor(() => {
+          expect(screen.queryByRole('dialog', { name: /Screenshot Redactor/i })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('dialog', { name: /Save Terminal Selection as Evidence Finding/i })).toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+
+        // Re-open and close via Cancel
+        fireEvent.click(screen.getByRole('button', { name: /Redact Image/i }));
+        await screen.findByRole('dialog', { name: /Screenshot Redactor/i });
+        fireEvent.click(screen.getAllByRole('button', { name: /^Cancel$/i })[1]);
+        await waitFor(() => {
+          expect(screen.queryByRole('dialog', { name: /Screenshot Redactor/i })).not.toBeInTheDocument();
+        });
+        expect(screen.getByRole('dialog', { name: /Save Terminal Selection as Evidence Finding/i })).toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+      } finally {
+        URL.createObjectURL = origCreateObjectURL;
+        URL.revokeObjectURL = origRevokeObjectURL;
+        globalThis.Image = origImage;
+      }
     });
 
     it('supports quick-capture prose mode, command, timestamp, pinToTimeline, and inline [REDACTED]', async () => {
