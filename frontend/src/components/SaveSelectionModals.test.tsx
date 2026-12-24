@@ -566,4 +566,54 @@ describe('F-19 Terminal Selection & Quick Save to Vault', () => {
       expect(savedEvidence?.content).toContain('NOPASSWD: /usr/bin/find');
     });
   });
+
+  describe('Native image picker & theme portal (F-18, F-30)', () => {
+    it('uses SelectImageFileForVault when bound and portals ScreenshotRedactorModal into .app-shell to inherit the active theme', async () => {
+      const tinyPngB64 =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=';
+      const pickImageMock = vi.fn().mockResolvedValue({
+        base64: tinyPngB64,
+        mimeType: 'image/png',
+        width: 24,
+        height: 16,
+        fileName: 'proof.png',
+      });
+      (window as unknown as { go: unknown }).go = {
+        main: {
+          App: {
+            SelectImageFileForVault: pickImageMock,
+          },
+        },
+      };
+
+      try {
+        render(
+          <div className="app-shell theme-unlocked theme-crimson">
+            <SaveSelectionEvidenceModal
+              isOpen={true}
+              selectedText="uid=0(root)"
+              hosts={[]}
+              engagements={[]}
+              onSave={vi.fn().mockResolvedValue(undefined)}
+              onClose={vi.fn()}
+            />
+          </div>
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Attach Image/i }));
+        await waitFor(() => {
+          expect(pickImageMock).toHaveBeenCalledWith('Select Evidence Screenshot');
+          expect(screen.getByText('24x16 px')).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Redact Image/i }));
+        const redactorDialog = await screen.findByRole('dialog', { name: /Screenshot Redactor/i });
+        const appShell = document.querySelector('.app-shell.theme-unlocked.theme-crimson');
+        expect(appShell).toBeTruthy();
+        expect(redactorDialog.parentElement).toBe(appShell);
+      } finally {
+        delete (window as unknown as { go?: unknown }).go;
+      }
+    });
+  });
 });

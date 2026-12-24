@@ -46,46 +46,20 @@ func StripImageDataURIPrefix(raw string) (string, error) {
 	return trimmed, nil
 }
 
-// ValidateAndNormalizeEvidenceImage decodes base64 image data, verifies size limits and magic bytes,
-// extracts dimensions, and rejects SVG/HTML/arbitrary binaries (F-18, F-30).
-func ValidateAndNormalizeEvidenceImage(rawBase64 string, mimeHint string) (cleanB64 string, mime string, width int, height int, rawBytes []byte, err error) {
-	lowerHint := strings.ToLower(strings.TrimSpace(mimeHint))
-	if strings.Contains(lowerHint, "svg") {
-		return "", "", 0, 0, nil, errors.New("SVG image evidence is rejected for security; use PNG, JPEG, GIF, or WebP")
-	}
+// SelectedVaultImage holds a validated raster image selected from disk via the native OS file picker (F-18, F-30).
+type SelectedVaultImage struct {
+	Base64   string `json:"base64"`
+	MimeType string `json:"mimeType"`
+	Width    int    `json:"width"`
+	Height   int    `json:"height"`
+	FileName string `json:"fileName"`
+}
 
-	b64Body, err := StripImageDataURIPrefix(rawBase64)
-	if err != nil {
-		return "", "", 0, 0, nil, err
-	}
-
-	// Remove embedded whitespace/newlines common in clipboard or wrapped base64.
-	var compact strings.Builder
-	compact.Grow(len(b64Body))
-	for i := 0; i < len(b64Body); i++ {
-		ch := b64Body[i]
-		if ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t' {
-			continue
-		}
-		compact.WriteByte(ch)
-	}
-	compactStr := compact.String()
-	if compactStr == "" {
-		return "", "", 0, 0, nil, errors.New("image data is empty")
-	}
-	if base64.StdEncoding.DecodedLen(len(compactStr)) > MaxEvidenceImageBytes+64 {
-		return "", "", 0, 0, nil, fmt.Errorf("image exceeds maximum allowed size of %d MiB", MaxEvidenceImageBytes>>20)
-	}
-
-	raw, err := base64.StdEncoding.DecodeString(compactStr)
-	if err != nil {
-		raw, err = base64.RawStdEncoding.DecodeString(compactStr)
-		if err != nil {
-			return "", "", 0, 0, nil, fmt.Errorf("invalid base64 image payload: %w", err)
-		}
-	}
+// ValidateAndNormalizeEvidenceImageBytes verifies size limits and magic bytes on raw image bytes,
+// extracts dimensions, rejects SVG/HTML/arbitrary binaries, and returns canonical base64 (F-18, F-30).
+func ValidateAndNormalizeEvidenceImageBytes(raw []byte) (cleanB64 string, mime string, width int, height int, rawBytes []byte, err error) {
 	if len(raw) == 0 {
-		return "", "", 0, 0, nil, errors.New("decoded image payload is empty")
+		return "", "", 0, 0, nil, errors.New("image payload is empty")
 	}
 	if len(raw) > MaxEvidenceImageBytes {
 		return "", "", 0, 0, nil, fmt.Errorf("image exceeds maximum allowed size of %d MiB", MaxEvidenceImageBytes>>20)
@@ -139,6 +113,50 @@ func ValidateAndNormalizeEvidenceImage(rawBase64 string, mimeHint string) (clean
 	}
 
 	return base64.StdEncoding.EncodeToString(raw), mime, width, height, raw, nil
+}
+
+// ValidateAndNormalizeEvidenceImage decodes base64 image data, verifies size limits and magic bytes,
+// extracts dimensions, and rejects SVG/HTML/arbitrary binaries (F-18, F-30).
+func ValidateAndNormalizeEvidenceImage(rawBase64 string, mimeHint string) (cleanB64 string, mime string, width int, height int, rawBytes []byte, err error) {
+	lowerHint := strings.ToLower(strings.TrimSpace(mimeHint))
+	if strings.Contains(lowerHint, "svg") {
+		return "", "", 0, 0, nil, errors.New("SVG image evidence is rejected for security; use PNG, JPEG, GIF, or WebP")
+	}
+
+	b64Body, err := StripImageDataURIPrefix(rawBase64)
+	if err != nil {
+		return "", "", 0, 0, nil, err
+	}
+
+	// Remove embedded whitespace/newlines common in clipboard or wrapped base64.
+	var compact strings.Builder
+	compact.Grow(len(b64Body))
+	for i := 0; i < len(b64Body); i++ {
+		ch := b64Body[i]
+		if ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t' {
+			continue
+		}
+		compact.WriteByte(ch)
+	}
+	compactStr := compact.String()
+	if compactStr == "" {
+		return "", "", 0, 0, nil, errors.New("image data is empty")
+	}
+	if base64.StdEncoding.DecodedLen(len(compactStr)) > MaxEvidenceImageBytes+64 {
+		return "", "", 0, 0, nil, fmt.Errorf("image exceeds maximum allowed size of %d MiB", MaxEvidenceImageBytes>>20)
+	}
+
+	raw, err := base64.StdEncoding.DecodeString(compactStr)
+	if err != nil {
+		raw, err = base64.RawStdEncoding.DecodeString(compactStr)
+		if err != nil {
+			return "", "", 0, 0, nil, fmt.Errorf("invalid base64 image payload: %w", err)
+		}
+	}
+	if len(raw) == 0 {
+		return "", "", 0, 0, nil, errors.New("decoded image payload is empty")
+	}
+	return ValidateAndNormalizeEvidenceImageBytes(raw)
 }
 
 // parseWebPDimensions extracts pixel dimensions from VP8X, VP8L, or VP8 WebP containers in pure Go.

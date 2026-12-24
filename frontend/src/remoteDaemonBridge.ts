@@ -14,6 +14,7 @@ const LOCAL_ONLY_METHODS = new Set<string>([
   'ListRemoteDaemonTunnels',
   'ReadClipboard',
   'IsRemoteDisplayEnvironment',
+  'SelectImageFileForVault',
 ]);
 
 // Methods that must be serialized strictly in FIFO order across Wails IPC so rapid

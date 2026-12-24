@@ -33,6 +33,7 @@ var remoteDaemonRPCBlocklist = map[string]bool{
 	"ListRemoteDaemonTunnels":       true,
 	"ReadClipboard":                 true,
 	"IsRemoteDisplayEnvironment":    true,
+	"SelectImageFileForVault":       true,
 }
 
 func defaultDaemonDir() string {

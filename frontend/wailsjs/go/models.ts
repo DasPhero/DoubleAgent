@@ -6880,6 +6880,26 @@ export namespace core {
 	        this.setupHint = source["setupHint"];
 	    }
 	}
+	export class SelectedVaultImage {
+	    base64: string;
+	    mimeType: string;
+	    width: number;
+	    height: number;
+	    fileName: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SelectedVaultImage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.base64 = source["base64"];
+	        this.mimeType = source["mimeType"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.fileName = source["fileName"];
+	    }
+	}
 	export class SerialAutoDetectResult {
 	    port: string;
 	    baudRate: number;

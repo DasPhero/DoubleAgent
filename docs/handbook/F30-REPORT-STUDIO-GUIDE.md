@@ -8,7 +8,7 @@ Report Studio is DoubleAgent's full-workspace tab for turning raw pentest eviden
 - **Terminal right-click (`Save as Evidence`):** auto-fills the selected text, session host, timestamp, and extracts shell commands from Kali (`└─$` / `┌──(kali㉿kali)-[~]`), Parrot (`└──╼ $`), Starship/Powerlevel10k (`╰─❯`), Oh My Zsh (`➜`), macOS zsh, BlackArch/RHEL, Fish, virtualenv, PowerShell/Evil-WinRM, CMD, and pentest REPL prompts (`msf6`, `meterpreter`, `smb:`, Ligolo) into the **Command** field (ANSI-color safe).
 - **Evidence Inbox host filter (`Engagement-wide (All Hosts)`):** defaults to showing every host in the active engagement plus hostless items, each tagged with its host badge (`label (address)`) or `No Host`, while **No Host Assigned** isolates hostless items only.
 - **Engagement counts & orphaned items:** the **Engagement** dropdown in Report Studio displays finding/evidence counts per scope (including **Global / No Engagement**). Items captured without an engagement (or left behind by older deleted engagements, marked **`ORPHANED`**) appear under **Global / No Engagement** where you can reassign or delete them; deleting an engagement cascade-cleans its findings, evidence, drafts, timeline, and cleanup items while detaching hosts. Deleting a host also removes its stale port findings, topology edges, and layout positions.
-- **Screenshot Redactor:** renders in a dedicated top-layer portal above capture/workspace dialogs; pressing `Escape` or **Cancel** closes only the redactor without discarding your evidence form.
+- **Screenshot Redactor:** renders in a dedicated top-layer portal inside `.app-shell` so it always inherits the active HUD theme (e.g., Crimson, Teal, Neon) above capture/edit dialogs; pressing `Escape` or **Cancel** closes only the redactor without discarding your evidence form.
 - **Top bar:** `Engagement ▾ → Quick Capture Evidence` or `Engagement ▾ → Report Studio (Evidence, Findings & Reports)` (replaces the former standalone Evidence Vault modal).
 - **From Engagement Hub:** click **Open Report Studio (Findings & Evidence)**.
 
@@ -24,7 +24,7 @@ Collect raw proofs quickly while testing; promote and write Findings afterward.
 - **Multi-Select Finding Builder:** check 1 or more evidence cards (or click **Select All Inbox**) to reveal the bulk bar:
   - **Build Finding from Selected:** creates one Finding referencing all selected items in order, merges distinct target hosts into `AffectedHosts`, picks the highest severity hint, and jumps straight to Stage 2.
   - **+ Attach:** attaches selected items directly to an existing Finding.
-- Single items also have **Promote to Finding**, **Edit**, **Redact**, **In Report / Internal**, and **Delete**.
+- Single items also have **Promote to Finding**, **Copy**, **Edit** (opens a dedicated **Edit Evidence Item** modal over your current scroll position with full field, format, timestamp, and screenshot controls), **Redact**, **In Report / Internal**, and **Delete**.
 
 ### 2 · Findings (Master-Detail Editor & Steps-to-Reproduce)
 
@@ -43,7 +43,7 @@ Collect raw proofs quickly while testing; promote and write Findings afterward.
 
 - **Preflight Readiness Audit:** continuously calculates a `0–100` score and lists actionable gaps (blocking errors for open cleanup items; warnings for draft/incomplete findings, missing evidence, unresolved `[TODO]`/`[AUTHOR NOTE` markers, or missing narrative; info for unlinked inbox items). Click any row to jump directly to it.
 - **Auto-Draft Narrative:** click **Auto-Draft** once your findings are assembled to generate a deterministic, offline executive summary, business impact narrative, in-scope / out-of-scope split, and prioritized remediation roadmap.
-- **Report Branding (Logo & Colors):** upload or drop a PNG/JPEG/GIF/WebP logo and choose **Primary Color** (headings & table headers) and **Accent Color** (borders, rails, links) with 1-click presets (`Corporate Navy`, `Crimson Red`, `Emerald Sec`, `Royal Indigo`, `Slate Minimal`). Applied identically to Word (`.docx`), HTML5/Print-to-PDF, and Markdown (`assets/report-logo.<ext>`). All built-in templates and auto-drafts use clean ASCII hyphens (`-`) with zero em-dashes.
+- **Report Branding (Logo & Colors):** upload or drop a PNG/JPEG/GIF/WebP logo (via the native OS file picker in desktop mode to keep the WebView stable and validate magic bytes / 8 MiB limit in Go) and choose **Primary Color** (headings & table headers) and **Accent Color** (borders, rails, links) with 1-click presets (`Corporate Navy`, `Crimson Red`, `Emerald Sec`, `Royal Indigo`, `Slate Minimal`). Applied identically to Word (`.docx`), HTML5/Print-to-PDF, and Markdown (`assets/report-logo.<ext>`). All built-in templates and auto-drafts use clean ASCII hyphens (`-`) with zero em-dashes.
 - Edit any field freely and click **Save Draft** to store it encrypted inside the Vault (`.daeng` compatible).
 
 ### 5 · Preview & Export

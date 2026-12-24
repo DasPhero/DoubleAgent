@@ -9,7 +9,7 @@ import {
   FindingItem,
 } from '../types/pentest';
 import { NotePage } from '../types/note';
-import { prepareImageFileForVault } from '../utils/cvss';
+import { normalizeSelectedVaultImage, prepareImageFileForVault, SelectedVaultImage } from '../utils/cvss';
 import { ScreenshotRedactorModal } from './ScreenshotRedactorModal';
 
 export interface HostSummaryOption {
@@ -750,6 +750,36 @@ export function SaveSelectionEvidenceModal({
     }
   };
 
+  const handlePickImageFile = async () => {
+    const picker = (window as unknown as {
+      go?: {
+        main?: {
+          App?: {
+            SelectImageFileForVault?: (title: string) => Promise<SelectedVaultImage | null>;
+          };
+        };
+      };
+    }).go?.main?.App?.SelectImageFileForVault;
+    if (typeof picker === 'function') {
+      try {
+        setErrorMsg('');
+        const picked = await picker('Select Evidence Screenshot');
+        if (!picked) return;
+        const prepared = await normalizeSelectedVaultImage(picked);
+        setStagedImage({
+          base64: prepared.base64,
+          mimeType: prepared.mimeType,
+          width: prepared.width,
+          height: prepared.height,
+        });
+      } catch (err: unknown) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
   const handleRedactTextSelection = () => {
     const el = contentRef.current;
     if (!el) return;
@@ -1168,7 +1198,7 @@ export function SaveSelectionEvidenceModal({
                     <button
                       type="button"
                       className="cyber-hud-btn btn-sm"
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={() => void handlePickImageFile()}
                     >
                       Attach Image
                     </button>

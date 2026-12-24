@@ -25,7 +25,10 @@ import {
   COMMON_MITRE_TECHNIQUES,
   computeCvssV31,
   computeCvssV40,
+  normalizeSelectedVaultImage,
   prepareImageFileForVault,
+  PreparedVaultImage,
+  SelectedVaultImage,
 } from '../utils/cvss';
 import { CyberIcon } from './CyberIcon';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -78,6 +81,7 @@ interface ReportStudioApi {
   ExportEvidenceReportToFile?: (req: ReportExportRequest, filePath: string) => Promise<ReportExportResult>;
   SaveReportFileDialog?: (defaultFilename: string, format: string) => Promise<string>;
   SelectDirectoryDialog?: (title: string) => Promise<string>;
+  SelectImageFileForVault?: (title: string) => Promise<SelectedVaultImage | null>;
 }
 
 function getApi(): ReportStudioApi | undefined {
@@ -86,6 +90,28 @@ function getApi(): ReportStudioApi | undefined {
 }
 
 type StudioStage = 'overview' | 'findings' | 'evidence' | 'timeline' | 'export';
+
+interface EditingEvidenceDraft {
+  id: string;
+  title: string;
+  command: string;
+  contentFormat: 'code' | 'prose';
+  codeLanguage: string;
+  content: string;
+  caption: string;
+  hostId: string;
+  engagementId: string;
+  findingId: string;
+  category: string;
+  severity: EvidenceSeverity;
+  capturedLocal: string;
+  pinToTimeline: boolean;
+  inReport: boolean;
+  pendingImage: PreparedVaultImage | null;
+  originalType: EvidenceItem['type'];
+  originalSource: string;
+  originalTags?: string[];
+}
 
 const SEVERITY_ORDER: Record<string, number> = {
   critical: 0,
@@ -204,7 +230,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
   const [selectedEvIds, setSelectedEvIds] = useState<string[]>([]);
   const [bulkTemplateId, setBulkTemplateId] = useState('');
   const [bulkTargetFindingId, setBulkTargetFindingId] = useState('');
-  const [editingEvId, setEditingEvId] = useState('');
+  const [editingEvDraft, setEditingEvDraft] = useState<EditingEvidenceDraft | null>(null);
   const [shotTitle, setShotTitle] = useState('');
   const [shotCommand, setShotCommand] = useState('');
   const [shotContentFormat, setShotContentFormat] = useState<'code' | 'prose'>('prose');
@@ -219,10 +245,13 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
   const [shotCapturedLocal, setShotCapturedLocal] = useState(() => toLocalDTInput());
   const [shotPinTimeline, setShotPinTimeline] = useState(false);
   const [shotInReport, setShotInReport] = useState(true);
-  const [shotPending, setShotPending] = useState<{ base64: string; mimeType: string; width: number; height: number } | null>(null);
+  const [shotPending, setShotPending] = useState<PreparedVaultImage | null>(null);
   const [copiedEvId, setCopiedEvId] = useState<string | null>(null);
   const evFileInputRef = useRef<HTMLInputElement | null>(null);
   const evContentRef = useRef<HTMLTextAreaElement | null>(null);
+  const editEvTitleRef = useRef<HTMLInputElement | null>(null);
+  const editEvContentRef = useRef<HTMLTextAreaElement | null>(null);
+  const editEvFileInputRef = useRef<HTMLInputElement | null>(null);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Redactor modal state
@@ -603,11 +632,10 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     }
   };
 
-  const attachBlobToFinding = async (blob: Blob, defaultTitle: string) => {
+  const attachPreparedImageToFinding = async (img: PreparedVaultImage, defaultTitle: string) => {
     const api = getApi();
     if (!api?.SaveEvidence || !editingFinding) return;
     try {
-      const img = await prepareImageFileForVault(blob);
       const evId = `ev-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const item: EvidenceItem = {
         id: evId,
@@ -639,6 +667,35 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Failed to attach screenshot');
     }
+  };
+
+  const attachBlobToFinding = async (blob: Blob, defaultTitle: string) => {
+    try {
+      const img = await prepareImageFileForVault(blob);
+      await attachPreparedImageToFinding(img, defaultTitle);
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Failed to attach screenshot');
+    }
+  };
+
+  const pickVaultImageViaNativeOrInput = async (
+    dialogTitle: string,
+    fallbackRef: React.RefObject<HTMLInputElement | null>,
+    onPrepared: (img: PreparedVaultImage, fileName?: string) => void | Promise<void>
+  ) => {
+    const api = getApi();
+    if (typeof api?.SelectImageFileForVault === 'function') {
+      try {
+        const picked = await api.SelectImageFileForVault(dialogTitle);
+        if (!picked) return;
+        const prepared = await normalizeSelectedVaultImage(picked);
+        await onPrepared(prepared, picked.fileName);
+      } catch (err: unknown) {
+        notify('error', err instanceof Error ? err.message : 'Invalid image file');
+      }
+      return;
+    }
+    fallbackRef.current?.click();
   };
 
   const handleFindingPaste = async (e: React.ClipboardEvent) => {
@@ -712,25 +769,28 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     }
   };
 
+  const applyPreparedLogo = (prepared: PreparedVaultImage) => {
+    setDraft((prev) => ({
+      ...prev,
+      logoBase64: prepared.base64,
+      logoMimeType: prepared.mimeType,
+      logoWidth: prepared.width,
+      logoHeight: prepared.height,
+    }));
+    setDraftDirty(true);
+    notify('success', 'Report logo loaded - click Save Draft to persist.');
+  };
+
   const handleAttachLogoBlob = async (blob: Blob) => {
     try {
       const prepared = await prepareImageFileForVault(blob);
-      setDraft((prev) => ({
-        ...prev,
-        logoBase64: prepared.base64,
-        logoMimeType: prepared.mimeType,
-        logoWidth: prepared.width,
-        logoHeight: prepared.height,
-      }));
-      setDraftDirty(true);
-      notify('success', 'Report logo loaded - click Save Draft to persist.');
+      applyPreparedLogo(prepared);
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Invalid logo image');
     }
   };
 
   const resetEvidenceComposer = () => {
-    setEditingEvId('');
     setShotPending(null);
     setShotTitle('');
     setShotCommand('');
@@ -747,46 +807,127 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
     setShotInReport(true);
   };
 
-  const loadEvidenceIntoComposer = (item: EvidenceItem) => {
-    setEditingEvId(item.id);
-    setShotTitle(item.title);
-    setShotCommand(item.command || '');
-    setShotContentFormat(isProseEvidence(item) ? 'prose' : 'code');
-    setShotCodeLang(item.codeLanguage || 'bash');
-    setShotContent(item.content || '');
-    setShotCaption(item.caption || '');
-    setShotHostId(item.hostId || '');
-    setShotEngagementId(
-      item.engagementId && validEngagementIds.has(item.engagementId) ? item.engagementId : (activeEngagement?.id || '')
-    );
-    setShotFindingId(item.findingId || '');
-    setShotCategory(item.category || categories[0] || 'Web');
-    setShotSeverity(item.severity || 'medium');
-    setShotCapturedLocal(toLocalDTInput(item.capturedAt));
-    setShotPinTimeline(Boolean(item.pinToTimeline));
-    setShotInReport(item.inReport !== false);
-    if (item.imageDataBase64) {
-      setShotPending({
-        base64: item.imageDataBase64,
-        mimeType: item.imageMimeType || 'image/png',
-        width: item.imageWidth || 0,
-        height: item.imageHeight || 0,
-      });
-    } else {
-      setShotPending(null);
+  const editingEvDraftId = editingEvDraft?.id || '';
+  useEffect(() => {
+    if (!editingEvDraftId) return;
+    editEvTitleRef.current?.focus();
+  }, [editingEvDraftId]);
+
+  useEffect(() => {
+    if (!editingEvDraft) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !redactorState?.open) {
+        e.preventDefault();
+        setEditingEvDraft(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editingEvDraft, redactorState?.open]);
+
+  const openEditEvidenceModal = (item: EvidenceItem) => {
+    setEditingEvDraft({
+      id: item.id,
+      title: item.title,
+      command: item.command || '',
+      contentFormat: isProseEvidence(item) ? 'prose' : 'code',
+      codeLanguage: item.codeLanguage ?? '',
+      content: item.content || '',
+      caption: item.caption || '',
+      hostId: item.hostId || '',
+      engagementId:
+        item.engagementId && validEngagementIds.has(item.engagementId) ? item.engagementId : (activeEngagement?.id || ''),
+      findingId: item.findingId || '',
+      category: item.category || categories[0] || 'Web',
+      severity: item.severity || 'medium',
+      capturedLocal: toLocalDTInput(item.capturedAt),
+      pinToTimeline: Boolean(item.pinToTimeline),
+      inReport: item.inReport !== false,
+      pendingImage: item.imageDataBase64
+        ? {
+            base64: item.imageDataBase64,
+            mimeType: item.imageMimeType || 'image/png',
+            width: item.imageWidth || 0,
+            height: item.imageHeight || 0,
+          }
+        : null,
+      originalType: item.type,
+      originalSource: item.source || 'report_studio',
+      originalTags: item.tags,
+    });
+  };
+
+  const handleStageScreenshotPrepared = (prepared: PreparedVaultImage) => {
+    setShotPending(prepared);
+    if (!shotTitle.trim()) {
+      setShotTitle(`Screenshot ${new Date().toISOString().slice(11, 19)}`);
     }
+    notify('success', 'Screenshot staged - add details, optionally redact, and save.');
   };
 
   const handleStageScreenshotBlob = async (blob: Blob) => {
     try {
       const prepared = await prepareImageFileForVault(blob);
-      setShotPending(prepared);
-      if (!shotTitle.trim()) {
-        setShotTitle(`Screenshot ${new Date().toISOString().slice(11, 19)}`);
-      }
-      notify('success', 'Screenshot staged - add details, optionally redact, and save.');
+      handleStageScreenshotPrepared(prepared);
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Invalid screenshot');
+    }
+  };
+
+  const handleStageEditScreenshotBlob = async (blob: Blob) => {
+    try {
+      const prepared = await prepareImageFileForVault(blob);
+      setEditingEvDraft((prev) => (prev ? { ...prev, pendingImage: prepared } : prev));
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Invalid screenshot');
+    }
+  };
+
+  const handleSaveEditingEvidence = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (redactorState?.open || !editingEvDraft) return;
+    const api = getApi();
+    if (!api?.SaveEvidence) return;
+    const trimmedTitle = editingEvDraft.title.trim();
+    const trimmedCmd = editingEvDraft.command.trim();
+    const trimmedContent = editingEvDraft.content.trim();
+    if (!trimmedTitle && !editingEvDraft.pendingImage && !trimmedContent && !trimmedCmd) {
+      notify('error', 'Add a title, command, note/output, or attach a screenshot.');
+      return;
+    }
+    const isImageOnly = Boolean(editingEvDraft.pendingImage) && !trimmedContent && !trimmedCmd;
+    try {
+      const updated: EvidenceItem = {
+        id: editingEvDraft.id,
+        engagementId: editingEvDraft.engagementId,
+        findingId: editingEvDraft.findingId || undefined,
+        hostId: editingEvDraft.hostId || undefined,
+        category: editingEvDraft.category || categories[0] || 'Web',
+        title: trimmedTitle || (isImageOnly ? 'Captured Screenshot' : 'Evidence Note'),
+        type: editingEvDraft.originalType === 'table' ? 'table' : (isImageOnly ? 'image' : 'text'),
+        command: trimmedCmd || undefined,
+        contentFormat: editingEvDraft.contentFormat,
+        codeLanguage: editingEvDraft.contentFormat === 'code' ? (editingEvDraft.codeLanguage || undefined) : undefined,
+        content: trimmedContent,
+        imageDataBase64: editingEvDraft.pendingImage?.base64 || undefined,
+        imageMimeType: editingEvDraft.pendingImage?.mimeType || undefined,
+        imageWidth: editingEvDraft.pendingImage?.width || undefined,
+        imageHeight: editingEvDraft.pendingImage?.height || undefined,
+        caption: editingEvDraft.caption.trim() || (editingEvDraft.pendingImage ? trimmedTitle : undefined),
+        severity: editingEvDraft.severity,
+        source: editingEvDraft.originalSource,
+        inReport: editingEvDraft.inReport,
+        pinToTimeline: editingEvDraft.pinToTimeline,
+        capturedAt: fromLocalDTInput(editingEvDraft.capturedLocal),
+        tags: editingEvDraft.originalTags,
+      };
+      await api.SaveEvidence(updated);
+      setEditingEvDraft(null);
+      await refreshAll(activeEngagement?.id);
+      onVaultChanged?.();
+      notify('success', `Updated evidence "${updated.title}".`);
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Failed to update evidence');
     }
   };
 
@@ -801,16 +942,15 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
       return;
     }
     const isImageOnly = Boolean(shotPending) && !trimmedContent && !trimmedCmd;
-    const existing = editingEvId ? evidence.find((x) => x.id === editingEvId) : undefined;
     try {
       const item: EvidenceItem = {
-        id: editingEvId || `ev-${isImageOnly ? 'img-' : ''}${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: `ev-${isImageOnly ? 'img-' : ''}${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         engagementId: shotEngagementId,
         findingId: shotFindingId || undefined,
         hostId: shotHostId || undefined,
         category: shotCategory || categories[0] || 'Web',
         title: trimmedTitle || (isImageOnly ? 'Captured Screenshot' : 'Evidence Note'),
-        type: existing?.type === 'table' ? 'table' : (isImageOnly ? 'image' : 'text'),
+        type: isImageOnly ? 'image' : 'text',
         command: trimmedCmd || undefined,
         contentFormat: shotContentFormat,
         codeLanguage: shotContentFormat === 'code' ? (shotCodeLang || undefined) : undefined,
@@ -821,17 +961,16 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
         imageHeight: shotPending?.height || undefined,
         caption: shotCaption.trim() || (shotPending ? trimmedTitle : undefined),
         severity: shotSeverity,
-        source: existing?.source || (isImageOnly ? 'screenshot_paste' : 'report_studio'),
+        source: isImageOnly ? 'screenshot_paste' : 'report_studio',
         inReport: shotInReport,
         pinToTimeline: shotPinTimeline,
         capturedAt: fromLocalDTInput(shotCapturedLocal),
-        tags: existing?.tags,
       };
       await api.SaveEvidence(item);
       resetEvidenceComposer();
       await refreshAll(activeEngagement?.id);
       onVaultChanged?.();
-      notify('success', `${editingEvId ? 'Updated' : 'Saved'} evidence "${item.title}".`);
+      notify('success', `Saved evidence "${item.title}".`);
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Failed to save evidence');
     }
@@ -1382,7 +1521,11 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                         e.target.value = '';
                       }}
                     />
-                    <button type="button" className="cyber-hud-btn btn-sm" onClick={() => logoFileInputRef.current?.click()}>
+                    <button
+                      type="button"
+                      className="cyber-hud-btn btn-sm"
+                      onClick={() => void pickVaultImageViaNativeOrInput('Select Report Logo', logoFileInputRef, (img) => applyPreparedLogo(img))}
+                    >
                       <CyberIcon name="upload" size={11} /> Upload Logo
                     </button>
                     {draft.logoBase64 && (
@@ -1854,7 +1997,18 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                             e.target.value = '';
                           }}
                         />
-                        <button type="button" className="cyber-hud-btn btn-sm" onClick={() => findingFileInputRef.current?.click()}>
+                        <button
+                          type="button"
+                          className="cyber-hud-btn btn-sm"
+                          onClick={() => void pickVaultImageViaNativeOrInput(
+                            'Select Finding Screenshot',
+                            findingFileInputRef,
+                            async (img, fileName) => {
+                              const fallbackTitle = fileName ? fileName.replace(/\.[^.]+$/, '') : `${editingFinding.title || 'Finding'} Proof`;
+                              await attachPreparedImageToFinding(img, fallbackTitle);
+                            }
+                          )}
+                        >
                           <CyberIcon name="upload" size={11} /> Add Screenshot
                         </button>
                         <select className="cyber-hud-select report-studio-compact-select" value={attachEvId} onChange={(e) => setAttachEvId(e.target.value)}>
@@ -1969,7 +2123,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                 <div className="report-studio-capture-title-wrap">
                   <CyberIcon name="shield" size={16} />
                   <div className="report-studio-capture-title">
-                    <strong>{editingEvId ? 'Edit Evidence Item' : 'Evidence Inbox Quick Capture'}</strong>
+                    <strong>Evidence Inbox Quick Capture</strong>
                     <span className="report-studio-meta">Log command, code/output or free-text note, timestamp, and optional Ctrl+V screenshot</span>
                   </div>
                 </div>
@@ -1985,16 +2139,20 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                   }}
                 />
                 <div className="report-studio-capture-actions">
-                  <button type="button" className="cyber-hud-btn btn-sm" onClick={() => evFileInputRef.current?.click()}>
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm"
+                    onClick={() => void pickVaultImageViaNativeOrInput('Select Evidence Screenshot', evFileInputRef, (img) => handleStageScreenshotPrepared(img))}
+                  >
                     <CyberIcon name="upload" size={11} /> Attach Screenshot
                   </button>
-                  {(editingEvId || shotTitle || shotCommand || shotContent || shotPending) && (
+                  {(shotTitle || shotCommand || shotContent || shotPending) && (
                     <button type="button" className="cyber-hud-btn btn-sm" onClick={resetEvidenceComposer}>
                       <CyberIcon name="close" size={11} /> Clear
                     </button>
                   )}
                   <button type="button" className="cyber-hud-btn btn-sm btn-primary" onClick={() => void handleSaveComposerEvidence()}>
-                    <CyberIcon name="save" size={11} /> {editingEvId ? 'Update Evidence' : 'Log to Inbox'}
+                    <CyberIcon name="save" size={11} /> Log to Inbox
                   </button>
                 </div>
               </div>
@@ -2272,7 +2430,7 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
                       <button type="button" className="cyber-hud-btn btn-sm" onClick={() => void handleCopyEvidenceContent(item)}>
                         <CyberIcon name={copiedEvId === item.id ? 'check' : 'clipboard'} size={11} /> {copiedEvId === item.id ? 'Copied' : 'Copy'}
                       </button>
-                      <button type="button" className="cyber-hud-btn btn-sm" onClick={() => loadEvidenceIntoComposer(item)}>
+                      <button type="button" className="cyber-hud-btn btn-sm" onClick={() => openEditEvidenceModal(item)}>
                         <CyberIcon name="edit" size={11} /> Edit
                       </button>
                       {item.imageDataBase64 && (
@@ -2533,6 +2691,361 @@ export const ReportStudioView: React.FC<ReportStudioViewProps> = ({
           </div>
         )}
       </main>
+
+      {editingEvDraft && (
+        <div
+          className="cyber-dialog-backdrop modal-backdrop report-ev-edit-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Evidence Item"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !redactorState?.open) {
+              setEditingEvDraft(null);
+            }
+          }}
+        >
+          <div
+            className="cyber-dialog-card report-ev-edit-modal"
+            onClick={(e) => e.stopPropagation()}
+            onPaste={(e) => {
+              const imgItem = Array.from(e.clipboardData?.items || []).find((i) => i.type.startsWith('image/'));
+              const blob = imgItem?.getAsFile();
+              if (blob) {
+                e.preventDefault();
+                void handleStageEditScreenshotBlob(blob);
+              }
+            }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const file = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'));
+              if (file) void handleStageEditScreenshotBlob(file);
+            }}
+          >
+            <div className="cyber-corner-reticle cyber-corner-tl" />
+            <div className="cyber-corner-reticle cyber-corner-tr" />
+            <div className="cyber-corner-reticle cyber-corner-bl" />
+            <div className="cyber-corner-reticle cyber-corner-br" />
+
+            <div className="dialog-header">
+              <div className="dialog-title">
+                <span className="cyber-hazard-stripes">///</span>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '0.96rem', color: 'var(--accent-bright)' }}>
+                    <CyberIcon name="edit" size={14} /> Edit Evidence Item
+                  </h3>
+                  <div className="report-studio-kicker">
+                    UPDATE DETAILS, FORMAT, HOST, TIMESTAMP &amp; SCREENSHOT // CTRL+V OR DROP IMAGE
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="cyber-btn-close"
+                onClick={() => setEditingEvDraft(null)}
+                aria-label="Close edit evidence dialog"
+              >
+                <CyberIcon name="close" size={14} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSaveEditingEvidence(e)}
+              style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
+            >
+              <div className="report-ev-edit-body">
+                <div className="report-studio-two-col">
+                  <label className="report-studio-field">
+                    <span>Title</span>
+                    <input
+                      ref={editEvTitleRef}
+                      className="cyber-hud-input"
+                      placeholder="Evidence title..."
+                      value={editingEvDraft.title}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, title: e.target.value } : prev))}
+                    />
+                  </label>
+                  <label className="report-studio-field">
+                    <span>Command (optional)</span>
+                    <input
+                      className="cyber-hud-input font-mono"
+                      placeholder="e.g. sudo -l"
+                      value={editingEvDraft.command}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, command: e.target.value } : prev))}
+                    />
+                  </label>
+                </div>
+
+                <div className="report-studio-form-grid">
+                  <label className="report-studio-field">
+                    <span>Host</span>
+                    <select
+                      aria-label="Edit Evidence Host"
+                      className="cyber-hud-select"
+                      value={editingEvDraft.hostId}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, hostId: e.target.value } : prev))}
+                    >
+                      <option value="">Engagement-Wide</option>
+                      {hosts.map((h) => (
+                        <option key={h.id} value={h.id}>{h.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="report-studio-field">
+                    <span>Engagement</span>
+                    <select
+                      aria-label="Edit Evidence Engagement"
+                      className="cyber-hud-select"
+                      value={editingEvDraft.engagementId}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, engagementId: e.target.value } : prev))}
+                    >
+                      <option value="">Global / No Engagement</option>
+                      {engagements.map((eng) => (
+                        <option key={eng.id} value={eng.id}>{eng.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="report-studio-field">
+                    <span>Captured Timestamp</span>
+                    <input
+                      type="datetime-local"
+                      aria-label="Edit Evidence Timestamp"
+                      className="cyber-hud-input font-mono"
+                      value={editingEvDraft.capturedLocal}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, capturedLocal: e.target.value } : prev))}
+                    />
+                  </label>
+                  <label className="report-studio-field">
+                    <span>Category</span>
+                    <select
+                      aria-label="Edit Evidence Category"
+                      className="cyber-hud-select"
+                      value={editingEvDraft.category}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, category: e.target.value } : prev))}
+                    >
+                      {Array.from(new Set([editingEvDraft.category, ...categories].filter(Boolean))).map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="report-studio-field">
+                    <span>Severity</span>
+                    <select
+                      aria-label="Edit Evidence Severity"
+                      className="cyber-hud-select"
+                      value={editingEvDraft.severity}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, severity: e.target.value as EvidenceSeverity } : prev))}
+                    >
+                      <option value="critical">CRITICAL</option>
+                      <option value="high">HIGH</option>
+                      <option value="medium">MEDIUM</option>
+                      <option value="low">LOW</option>
+                      <option value="info">INFO</option>
+                    </select>
+                  </label>
+                  <label className="report-studio-field">
+                    <span>Link to Finding</span>
+                    <select
+                      aria-label="Edit Evidence Linked Finding"
+                      className="cyber-hud-select"
+                      value={editingEvDraft.findingId}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, findingId: e.target.value } : prev))}
+                    >
+                      <option value="">Leave in Evidence Inbox</option>
+                      {findings.map((f) => (
+                        <option key={f.id} value={f.id}>[{f.severity.toUpperCase()}] {f.title}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="report-studio-inline-actions" style={{ flexWrap: 'wrap' }}>
+                  <div className="report-studio-seg" role="group" aria-label="Edit Evidence Content Format">
+                    <button
+                      type="button"
+                      className={`cyber-hud-btn btn-sm ${editingEvDraft.contentFormat === 'code' ? 'btn-primary' : ''}`}
+                      onClick={() => setEditingEvDraft((prev) => (prev ? { ...prev, contentFormat: 'code' } : prev))}
+                    >
+                      <CyberIcon name="terminal" size={11} /> Code / Output
+                    </button>
+                    <button
+                      type="button"
+                      className={`cyber-hud-btn btn-sm ${editingEvDraft.contentFormat === 'prose' ? 'btn-primary' : ''}`}
+                      onClick={() => setEditingEvDraft((prev) => (prev ? { ...prev, contentFormat: 'prose' } : prev))}
+                    >
+                      <CyberIcon name="file" size={11} /> Free Text
+                    </button>
+                  </div>
+                  {editingEvDraft.contentFormat === 'code' && (
+                    <select
+                      aria-label="Edit Evidence Code Language"
+                      className="cyber-hud-select report-studio-compact-select"
+                      value={editingEvDraft.codeLanguage}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, codeLanguage: e.target.value } : prev))}
+                    >
+                      <option value="">RAW</option>
+                      <option value="bash">BASH</option>
+                      <option value="powershell">POWERSHELL</option>
+                      <option value="http">HTTP</option>
+                      <option value="sql">SQL</option>
+                      <option value="json">JSON</option>
+                      <option value="python">PYTHON</option>
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    className="cyber-hud-btn btn-sm"
+                    onClick={() => {
+                      const el = editEvContentRef.current;
+                      if (!el || el.selectionStart === el.selectionEnd) {
+                        notify('error', 'Select sensitive text in Content before clicking Redact.');
+                        return;
+                      }
+                      setEditingEvDraft((prev) => (
+                        prev
+                          ? {
+                              ...prev,
+                              content: `${prev.content.slice(0, el.selectionStart)}[REDACTED]${prev.content.slice(el.selectionEnd)}`,
+                            }
+                          : prev
+                      ));
+                    }}
+                  >
+                    <CyberIcon name="eye-off" size={11} /> Redact Text
+                  </button>
+                  <label className="report-studio-check">
+                    <input
+                      type="checkbox"
+                      checked={editingEvDraft.inReport}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, inReport: e.target.checked } : prev))}
+                    /> In Report
+                  </label>
+                  <label className="report-studio-check">
+                    <input
+                      type="checkbox"
+                      checked={editingEvDraft.pinToTimeline}
+                      onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, pinToTimeline: e.target.checked } : prev))}
+                    /> Pin Timeline
+                  </label>
+                </div>
+
+                <label className="report-studio-field">
+                  <span>{editingEvDraft.contentFormat === 'code' ? 'Output / Code Content' : 'Observation / Free Text'}</span>
+                  <textarea
+                    ref={editEvContentRef}
+                    className={`cyber-hud-input ${editingEvDraft.contentFormat === 'code' ? 'font-mono' : ''}`}
+                    rows={6}
+                    value={editingEvDraft.content}
+                    onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, content: e.target.value } : prev))}
+                  />
+                </label>
+
+                <div className="report-studio-branding-box">
+                  <div className="report-studio-card-head">
+                    <span className="report-studio-meta">
+                      <CyberIcon name="upload" size={11} /> SCREENSHOT ATTACHMENT
+                    </span>
+                    <div className="report-studio-inline-actions">
+                      <input
+                        ref={editEvFileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/gif,image/webp"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleStageEditScreenshotBlob(f);
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="cyber-hud-btn btn-sm"
+                        onClick={() => void pickVaultImageViaNativeOrInput(
+                          'Select Evidence Screenshot',
+                          editEvFileInputRef,
+                          (img) => setEditingEvDraft((prev) => (prev ? { ...prev, pendingImage: img } : prev))
+                        )}
+                      >
+                        <CyberIcon name="upload" size={11} /> {editingEvDraft.pendingImage ? 'Replace Screenshot' : 'Attach Screenshot'}
+                      </button>
+                      {editingEvDraft.pendingImage && (
+                        <>
+                          <button
+                            type="button"
+                            className="cyber-hud-btn btn-sm"
+                            onClick={() => {
+                              const pending = editingEvDraft.pendingImage;
+                              if (!pending) return;
+                              setRedactorState({
+                                open: true,
+                                title: `Redact: ${editingEvDraft.title || 'Screenshot'}`,
+                                caption: editingEvDraft.caption,
+                                base64: pending.base64,
+                                mimeType: pending.mimeType,
+                                onApply: (res) => {
+                                  setEditingEvDraft((prev) => (
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          pendingImage: { base64: res.base64, mimeType: res.mimeType, width: res.width, height: res.height },
+                                          caption: res.caption || prev.caption,
+                                        }
+                                      : prev
+                                  ));
+                                  setRedactorState(null);
+                                },
+                              });
+                            }}
+                          >
+                            <CyberIcon name="eye-off" size={11} /> Redact Image
+                          </button>
+                          <button
+                            type="button"
+                            className="cyber-hud-btn btn-sm"
+                            onClick={() => setEditingEvDraft((prev) => (prev ? { ...prev, pendingImage: null } : prev))}
+                          >
+                            <CyberIcon name="trash" size={11} /> Remove
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {editingEvDraft.pendingImage ? (
+                    <div className="report-studio-staged-shot" style={{ borderTop: 'none', paddingTop: 0 }}>
+                      <img
+                        src={`data:${editingEvDraft.pendingImage.mimeType};base64,${editingEvDraft.pendingImage.base64}`}
+                        alt="Evidence screenshot preview"
+                      />
+                      <label className="report-studio-field" style={{ flex: 1 }}>
+                        <span>Figure Caption</span>
+                        <input
+                          className="cyber-hud-input"
+                          placeholder="Optional figure caption..."
+                          value={editingEvDraft.caption}
+                          onChange={(e) => setEditingEvDraft((prev) => (prev ? { ...prev, caption: e.target.value } : prev))}
+                        />
+                      </label>
+                    </div>
+                  ) : (
+                    <div className="report-studio-meta">
+                      Paste with Ctrl+V, drop a PNG/JPEG/GIF/WebP file here, or click Attach Screenshot.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="report-ev-edit-footer">
+                <button type="button" className="cyber-hud-btn" onClick={() => setEditingEvDraft(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="cyber-hud-btn btn-primary">
+                  <CyberIcon name="save" size={13} /> Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {redactorState && (
         <ScreenshotRedactorModal

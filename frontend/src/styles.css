@@ -17708,6 +17708,40 @@ body.perf-low-latency .webspider-header {
   border-top: 1px solid var(--border-subtle);
 }
 
+.report-ev-edit-backdrop {
+  z-index: 30000 !important;
+}
+
+.report-ev-edit-modal {
+  max-width: 780px;
+  width: 94%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 30001 !important;
+}
+
+.report-ev-edit-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.9rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.report-ev-edit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.65rem 1.1rem;
+  background: var(--bg-card);
+  border-top: 1px solid var(--border-subtle);
+}
+
 /* Evidence-First Capture Modal & Report Studio Inbox Styles (F-18, F-19, F-30) */
 .ev-capture-banner {
   background: color-mix(in srgb, var(--accent-bright) 5%, transparent);

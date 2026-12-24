@@ -316,7 +316,69 @@ export interface PreparedVaultImage {
   height: number;
 }
 
+export interface SelectedVaultImage {
+  base64: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  fileName?: string;
+}
+
 const MAX_DIM = 2400;
+const MAX_BLOB_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Normalizes a raster image already validated and read by the Go backend via SelectImageFileForVault.
+ * Skips FileReader/Image/canvas work for PNG, JPEG, and GIF; attempts WebP -> PNG conversion for OOXML .docx.
+ */
+export async function normalizeSelectedVaultImage(selected: SelectedVaultImage): Promise<PreparedVaultImage> {
+  const mime = (selected.mimeType || '').toLowerCase();
+  if (mime !== 'image/webp' || typeof Image === 'undefined' || typeof document === 'undefined') {
+    return {
+      base64: selected.base64,
+      mimeType: mime === 'image/jpg' ? 'image/jpeg' : mime || 'image/png',
+      width: selected.width,
+      height: selected.height,
+    };
+  }
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to decode WebP image'));
+      el.src = `data:${mime};base64,${selected.base64}`;
+    });
+    const scale =
+      img.naturalWidth > MAX_DIM || img.naturalHeight > MAX_DIM
+        ? Math.min(MAX_DIM / img.naturalWidth, MAX_DIM / img.naturalHeight)
+        : 1;
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas 2D context unavailable');
+    }
+    ctx.drawImage(img, 0, 0, w, h);
+    const outUrl = canvas.toDataURL('image/png', 0.92);
+    const comma = outUrl.indexOf(',');
+    return {
+      base64: comma >= 0 ? outUrl.slice(comma + 1) : outUrl,
+      mimeType: 'image/png',
+      width: w,
+      height: h,
+    };
+  } catch {
+    return {
+      base64: selected.base64,
+      mimeType: mime,
+      width: selected.width,
+      height: selected.height,
+    };
+  }
+}
 
 /**
  * Reads a raster image File/Blob (PNG/JPEG/GIF/WebP), rejects SVG/non-images,
@@ -324,6 +386,9 @@ const MAX_DIM = 2400;
  * screenshots to 2400px max dimension while preserving crisp terminal text.
  */
 export async function prepareImageFileForVault(file: Blob): Promise<PreparedVaultImage> {
+  if (file.size > MAX_BLOB_BYTES) {
+    throw new Error('Image exceeds maximum allowed size of 16 MiB.');
+  }
   const mime = (file.type || '').toLowerCase();
   if (mime.includes('svg')) {
     throw new Error('SVG images are not allowed; paste or upload PNG, JPEG, GIF, or WebP.');

@@ -1458,6 +1458,10 @@ export function SelectFileDialog(arg1, arg2, arg3) {
   return window['go']['main']['App']['SelectFileDialog'](arg1, arg2, arg3);
 }
 
+export function SelectImageFileForVault(arg1) {
+  return window['go']['main']['App']['SelectImageFileForVault'](arg1);
+}
+
 export function SendApiWebSocketFrame(arg1) {
   return window['go']['main']['App']['SendApiWebSocketFrame'](arg1);
 }

@@ -731,6 +731,8 @@ export function SelectDirectoryDialog(arg1:string):Promise<string>;
 
 export function SelectFileDialog(arg1:string,arg2:string,arg3:string):Promise<string>;
 
+export function SelectImageFileForVault(arg1:string):Promise<core.SelectedVaultImage>;
+
 export function SendApiWebSocketFrame(arg1:core.ApiWsSendRequest):Promise<void>;
 
 export function SendCyberdeckLoRaPacket(arg1:core.LoRaTxRequest):Promise<core.LoRaPacket>;

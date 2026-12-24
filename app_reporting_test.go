@@ -9,6 +9,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -295,5 +297,90 @@ func TestApp_ReportingSuiteAndRemoteDaemonParity_F18_F30_F49(t *testing.T) {
 	}
 	if savedBrand.BrandPrimaryColor != "#112233" || savedBrand.BrandAccentColor != "#CC3344" || savedBrand.LogoMimeType != "image/png" {
 		t.Fatalf("unexpected sanitized brand draft: %+v", savedBrand)
+	}
+}
+
+type fakeImagePickerUIHost struct {
+	path string
+	err  error
+}
+
+func (f *fakeImagePickerUIHost) EmitEvent(context.Context, string, ...interface{}) {}
+func (f *fakeImagePickerUIHost) ClipboardGetText(context.Context) (string, error) {
+	return "", nil
+}
+func (f *fakeImagePickerUIHost) OpenFileDialog(context.Context, string, []UIFileFilter) (string, error) {
+	return f.path, f.err
+}
+func (f *fakeImagePickerUIHost) OpenDirectoryDialog(context.Context, string) (string, error) {
+	return "", nil
+}
+func (f *fakeImagePickerUIHost) SaveFileDialog(context.Context, string, string, []UIFileFilter) (string, error) {
+	return "", nil
+}
+
+func TestApp_SelectImageFileForVault_F18_F30_F49(t *testing.T) {
+	tmp := t.TempDir()
+	validPNGBytes, err := base64.StdEncoding.DecodeString(makeReportingTestPNG())
+	if err != nil {
+		t.Fatalf("decode test PNG: %v", err)
+	}
+	pngPath := filepath.Join(tmp, "logo.png")
+	if err := os.WriteFile(pngPath, validPNGBytes, 0o600); err != nil {
+		t.Fatalf("write png: %v", err)
+	}
+	svgPath := filepath.Join(tmp, "bad.svg")
+	if err := os.WriteFile(svgPath, []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), 0o600); err != nil {
+		t.Fatalf("write svg: %v", err)
+	}
+	bigPath := filepath.Join(tmp, "oversize.png")
+	bigBuf := make([]byte, core.MaxEvidenceImageBytes+128)
+	copy(bigBuf, validPNGBytes)
+	if err := os.WriteFile(bigPath, bigBuf, 0o600); err != nil {
+		t.Fatalf("write big file: %v", err)
+	}
+
+	app := NewAppWithDependencies(nil, nil, vault.NewStore(vault.StoreOptions{FilePath: filepath.Join(tmp, "v.vault")}), nil)
+	app.startup(context.Background())
+	defer app.shutdown(context.Background())
+
+	// Valid PNG
+	app.uiHost = &fakeImagePickerUIHost{path: pngPath}
+	picked, err := app.SelectImageFileForVault("Select Report Logo")
+	if err != nil {
+		t.Fatalf("SelectImageFileForVault valid PNG failed: %v", err)
+	}
+	if picked == nil || picked.MimeType != "image/png" || picked.Width != 24 || picked.Height != 16 || picked.FileName != "logo.png" || picked.Base64 == "" {
+		t.Fatalf("unexpected picked image: %+v", picked)
+	}
+
+	// Cancel returns nil, nil
+	app.uiHost = &fakeImagePickerUIHost{path: ""}
+	cancelled, err := app.SelectImageFileForVault("Select Report Logo")
+	if err != nil || cancelled != nil {
+		t.Fatalf("expected nil, nil on cancel, got %+v, %v", cancelled, err)
+	}
+
+	// SVG rejected
+	app.uiHost = &fakeImagePickerUIHost{path: svgPath}
+	if _, err := app.SelectImageFileForVault("Select Report Logo"); err == nil {
+		t.Fatalf("expected SVG file to be rejected")
+	}
+
+	// Oversized file (>8 MiB) rejected
+	app.uiHost = &fakeImagePickerUIHost{path: bigPath}
+	if _, err := app.SelectImageFileForVault("Select Report Logo"); err == nil {
+		t.Fatalf("expected oversized image file to be rejected")
+	}
+
+	// Headless UIHost returns clean unavailable error
+	app.uiHost = &headlessUIHost{}
+	if _, err := app.SelectImageFileForVault("Select Report Logo"); err == nil || !strings.Contains(err.Error(), "headless") {
+		t.Fatalf("expected headless unavailable error, got %v", err)
+	}
+
+	// Verify F-49 Remote Daemon RPC blocklist keeps SelectImageFileForVault local-only
+	if _, err := app.InvokeRemoteDaemonRPC("SelectImageFileForVault", `["Select Report Logo"]`); err == nil || !strings.Contains(err.Error(), "local-only") {
+		t.Fatalf("expected SelectImageFileForVault to be blocked from remote daemon RPC, got %v", err)
 	}
 }

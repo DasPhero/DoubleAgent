@@ -266,7 +266,10 @@ export const ScreenshotRedactorModal: React.FC<ScreenshotRedactorModalProps> = (
     </div>
   );
 
-  return typeof document !== 'undefined' && document.body
-    ? createPortal(modalContent, document.body)
-    : modalContent;
+  const portalTarget =
+    typeof document !== 'undefined'
+      ? (document.querySelector('.app-shell') ?? document.body)
+      : null;
+
+  return portalTarget ? createPortal(modalContent, portalTarget) : modalContent;
 };

@@ -254,4 +254,105 @@ describe('ReportStudioView (F-18, F-30)', () => {
     expect(screen.getByLabelText('Brand Primary Hex')).toHaveValue('#1F1218');
     expect(screen.getByLabelText('Brand Accent Hex')).toHaveValue('#DC2626');
   });
+
+  it('opens the Edit Evidence Item modal on Edit and uploads logos via SelectImageFileForVault', async () => {
+    const tinyPngB64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=';
+    const saveEvidenceMock = vi.fn(async () => undefined);
+    const saveDraftMock = vi.fn(async (d) => d);
+    const pickImageMock = vi.fn(async () => ({
+      base64: tinyPngB64,
+      mimeType: 'image/png',
+      width: 24,
+      height: 16,
+      fileName: 'company-logo.png',
+    }));
+
+    (window as unknown as { go: unknown }).go = {
+      main: {
+        App: {
+          ListEngagements: async () => [{ id: 'eng-1', name: 'ACME', scope: '10.0.0.0/24', isActive: true }],
+          GetActiveEngagement: async () => ({ id: 'eng-1', name: 'ACME', scope: '10.0.0.0/24', isActive: true }),
+          ListFindings: async () => [],
+          GetFindingTemplates: async () => [],
+          ListEvidence: async () => [
+            {
+              id: 'ev-edit-1',
+              engagementId: 'eng-1',
+              hostId: 'h-1',
+              category: 'Web',
+              title: 'Sudo Proof',
+              type: 'text',
+              command: 'sudo -l',
+              contentFormat: 'code',
+              codeLanguage: 'bash',
+              content: '(ALL) NOPASSWD: /usr/bin/id',
+              severity: 'high',
+              inReport: true,
+              capturedAt: '2026-12-23T02:00:00Z',
+            },
+          ],
+          SaveEvidence: saveEvidenceMock,
+          GetEvidenceCategories: async () => ['Web', 'Privilege Escalation'],
+          ListReportTemplates: async () => [],
+          GetReportDraft: async () => null,
+          SaveReportDraft: saveDraftMock,
+          EvaluateReportReadiness: async () => null,
+          ListTimelineEntries: async () => [],
+          ListCleanupItems: async () => [],
+          SelectImageFileForVault: pickImageMock,
+        },
+      },
+    };
+
+    render(<ReportStudioView hosts={[{ id: 'h-1', label: 'WEB01', address: '10.0.0.10' }]} activeHostId="h-1" />);
+
+    expect(await screen.findByText('Sudo Proof')).toBeInTheDocument();
+
+    // Clicking Edit opens the dedicated Edit Evidence Item modal pre-filled with the record
+    fireEvent.click(screen.getByRole('button', { name: /^Edit$/i }));
+    const editDialog = await screen.findByRole('dialog', { name: /Edit Evidence Item/i });
+    expect(editDialog).toBeInTheDocument();
+    const titleInput = screen.getByDisplayValue('Sudo Proof');
+    expect(screen.getByDisplayValue('sudo -l')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('(ALL) NOPASSWD: /usr/bin/id')).toBeInTheDocument();
+
+    fireEvent.change(titleInput, { target: { value: 'Updated Sudo Proof' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => {
+      expect(saveEvidenceMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'ev-edit-1',
+          title: 'Updated Sudo Proof',
+          command: 'sudo -l',
+          contentFormat: 'code',
+          codeLanguage: 'bash',
+        })
+      );
+      expect(screen.queryByRole('dialog', { name: /Edit Evidence Item/i })).not.toBeInTheDocument();
+    });
+
+    // Stage 4 Upload Logo invokes native SelectImageFileForVault and persists on Save Draft
+    fireEvent.click(screen.getByRole('tab', { name: /4 · OVERVIEW & NARRATIVE/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Upload Logo/i }));
+
+    await waitFor(() => {
+      expect(pickImageMock).toHaveBeenCalledWith('Select Report Logo');
+      expect(screen.getByAltText('Report logo preview')).toBeInTheDocument();
+      expect(screen.getByText('24x16 px')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Draft/i }));
+    await waitFor(() => {
+      expect(saveDraftMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          logoBase64: tinyPngB64,
+          logoMimeType: 'image/png',
+          logoWidth: 24,
+          logoHeight: 16,
+        })
+      );
+    });
+  });
 });

@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -21,6 +24,66 @@ func (a *App) resolveActiveEngagementID(engagementID string, payload core.VaultP
 		}
 	}
 	return ""
+}
+
+// SelectImageFileForVault opens the native OS file chooser for PNG/JPEG/GIF/WebP images,
+// reads and validates the file inside Go (capped at core.MaxEvidenceImageBytes), and returns
+// normalized base64 + dimensions without invoking the WebView HTML file chooser (F-18, F-30).
+func (a *App) SelectImageFileForVault(title string) (*core.SelectedVaultImage, error) {
+	if a.ctx == nil {
+		return nil, errors.New("application context not initialized")
+	}
+	dialogTitle := strings.TrimSpace(title)
+	if dialogTitle == "" {
+		dialogTitle = "Select Image File"
+	}
+	path, err := a.getUIHost().OpenFileDialog(a.ctx, dialogTitle, []UIFileFilter{
+		{DisplayName: "Images (*.png;*.jpg;*.jpeg;*.gif;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.gif;*.webp"},
+		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+	})
+	if err != nil {
+		if errors.Is(err, errHeadlessDialogUnavailable) {
+			return nil, errors.New("native image picker is unavailable in headless mode")
+		}
+		return nil, err
+	}
+	trimmedPath := strings.TrimSpace(path)
+	if trimmedPath == "" {
+		return nil, nil
+	}
+	f, err := os.Open(trimmedPath)
+	if err != nil {
+		return nil, fmt.Errorf("open image file: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat image file: %w", err)
+	}
+	if fi.IsDir() {
+		return nil, errors.New("selected path is a directory, not an image file")
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(f, core.MaxEvidenceImageBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read image file: %w", err)
+	}
+	if len(raw) > core.MaxEvidenceImageBytes {
+		return nil, fmt.Errorf("image exceeds maximum allowed size of %d MiB", core.MaxEvidenceImageBytes>>20)
+	}
+
+	cleanB64, mime, w, h, _, err := core.ValidateAndNormalizeEvidenceImageBytes(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &core.SelectedVaultImage{
+		Base64:   cleanB64,
+		MimeType: mime,
+		Width:    w,
+		Height:   h,
+		FileName: filepath.Base(trimmedPath),
+	}, nil
 }
 
 // GetReportDraft returns the saved per-engagement report narrative draft, or nil if none exists yet (F-30).
