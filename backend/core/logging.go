@@ -2,7 +2,9 @@ package core
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +22,11 @@ var (
 	// passwordPromptRegex matches common password, passphrase, PIN, and 2FA prompts (case-insensitive)
 	// so password-echo or credential input is never recorded (Spec Line 131 & 153, F-21).
 	passwordPromptRegex = regexp.MustCompile(`(?i)(?:password|passphrase|passcode|pin|verification code|one-time code|totp code|enter secret|\[sudo\] password)[^:\r\n]*:\s*$`)
+
+	logFileIDRegex         = regexp.MustCompile(`(?:^|_)(log-\d+-\d+)\.log$`)
+	logHeaderRegex         = regexp.MustCompile(`^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?\] --- Session Log Started: (.+) \(Session: ([^)]+)\) ---$`)
+	logFooterRegex         = regexp.MustCompile(`^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?\] --- Session Log Ended ---$`)
+	logFilenamePrefixRegex = regexp.MustCompile(`^\d{8}_\d{6}_`)
 )
 
 // StripANSI removes terminal escape sequences and control characters (except \n and \t) from s.
@@ -285,27 +292,227 @@ func (l *activeSessionLogger) feedChunk(chunk string) {
 	}
 }
 
+type diskLogMeta struct {
+	size        int64
+	modUnixNano int64
+}
+
 // SessionLogManager manages per-session timestamped log files and enforces password-echo redaction (F-21).
 type SessionLogManager struct {
 	mu          sync.Mutex
 	logDir      string
 	activeBySID map[string]*activeSessionLogger
 	recordsByID map[string]SessionLogRecord
+	diskMeta    map[string]diskLogMeta
 	seq         int64
 	nowFunc     func() time.Time
 }
 
-// NewSessionLogManager creates a SessionLogManager storing `.log` files in logDir.
+// NewSessionLogManager creates a SessionLogManager storing `.log` files in logDir and loads existing recordings from disk.
 func NewSessionLogManager(logDir string) *SessionLogManager {
 	if logDir == "" {
 		logDir = filepath.Join(os.TempDir(), "doubleagent-logs")
 	}
 	_ = os.MkdirAll(logDir, 0o700)
-	return &SessionLogManager{
+	mgr := &SessionLogManager{
 		logDir:      logDir,
 		activeBySID: make(map[string]*activeSessionLogger),
 		recordsByID: make(map[string]SessionLogRecord),
+		diskMeta:    make(map[string]diskLogMeta),
 		nowFunc:     time.Now,
+	}
+	mgr.syncFromDiskLocked()
+	return mgr
+}
+
+func extractLogIDFromFilename(name string) string {
+	if m := logFileIDRegex.FindStringSubmatch(strings.ToLower(name)); m != nil {
+		return m[1]
+	}
+	return "file-" + strings.TrimSuffix(name, filepath.Ext(name))
+}
+
+func fallbackHostLabelFromFilename(name string) string {
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	if m := logFileIDRegex.FindStringSubmatchIndex(strings.ToLower(name)); m != nil {
+		// Strip trailing _log-<ts>-<seq> (or exact log-<ts>-<seq>) before removing timestamp prefix.
+		idStart := m[2]
+		if idStart > 0 && name[idStart-1] == '_' {
+			base = name[:idStart-1]
+		} else {
+			base = name[:idStart]
+		}
+	}
+	base = logFilenamePrefixRegex.ReplaceAllString(base, "")
+	if base == "" {
+		return strings.TrimSuffix(name, ext)
+	}
+	return base
+}
+
+func inspectDiskLogFile(filePath, fileName string, info os.FileInfo, logID string) (SessionLogRecord, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return SessionLogRecord{}, err
+	}
+	defer f.Close()
+
+	const (
+		readBufSize    = 32 * 1024
+		maxFirstLine   = 4096
+		maxTailBufSize = 256
+	)
+	buf := make([]byte, readBufSize)
+	var firstLine []byte
+	gotFirstLine := false
+	var tail []byte
+	lineCount := 0
+	var lastByte byte
+	hasBytes := false
+
+	for {
+		n, readErr := f.Read(buf)
+		if n > 0 {
+			chunk := buf[:n]
+			if !gotFirstLine {
+				if nl := bytes.IndexByte(chunk, '\n'); nl >= 0 {
+					take := nl
+					if len(firstLine)+take > maxFirstLine {
+						take = maxFirstLine - len(firstLine)
+					}
+					firstLine = append(firstLine, chunk[:take]...)
+					gotFirstLine = true
+				} else {
+					take := len(chunk)
+					if len(firstLine)+take > maxFirstLine {
+						take = maxFirstLine - len(firstLine)
+						gotFirstLine = true
+					}
+					firstLine = append(firstLine, chunk[:take]...)
+				}
+			}
+
+			lineCount += bytes.Count(chunk, []byte{'\n'})
+			lastByte = chunk[n-1]
+			hasBytes = true
+
+			if len(chunk) >= maxTailBufSize {
+				tail = append(tail[:0], chunk[len(chunk)-maxTailBufSize:]...)
+			} else {
+				tail = append(tail, chunk...)
+				if len(tail) > maxTailBufSize {
+					copy(tail, tail[len(tail)-maxTailBufSize:])
+					tail = tail[:maxTailBufSize]
+				}
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return SessionLogRecord{}, readErr
+		}
+	}
+
+	if hasBytes && lastByte != '\n' {
+		lineCount++
+	}
+
+	startedAt := info.ModTime().UTC().Format("2006-01-02 15:04:05 UTC")
+	hostLabel := fallbackHostLabelFromFilename(fileName)
+	sessionID := ""
+	endedAt := ""
+
+	firstLineStr := strings.TrimRight(string(firstLine), "\r\n")
+	if m := logHeaderRegex.FindStringSubmatch(firstLineStr); m != nil {
+		startedAt = m[1] + " UTC"
+		hostLabel = m[2]
+		sessionID = m[3]
+	}
+
+	trimmedTail := bytes.TrimRight(tail, "\r\n")
+	if len(trimmedTail) > 0 {
+		lastLineBytes := trimmedTail
+		if nl := bytes.LastIndexByte(trimmedTail, '\n'); nl >= 0 {
+			lastLineBytes = trimmedTail[nl+1:]
+		}
+		lastLine := strings.TrimRight(string(lastLineBytes), "\r")
+		if m := logFooterRegex.FindStringSubmatch(lastLine); m != nil {
+			endedAt = m[1] + " UTC"
+		}
+	}
+
+	return SessionLogRecord{
+		ID:        logID,
+		SessionID: sessionID,
+		HostLabel: hostLabel,
+		StartedAt: startedAt,
+		EndedAt:   endedAt,
+		FilePath:  filePath,
+		ByteCount: info.Size(),
+		LineCount: lineCount,
+		Active:    false,
+	}, nil
+}
+
+func (m *SessionLogManager) syncFromDiskLocked() {
+	entries, err := os.ReadDir(m.logDir)
+	if err != nil {
+		return
+	}
+
+	activeIDs := make(map[string]struct{}, len(m.activeBySID))
+	for _, logger := range m.activeBySID {
+		activeIDs[logger.record.ID] = struct{}{}
+	}
+	seenIDs := make(map[string]struct{}, len(entries))
+
+	for _, entry := range entries {
+		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		name := entry.Name()
+		if !strings.EqualFold(filepath.Ext(name), ".log") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+
+		logID := extractLogIDFromFilename(name)
+		seenIDs[logID] = struct{}{}
+		if _, isActive := activeIDs[logID]; isActive {
+			continue
+		}
+
+		modNano := info.ModTime().UnixNano()
+		if meta, hasMeta := m.diskMeta[logID]; hasMeta && meta.size == info.Size() && meta.modUnixNano == modNano {
+			if _, hasRec := m.recordsByID[logID]; hasRec {
+				continue
+			}
+		}
+
+		rec, err := inspectDiskLogFile(filepath.Join(m.logDir, name), name, info, logID)
+		if err != nil {
+			continue
+		}
+		m.recordsByID[logID] = rec
+		m.diskMeta[logID] = diskLogMeta{
+			size:        info.Size(),
+			modUnixNano: modNano,
+		}
+	}
+
+	for id := range m.recordsByID {
+		if _, isActive := activeIDs[id]; isActive {
+			continue
+		}
+		if _, seen := seenIDs[id]; !seen {
+			delete(m.recordsByID, id)
+			delete(m.diskMeta, id)
+		}
 	}
 }
 
@@ -350,8 +557,15 @@ func (m *SessionLogManager) StartSession(sessionID, hostID, hostLabel string) (S
 	}
 
 	now := m.nowFunc().UTC()
-	m.seq++
-	logID := fmt.Sprintf("log-%d-%d", now.UnixMilli(), m.seq)
+	var logID string
+	for {
+		m.seq++
+		candidate := fmt.Sprintf("log-%d-%d", now.UnixMilli(), m.seq)
+		if _, exists := m.recordsByID[candidate]; !exists {
+			logID = candidate
+			break
+		}
+	}
 	if hostLabel == "" {
 		hostLabel = sessionID
 	}
@@ -512,6 +726,12 @@ func (m *SessionLogManager) StopSession(sessionID string) (SessionLogStatus, err
 	logger.record.EndedAt = now.Format("2006-01-02 15:04:05 UTC")
 
 	m.recordsByID[logger.record.ID] = logger.record
+	if st, err := os.Stat(logger.record.FilePath); err == nil {
+		m.diskMeta[logger.record.ID] = diskLogMeta{
+			size:        st.Size(),
+			modUnixNano: st.ModTime().UnixNano(),
+		}
+	}
 	delete(m.activeBySID, sessionID)
 
 	return SessionLogStatus{
@@ -550,11 +770,16 @@ func (m *SessionLogManager) ListRecords() []SessionLogRecord {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	m.syncFromDiskLocked()
+
 	out := make([]SessionLogRecord, 0, len(m.recordsByID))
 	for _, rec := range m.recordsByID {
 		out = append(out, rec)
 	}
 	sort.Slice(out, func(i, j int) bool {
+		if out[i].StartedAt != out[j].StartedAt {
+			return out[i].StartedAt > out[j].StartedAt
+		}
 		return out[i].ID > out[j].ID
 	})
 	return out
@@ -600,6 +825,7 @@ func (m *SessionLogManager) DeleteLog(logID string) error {
 		delete(m.activeBySID, rec.SessionID)
 	}
 	delete(m.recordsByID, logID)
+	delete(m.diskMeta, logID)
 	m.mu.Unlock()
 
 	_ = os.Remove(rec.FilePath)

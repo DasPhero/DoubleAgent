@@ -5300,6 +5300,7 @@ func (a *App) StartSessionLogging(sessionID string) (core.SessionLogStatus, erro
 	hostID := a.sessionHostID[sessionID]
 	cachedPW := a.sessionPasswords[sessionID]
 	req, hasReq := a.sessionRequests[sessionID]
+	meta, hasMeta := a.sessionMeta[sessionID]
 	a.mu.Unlock()
 
 	hostLabel := sessionID
@@ -5314,6 +5315,8 @@ func (a *App) StartSessionLogging(sessionID string) (core.SessionLogStatus, erro
 		}
 	} else if hasReq && req.Address != "" {
 		hostLabel = fmt.Sprintf("%s@%s:%d", req.Username, req.Address, req.Port)
+	} else if hasMeta && strings.TrimSpace(meta.Title) != "" {
+		hostLabel = strings.TrimSpace(meta.Title)
 	}
 
 	st, err := a.logMgr.StartSession(sessionID, hostID, hostLabel)

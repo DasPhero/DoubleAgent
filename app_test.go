@@ -1397,6 +1397,51 @@ func TestApp_SessionLogging_F21(t *testing.T) {
 	}
 }
 
+func TestApp_SerialSessionLoggingLabelAndPersistence_F21(t *testing.T) {
+	fake := newFakeSshTransport()
+	tmpDir := t.TempDir()
+	logsDir := filepath.Join(tmpDir, "logs")
+	tmpVault := filepath.Join(tmpDir, "test_serial_logging.vault")
+	store := vault.NewStore(vault.StoreOptions{FilePath: tmpVault})
+	if err := store.Initialize(context.Background(), ""); err != nil {
+		t.Fatalf("store.Initialize failed: %v", err)
+	}
+
+	app := NewAppWithDependencies(fake, nil, store, nil)
+	app.logMgr = core.NewSessionLogManager(logsDir)
+
+	app.mu.Lock()
+	app.registerTerminalSessionMetaLocked("serial-com4", "serial", "Serial COM4", "")
+	app.mu.Unlock()
+
+	st, err := app.StartSessionLogging("serial-com4")
+	if err != nil || !st.Active {
+		t.Fatalf("StartSessionLogging failed: %+v (err: %v)", st, err)
+	}
+	app.logMgr.WriteOutput("serial-com4", "AT+GMR\r\nESP32-C6 OK\r\n")
+	if _, err := app.StopSessionLogging("serial-com4"); err != nil {
+		t.Fatalf("StopSessionLogging failed: %v", err)
+	}
+
+	// Simulate app restart with a fresh SessionLogManager pointing at the same logsDir.
+	app.logMgr = core.NewSessionLogManager(logsDir)
+	logs, err := app.ListSessionLogs()
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("expected 1 persisted serial log after restart, got %d (err: %v)", len(logs), err)
+	}
+	if logs[0].HostLabel != "Serial COM4" {
+		t.Fatalf("expected readable hostLabel 'Serial COM4', got %q", logs[0].HostLabel)
+	}
+
+	transcript, err := app.ReadSessionLog(logs[0].ID)
+	if err != nil {
+		t.Fatalf("ReadSessionLog failed: %v", err)
+	}
+	if !strings.Contains(transcript, "ESP32-C6 OK") {
+		t.Fatalf("expected serial output in recovered transcript, got:\n%s", transcript)
+	}
+}
+
 func TestApp_BroadcastInput_F26(t *testing.T) {
 	fake := newFakeSshTransport()
 	tmpVault := filepath.Join(t.TempDir(), "test_broadcast.vault")
