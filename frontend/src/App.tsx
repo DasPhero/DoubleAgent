@@ -1542,6 +1542,10 @@ export function App({
   const [serialDetecting, setSerialDetecting] = useState<boolean>(false);
   const [serialDetectResult, setSerialDetectResult] = useState<SerialAutoDetectResult | null>(null);
   const [activeSignalAnalyzers, setActiveSignalAnalyzers] = useState<Set<string>>(new Set());
+  const activeSignalAnalyzersRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    activeSignalAnalyzersRef.current = activeSignalAnalyzers;
+  }, [activeSignalAnalyzers]);
   const signalFeedSeqRef = useRef<number>(0);
   const rxFeedMapRef = useRef<Map<string, SignalFeedChunk[]>>(new Map());
   const txFeedMapRef = useRef<Map<string, SignalFeedChunk[]>>(new Map());
@@ -3545,13 +3549,15 @@ export function App({
       const payload = raw as TerminalDataPayload;
       const sid = payload.sessionId || payload.sessionID || '';
       if (sid) {
-        if (!payload.localEcho && payload.data.length > 0) {
+        if (sid.startsWith('serial-') && !payload.localEcho && payload.data.length > 0) {
           const seq = (signalFeedSeqRef.current += 1);
           rxFeedMapRef.current.set(
             sid,
             appendSignalFeedChunk(rxFeedMapRef.current.get(sid), seq, payload.data)
           );
-          setSignalFeedTick((prev) => prev + 1);
+          if (activeSignalAnalyzersRef.current.has(sid)) {
+            setSignalFeedTick((prev) => prev + 1);
+          }
         }
         setLiveSessions((prev) => (prev.has(sid) ? prev : new Set(prev).add(sid)));
       }
@@ -3598,6 +3604,17 @@ export function App({
       focusersRef.current.delete(exitedId);
       rxFeedMapRef.current.delete(exitedId);
       txFeedMapRef.current.delete(exitedId);
+      if (activeSignalAnalyzersRef.current.has(exitedId)) {
+        const nextAnalyzers = new Set(activeSignalAnalyzersRef.current);
+        nextAnalyzers.delete(exitedId);
+        activeSignalAnalyzersRef.current = nextAnalyzers;
+        setActiveSignalAnalyzers((prev) => {
+          if (!prev.has(exitedId)) return prev;
+          const next = new Set(prev);
+          next.delete(exitedId);
+          return next;
+        });
+      }
       setSerialPinStates((prev) => {
         if (!prev.has(exitedId)) return prev;
         const next = new Map(prev);
@@ -4417,33 +4434,36 @@ export function App({
     }
   };
 
-  const handleReadSessionLog = async (logId: string): Promise<string> => {
+  const handleReadSessionLog = useCallback(async (logId: string): Promise<string> => {
     const api = getWailsBindings();
     if (api?.ReadSessionLog) {
       return await api.ReadSessionLog(logId);
     }
     return localLogTranscriptsRef.current.get(logId) || '';
-  };
+  }, []);
 
-  const handleDeleteSessionLog = async (logId: string): Promise<void> => {
-    const api = getWailsBindings();
-    if (api?.DeleteSessionLog) {
-      await api.DeleteSessionLog(logId);
-      await refreshSessionLogs();
-    } else {
-      localLogTranscriptsRef.current.delete(logId);
-      setSessionLogs((prev) => prev.filter((r) => r.id !== logId));
-    }
-    setStatusMessage('Deleted session log transcript.');
-  };
+  const handleDeleteSessionLog = useCallback(
+    async (logId: string): Promise<void> => {
+      const api = getWailsBindings();
+      if (api?.DeleteSessionLog) {
+        await api.DeleteSessionLog(logId);
+        await refreshSessionLogs();
+      } else {
+        localLogTranscriptsRef.current.delete(logId);
+        setSessionLogs((prev) => prev.filter((r) => r.id !== logId));
+      }
+      setStatusMessage('Deleted session log transcript.');
+    },
+    [refreshSessionLogs]
+  );
 
-  const handleExportSessionLog = async (logId: string, targetPath: string): Promise<void> => {
+  const handleExportSessionLog = useCallback(async (logId: string, targetPath: string): Promise<void> => {
     const api = getWailsBindings();
     if (api?.ExportSessionLog) {
       await api.ExportSessionLog(logId, targetPath);
     }
     setStatusMessage(`Exported session log to ${targetPath}.`);
-  };
+  }, []);
 
   const handleConnectPane = async (
     node: PaneItem | Extract<WorkspaceNode, { type: 'pane' }>,
@@ -6132,16 +6152,19 @@ export function App({
       };
 
       const recordTx = (targetId: string, raw: string): void => {
-        if (!raw) return;
-        const wireData = targetId.startsWith('serial-')
-          ? translateSerialLineEndings(raw, serialPinStatesRef.current.get(targetId)?.lineEnding ?? 'crlf')
-          : raw;
+        if (!raw || !targetId.startsWith('serial-')) return;
+        const wireData = translateSerialLineEndings(
+          raw,
+          serialPinStatesRef.current.get(targetId)?.lineEnding ?? 'crlf'
+        );
         const seq = (signalFeedSeqRef.current += 1);
         txFeedMapRef.current.set(
           targetId,
           appendSignalFeedChunk(txFeedMapRef.current.get(targetId), seq, wireData)
         );
-        setSignalFeedTick((prev) => prev + 1);
+        if (activeSignalAnalyzersRef.current.has(targetId)) {
+          setSignalFeedTick((prev) => prev + 1);
+        }
       };
 
       const api = getWailsBindings();
@@ -9828,6 +9851,7 @@ export function App({
                         } else {
                           next.add(node.sessionId);
                         }
+                        activeSignalAnalyzersRef.current = next;
                         return next;
                       });
                     }}

@@ -6184,9 +6184,20 @@ body,
   background: rgba(15, 23, 34, 0.4);
 }
 
+.session-logs-stats-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.3rem 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(10, 13, 20, 0.85);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
 .session-logs-transcript {
   flex: 1;
-  overflow-y: auto;
+  overflow: auto;
   padding: 0.75rem 1rem;
   background: #0a0d14;
   font-family: Consolas, 'Cascadia Code', monospace;
@@ -6196,8 +6207,11 @@ body,
 }
 
 .session-log-line {
-  white-space: pre-wrap;
-  word-break: break-all;
+  height: 20px;
+  line-height: 20px;
+  white-space: pre;
+  width: max-content;
+  min-width: 100%;
 }
 
 .session-logs-empty {

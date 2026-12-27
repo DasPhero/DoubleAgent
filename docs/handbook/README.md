@@ -357,8 +357,9 @@ Highlighting text in any terminal session displays four quick-save targets:
   - **Password-Echo & Secret Redaction (`Passwort-Echo nie mitschneiden`)**:
     - Automatically detects password, passphrase, PIN, `sudo`, and 2FA/TOTP prompts in terminal streams and suppresses any echoed input characters until newline completion.
     - Passwords and TOTP tokens injected via **Inject Password** or **Inject 2FA Code** are registered with the session logger and scrubbed (`[REDACTED]`) if they ever appear in output.
-  - **Session Logs & Recordings Viewer (`Tools ▾ -> Session Logs & Recordings`)**:
+  - **Session Logs & Recordings Viewer (`Intel & Keys ▾ -> Session Logs & Recordings`)**:
     - Browse all active and archived session transcripts, filter by host or date, search lines inside a transcript, copy to clipboard, download `.log` files, export to a custom disk path, stop active recordings, or delete old logs.
+    - Large multi-megabyte transcripts use virtualized fixed-height scrolling with horizontal overflow, live line counts (including matching counts while filtering), and quick **Top** / **Bottom** navigation buttons so 10,000+ line captures stay responsive.
     - All transcript lines are rendered via safe React text nodes (never `innerHTML`).
 - **Custom Shortcuts & Leader Key Prefix Mode (`F-18` / Spec Line 190)**:
   - **Leader Key / Prefix Mode (Tmux & Screen Style)**:

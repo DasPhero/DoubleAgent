@@ -1,6 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { CyberIcon } from './CyberIcon';
 import { SessionLogRecord } from '../types/sessionLog';
+
+const LINE_HEIGHT_PX = 20;
+const DEFAULT_VIEWPORT_HEIGHT = 520;
+const OVERSCAN_ROWS = 40;
+const SCROLL_BAND_ROWS = 10;
 
 interface SessionLogsModalProps {
   logs: SessionLogRecord[];
@@ -36,6 +41,13 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
   const [lineFilter, setLineFilter] = useState<string>('');
   const [exportPath, setExportPath] = useState<string>('');
   const [statusBanner, setStatusBanner] = useState<string>('');
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const onReadLogRef = useRef(onReadLog);
+  onReadLogRef.current = onReadLog;
+
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const [viewportHeight, setViewportHeight] = useState<number>(DEFAULT_VIEWPORT_HEIGHT);
+  const [anchorRow, setAnchorRow] = useState<number>(0);
 
   const selectedLog = useMemo(
     () => logs.find((l) => l.id === selectedLogId) || null,
@@ -57,7 +69,7 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
     }
     let cancelled = false;
     setLoadingContent(true);
-    void onReadLog(selectedLogId)
+    void onReadLogRef.current(selectedLogId)
       .then((content) => {
         if (!cancelled) {
           setLogContent(content || '');
@@ -76,7 +88,7 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedLogId, onReadLog]);
+  }, [selectedLogId, reloadNonce]);
 
   const filteredLogs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -89,12 +101,80 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
     );
   }, [logs, searchQuery]);
 
-  const visibleLines = useMemo(() => {
-    const rawLines = logContent ? logContent.split(/\r?\n/) : [];
-    const q = lineFilter.trim().toLowerCase();
+  const rawLines = useMemo<string[]>(() => {
+    if (!logContent) return [];
+    return logContent.split(/\r?\n/);
+  }, [logContent]);
+
+  const deferredLineFilter = useDeferredValue(lineFilter);
+  const visibleLines = useMemo<string[]>(() => {
+    const q = deferredLineFilter.trim().toLowerCase();
     if (!q) return rawLines;
-    return rawLines.filter((line) => line.toLowerCase().includes(q));
-  }, [logContent, lineFilter]);
+    const out: string[] = [];
+    for (let i = 0; i < rawLines.length; i += 1) {
+      if (rawLines[i].toLowerCase().includes(q)) {
+        out.push(rawLines[i]);
+      }
+    }
+    return out;
+  }, [rawLines, deferredLineFilter]);
+
+  useEffect(() => {
+    const el = transcriptRef.current;
+    if (!el) return;
+    const updateHeight = (): void => {
+      if (el.clientHeight > 0) {
+        setViewportHeight(el.clientHeight);
+      }
+    };
+    updateHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, [selectedLogId, loadingContent]);
+
+  useEffect(() => {
+    setAnchorRow(0);
+    if (transcriptRef.current) {
+      transcriptRef.current.scrollTop = 0;
+    }
+  }, [selectedLogId, deferredLineFilter]);
+
+  const handleTranscriptScroll = (e: React.UIEvent<HTMLDivElement>): void => {
+    const firstVisibleRow = Math.floor(e.currentTarget.scrollTop / LINE_HEIGHT_PX);
+    const nextBand = Math.floor(firstVisibleRow / SCROLL_BAND_ROWS) * SCROLL_BAND_ROWS;
+    setAnchorRow((prev) => (prev === nextBand ? prev : nextBand));
+  };
+
+  const handleScrollToTop = (): void => {
+    if (transcriptRef.current) {
+      transcriptRef.current.scrollTop = 0;
+    }
+    setAnchorRow(0);
+  };
+
+  const handleScrollToBottom = (): void => {
+    const targetScrollTop = Math.max(0, visibleLines.length * LINE_HEIGHT_PX - viewportHeight);
+    if (transcriptRef.current) {
+      transcriptRef.current.scrollTop = targetScrollTop;
+    }
+    const firstVisibleRow = Math.floor(targetScrollTop / LINE_HEIGHT_PX);
+    setAnchorRow(Math.floor(firstVisibleRow / SCROLL_BAND_ROWS) * SCROLL_BAND_ROWS);
+  };
+
+  const viewportRows = Math.max(20, Math.ceil(viewportHeight / LINE_HEIGHT_PX));
+  const startIndex = Math.max(0, anchorRow - OVERSCAN_ROWS);
+  const endIndex = Math.min(
+    visibleLines.length,
+    anchorRow + viewportRows + SCROLL_BAND_ROWS + OVERSCAN_ROWS
+  );
+  const renderedLines = visibleLines.slice(startIndex, endIndex);
+  const topPadPx = startIndex * LINE_HEIGHT_PX;
+  const bottomPadPx = Math.max(0, (visibleLines.length - endIndex) * LINE_HEIGHT_PX);
+  const hasFilter = deferredLineFilter.trim().length > 0;
 
   const handleCopyContent = async (): Promise<void> => {
     try {
@@ -167,7 +247,10 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
             <button
               type="button"
               className="cyber-btn cyber-btn-secondary cyber-btn-sm"
-              onClick={() => void onRefreshLogs()}
+              onClick={() => {
+                void onRefreshLogs();
+                setReloadNonce((n) => n + 1);
+              }}
               aria-label="Refresh Session Logs"
             >
               <CyberIcon name="refresh" size={14} /> Refresh
@@ -322,21 +405,56 @@ export const SessionLogsModal: React.FC<SessionLogsModalProps> = ({
                   </div>
                 )}
 
+                <div className="session-logs-stats-bar">
+                  <span>
+                    {hasFilter
+                      ? `${visibleLines.length.toLocaleString('en-US')} / ${rawLines.length.toLocaleString('en-US')} matching lines`
+                      : `${rawLines.length.toLocaleString('en-US')} lines`}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-secondary btn-sm"
+                      aria-label="Scroll Transcript to Top"
+                      disabled={visibleLines.length === 0}
+                      onClick={handleScrollToTop}
+                    >
+                      Top
+                    </button>
+                    <button
+                      type="button"
+                      className="cyber-btn cyber-btn-secondary btn-sm"
+                      aria-label="Scroll Transcript to Bottom"
+                      disabled={visibleLines.length === 0}
+                      onClick={handleScrollToBottom}
+                    >
+                      Bottom
+                    </button>
+                  </div>
+                </div>
+
                 <div
+                  ref={transcriptRef}
                   className="session-logs-transcript"
                   role="region"
                   aria-label="Session Transcript Content"
+                  onScroll={handleTranscriptScroll}
                 >
                   {loadingContent ? (
                     <div className="session-logs-empty">Loading transcript...</div>
                   ) : visibleLines.length === 0 ? (
                     <div className="session-logs-empty">No transcript lines to display.</div>
                   ) : (
-                    visibleLines.map((line, idx) => (
-                      <div key={idx} className="session-log-line">
-                        {line}
-                      </div>
-                    ))
+                    <div
+                      className="session-logs-virtual-inner"
+                      style={{ paddingTop: `${topPadPx}px`, paddingBottom: `${bottomPadPx}px` }}
+                    >
+                      {renderedLines.map((line, offset) => (
+                        <div key={startIndex + offset} className="session-log-line">
+                          {line}
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               </>

@@ -4262,4 +4262,85 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       (window as unknown as { go?: unknown }).go = prevGo;
     }
   });
+
+  it('does not re-read session log or spam re-renders on terminal:data while SessionLogsModal is open (F-21, F-23)', async () => {
+    const prevRuntime = (window as unknown as { runtime?: unknown }).runtime;
+    const prevGo = (window as unknown as { go?: unknown }).go;
+    const runtimeListeners = new Map<string, (payload: unknown) => void>();
+    const readSessionLogMock = vi.fn(async () => '[2026-12-27 20:00:00.000] boot ok\n[2026-12-27 20:00:01.000] ready');
+
+    (window as unknown as { runtime?: unknown }).runtime = {
+      EventsOn: (ev: string, cb: (payload: unknown) => void) => {
+        runtimeListeners.set(ev, cb);
+        return () => {
+          runtimeListeners.delete(ev);
+        };
+      },
+    };
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          HealthCheck: async () => ({
+            name: 'DoubleAgent',
+            version: '0.1.0',
+            milestone: 'M1-4',
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: true,
+            quickUnlockReady: false,
+          }),
+          GetVaultSummary: async () => ({
+            groups: [],
+            hosts: [],
+            identities: [],
+            keys: [],
+            forwards: [],
+            snippets: [],
+            snippetChains: [],
+          }),
+          ListSessionLogs: async () => [
+            {
+              id: 'log-perf-1',
+              sessionId: 'serial-live-1',
+              hostId: '',
+              hostLabel: 'Dump Target',
+              startedAt: '2026-12-27 20:00:00 UTC',
+              filePath: '/tmp/dump.log',
+              byteCount: 64,
+              lineCount: 2,
+              active: true,
+            },
+          ],
+          ReadSessionLog: readSessionLogMock,
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Intel & Keys/i }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /Session Logs & Recordings/i }));
+
+      const logsDialog = await screen.findByRole('dialog', { name: 'Session Logs & Recordings' });
+      expect(await within(logsDialog).findByText(/boot ok/)).toBeInTheDocument();
+      expect(readSessionLogMock).toHaveBeenCalledTimes(1);
+
+      const onData = runtimeListeners.get('terminal:data');
+      expect(onData).toBeDefined();
+      act(() => {
+        for (let i = 0; i < 25; i += 1) {
+          onData?.({ sessionId: 'ssh-1', data: `ssh-chunk-${i}\r\n` });
+          onData?.({ sessionId: 'serial-live-1', data: `serial-chunk-${i}\r\n` });
+        }
+      });
+
+      await waitFor(() => {
+        expect(readSessionLogMock).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      (window as unknown as { runtime?: unknown }).runtime = prevRuntime;
+      (window as unknown as { go?: unknown }).go = prevGo;
+    }
+  });
 });

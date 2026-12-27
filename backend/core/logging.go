@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,10 +56,21 @@ type terminalLineBuffer struct {
 type activeSessionLogger struct {
 	record         SessionLogRecord
 	file           *os.File
+	writer         *bufio.Writer
 	lineBuf        terminalLineBuffer
 	echoSuppressed bool
 	secrets        []string
 	nowFunc        func() time.Time
+}
+
+func lineEndsWithColon(chars []rune) bool {
+	for i := len(chars) - 1; i >= 0; i-- {
+		if chars[i] == ' ' || chars[i] == '\t' {
+			continue
+		}
+		return chars[i] == ':'
+	}
+	return false
 }
 
 func (l *activeSessionLogger) writeLine(line string, nowTs string) {
@@ -67,7 +79,7 @@ func (l *activeSessionLogger) writeLine(line string, nowTs string) {
 		return
 	}
 	formatted := fmt.Sprintf("[%s] %s\n", nowTs, line)
-	n, _ := l.file.WriteString(formatted)
+	n, _ := l.writer.WriteString(formatted)
 	l.record.ByteCount += int64(n)
 	l.record.LineCount++
 }
@@ -245,6 +257,7 @@ func (l *activeSessionLogger) feedChunk(chunk string) {
 			if l.echoSuppressed {
 				continue
 			}
+			wroteInsideLine := l.lineBuf.col < len(l.lineBuf.chars)
 			for len(l.lineBuf.chars) < l.lineBuf.col {
 				l.lineBuf.chars = append(l.lineBuf.chars, ' ')
 			}
@@ -255,12 +268,18 @@ func (l *activeSessionLogger) feedChunk(chunk string) {
 			}
 			l.lineBuf.col++
 
-			currText := string(l.lineBuf.chars)
-			if IsPasswordPromptLine(currText) {
-				l.writeLine(strings.TrimSpace(currText)+" [PASSWORD ECHO SUPPRESSED]", nowTs)
-				l.echoSuppressed = true
-				l.lineBuf.chars = l.lineBuf.chars[:0]
-				l.lineBuf.col = 0
+			if r == ':' || (wroteInsideLine && lineEndsWithColon(l.lineBuf.chars)) {
+				tail := l.lineBuf.chars
+				if len(tail) > 512 {
+					tail = tail[len(tail)-512:]
+				}
+				if passwordPromptRegex.MatchString(strings.TrimSpace(string(tail))) {
+					currText := strings.TrimSpace(string(l.lineBuf.chars))
+					l.writeLine(currText+" [PASSWORD ECHO SUPPRESSED]", nowTs)
+					l.echoSuppressed = true
+					l.lineBuf.chars = l.lineBuf.chars[:0]
+					l.lineBuf.col = 0
+				}
 			}
 		}
 	}
@@ -354,14 +373,17 @@ func (m *SessionLogManager) StartSession(sessionID, hostID, hostLabel string) (S
 		Active:    true,
 	}
 
+	bw := bufio.NewWriterSize(f, 32*1024)
 	header := fmt.Sprintf("[%s] --- Session Log Started: %s (Session: %s) ---\n", now.Format("2006-01-02 15:04:05.000"), hostLabel, sessionID)
-	n, _ := f.WriteString(header)
+	n, _ := bw.WriteString(header)
+	_ = bw.Flush()
 	rec.ByteCount += int64(n)
 	rec.LineCount++
 
 	logger := &activeSessionLogger{
 		record:  rec,
 		file:    f,
+		writer:  bw,
 		nowFunc: m.nowFunc,
 	}
 	m.activeBySID[sessionID] = logger
@@ -444,6 +466,9 @@ func (m *SessionLogManager) WriteOutput(sessionID, chunk string) {
 	}
 
 	logger.feedChunk(chunk)
+	if logger.writer != nil {
+		_ = logger.writer.Flush()
+	}
 	m.recordsByID[logger.record.ID] = logger.record
 }
 
@@ -469,9 +494,17 @@ func (m *SessionLogManager) StopSession(sessionID string) (SessionLogStatus, err
 	}
 
 	footer := fmt.Sprintf("[%s] --- Session Log Ended ---\n", nowTs)
-	n, _ := logger.file.WriteString(footer)
-	logger.record.ByteCount += int64(n)
-	logger.record.LineCount++
+	if logger.writer != nil {
+		n, _ := logger.writer.WriteString(footer)
+		logger.record.ByteCount += int64(n)
+		logger.record.LineCount++
+		_ = logger.writer.Flush()
+		logger.writer = nil
+	} else if logger.file != nil {
+		n, _ := logger.file.WriteString(footer)
+		logger.record.ByteCount += int64(n)
+		logger.record.LineCount++
+	}
 
 	_ = logger.file.Close()
 	logger.file = nil
@@ -531,6 +564,11 @@ func (m *SessionLogManager) ListRecords() []SessionLogRecord {
 func (m *SessionLogManager) ReadLog(logID string) (string, error) {
 	m.mu.Lock()
 	rec, ok := m.recordsByID[logID]
+	if ok {
+		if logger, active := m.activeBySID[rec.SessionID]; active && logger.record.ID == logID && logger.writer != nil {
+			_ = logger.writer.Flush()
+		}
+	}
 	m.mu.Unlock()
 	if !ok {
 		return "", fmt.Errorf("session log not found: %s", logID)
@@ -551,6 +589,10 @@ func (m *SessionLogManager) DeleteLog(logID string) error {
 		return fmt.Errorf("session log not found: %s", logID)
 	}
 	if logger, active := m.activeBySID[rec.SessionID]; active && logger.record.ID == logID {
+		if logger.writer != nil {
+			_ = logger.writer.Flush()
+			logger.writer = nil
+		}
 		if logger.file != nil {
 			_ = logger.file.Close()
 			logger.file = nil

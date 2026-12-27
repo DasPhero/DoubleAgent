@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -122,6 +123,81 @@ func TestSessionLogManager_CarriageReturnAndLineEditing(t *testing.T) {
 	// Verify there is no concatenated mess like "0% [Working]0% [Waiting for headers]"
 	if strings.Contains(content, "0% [Working]0%") {
 		t.Fatalf("expected progress bar overwrites to avoid concatenation, got:\n%s", content)
+	}
+}
+
+func TestSessionLogManager_LargeDumpPerformanceAndPasswordRedaction_F21(t *testing.T) {
+	tmpDir := t.TempDir()
+	mgr := NewSessionLogManager(tmpDir)
+
+	status, err := mgr.StartSession("sess-dump", "host-dump", "Serial Dump")
+	if err != nil {
+		t.Fatalf("StartSession failed: %v", err)
+	}
+
+	var b strings.Builder
+	b.Grow(1300000)
+	for i := 0; i < 12300; i++ {
+		if i == 2500 {
+			// Embedded sudo prompt with echoed secret
+			b.WriteString("[sudo] password for ops: ")
+			b.WriteString("LeakMeNot!\r\n")
+		} else if i == 6000 {
+			// Cursor-overwritten prompt ending in colon
+			b.WriteString("passw_rd: \rpassword: ")
+			b.WriteString("EditedPromptSecret!\r\n")
+		} else if i == 9000 {
+			// >600-char line ending with password prompt
+			b.WriteString(strings.Repeat("x", 600))
+			b.WriteString(" Enter password: ")
+			b.WriteString("LongLineSecret!\r\n")
+		} else if i == 4000 {
+			// >1 KB single line with colons (must not trigger false positive or quadratic slowdown)
+			b.WriteString(strings.Repeat("01234567:89abcdef:", 64))
+			b.WriteString("\r\n")
+		} else {
+			fmt.Fprintf(&b, "\x1b[36m%08x:\x1b[0m 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e 4f 50  |ABCDEFGHIJKLMNOP| line=%05d\r\n", i*16, i)
+		}
+	}
+
+	payload := b.String()
+	const chunkSize = 1024
+	for offset := 0; offset < len(payload); offset += chunkSize {
+		end := offset + chunkSize
+		if end > len(payload) {
+			end = len(payload)
+		}
+		mgr.WriteOutput("sess-dump", payload[offset:end])
+	}
+
+	// ReadLog before StopSession must already see flushed lines.
+	liveContent, err := mgr.ReadLog(status.LogID)
+	if err != nil {
+		t.Fatalf("live ReadLog failed: %v", err)
+	}
+	if !strings.Contains(liveContent, "line=00000") || !strings.Contains(liveContent, "line=12299") {
+		t.Fatalf("expected flushed dump lines in live ReadLog (got %d bytes)", len(liveContent))
+	}
+
+	if _, err := mgr.StopSession("sess-dump"); err != nil {
+		t.Fatalf("StopSession failed: %v", err)
+	}
+
+	content, err := mgr.ReadLog(status.LogID)
+	if err != nil {
+		t.Fatalf("ReadLog failed: %v", err)
+	}
+
+	if !strings.Contains(content, "line=00000") || !strings.Contains(content, "line=12299") {
+		t.Fatalf("expected start and end dump lines in log")
+	}
+	if got := strings.Count(content, "[PASSWORD ECHO SUPPRESSED]"); got != 3 {
+		t.Fatalf("expected 3 password prompt suppression markers, got %d", got)
+	}
+	for _, secret := range []string{"LeakMeNot!", "EditedPromptSecret!", "LongLineSecret!"} {
+		if strings.Contains(content, secret) {
+			t.Fatalf("SECURITY VIOLATION: secret %q leaked into session log", secret)
+		}
 	}
 }
 
