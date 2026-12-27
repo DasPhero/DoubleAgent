@@ -111,6 +111,102 @@ func ValidateSerialConfig(cfg SerialConfig) error {
 	default:
 		return fmt.Errorf("invalid flow control setting %q", cfg.FlowControl)
 	}
+	if err := ValidateSerialLineEnding(cfg.LineEnding); err != nil {
+		return err
+	}
 	return nil
+}
+
+// NormalizeSerialLineEnding normalizes serial line-ending settings (defaulting empty to "crlf").
+func NormalizeSerialLineEnding(lineEnding string) string {
+	le := strings.ToLower(strings.TrimSpace(lineEnding))
+	if le == "" {
+		return "crlf"
+	}
+	return le
+}
+
+// ValidateSerialLineEnding accepts "", "crlf", "lf", "cr", or "none" (case-insensitive).
+func ValidateSerialLineEnding(lineEnding string) error {
+	switch NormalizeSerialLineEnding(lineEnding) {
+	case "crlf", "lf", "cr", "none":
+		return nil
+	default:
+		return fmt.Errorf("invalid line ending %q (expected crlf, lf, cr, or none)", lineEnding)
+	}
+}
+
+// TranslateSerialLineEndings rewrites logical newlines (\r\n, \r, or \n) to the configured
+// serial wire ending without doubling existing \r\n pairs (F-23).
+func TranslateSerialLineEndings(data, lineEnding string) string {
+	var target string
+	switch NormalizeSerialLineEnding(lineEnding) {
+	case "lf":
+		target = "\n"
+	case "cr":
+		target = "\r"
+	case "none":
+		return data
+	default:
+		target = "\r\n"
+	}
+	if !strings.ContainsAny(data, "\r\n") {
+		return data
+	}
+	var b strings.Builder
+	b.Grow(len(data) + 4)
+	for i := 0; i < len(data); i++ {
+		switch data[i] {
+		case '\r':
+			if i+1 < len(data) && data[i+1] == '\n' {
+				i++
+			}
+			b.WriteString(target)
+		case '\n':
+			b.WriteString(target)
+		default:
+			b.WriteByte(data[i])
+		}
+	}
+	return b.String()
+}
+
+// FormatSerialLocalEcho prepares user input for local xterm.js display when LocalEcho is enabled (F-23).
+// Newlines render as \r\n, DEL/BS as "\b \b", Ctrl+C as "^C\r\n", and ANSI CSI/SS3 escape sequences are skipped.
+func FormatSerialLocalEcho(data string) string {
+	var b strings.Builder
+	b.Grow(len(data) + 4)
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		switch c {
+		case '\r':
+			if i+1 < len(data) && data[i+1] == '\n' {
+				i++
+			}
+			b.WriteString("\r\n")
+		case '\n':
+			b.WriteString("\r\n")
+		case 0x7f, '\b':
+			b.WriteString("\b \b")
+		case 0x03:
+			b.WriteString("^C\r\n")
+		case 0x1b:
+			if i+1 < len(data) && data[i+1] == '[' {
+				i += 2
+				for i < len(data) && !(data[i] >= 0x40 && data[i] <= 0x7e) {
+					i++
+				}
+			} else if i+1 < len(data) && data[i+1] == 'O' {
+				if i+2 < len(data) {
+					i += 2
+				} else {
+					i++
+				}
+			}
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 

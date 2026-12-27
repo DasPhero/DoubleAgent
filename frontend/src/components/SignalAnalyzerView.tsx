@@ -14,6 +14,11 @@ export interface PinTransition {
   timeMs: number;
 }
 
+export interface SignalFeedChunk {
+  seq: number;
+  data: string;
+}
+
 export interface SignalAnalyzerProps {
   sessionId?: string;
   mode?: 'uart' | 'pulse' | 'logic';
@@ -22,7 +27,11 @@ export interface SignalAnalyzerProps {
   dtr?: boolean;
   rts?: boolean;
   rxDataFeed?: string;
+  rxDataSeq?: number;
+  rxFeedChunks?: SignalFeedChunk[];
   txDataFeed?: string;
+  txDataSeq?: number;
+  txFeedChunks?: SignalFeedChunk[];
   pulseCapture?: SignalCapture | null;
   compareCapture?: SignalCapture | null;
   logicCapture?: LogicCaptureResult | null;
@@ -52,7 +61,11 @@ export function SignalAnalyzerView({
   dtr = true,
   rts = true,
   rxDataFeed,
+  rxDataSeq,
+  rxFeedChunks,
   txDataFeed,
+  txDataSeq,
+  txFeedChunks,
   pulseCapture,
   compareCapture,
   logicCapture,
@@ -89,7 +102,15 @@ export function SignalAnalyzerView({
     rts: true,
   });
 
-  const [packetCount, setPacketCount] = useState<number>(0);
+  const [packetStats, setPacketStats] = useState<{ total: number; rx: number; tx: number }>({
+    total: 0,
+    rx: 0,
+    tx: 0,
+  });
+  const baudRateRef = useRef<number>(baudRate);
+  baudRateRef.current = baudRate;
+  const lastRxSeqRef = useRef<number>(0);
+  const lastTxSeqRef = useRef<number>(0);
   const [interactionMode, setInteractionMode] = useState<'pan' | 'select'>('select');
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const dragStartXRef = useRef<number>(0);
@@ -148,39 +169,81 @@ export function SignalAnalyzerView({
     }
   }, [mode, pulseCapture?.id, logicCapture?.id, logicCapture?.samples.length]);
 
-  // Ingest incoming RX data feed (UART mode)
-  useEffect(() => {
-    if (mode !== 'uart' || !rxDataFeed) return;
+  const appendUartBytes = useCallback((channel: 'rx' | 'tx', chunk: string) => {
+    if (!chunk) return;
     const now = Date.now() - startTimeRef.current;
     const newBytes: DecodedByte[] = [];
-    const bitPeriodMs = (1000 / (baudRate || 115200)) * 10;
-    for (let i = 0; i < rxDataFeed.length; i++) {
+    const bitPeriodMs = (1000 / (baudRateRef.current || 115200)) * 10;
+    for (let i = 0; i < chunk.length; i++) {
       newBytes.push({
-        byte: rxDataFeed.charCodeAt(i),
+        byte: chunk.charCodeAt(i) & 0xff,
         timeMs: now + i * bitPeriodMs,
-        channel: 'rx',
+        channel,
       });
     }
     bytesRef.current = [...bytesRef.current, ...newBytes].slice(-MAX_PACKETS);
-    setPacketCount(bytesRef.current.length);
-  }, [mode, rxDataFeed, baudRate]);
+    let rx = 0;
+    let tx = 0;
+    for (const entry of bytesRef.current) {
+      if (entry.channel === 'rx') rx++;
+      else tx++;
+    }
+    setPacketStats({ total: bytesRef.current.length, rx, tx });
+  }, []);
 
-  // Ingest incoming TX data feed (UART mode)
+  // Ingest incoming RX chunks (monotonic sequence avoids drops and duplicates)
   useEffect(() => {
-    if (mode !== 'uart' || !txDataFeed) return;
-    const now = Date.now() - startTimeRef.current;
-    const newBytes: DecodedByte[] = [];
-    const bitPeriodMs = (1000 / (baudRate || 115200)) * 10;
-    for (let i = 0; i < txDataFeed.length; i++) {
-      newBytes.push({
-        byte: txDataFeed.charCodeAt(i),
-        timeMs: now + i * bitPeriodMs,
-        channel: 'tx',
-      });
+    if (mode !== 'uart' || !rxFeedChunks || rxFeedChunks.length === 0) return;
+    let combined = '';
+    let maxSeq = lastRxSeqRef.current;
+    for (const item of rxFeedChunks) {
+      if (item.seq > maxSeq) {
+        combined += item.data;
+        maxSeq = item.seq;
+      }
     }
-    bytesRef.current = [...bytesRef.current, ...newBytes].slice(-MAX_PACKETS);
-    setPacketCount(bytesRef.current.length);
-  }, [mode, txDataFeed, baudRate]);
+    if (maxSeq > lastRxSeqRef.current) {
+      lastRxSeqRef.current = maxSeq;
+      appendUartBytes('rx', combined);
+    }
+  }, [mode, rxFeedChunks, appendUartBytes]);
+
+  // Legacy RX string (+ optional seq) fallback
+  useEffect(() => {
+    if (mode !== 'uart' || rxFeedChunks !== undefined || !rxDataFeed) return;
+    if (rxDataSeq !== undefined) {
+      if (rxDataSeq <= lastRxSeqRef.current) return;
+      lastRxSeqRef.current = rxDataSeq;
+    }
+    appendUartBytes('rx', rxDataFeed);
+  }, [mode, rxFeedChunks, rxDataFeed, rxDataSeq, appendUartBytes]);
+
+  // Ingest outgoing TX chunks (monotonic sequence avoids drops and duplicates)
+  useEffect(() => {
+    if (mode !== 'uart' || !txFeedChunks || txFeedChunks.length === 0) return;
+    let combined = '';
+    let maxSeq = lastTxSeqRef.current;
+    for (const item of txFeedChunks) {
+      if (item.seq > maxSeq) {
+        combined += item.data;
+        maxSeq = item.seq;
+      }
+    }
+    if (maxSeq > lastTxSeqRef.current) {
+      lastTxSeqRef.current = maxSeq;
+      appendUartBytes('tx', combined);
+    }
+  }, [mode, txFeedChunks, appendUartBytes]);
+
+  // Legacy TX string (+ optional seq) fallback
+  useEffect(() => {
+    if (mode !== 'uart' || txFeedChunks !== undefined || !txDataFeed) return;
+    if (txDataSeq !== undefined) {
+      if (txDataSeq <= lastTxSeqRef.current) return;
+      lastTxSeqRef.current = txDataSeq;
+    }
+    appendUartBytes('tx', txDataFeed);
+  }, [mode, txFeedChunks, txDataFeed, txDataSeq, appendUartBytes]);
 
   useEffect(() => {
     if (mode !== 'uart') return;
@@ -971,7 +1034,9 @@ export function SignalAnalyzerView({
               <span className="analyzer-port-info">
                 {port} @ {baudRate} baud ({bitPeriodMicroSec} us/bit)
               </span>
-              <span className="analyzer-stats">Captured: {packetCount} pkts</span>
+              <span className="analyzer-stats">
+                Captured: {packetStats.total} pkts (RX {packetStats.rx} / TX {packetStats.tx})
+              </span>
             </>
           )}
         </div>
@@ -1107,7 +1172,7 @@ export function SignalAnalyzerView({
               className="analyzer-btn"
               onClick={() => {
                 bytesRef.current = [];
-                setPacketCount(0);
+                setPacketStats({ total: 0, rx: 0, tx: 0 });
                 startTimeRef.current = Date.now();
               }}
               title="Clear capture buffer"

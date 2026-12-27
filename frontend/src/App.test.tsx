@@ -4135,4 +4135,131 @@ describe('M0 & M1-1 Application Shell, Dark-Red Locked vs Teal Unlocked Theme, a
       delete (window as unknown as { go?: unknown }).go;
     }
   });
+
+  it('toggles live Serial ECHO and LineEnding options, excludes localEcho from RX analyzer, and reports SetSerialSessionOptions errors (F-23)', async () => {
+    const runtimeListeners = new Map<string, (payload: unknown) => void>();
+    const setSerialOptsMock = vi.fn().mockResolvedValue(undefined);
+    const writeTerminalMock = vi.fn().mockRejectedValue(new Error('port write failed'));
+
+    const prevRuntime = (window as unknown as { runtime?: unknown }).runtime;
+    const prevGo = (window as unknown as { go?: unknown }).go;
+
+    (window as unknown as { runtime?: unknown }).runtime = {
+      EventsOn: (ev: string, cb: (data: unknown) => void) => {
+        runtimeListeners.set(ev, cb);
+        return () => {
+          runtimeListeners.delete(ev);
+        };
+      },
+    };
+    (window as unknown as { go?: unknown }).go = {
+      main: {
+        App: {
+          HealthCheck: async () => ({
+            name: 'DoubleAgent',
+            version: '0.1.0',
+            milestone: 'M1-4',
+            vaultLocked: false,
+            vaultInitialized: true,
+            passwordless: true,
+            quickUnlockReady: false,
+          }),
+          GetVaultSummary: async () => ({
+            groups: [],
+            hosts: [],
+            identities: [],
+            keys: [],
+            forwards: [],
+            snippets: [],
+            snippetChains: [],
+          }),
+          ListSerialPorts: async () => [
+            {
+              port: 'COM4',
+              description: 'USB UART',
+              deviceType: 'USB-UART Adapter',
+              isUsb: true,
+              isConnected: true,
+            },
+          ],
+          ConnectSerial: async () => 'serial-live-1',
+          SetSerialSessionOptions: setSerialOptsMock,
+          WriteTerminal: writeTerminalMock,
+          ResizeTerminal: async () => {},
+          DisconnectSession: async () => {},
+        },
+      },
+    };
+
+    try {
+      render(<App initialLocked={false} />);
+
+      // Open Serial Modal, enable Local Echo, connect
+      const toolsBtn = screen.getByRole('button', { name: /Terminals/i });
+      fireEvent.mouseEnter(toolsBtn);
+      fireEvent.click(screen.getByRole('menuitem', { name: /Hardware Bus & UART Logic/i }));
+      await waitFor(() => {
+        expect(screen.getByRole('dialog', { name: 'Serial Connection' })).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Advanced Parameters/i }));
+      fireEvent.click(screen.getByLabelText('Local Echo'));
+      fireEvent.click(screen.getByRole('button', { name: /Connect Serial/i }));
+
+      const echoBtn = await screen.findByRole('button', {
+        name: 'Toggle Local Echo for Serial (COM4 @ 115200)',
+      });
+      const leBtn = screen.getByRole('button', {
+        name: 'Line Ending for Serial (COM4 @ 115200)',
+      });
+      expect(echoBtn).toHaveClass('active');
+      expect(leBtn).toHaveTextContent('CRLF');
+
+      // Toggle ECHO off and cycle line ending CRLF -> LF -> CR -> CRLF
+      fireEvent.click(echoBtn);
+      await waitFor(() => {
+        expect(setSerialOptsMock).toHaveBeenCalledWith('serial-live-1', false, 'crlf');
+        expect(echoBtn).not.toHaveClass('active');
+      });
+
+      fireEvent.click(leBtn);
+      await waitFor(() => {
+        expect(setSerialOptsMock).toHaveBeenCalledWith('serial-live-1', false, 'lf');
+        expect(leBtn).toHaveTextContent('LF');
+      });
+      fireEvent.click(leBtn);
+      await waitFor(() => {
+        expect(setSerialOptsMock).toHaveBeenCalledWith('serial-live-1', false, 'cr');
+        expect(leBtn).toHaveTextContent('CR');
+      });
+
+      // Open Signal Analyzer and verify localEcho events do NOT inflate RX count
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Toggle Signal Analyzer for Serial (COM4 @ 115200)' })
+      );
+      expect(screen.getByText('Captured: 0 pkts (RX 0 / TX 0)')).toBeInTheDocument();
+
+      const onData = runtimeListeners.get('terminal:data');
+      expect(onData).toBeDefined();
+      act(() => {
+        onData?.({ sessionId: 'serial-live-1', data: 'AT\r\n', localEcho: true });
+      });
+      expect(screen.getByText('Captured: 0 pkts (RX 0 / TX 0)')).toBeInTheDocument();
+
+      act(() => {
+        onData?.({ sessionId: 'serial-live-1', data: 'OK', localEcho: false });
+      });
+      expect(screen.getByText('Captured: 2 pkts (RX 2 / TX 0)')).toBeInTheDocument();
+
+      // Trigger SetSerialSessionOptions failure and confirm status bar reports the error instead of swallowing it.
+      setSerialOptsMock.mockRejectedValueOnce(new Error('port write failed'));
+      fireEvent.click(echoBtn);
+      await waitFor(() => {
+        expect(screen.getByText(/Failed to update local echo: port write failed/i)).toBeInTheDocument();
+      });
+      expect(echoBtn).not.toHaveClass('active');
+    } finally {
+      (window as unknown as { runtime?: unknown }).runtime = prevRuntime;
+      (window as unknown as { go?: unknown }).go = prevGo;
+    }
+  });
 });

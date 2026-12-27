@@ -49,6 +49,7 @@ type ConnectRequest struct {
 type TerminalDataEvent struct {
 	SessionID string `json:"sessionId"`
 	Data      string `json:"data"`
+	LocalEcho bool   `json:"localEcho,omitempty"`
 }
 
 // TerminalExitEvent is emitted when an SSH shell session closes or disconnects.

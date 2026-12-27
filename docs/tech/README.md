@@ -53,6 +53,7 @@ DoubleAgent is structured as a Wails v2 application (see [ADR-0008](../adr/ADR-0
 - `App.OpenLocalTerminal(shellType string, initialDir string, size core.TerminalSize) (string, error)`
 - `App.OpenSerialTerminal(portName string, baudRate int, dataBits int, stopBits int, parity string, size core.TerminalSize) (string, error)`
 - `App.ListSerialPorts() ([]core.SerialPortInfo, error)`
+- `App.SetSerialSessionOptions(sessionID string, localEcho bool, lineEnding string) error`
 - `App.DetectSerialPort() (*core.SerialPortInfo, error)`
 - `App.DuplicateSession(sessionID string, size core.TerminalSize) (string, error)`
 - `App.InjectSessionPassword(sessionID string) error`

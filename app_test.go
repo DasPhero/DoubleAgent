@@ -18,6 +18,7 @@ import (
 
 	"doubleagent/backend/core"
 	"doubleagent/backend/data"
+	"doubleagent/backend/serial"
 	"doubleagent/backend/vault"
 	"doubleagent/backend/winrm"
 )
@@ -4081,3 +4082,130 @@ func TestApp_ChainSudoPasswordHelper_F16(t *testing.T) {
 type nopWriteCloser struct{ *bytes.Buffer }
 
 func (nopWriteCloser) Close() error { return nil }
+
+type mockSerialPort struct {
+	mu        sync.Mutex
+	id        string
+	cfg       core.SerialConfig
+	written   bytes.Buffer
+	failWrite bool
+}
+
+func (m *mockSerialPort) Read(_ []byte) (int, error)     { return 0, io.EOF }
+func (m *mockSerialPort) Write(b []byte) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failWrite {
+		return 0, errors.New("usb device disconnected")
+	}
+	return m.written.Write(b)
+}
+func (m *mockSerialPort) Close() error              { return nil }
+func (m *mockSerialPort) ID() string                { return m.id }
+func (m *mockSerialPort) Config() core.SerialConfig { return m.cfg }
+func (m *mockSerialPort) SetDTR(_ bool) error       { return nil }
+func (m *mockSerialPort) SetRTS(_ bool) error       { return nil }
+func (m *mockSerialPort) SendBreak() error          { return nil }
+
+var _ serial.Port = (*mockSerialPort)(nil)
+
+func TestApp_SerialWriteLineEndingLocalEchoAndLiveOptions_F23(t *testing.T) {
+	var emitted []core.TerminalDataEvent
+	app := NewApp()
+	app.ctx = context.Background()
+	app.emit = func(_ context.Context, eventName string, optionalData ...interface{}) {
+		if eventName == "terminal:data" && len(optionalData) > 0 {
+			if ev, ok := optionalData[0].(core.TerminalDataEvent); ok {
+				emitted = append(emitted, ev)
+			}
+		}
+	}
+
+	sid := "serial-test-1"
+	mp := &mockSerialPort{
+		id: sid,
+		cfg: core.SerialConfig{
+			Port:       "COM4",
+			BaudRate:   115200,
+			DataBits:   8,
+			LineEnding: "crlf",
+			LocalEcho:  true,
+		},
+	}
+	app.mu.Lock()
+	app.serialSessions[sid] = mp
+	app.mu.Unlock()
+
+	// 1. Default crlf translates bare \r to \r\n without doubling pasted \r\n, and emits LocalEcho=true.
+	if err := app.WriteTerminal(sid, "AT\r"); err != nil {
+		t.Fatalf("WriteTerminal cr: %v", err)
+	}
+	if err := app.WriteTerminal(sid, "ATI\r\n"); err != nil {
+		t.Fatalf("WriteTerminal crlf paste: %v", err)
+	}
+	if err := app.WriteTerminal(sid, "x\x7f"); err != nil {
+		t.Fatalf("WriteTerminal backspace: %v", err)
+	}
+	if got := mp.written.String(); got != "AT\r\nATI\r\nx\x7f" {
+		t.Fatalf("unexpected wire bytes: %q", got)
+	}
+	if len(emitted) != 3 {
+		t.Fatalf("expected 3 local echo events, got %d: %+v", len(emitted), emitted)
+	}
+	if !emitted[0].LocalEcho || emitted[0].Data != "AT\r\n" {
+		t.Fatalf("unexpected echo[0]: %+v", emitted[0])
+	}
+	if !emitted[1].LocalEcho || emitted[1].Data != "ATI\r\n" {
+		t.Fatalf("unexpected echo[1]: %+v", emitted[1])
+	}
+	if !emitted[2].LocalEcho || emitted[2].Data != "x\b \b" {
+		t.Fatalf("unexpected echo[2]: %+v", emitted[2])
+	}
+
+	// 2. Write error must return error and must NOT emit local echo.
+	mp.failWrite = true
+	if err := app.WriteTerminal(sid, "fail\r"); err == nil {
+		t.Fatal("expected WriteTerminal to return error on port write failure")
+	}
+	if len(emitted) != 3 {
+		t.Fatalf("expected no echo event on failed write, got %d", len(emitted))
+	}
+	mp.failWrite = false
+
+	// 3. Live option updates via SetSerialSessionOptions.
+	if err := app.SetSerialSessionOptions(sid, false, "lf"); err != nil {
+		t.Fatalf("SetSerialSessionOptions lf: %v", err)
+	}
+	mp.written.Reset()
+	if err := app.WriteTerminal(sid, "AT\r"); err != nil {
+		t.Fatalf("WriteTerminal lf: %v", err)
+	}
+	if got := mp.written.String(); got != "AT\n" {
+		t.Fatalf("expected LF wire ending, got %q", got)
+	}
+	if len(emitted) != 3 {
+		t.Fatalf("expected no echo when LocalEcho=false, got %d", len(emitted))
+	}
+
+	if err := app.SetSerialSessionOptions(sid, true, "cr"); err != nil {
+		t.Fatalf("SetSerialSessionOptions cr: %v", err)
+	}
+	mp.written.Reset()
+	if err := app.WriteTerminal(sid, "HELP\r\n"); err != nil {
+		t.Fatalf("WriteTerminal cr: %v", err)
+	}
+	if got := mp.written.String(); got != "HELP\r" {
+		t.Fatalf("expected CR wire ending, got %q", got)
+	}
+	if len(emitted) != 4 || !emitted[3].LocalEcho || emitted[3].Data != "HELP\r\n" {
+		t.Fatalf("expected echoed HELP\\r\\n on screen even for CR wire ending, got %+v", emitted)
+	}
+
+	// Invalid line ending & unknown session rejected.
+	if err := app.SetSerialSessionOptions(sid, false, "invalid"); err == nil {
+		t.Fatal("expected invalid line ending to fail")
+	}
+	if err := app.SetSerialSessionOptions("serial-missing", false, "lf"); !errors.Is(err, core.ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound for missing session, got %v", err)
+	}
+}

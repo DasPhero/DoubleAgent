@@ -767,6 +767,8 @@ export function SetSerialDTR(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetSerialRTS(arg1:string,arg2:boolean):Promise<void>;
 
+export function SetSerialSessionOptions(arg1:string,arg2:boolean,arg3:string):Promise<void>;
+
 export function SetSnippetChainsPath(arg1:string):Promise<core.SnippetChainsFileConfig>;
 
 export function SetSnippetsPath(arg1:string):Promise<core.SnippetsFileConfig>;

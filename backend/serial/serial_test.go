@@ -217,3 +217,54 @@ func TestSerial_AssembleWindowsPortsExcludesOfflineHistory_F23_F50(t *testing.T)
 	}
 }
 
+func TestSerial_LineEndingTranslationAndLocalEcho_F23(t *testing.T) {
+	// Line ending translation (including paste cases without doubling \r\n)
+	cases := []struct {
+		name string
+		in   string
+		le   string
+		want string
+	}{
+		{"crlf single CR", "AT\r", "crlf", "AT\r\n"},
+		{"default empty uses crlf", "AT\r", "", "AT\r\n"},
+		{"crlf unix paste", "AT\nATI\n", "crlf", "AT\r\nATI\r\n"},
+		{"crlf windows paste no double", "AT\r\nATI\r\n", "crlf", "AT\r\nATI\r\n"},
+		{"crlf double blank line", "a\r\n\r\nb", "crlf", "a\r\n\r\nb"},
+		{"lf mixed paste", "a\r\nb\nc\r", "lf", "a\nb\nc\n"},
+		{"cr mixed paste", "a\r\nb\nc\r", "cr", "a\rb\rc\r"},
+		{"none keeps verbatim", "a\r\nb\nc\r", "none", "a\r\nb\nc\r"},
+		{"control and ansi unchanged", "\x1b[A\x03test", "crlf", "\x1b[A\x03test"},
+	}
+	for _, tc := range cases {
+		if got := core.TranslateSerialLineEndings(tc.in, tc.le); got != tc.want {
+			t.Errorf("%s: TranslateSerialLineEndings(%q, %q) = %q, want %q", tc.name, tc.in, tc.le, got, tc.want)
+		}
+	}
+
+	// Local echo formatting
+	echoCases := []struct {
+		in   string
+		want string
+	}{
+		{"AT\r", "AT\r\n"},
+		{"AT\n", "AT\r\n"},
+		{"AT\r\nATI\r\n", "AT\r\nATI\r\n"},
+		{"a\x7f\b", "a\b \b\b \b"},
+		{"\x03", "^C\r\n"},
+		{"a\x1b[Ab\x1bOPc", "abc"},
+		{"hällo\r", "hällo\r\n"},
+	}
+	for _, tc := range echoCases {
+		if got := core.FormatSerialLocalEcho(tc.in); got != tc.want {
+			t.Errorf("FormatSerialLocalEcho(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	// Validation rejects invalid LineEnding
+	bad := core.DefaultSerialConfig()
+	bad.LineEnding = "bogus"
+	if err := core.ValidateSerialConfig(bad); err == nil {
+		t.Fatal("expected ValidateSerialConfig to reject invalid line ending")
+	}
+}
+

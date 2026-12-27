@@ -37,7 +37,7 @@ import type {
   SessionWorkingDirInfo,
   TerminalFileDropResult,
 } from './types/remoteDaemon';
-import { SignalAnalyzerView } from './components/SignalAnalyzerView';
+import { SignalAnalyzerView, type SignalFeedChunk } from './components/SignalAnalyzerView';
 import { SftpBrowserView } from './components/SftpBrowserView';
 import { PortForwardingView } from './components/PortForwardingView';
 import { SettingsView, SettingsTabId } from './components/SettingsView';
@@ -770,10 +770,51 @@ function cycleIndexLocal(current: number, length: number, delta: number): number
   return (((current + delta) % length) + length) % length;
 }
 
+function translateSerialLineEndings(data: string, lineEnding: string): string {
+  const le = (lineEnding || 'crlf').trim().toLowerCase();
+  if (le === 'none') return data;
+  const target = le === 'lf' ? '\n' : le === 'cr' ? '\r' : '\r\n';
+  if (!data.includes('\r') && !data.includes('\n')) return data;
+  let out = '';
+  for (let i = 0; i < data.length; i++) {
+    const ch = data[i];
+    if (ch === '\r') {
+      if (i + 1 < data.length && data[i + 1] === '\n') {
+        i += 1;
+      }
+      out += target;
+    } else if (ch === '\n') {
+      out += target;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function appendSignalFeedChunk(
+  prev: SignalFeedChunk[] | undefined,
+  seq: number,
+  data: string
+): SignalFeedChunk[] {
+  const list = prev || [];
+  return list.length >= 256 ? [...list.slice(-255), { seq, data }] : [...list, { seq, data }];
+}
+
+interface SerialSessionUiState {
+  dtr: boolean;
+  rts: boolean;
+  localEcho: boolean;
+  lineEnding: string;
+  port: string;
+  baudRate: number;
+}
+
 interface TerminalDataPayload {
   sessionId: string;
   data: string;
   sessionID?: string;
+  localEcho?: boolean;
 }
 
 interface WailsAppBindings {
@@ -860,6 +901,7 @@ interface WailsAppBindings {
   ConnectSerial?: (cfg: SerialConfig) => Promise<string>;
   SetSerialDTR?: (sessionId: string, state: boolean) => Promise<void>;
   SetSerialRTS?: (sessionId: string, state: boolean) => Promise<void>;
+  SetSerialSessionOptions?: (sessionId: string, localEcho: boolean, lineEnding: string) => Promise<void>;
   SendSerialBreak?: (sessionId: string) => Promise<void>;
   AutoDetectSerial?: (port: string) => Promise<SerialAutoDetectResult>;
   GetDefaultSftpLocalDir?: () => Promise<string>;
@@ -1500,9 +1542,10 @@ export function App({
   const [serialDetecting, setSerialDetecting] = useState<boolean>(false);
   const [serialDetectResult, setSerialDetectResult] = useState<SerialAutoDetectResult | null>(null);
   const [activeSignalAnalyzers, setActiveSignalAnalyzers] = useState<Set<string>>(new Set());
-  const lastRxDataRef = useRef<Map<string, string>>(new Map());
-  const lastTxDataRef = useRef<Map<string, string>>(new Map());
-  const [, setRxDataTicks] = useState<number>(0);
+  const signalFeedSeqRef = useRef<number>(0);
+  const rxFeedMapRef = useRef<Map<string, SignalFeedChunk[]>>(new Map());
+  const txFeedMapRef = useRef<Map<string, SignalFeedChunk[]>>(new Map());
+  const [, setSignalFeedTick] = useState<number>(0);
   const menuCloseTimerRef = useRef<number | null>(null);
 
   const handleMenuEnter = (menu: NavDropdownMenu): void => {
@@ -2046,8 +2089,12 @@ export function App({
     lineEnding: 'crlf',
   });
   const [serialPinStates, setSerialPinStates] = useState<
-    Map<string, { dtr: boolean; rts: boolean }>
+    Map<string, SerialSessionUiState>
   >(new Map());
+  const serialPinStatesRef = useRef<Map<string, SerialSessionUiState>>(serialPinStates);
+  useEffect(() => {
+    serialPinStatesRef.current = serialPinStates;
+  }, [serialPinStates]);
 
   // Global Settings state
   const [globalSettings, setGlobalSettings] = useState<AppGlobalSettings>(() => {
@@ -3498,8 +3545,14 @@ export function App({
       const payload = raw as TerminalDataPayload;
       const sid = payload.sessionId || payload.sessionID || '';
       if (sid) {
-        lastRxDataRef.current.set(sid, payload.data);
-        setRxDataTicks((prev) => prev + 1);
+        if (!payload.localEcho && payload.data.length > 0) {
+          const seq = (signalFeedSeqRef.current += 1);
+          rxFeedMapRef.current.set(
+            sid,
+            appendSignalFeedChunk(rxFeedMapRef.current.get(sid), seq, payload.data)
+          );
+          setSignalFeedTick((prev) => prev + 1);
+        }
         setLiveSessions((prev) => (prev.has(sid) ? prev : new Set(prev).add(sid)));
       }
       const writer = writersRef.current.get(sid);
@@ -3543,6 +3596,14 @@ export function App({
       writersRef.current.delete(exitedId);
       pendingDataBuffers.current.delete(exitedId);
       focusersRef.current.delete(exitedId);
+      rxFeedMapRef.current.delete(exitedId);
+      txFeedMapRef.current.delete(exitedId);
+      setSerialPinStates((prev) => {
+        if (!prev.has(exitedId)) return prev;
+        const next = new Map(prev);
+        next.delete(exitedId);
+        return next;
+      });
       disposeTerminal(exitedId);
       setPaneFontSizes((prev) => {
         const next = new Map(prev);
@@ -6062,7 +6123,27 @@ export function App({
 
   const handleTerminalInput = useCallback(
     (id: string, data: string): void => {
-      lastTxDataRef.current.set(id, data);
+      const reportWriteError = (targetId: string, err: unknown): void => {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatusMessage(`Terminal write failed (${targetId}): ${msg}`);
+        if (targetId.startsWith('serial-')) {
+          writersRef.current.get(targetId)?.(`\r\n[Serial write error: ${msg}]\r\n`);
+        }
+      };
+
+      const recordTx = (targetId: string, raw: string): void => {
+        if (!raw) return;
+        const wireData = targetId.startsWith('serial-')
+          ? translateSerialLineEndings(raw, serialPinStatesRef.current.get(targetId)?.lineEnding ?? 'crlf')
+          : raw;
+        const seq = (signalFeedSeqRef.current += 1);
+        txFeedMapRef.current.set(
+          targetId,
+          appendSignalFeedChunk(txFeedMapRef.current.get(targetId), seq, wireData)
+        );
+        setSignalFeedTick((prev) => prev + 1);
+      };
+
       const api = getWailsBindings();
       if (!api) return;
 
@@ -6070,18 +6151,25 @@ export function App({
       if (broadcastState.enabled && broadcastTargets.includes(id) && broadcastTargets.length > 1) {
         // Multi-execution broadcast across all target sessions
         broadcastTargets.forEach((targetId) => {
-          lastTxDataRef.current.set(targetId, data);
+          recordTx(targetId, data);
         });
         const anyApi = api as unknown as { BroadcastInput?: (sids: string[], d: string) => Promise<void> };
         if (typeof anyApi.BroadcastInput === 'function') {
-          void anyApi.BroadcastInput(broadcastTargets, data);
+          void Promise.resolve(anyApi.BroadcastInput(broadcastTargets, data)).catch((err: unknown) => {
+            reportWriteError(id, err);
+          });
         } else {
           broadcastTargets.forEach((targetId) => {
-            void api.WriteTerminal(targetId, data);
+            void Promise.resolve(api.WriteTerminal(targetId, data)).catch((err: unknown) => {
+              reportWriteError(targetId, err);
+            });
           });
         }
       } else {
-        void api.WriteTerminal(id, data);
+        recordTx(id, data);
+        void Promise.resolve(api.WriteTerminal(id, data)).catch((err: unknown) => {
+          reportWriteError(id, err);
+        });
       }
     },
     [broadcastState.enabled, getBroadcastTargetSessionIds]
@@ -6826,6 +6914,14 @@ export function App({
       return next;
     });
     disposeTerminal(sessionId);
+    rxFeedMapRef.current.delete(sessionId);
+    txFeedMapRef.current.delete(sessionId);
+    setSerialPinStates((prev) => {
+      if (!prev.has(sessionId)) return prev;
+      const next = new Map(prev);
+      next.delete(sessionId);
+      return next;
+    });
     setTabs((prev) => {
       const nextTabs: TabItem[] = [];
       for (const t of prev) {
@@ -7100,21 +7196,40 @@ export function App({
     const title = `Serial (${serialConfig.port} @ ${serialConfig.baudRate})`;
     openSessionTab(sid, title, undefined, '#f59e0b');
     setSerialPinStates((prev) =>
-      new Map(prev).set(sid, { dtr: serialConfig.dtr, rts: serialConfig.rts })
+      new Map(prev).set(sid, {
+        dtr: serialConfig.dtr,
+        rts: serialConfig.rts,
+        localEcho: serialConfig.localEcho,
+        lineEnding: serialConfig.lineEnding || 'crlf',
+        port: serialConfig.port,
+        baudRate: serialConfig.baudRate,
+      })
     );
     setShowSerialModal(false);
     setStatusMessage(`Connected to ${serialConfig.port} at ${serialConfig.baudRate} baud.`);
   };
 
+  const getSerialSessionUiState = (sid: string): SerialSessionUiState =>
+    serialPinStates.get(sid) || {
+      dtr: true,
+      rts: true,
+      localEcho: false,
+      lineEnding: 'crlf',
+      port: serialConfig.port,
+      baudRate: serialConfig.baudRate,
+    };
+
   const handleToggleDTR = async (sid: string): Promise<void> => {
-    const current = serialPinStates.get(sid) || { dtr: true, rts: true };
+    const current = getSerialSessionUiState(sid);
     const nextState = !current.dtr;
     const api = getWailsBindings();
     if (api?.SetSerialDTR) {
       try {
         await api.SetSerialDTR(sid, nextState);
-      } catch {
-        // ignore
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatusMessage(`Failed to toggle DTR: ${msg}`);
+        return;
       }
     }
     setSerialPinStates((prev) =>
@@ -7123,19 +7238,60 @@ export function App({
   };
 
   const handleToggleRTS = async (sid: string): Promise<void> => {
-    const current = serialPinStates.get(sid) || { dtr: true, rts: true };
+    const current = getSerialSessionUiState(sid);
     const nextState = !current.rts;
     const api = getWailsBindings();
     if (api?.SetSerialRTS) {
       try {
         await api.SetSerialRTS(sid, nextState);
-      } catch {
-        // ignore
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatusMessage(`Failed to toggle RTS: ${msg}`);
+        return;
       }
     }
     setSerialPinStates((prev) =>
       new Map(prev).set(sid, { ...current, rts: nextState })
     );
+  };
+
+  const handleToggleSerialEcho = async (sid: string): Promise<void> => {
+    const current = getSerialSessionUiState(sid);
+    const nextEcho = !current.localEcho;
+    const api = getWailsBindings();
+    if (api?.SetSerialSessionOptions) {
+      try {
+        await api.SetSerialSessionOptions(sid, nextEcho, current.lineEnding);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatusMessage(`Failed to update local echo: ${msg}`);
+        return;
+      }
+    }
+    setSerialPinStates((prev) =>
+      new Map(prev).set(sid, { ...current, localEcho: nextEcho })
+    );
+    setStatusMessage(`Serial local echo ${nextEcho ? 'enabled' : 'disabled'}.`);
+  };
+
+  const handleCycleSerialLineEnding = async (sid: string): Promise<void> => {
+    const current = getSerialSessionUiState(sid);
+    const cur = (current.lineEnding || 'crlf').toLowerCase();
+    const nextLE = cur === 'crlf' ? 'lf' : cur === 'lf' ? 'cr' : 'crlf';
+    const api = getWailsBindings();
+    if (api?.SetSerialSessionOptions) {
+      try {
+        await api.SetSerialSessionOptions(sid, current.localEcho, nextLE);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatusMessage(`Failed to update line ending: ${msg}`);
+        return;
+      }
+    }
+    setSerialPinStates((prev) =>
+      new Map(prev).set(sid, { ...current, lineEnding: nextLE })
+    );
+    setStatusMessage(`Serial line ending set to ${nextLE.toUpperCase()}.`);
   };
 
   const handleSendSerialBreak = async (sid: string): Promise<void> => {
@@ -7515,6 +7671,14 @@ export function App({
       const api = getWailsBindings();
       if (api && isTerminalPane) {
         intentionalDisconnectsRef.current.add(targetPane.sessionId);
+        rxFeedMapRef.current.delete(targetPane.sessionId);
+        txFeedMapRef.current.delete(targetPane.sessionId);
+        setSerialPinStates((prev) => {
+          if (!prev.has(targetPane.sessionId)) return prev;
+          const next = new Map(prev);
+          next.delete(targetPane.sessionId);
+          return next;
+        });
         void api.DisconnectSession(targetPane.sessionId);
       }
     }
@@ -7599,6 +7763,14 @@ export function App({
       });
       if (api && isTerminalPane) {
         intentionalDisconnectsRef.current.add(p.sessionId);
+        rxFeedMapRef.current.delete(p.sessionId);
+        txFeedMapRef.current.delete(p.sessionId);
+        setSerialPinStates((prev) => {
+          if (!prev.has(p.sessionId)) return prev;
+          const next = new Map(prev);
+          next.delete(p.sessionId);
+          return next;
+        });
         void api.DisconnectSession(p.sessionId);
       }
     }
@@ -9608,6 +9780,30 @@ export function App({
                   </button>
                   <button
                     type="button"
+                    className={`serial-pin-btn ${(serialPinStates.get(node.sessionId)?.localEcho ?? false) ? 'active' : ''}`}
+                    title="Toggle Local Echo"
+                    aria-label={`Toggle Local Echo for ${node.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleToggleSerialEcho(node.sessionId);
+                    }}
+                  >
+                    ECHO
+                  </button>
+                  <button
+                    type="button"
+                    className="serial-pin-btn active"
+                    title="Cycle Serial Line Ending (CRLF / LF / CR)"
+                    aria-label={`Line Ending for ${node.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleCycleSerialLineEnding(node.sessionId);
+                    }}
+                  >
+                    {(serialPinStates.get(node.sessionId)?.lineEnding || 'crlf').toUpperCase()}
+                  </button>
+                  <button
+                    type="button"
                     className="serial-break-btn"
                     title="Send hardware Break signal"
                     aria-label={`Send Break for ${node.title}`}
@@ -9953,12 +10149,12 @@ export function App({
           {node.sessionId.startsWith('serial-') && activeSignalAnalyzers.has(node.sessionId) && (
             <SignalAnalyzerView
               sessionId={node.sessionId}
-              port={serialConfig.port}
-              baudRate={serialConfig.baudRate}
+              port={serialPinStates.get(node.sessionId)?.port || serialConfig.port}
+              baudRate={serialPinStates.get(node.sessionId)?.baudRate || serialConfig.baudRate}
               dtr={serialPinStates.get(node.sessionId)?.dtr ?? true}
               rts={serialPinStates.get(node.sessionId)?.rts ?? true}
-              rxDataFeed={lastRxDataRef.current.get(node.sessionId)}
-              txDataFeed={lastTxDataRef.current.get(node.sessionId)}
+              rxFeedChunks={rxFeedMapRef.current.get(node.sessionId)}
+              txFeedChunks={txFeedMapRef.current.get(node.sessionId)}
               onClose={() => {
                 setActiveSignalAnalyzers((prev) => {
                   const next = new Set(prev);

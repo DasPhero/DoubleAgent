@@ -42,6 +42,11 @@ import (
 // EventEmitter abstracts Wails runtime event emission so App can be unit-tested without a live WebView.
 type EventEmitter func(ctx context.Context, eventName string, optionalData ...interface{})
 
+type serialSessionOptions struct {
+	localEcho  bool
+	lineEnding string
+}
+
 // App struct represents the minimal Go surface bound to the frontend WebView.
 // Only methods on App that are exported are callable by the frontend.
 type App struct {
@@ -56,6 +61,7 @@ type App struct {
 	activeStreams    map[string]*core.SshShellStreams
 	localSessions    map[string]pty.Session
 	serialSessions   map[string]serial.Port
+	serialOptions    map[string]serialSessionOptions
 	rawTcpSessions   map[string]core.RawTcpSession
 	rawTcpListeners  map[string]core.RawTcpListener
 	sessionHostID     map[string]string
@@ -404,6 +410,7 @@ func NewAppWithDependencies(
 		activeStreams:     make(map[string]*core.SshShellStreams),
 		localSessions:     make(map[string]pty.Session),
 		serialSessions:    make(map[string]serial.Port),
+		serialOptions:     make(map[string]serialSessionOptions),
 		rawTcpSessions:    make(map[string]core.RawTcpSession),
 		rawTcpListeners:   make(map[string]core.RawTcpListener),
 		sessionHostID:     make(map[string]string),
@@ -490,6 +497,7 @@ func (a *App) shutdown(ctx context.Context) {
 		}
 	}
 	a.serialSessions = make(map[string]serial.Port)
+	a.serialOptions = make(map[string]serialSessionOptions)
 	rawSessions := make([]core.RawTcpSession, 0, len(a.rawTcpSessions))
 	for _, r := range a.rawTcpSessions {
 		if r != nil {
@@ -1773,6 +1781,7 @@ func (a *App) AutoDetectSerial(port string) (core.SerialAutoDetectResult, error)
 
 // ConnectSerial opens an interactive serial/UART/RS-232/USB-CDC port console.
 func (a *App) ConnectSerial(cfg core.SerialConfig) (string, error) {
+	cfg.LineEnding = core.NormalizeSerialLineEnding(cfg.LineEnding)
 	port, err := serial.Open(a.ctx, cfg)
 	if err != nil {
 		return "", err
@@ -1781,11 +1790,41 @@ func (a *App) ConnectSerial(cfg core.SerialConfig) (string, error) {
 	sessionID := port.ID()
 	a.mu.Lock()
 	a.serialSessions[sessionID] = port
+	if a.serialOptions == nil {
+		a.serialOptions = make(map[string]serialSessionOptions)
+	}
+	a.serialOptions[sessionID] = serialSessionOptions{
+		localEcho:  cfg.LocalEcho,
+		lineEnding: cfg.LineEnding,
+	}
 	a.registerTerminalSessionMetaLocked(sessionID, "serial", fmt.Sprintf("Serial %s", cfg.Port), "")
 	a.mu.Unlock()
 
 	go a.streamReaderLoop(sessionID, port, true)
 	return sessionID, nil
+}
+
+// SetSerialSessionOptions updates live LocalEcho and LineEnding settings on an active serial session (F-23, F-49).
+func (a *App) SetSerialSessionOptions(sessionID string, localEcho bool, lineEnding string) error {
+	if err := core.ValidateSerialLineEnding(lineEnding); err != nil {
+		return err
+	}
+	normLE := core.NormalizeSerialLineEnding(lineEnding)
+	a.mu.Lock()
+	port, ok := a.serialSessions[sessionID]
+	if !ok || port == nil {
+		a.mu.Unlock()
+		return core.ErrSessionNotFound
+	}
+	if a.serialOptions == nil {
+		a.serialOptions = make(map[string]serialSessionOptions)
+	}
+	a.serialOptions[sessionID] = serialSessionOptions{
+		localEcho:  localEcho,
+		lineEnding: normLE,
+	}
+	a.mu.Unlock()
+	return nil
 }
 
 // SetSerialDTR controls the Data Terminal Ready pin state.
@@ -2037,6 +2076,7 @@ func (a *App) WriteTerminal(sessionID string, data string) error {
 	a.mu.Lock()
 	locSess, isLocal := a.localSessions[sessionID]
 	serPort, isSerial := a.serialSessions[sessionID]
+	serOpts, hasSerOpts := a.serialOptions[sessionID]
 	rawSess, isRawTcp := a.rawTcpSessions[sessionID]
 	winrmSess, isWinrm := a.winrmSessions[sessionID]
 	streams, isSSH := a.activeStreams[sessionID]
@@ -2047,8 +2087,28 @@ func (a *App) WriteTerminal(sessionID string, data string) error {
 		return err
 	}
 	if isSerial && serPort != nil {
-		_, err := serPort.Write([]byte(data))
-		return err
+		if !hasSerOpts {
+			cfg := serPort.Config()
+			serOpts = serialSessionOptions{
+				localEcho:  cfg.LocalEcho,
+				lineEnding: core.NormalizeSerialLineEnding(cfg.LineEnding),
+			}
+		}
+		wireData := core.TranslateSerialLineEndings(data, serOpts.lineEnding)
+		if _, err := serPort.Write([]byte(wireData)); err != nil {
+			return err
+		}
+		if serOpts.localEcho {
+			if echo := core.FormatSerialLocalEcho(data); echo != "" {
+				a.appendTerminalScrollback(sessionID, []byte(echo))
+				a.emit(a.ctx, "terminal:data", core.TerminalDataEvent{
+					SessionID: sessionID,
+					Data:      echo,
+					LocalEcho: true,
+				})
+			}
+		}
+		return nil
 	}
 	if isRawTcp && rawSess != nil {
 		_, err := rawSess.Write([]byte(data))
@@ -2146,6 +2206,7 @@ func (a *App) DisconnectSession(sessionID string) error {
 	delete(a.localSessions, sessionID)
 	serPort, isSerial := a.serialSessions[sessionID]
 	delete(a.serialSessions, sessionID)
+	delete(a.serialOptions, sessionID)
 	rawSess, isRawTcp := a.rawTcpSessions[sessionID]
 	delete(a.rawTcpSessions, sessionID)
 	winrmSess, isWinrm := a.winrmSessions[sessionID]
@@ -2271,6 +2332,7 @@ func (a *App) streamReaderLoop(sessionID string, r io.Reader, emitExitOnEOF bool
 				delete(a.activeStreams, sessionID)
 				delete(a.localSessions, sessionID)
 				delete(a.serialSessions, sessionID)
+				delete(a.serialOptions, sessionID)
 				delete(a.rawTcpSessions, sessionID)
 				delete(a.winrmSessions, sessionID)
 				delete(a.sessionHostID, sessionID)

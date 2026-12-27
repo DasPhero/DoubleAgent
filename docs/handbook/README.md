@@ -544,13 +544,14 @@ Highlighting text in any terminal session displays four quick-save targets:
       - Click **`⚡ Auto Detect Port & Baud`** in the connection dialog to probe active hardware ports, identify the target device, and auto-configure optimal baud rates (e.g. 115200, 9600, etc.) with real-time confidence feedback.
     - **Port Detection**: Automatic hardware port enumeration with a one-click **`🔄 Refresh`** button.
     - **Baud Rates**: Select standard rates (`9600`, `19200`, `38400`, `57600`, `115200`, `230400`, `460800`, `921600`, up to `2000000` baud).
-    - **Configurable Parameters**: Data Bits (5-8), Parity (None/Odd/Even/Mark/Space), Stop Bits (1/1.5/2), Flow Control (None/Hardware/Software), Line Endings (CRLF/LF/CR), and Local Echo.
-    - **Hardware Pin Controls & Break Signal**:
-      - Toggle **DTR** and **RTS** pin states directly from the pane header in real-time.
+    - **Configurable Parameters**: Data Bits (5-8), Parity (None/Odd/Even/Mark/Space), Stop Bits (1/1.5/2), Flow Control (None/Hardware/Software), Line Endings (`CRLF`/`LF`/`CR`, normalized on keypress and paste without doubling `\r\n`), and **Local Echo** (only echoed after successful hardware write, with readable `\r\n` newlines, backspace editing, and ANSI cursor-sequence suppression).
+    - **Hardware Pin Controls, Live Options & Break Signal**:
+      - Toggle **DTR**, **RTS**, **Local Echo (`ECHO`)**, and cycle **Line Ending (`CRLF` / `LF` / `CR`)** directly from the serial pane header in real time.
+      - Failed serial writes are surfaced immediately in the status bar and inline inside the terminal pane.
       - Send a hardware **`⚡ Break`** condition signal for microcontroller reset or ROM monitor entry.
   - **Saleae-style Digital Signal & Logic Analyzer**:
     - Click **`📈 Logic Analyzer`** in any serial pane header to open an interactive digital oscilloscope & logic analyzer view.
-    - **Multi-channel Digital Waveforms**: Live digital square waves for **RX (CH 0)**, **TX (CH 1)**, **DTR (CH 2)**, and **RTS (CH 3)**.
+    - **Multi-channel Digital Waveforms**: Live digital square waves for **RX (CH 0)**, **TX (CH 1)**, **DTR (CH 2)**, and **RTS (CH 3)** with monotonic RX/TX packet counters (capturing repeated identical bytes without inflating RX with Local Echo).
     - **UART 8N1 Protocol Decoder**: Synthesizes and plots Idle HIGH, Start bit LOW, 8 Data bits (LSB-first), and Stop bit HIGH.
     - **Saleae-Style Decoded Packet Bubbles**: Displays decoded ASCII characters and hex bytes (e.g. `'A' 0x41`, `'\n' 0x0A`) positioned directly above the waveform pulses.
     - **Interactive Controls**: Play/Pause live capture, horizontal drag-and-scrub pan, Zoom In (`+`), Zoom Out (`-`), Reset Zoom, Clear buffer, and channel toggles.
