@@ -27,6 +27,7 @@ const (
 // Manager implements core.HardwareFlasher for RP2040 UF2 drives and ESP32/C6/8266 SLIP bootloaders (F-50).
 type Manager struct {
 	extraUF2SearchDirs []string
+	listPorts          func() ([]core.SerialPortInfo, error)
 }
 
 // NewManager creates a pure-Go hardware firmware flasher.
@@ -60,8 +61,15 @@ func (m *Manager) DetectTargets() ([]core.FlashTargetInfo, error) {
 	}
 
 	// 2. Serial ports for ESP32 / ESP32-C6 / ESP8266 SLIP flashing
-	if ports, err := serial.ListPorts(); err == nil {
+	listFn := m.listPorts
+	if listFn == nil {
+		listFn = serial.ListPorts
+	}
+	if ports, err := listFn(); err == nil {
 		for _, p := range ports {
+			if !p.IsConnected {
+				continue
+			}
 			boardGuess := "esp32"
 			upper := strings.ToUpper(p.Description + " " + p.HardwareID)
 			switch {

@@ -59,12 +59,15 @@ export function CyberdeckFlashModal({ onClose }: CyberdeckFlashModalProps): Reac
       api.DetectFlashTargets ? api.DetectFlashTargets() : Promise.resolve([]),
       api.ListFirmwareImages ? api.ListFirmwareImages() : Promise.resolve([]),
     ]);
-    setTargets(tgts || []);
+    const nextTargets = tgts || [];
+    setTargets(nextTargets);
     setImages(imgs || []);
-    if (tgts && tgts.length > 0 && !selectedTargetRef.current) {
-      setSelectedTarget(tgts[0].portOrMount);
-      setBoardId(tgts[0].boardId);
-      setMethod(tgts[0].method === 'uf2' ? 'uf2' : 'slip');
+    if (nextTargets.length === 0) {
+      setSelectedTarget('');
+    } else if (!nextTargets.some((t) => t.portOrMount === selectedTargetRef.current)) {
+      setSelectedTarget(nextTargets[0].portOrMount);
+      setBoardId(nextTargets[0].boardId);
+      setMethod(nextTargets[0].method === 'uf2' ? 'uf2' : 'slip');
     }
     if (imgs && imgs.length > 0 && !firmwarePathRef.current) {
       setFirmwarePath(imgs[0].filePath);
@@ -207,7 +210,9 @@ export function CyberdeckFlashModal({ onClose }: CyberdeckFlashModalProps): Reac
                   }
                 }}
               >
-                <option value="">Select detected target...</option>
+                <option value="">
+                  {targets.length === 0 ? 'No Flash Targets Detected' : 'Select detected target...'}
+                </option>
                 {targets.map((t) => (
                   <option key={t.portOrMount} value={t.portOrMount}>
                     [{t.method.toUpperCase()}] {t.label}

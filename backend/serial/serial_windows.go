@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -158,16 +157,8 @@ func (p *winSerialPort) Close() error {
 	return nil
 }
 
-type winDevMeta struct {
-	friendlyName string
-	deviceDesc   string
-	mfg          string
-	hardwareID   string
-	isUSB        bool
-}
-
-func scanRegistryEnumForPorts() map[string]winDevMeta {
-	result := make(map[string]winDevMeta)
+func scanRegistryEnumForPorts() map[string][]winDevMeta {
+	result := make(map[string][]winDevMeta)
 	enumPaths := []struct {
 		root  string
 		isUSB bool
@@ -237,7 +228,7 @@ func scanRegistryEnumForPorts() map[string]winDevMeta {
 					}
 
 					cleanPort := strings.ToUpper(portName)
-					result[cleanPort] = meta
+					result[cleanPort] = append(result[cleanPort], meta)
 				}
 				instKey.Close()
 			}
@@ -273,18 +264,20 @@ func checkPortConnected(port string) bool {
 }
 
 func listPlatformPorts() ([]core.SerialPortInfo, error) {
-	// 1. Scan registry Enum tree for detailed hardware metadata
+	// 1. Scan registry Enum tree for hardware metadata enrichment
 	metaMap := scanRegistryEnumForPorts()
 
 	// 2. Query HARDWARE\DEVICEMAP\SERIALCOMM for currently registered active ports
-	activeInSerialComm := make(map[string]bool)
+	activeInSerialComm := make(map[string]string)
+	serialCommOK := false
 	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, `HARDWARE\DEVICEMAP\SERIALCOMM`, registry.QUERY_VALUE); err == nil {
 		if names, err := k.ReadValueNames(-1); err == nil {
+			serialCommOK = true
 			for _, name := range names {
 				if val, _, err := k.GetStringValue(name); err == nil {
 					p := strings.ToUpper(strings.TrimSpace(val))
 					if p != "" {
-						activeInSerialComm[p] = true
+						activeInSerialComm[p] = name
 					}
 				}
 			}
@@ -292,68 +285,7 @@ func listPlatformPorts() ([]core.SerialPortInfo, error) {
 		k.Close()
 	}
 
-	// 3. Collect unique port names across SERIALCOMM and Enum map
-	allPortNames := make(map[string]bool)
-	for p := range activeInSerialComm {
-		allPortNames[p] = true
-	}
-	for p := range metaMap {
-		allPortNames[p] = true
-	}
-
-	ports := make([]core.SerialPortInfo, 0, len(allPortNames))
-	for portName := range allPortNames {
-		meta, hasMeta := metaMap[portName]
-		isConnected := activeInSerialComm[portName] || checkPortConnected(portName)
-
-		chipName, devType, vendor := identifyDeviceByHardwareID(meta.hardwareID)
-		if meta.mfg != "" && vendor == "" {
-			vendor = meta.mfg
-		}
-
-		desc := meta.friendlyName
-		if desc == "" {
-			desc = meta.deviceDesc
-		}
-		if chipName != "" {
-			desc = chipName
-		}
-		if desc == "" {
-			if meta.isUSB {
-				desc = fmt.Sprintf("USB-Serial Port (%s)", portName)
-			} else {
-				desc = fmt.Sprintf("Serial Port (%s)", portName)
-			}
-		}
-
-		if devType == "" || devType == "Serial Device" {
-			if meta.isUSB {
-				devType = "USB-UART Adapter"
-			} else {
-				devType = "Serial Port"
-			}
-		}
-
-		ports = append(ports, core.SerialPortInfo{
-			Port:         portName,
-			Description:  desc,
-			Manufacturer: vendor,
-			HardwareID:   meta.hardwareID,
-			DeviceType:   devType,
-			IsUSB:        meta.isUSB || hasMeta && meta.isUSB,
-			IsConnected:  isConnected,
-		})
-	}
-
-	// Sort: Connected ports first, then alphabetically by port name (COM1, COM2...)
-	sort.Slice(ports, func(i, j int) bool {
-		if ports[i].IsConnected != ports[j].IsConnected {
-			return ports[i].IsConnected // connected ports first
-		}
-		return ports[i].Port < ports[j].Port
-	})
-
-	return ports, nil
+	return assembleWindowsPorts(activeInSerialComm, serialCommOK, metaMap, checkPortConnected), nil
 }
 
 func openPlatformPort(_ context.Context, cfg core.SerialConfig) (Port, error) {

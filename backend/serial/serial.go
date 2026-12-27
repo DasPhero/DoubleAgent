@@ -38,7 +38,15 @@ func AutoDetect(ctx context.Context, port string) (core.SerialAutoDetectResult, 
 	targetPort := strings.TrimSpace(port)
 	if targetPort == "" {
 		ports, err := ListPorts()
-		if err != nil || len(ports) == 0 {
+		if err == nil {
+			for _, p := range ports {
+				if p.IsConnected {
+					targetPort = p.Port
+					break
+				}
+			}
+		}
+		if targetPort == "" {
 			return core.SerialAutoDetectResult{
 				Port:       "COM1",
 				BaudRate:   115200,
@@ -47,7 +55,6 @@ func AutoDetect(ctx context.Context, port string) (core.SerialAutoDetectResult, 
 				Message:    "No active COM ports detected. Defaulting to COM1 @ 115200 baud.",
 			}, nil
 		}
-		targetPort = ports[0].Port
 	}
 
 	candidateBauds := []uint32{115200, 9600, 57600, 38400, 19200, 230400, 921600}

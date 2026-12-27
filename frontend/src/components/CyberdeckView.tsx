@@ -127,16 +127,17 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
         api.ListDeckPinoutProfiles ? api.ListDeckPinoutProfiles() : Promise.resolve([]),
       ]);
 
+      const activePorts = (ports || []).filter((p) => p.isConnected !== false);
       setBoards(bList || []);
       setQuickhacks(qList || []);
       setDeckStatus(st);
-      setSerialPorts(ports || []);
+      setSerialPorts(activePorts);
       setRecentCaptures(caps || []);
       setPinProfiles(profiles || []);
 
-      if (ports && ports.length > 0) {
-        setSelectedPort((prev) => prev || ports[0].port);
-      }
+      setSelectedPort((prev) =>
+        prev && activePorts.some((p) => p.port === prev) ? prev : activePorts[0]?.port || ''
+      );
       if (qList && qList.length > 0) {
         setSelectedId((prev) => prev || qList[0].id);
       }
@@ -357,10 +358,11 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
     const api = getCyberdeckApi();
     if (!api?.ListSerialPorts) return;
     const ports = await api.ListSerialPorts();
-    setSerialPorts(ports || []);
-    if (ports && ports.length > 0 && !selectedPort) {
-      setSelectedPort(ports[0].port);
-    }
+    const activePorts = (ports || []).filter((p) => p.isConnected !== false);
+    setSerialPorts(activePorts);
+    setSelectedPort((prev) =>
+      prev && activePorts.some((p) => p.port === prev) ? prev : activePorts[0]?.port || ''
+    );
   };
 
   const handleConnectSerial = async () => {
@@ -1091,10 +1093,12 @@ export function CyberdeckView({ onSaveToEvidence }: CyberdeckViewProps): React.J
                 value={selectedPort}
                 onChange={(e) => setSelectedPort(e.target.value)}
               >
-                <option value="">Select Serial Port...</option>
+                <option value="">
+                  {serialPorts.length === 0 ? 'No Active Serial Ports' : 'Select Serial Port...'}
+                </option>
                 {serialPorts.map((p) => (
                   <option key={p.port} value={p.port}>
-                    {p.port} — {p.description || p.deviceType}
+                    {p.port} — {p.description || p.deviceType}{p.isUsb ? ' [USB]' : ''}
                   </option>
                 ))}
               </select>

@@ -28,6 +28,7 @@ export interface SerialPortOption {
   description: string;
   deviceType: string;
   isUsb: boolean;
+  isConnected?: boolean;
 }
 
 export interface CyberdeckWailsApi {

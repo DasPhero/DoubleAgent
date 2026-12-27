@@ -156,3 +156,64 @@ func TestSerial_HardwareIdentification_F23(t *testing.T) {
 	}
 }
 
+func TestSerial_AssembleWindowsPortsExcludesOfflineHistory_F23_F50(t *testing.T) {
+	historicalMeta := map[string][]winDevMeta{
+		"COM1": {{friendlyName: "Communications Port (COM1)", isUSB: false}},
+		"COM2": {{friendlyName: "USB-SERIAL CH340 (COM2)", hardwareID: `USB\VID_1A86&PID_7523`, isUSB: true}},
+		"COM4": {{friendlyName: "Standard Serial over Bluetooth link (COM4)", isUSB: false}},
+		"COM5": {{friendlyName: "CP2102 USB to UART (COM5)", hardwareID: `USB\VID_10C4&PID_EA60`, isUSB: true}},
+		"COM7": {{friendlyName: "Old FTDI Adapter (COM7)", hardwareID: `USB\VID_0403&PID_6001`, isUSB: true}},
+		"COM10": {
+			{friendlyName: "Stale Generic COM10", isUSB: false},
+			{friendlyName: "USB Serial Device (COM10)", hardwareID: `USB\VID_303A&PID_4001`, isUSB: true},
+		},
+	}
+
+	// 1. When SERIALCOMM succeeded and is empty, historical Enum entries must not appear as ghost ports.
+	empty := assembleWindowsPorts(map[string]string{}, true, historicalMeta, func(string) bool {
+		t.Fatal("probeConnected must not be called when SERIALCOMM succeeded")
+		return false
+	})
+	if len(empty) != 0 {
+		t.Fatalf("expected 0 ports when SERIALCOMM is empty, got %+v", empty)
+	}
+
+	// 2. Only active SERIALCOMM entries appear; USB sorts before non-USB; numeric port order holds; offline COM7 omitted.
+	active := map[string]string{
+		"COM1":  `\Device\Serial0`,
+		"COM10": `\Device\USBSER000`,
+		"COM2":  `\Device\VCP0`,
+		"COM4":  `\Device\BthModem0`,
+	}
+	got := assembleWindowsPorts(active, true, historicalMeta, nil)
+	if len(got) != 4 {
+		t.Fatalf("expected 4 active ports, got %d: %+v", len(got), got)
+	}
+	wantOrder := []string{"COM2", "COM10", "COM1", "COM4"}
+	for i, want := range wantOrder {
+		if got[i].Port != want {
+			t.Fatalf("index %d: expected %s, got %s (full: %+v)", i, want, got[i].Port, got)
+		}
+		if !got[i].IsConnected {
+			t.Fatalf("expected %s to have IsConnected=true", got[i].Port)
+		}
+	}
+	if !got[0].IsUSB || !got[1].IsUSB {
+		t.Fatalf("expected COM2 and COM10 to be marked IsUSB=true, got %+v", got[:2])
+	}
+	if got[1].Description != "ESP32-C6 (USB JTAG / Serial CDC)" {
+		t.Fatalf("expected COM10 metadata to pick ESP32-C6 USB entry, got %q", got[1].Description)
+	}
+	if got[3].DeviceType != "Bluetooth Serial" || got[3].IsUSB {
+		t.Fatalf("expected COM4 to be classified as non-USB Bluetooth Serial, got %+v", got[3])
+	}
+
+	// 3. Fallback when SERIALCOMM could not be read: include only ports confirmed by probeConnected.
+	fallback := assembleWindowsPorts(nil, false, historicalMeta, func(port string) bool {
+		return port == "COM5"
+	})
+	if len(fallback) != 1 || fallback[0].Port != "COM5" || !fallback[0].IsConnected {
+		t.Fatalf("expected only probed COM5 in fallback mode, got %+v", fallback)
+	}
+}
+

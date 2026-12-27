@@ -12,7 +12,7 @@ This guide walks through every workflow in **Cyberdeck — Signal & Hardware Ops
    - Select your detected target (**RP2040 UF2 Drive `RPI-RP2`** after holding `BOOTSEL` while plugging in the Pico, or a **Serial Port** for ESP32 / ESP32-C6 / ESP8266).
    - Pick the matching prebuilt firmware image (`da-deck-esp32.bin`, `da-deck-esp32c6.bin`, `da-deck-esp8266.bin`, or `da-deck-pico.uf2`) from the discovered list (or click **BROWSE** for a custom binary) and click **FLASH FIRMWARE**.
 3. **Connect (Real Hardware or Offline Simulator):**
-   - **Real hardware:** Select your serial port and click **`CONNECT`**. DoubleAgent runs the `DA-BRIDGE v1` handshake and reads active modules, pins, and flash slots.
+   - **Real hardware:** Select your serial port and click **`CONNECT`**. DoubleAgent runs the `DA-BRIDGE v1` handshake and reads active modules, pins, and flash slots. Only actively connected serial/COM ports (and mounted RP2040 UF2 drives in the Flash modal) are listed; raw-USB logic analyzers that do not expose a serial port (e.g., Saleae / Cypress FX2 clones) are not scanned here and can be imported as Digital CSV via **`IMPORT CSV / .SUB`**.
    - **Offline Simulator:** Select `SIM: ESP32`, `SIM: ESP32C6`, `SIM: ESP8266`, or `SIM: PICO` and click **`SIMULATE`**. While in simulator mode, you can switch boards directly from the header dropdown (e.g., switch to `SIM: ESP32C6` to test Zigbee or `SIM: PICO` to test Logic/HID) without disconnecting.
 
 ---

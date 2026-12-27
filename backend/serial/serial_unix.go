@@ -283,6 +283,23 @@ func resolveLinuxSysfsUSB(ttyBase string) (hwID, manufacturer, product string) {
 	return "", "", ""
 }
 
+// isLinuxSerialPortPresent returns false for unpopulated non-USB ttyS/ttyAMA slots
+// (missing sysfs device link or serial8250 PORT_UNKNOWN type == "0").
+func isLinuxSerialPortPresent(sysClassTTYRoot, ttyBase string, isUSB bool) bool {
+	if isUSB {
+		return true
+	}
+	devPath := filepath.Join(sysClassTTYRoot, ttyBase, "device")
+	if _, err := os.Lstat(devPath); err != nil {
+		return false
+	}
+	typePath := filepath.Join(sysClassTTYRoot, ttyBase, "type")
+	if raw, err := os.ReadFile(typePath); err == nil && strings.TrimSpace(string(raw)) == "0" {
+		return false
+	}
+	return true
+}
+
 func listPlatformPorts() ([]core.SerialPortInfo, error) {
 	patterns := []struct {
 		glob       string
@@ -303,6 +320,9 @@ func listPlatformPorts() ([]core.SerialPortInfo, error) {
 		}
 		for _, m := range matches {
 			base := filepath.Base(m)
+			if !isLinuxSerialPortPresent("/sys/class/tty", base, p.isUSB) {
+				continue
+			}
 			desc := fmt.Sprintf("Serial Port (%s)", base)
 			manufacturer := "System Device"
 			devType := p.deviceType
@@ -344,7 +364,7 @@ func listPlatformPorts() ([]core.SerialPortInfo, error) {
 		if ports[i].IsUSB != ports[j].IsUSB {
 			return ports[i].IsUSB
 		}
-		return ports[i].Port < ports[j].Port
+		return comparePortNames(ports[i].Port, ports[j].Port)
 	})
 
 	return ports, nil

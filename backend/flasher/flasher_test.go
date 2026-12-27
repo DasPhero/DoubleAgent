@@ -210,3 +210,29 @@ func TestFlasher_EspSLIPDetectsMD5Mismatch_F50(t *testing.T) {
 		t.Fatalf("expected an MD5 verify failure, got %v", err)
 	}
 }
+
+func TestFlasher_DetectTargetsSkipsOfflinePorts_F50(t *testing.T) {
+	mgr := NewManager()
+	mgr.listPorts = func() ([]core.SerialPortInfo, error) {
+		return []core.SerialPortInfo{
+			{Port: "COM3", Description: "ESP32-C6", HardwareID: `USB\VID_303A&PID_4001`, IsUSB: true, IsConnected: true},
+			{Port: "COM7", Description: "Old CH340", HardwareID: `USB\VID_1A86&PID_7523`, IsUSB: true, IsConnected: false},
+			{Port: "COM9", Description: "Old FTDI", HardwareID: `USB\VID_0403&PID_6001`, IsUSB: true, IsConnected: false},
+		}, nil
+	}
+
+	targets, err := mgr.DetectTargets()
+	if err != nil {
+		t.Fatalf("DetectTargets: %v", err)
+	}
+	found := make(map[string]bool)
+	for _, tgt := range targets {
+		found[tgt.PortOrMount] = true
+	}
+	if !found["COM3"] {
+		t.Fatalf("expected connected COM3 in targets, got %+v", targets)
+	}
+	if found["COM7"] || found["COM9"] {
+		t.Fatalf("expected offline COM7/COM9 to be excluded, got %+v", targets)
+	}
+}

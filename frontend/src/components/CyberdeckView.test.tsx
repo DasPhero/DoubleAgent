@@ -965,4 +965,54 @@ describe('CyberdeckView (F-50)', () => {
       expect(screen.getAllByText(/XOR 00 00 03/i).length).toBeGreaterThan(0);
     });
   });
+
+  it('filters out offline serial ports and clears stale selection on refresh (F-23, F-50)', async () => {
+    const listPortsMock = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          port: 'COM3',
+          description: 'ESP32-C6 (USB JTAG / Serial CDC)',
+          deviceType: 'Microcontroller',
+          isUsb: true,
+          isConnected: true,
+        },
+        {
+          port: 'COM7',
+          description: 'Unplugged CH340',
+          deviceType: 'USB-UART Adapter',
+          isUsb: true,
+          isConnected: false,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          port: 'COM7',
+          description: 'Unplugged CH340',
+          deviceType: 'USB-UART Adapter',
+          isUsb: true,
+          isConnected: false,
+        },
+      ]);
+
+    const appApi = (window as unknown as { go: { main: { App: Record<string, unknown> } } }).go.main.App;
+    appApi.ListSerialPorts = listPortsMock;
+
+    render(<CyberdeckView />);
+
+    const portSelect = (await screen.findByLabelText('Hardware Serial Port')) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(portSelect.value).toBe('COM3');
+    });
+    expect(screen.getByRole('option', { name: /COM3 — ESP32-C6.*\[USB\]/i })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /COM7/i })).toBeNull();
+
+    // Unplugging COM3 and clicking Refresh clears stale selection and shows empty state label.
+    fireEvent.click(screen.getByTitle('Refresh serial ports'));
+    await waitFor(() => {
+      expect(portSelect.value).toBe('');
+      expect(screen.getByRole('option', { name: /No Active Serial Ports/i })).toBeTruthy();
+    });
+    expect(screen.queryByRole('option', { name: /COM3/i })).toBeNull();
+  });
 });
